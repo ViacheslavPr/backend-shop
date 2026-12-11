@@ -1,0 +1,319 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/business-logic';
+import { productKey, productListKey } from '@orders/cache';
+import { waitForRedisReady } from '@orders/cache/testing';
+import { testPrisma, truncateAll } from '@orders/database/testing';
+import { freePort } from '@orders/http-kit/testing';
+import type { ServiceProcess } from '@orders/http-kit/testing';
+import { buildTestWorker } from './support/build-test-worker.ts';
+import { blockedOutboxQueries, holdOutboxLock } from './support/outbox-lock.ts';
+import type { OutboxLock } from './support/outbox-lock.ts';
+import { insertRawEvent, readOutbox } from './support/outbox-rows.ts';
+import { flushRedis } from './support/redis.ts';
+import {
+  exitWithin,
+  killStartedWorkers,
+  linesWithMessage,
+  outputLines,
+  stateAfter,
+  startWorker,
+  startWorkerWithoutDatabaseUrl,
+  waitForLines,
+  waitForReady,
+} from './support/worker-process.ts';
+import { waitUntil } from './support/wait-until.ts';
+
+const businessDeps = { prisma: testPrisma };
+const helper = buildTestWorker();
+const EXIT_WAIT_MS = 15_000;
+const WAIT_MS = 15_000;
+const SECRET_PASSWORD = 'pw-must-not-leak-77c1';
+const GRACE_MS = 400;
+
+let lock: OutboxLock | undefined;
+
+beforeAll(async () => {
+  await waitForRedisReady(helper.redis);
+});
+
+afterAll(async () => {
+  await helper.close();
+});
+
+beforeEach(async () => {
+  await truncateAll();
+  await flushRedis(helper.redis);
+});
+
+afterEach(async () => {
+  killStartedWorkers();
+  await lock?.release();
+  lock = undefined;
+});
+
+async function unprocessedCount(): Promise<number> {
+  return testPrisma.outboxEvent.count({ where: { processedAt: null } });
+}
+
+async function insertCreated(orderId: number): Promise<string> {
+  const row = await insertRawEvent({
+    type: 'order.created',
+    payload: { orderId, userId: 1, totalMinor: 100, items: [] },
+  });
+  return row.id;
+}
+
+async function waitForBlockedClaim(): Promise<void> {
+  await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: WAIT_MS, what: 'worker blocked on the claim query' });
+}
+
+async function closedPortUrl(scheme: string, credentials: string, path: string): Promise<string> {
+  return `${scheme}://${credentials}127.0.0.1:${await freePort()}${path}`;
+}
+
+async function sigterm(running: ServiceProcess): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+  running.child.kill('SIGTERM');
+  return exitWithin(running, EXIT_WAIT_MS, 'exit after SIGTERM');
+}
+
+describe('worker process end to end', () => {
+  it('processes real business events, logs notifications without PII, invalidates caches and exits 0 on SIGTERM', async () => {
+    // Arrange
+    const running = startWorker();
+    await waitForReady(running);
+    const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: 'password-1234' });
+    const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    await helper.redis.set(productKey(product.id), 'stale-product');
+    await helper.redis.set(productListKey(), 'stale-list');
+    await helper.redis.set(productKey(product.id + 1), 'other-product');
+
+    // Act
+    const { order } = await createOrder(businessDeps, {
+      userId: user.id,
+      idempotencyKey: '33333333-3333-4333-8333-333333333333',
+      items: [{ productId: product.id, quantity: 2 }],
+    });
+    await changeOrderStatus(businessDeps, { orderId: order.id, toStatus: 'CONFIRMED' });
+    await updateProductPrice(businessDeps, { productId: product.id, priceMinor: 1200 });
+    await waitUntil(async () => (await readOutbox()).length === 3 && (await unprocessedCount()) === 0, {
+      timeoutMs: WAIT_MS,
+      what: 'all three outbox events processed',
+    });
+    const exit = await sigterm(running);
+
+    // Assert
+    expect(exit).toEqual({ code: 0, signal: null });
+    const notifications = outputLines(running).filter((line) => 'notification' in line);
+    expect(notifications.map((line) => [line['notification'], line['orderId'], line['fromStatus'], line['toStatus']])).toEqual([
+      ['order.created', order.id, undefined, undefined],
+      ['order.status_changed', order.id, 'CREATED', 'CONFIRMED'],
+    ]);
+    expect(await helper.redis.get(productKey(product.id))).toBeNull();
+    expect(await helper.redis.get(productListKey())).toBeNull();
+    expect(await helper.redis.get(productKey(product.id + 1))).toBe('other-product');
+    expect(running.output()).not.toContain('buyer@example.com');
+    const [shuttingDown] = linesWithMessage(running, 'shutting down');
+    expect(shuttingDown).toMatchObject({ signal: 'SIGTERM', service: 'worker' });
+    expect(linesWithMessage(running, 'worker started')).toEqual([
+      expect.objectContaining({ service: 'worker', pollIntervalMs: 100, batchSize: 50, maxAttempts: 5 }),
+    ]);
+  });
+});
+
+describe('worker process signals', () => {
+  it.each(['SIGTERM', 'SIGINT'] as const)('exits 0 on %s and logs the signal', async (signal) => {
+    // Arrange
+    const running = startWorker();
+    await waitForReady(running);
+
+    // Act
+    running.child.kill(signal);
+    const exit = await exitWithin(running, EXIT_WAIT_MS, `exit after ${signal}`);
+
+    // Assert
+    expect(exit).toEqual({ code: 0, signal: null });
+    expect(linesWithMessage(running, 'shutting down')).toEqual([expect.objectContaining({ signal, service: 'worker' })]);
+  });
+});
+
+describe('worker process configuration errors', () => {
+  it('exits 1 naming DATABASE_URL, without starting, when it is missing', async () => {
+    // Arrange
+    const running = startWorkerWithoutDatabaseUrl();
+
+    // Act
+    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit on missing DATABASE_URL');
+
+    // Assert
+    expect(exit).toEqual({ code: 1, signal: null });
+    expect(running.output()).toContain('DATABASE_URL');
+    expect(linesWithMessage(running, 'worker started')).toEqual([]);
+  });
+
+  it.each(['0', '101', 'many'])('exits 1 naming BATCH_SIZE for the invalid value %s', async (value) => {
+    // Arrange
+    const running = startWorker({ BATCH_SIZE: value });
+
+    // Act
+    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit on invalid BATCH_SIZE');
+
+    // Assert
+    expect(exit).toEqual({ code: 1, signal: null });
+    expect(running.output()).toContain('BATCH_SIZE');
+    expect(linesWithMessage(running, 'worker started')).toEqual([]);
+  });
+
+  it.each(['1', '100'])('starts with the boundary BATCH_SIZE %s', async (value) => {
+    // Arrange
+    const running = startWorker({ BATCH_SIZE: value });
+
+    // Act
+    await waitForReady(running);
+
+    // Assert
+    expect(linesWithMessage(running, 'worker started')).toEqual([expect.objectContaining({ batchSize: Number(value) })]);
+    expect(await sigterm(running)).toEqual({ code: 0, signal: null });
+  });
+
+  it('never prints configuration values', async () => {
+    // Arrange
+    const databaseUrl = `postgresql://orders:${SECRET_PASSWORD}@127.0.0.1:5433/orders`;
+    const running = startWorker({ DATABASE_URL: databaseUrl, BATCH_SIZE: 'leaky-batch-value' });
+
+    // Act
+    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit on invalid BATCH_SIZE');
+
+    // Assert
+    expect(exit).toEqual({ code: 1, signal: null });
+    expect(running.output()).not.toContain(SECRET_PASSWORD);
+    expect(running.output()).not.toContain('leaky-batch-value');
+  });
+});
+
+describe('worker process with unavailable dependencies', () => {
+  it('keeps running when Postgres is down at startup, logs failed batches without the password, exits 0 on SIGTERM', async () => {
+    // Arrange
+    const databaseUrl = await closedPortUrl('postgresql', `orders:${SECRET_PASSWORD}@`, '/orders');
+    const running = startWorker({ DATABASE_URL: databaseUrl });
+
+    // Act
+    await waitForReady(running);
+    await waitForLines(
+      running,
+      (lines) => lines.filter((line) => line['msg'] === 'outbox batch failed').length >= 2,
+      'two failed batches',
+    );
+    const stillRunning = running.child.exitCode === null && running.child.signalCode === null;
+    const exit = await sigterm(running);
+
+    // Assert
+    expect(stillRunning).toBe(true);
+    expect(exit).toEqual({ code: 0, signal: null });
+    expect(running.output()).not.toContain(SECRET_PASSWORD);
+  });
+
+  it('with Redis down still handles order.created, and counts a failed attempt for product.price_changed', async () => {
+    // Arrange
+    const redisUrl = await closedPortUrl('redis', '', '/0');
+    const created = await insertCreated(1);
+    const priced = await insertRawEvent({
+      type: 'product.price_changed',
+      payload: { productId: 1, oldPriceMinor: 100, newPriceMinor: 200 },
+    });
+    const running = startWorker({ REDIS_URL: redisUrl });
+
+    // Act
+    await waitForReady(running);
+    await waitUntil(
+      async () => {
+        const rows = await readOutbox();
+        const pricedRow = rows.find((row) => row.id === priced.id);
+        const createdRow = rows.find((row) => row.id === created);
+        return createdRow?.processedAt != null && (pricedRow?.attempts ?? 0) >= 1;
+      },
+      { timeoutMs: WAIT_MS, what: 'created processed and price_changed attempted' },
+    );
+    const exit = await sigterm(running);
+
+    // Assert
+    expect(exit).toEqual({ code: 0, signal: null });
+    const rows = await readOutbox();
+    const pricedRow = rows.find((row) => row.id === priced.id);
+    expect(pricedRow?.processedAt).toBeNull();
+    expect(pricedRow?.lastError).toEqual(expect.any(String));
+    expect(rows.find((row) => row.id === created)?.processedAt).toEqual(expect.any(Date));
+  });
+});
+
+describe('worker process shutdown with an in-flight batch', () => {
+  it('does not exit while the batch is blocked, then finishes it and exits 0 once unblocked', async () => {
+    // Arrange
+    const id = await insertCreated(1);
+    lock = await holdOutboxLock();
+    const running = startWorker();
+    await waitForReady(running);
+    await waitForBlockedClaim();
+
+    // Act
+    running.child.kill('SIGTERM');
+    await waitForLines(running, (lines) => lines.some((line) => line['msg'] === 'shutting down'), 'shutting down');
+    const whileLocked = await stateAfter(running, GRACE_MS);
+    await lock.release();
+    lock = undefined;
+    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit after the lock is released');
+
+    // Assert
+    expect(whileLocked).toBe('running');
+    expect(exit).toEqual({ code: 0, signal: null });
+    const row = (await readOutbox()).find((candidate) => candidate.id === id);
+    expect(row?.processedAt).toEqual(expect.any(Date));
+    expect(row?.attempts).toBe(0);
+  });
+
+  it('exits 1 on shutdown timeout and the unfinished batch rolls back', async () => {
+    // Arrange
+    const id = await insertCreated(1);
+    lock = await holdOutboxLock();
+    const running = startWorker({ SHUTDOWN_TIMEOUT_MS: '300' });
+    await waitForReady(running);
+    await waitForBlockedClaim();
+
+    // Act
+    const exit = await sigterm(running);
+    await lock.release();
+    lock = undefined;
+
+    // Assert
+    expect(exit).toEqual({ code: 1, signal: null });
+    expect(linesWithMessage(running, 'forcing exit before shutdown completed')).toEqual([
+      expect.objectContaining({ reason: 'shutdown timeout' }),
+    ]);
+    const [row] = await readOutbox();
+    expect(row).toMatchObject({ id, processedAt: null, attempts: 0, lastError: null });
+  });
+
+  it('exits 1 immediately on a second SIGTERM while the batch is blocked', async () => {
+    // Arrange
+    const id = await insertCreated(1);
+    lock = await holdOutboxLock();
+    const running = startWorker();
+    await waitForReady(running);
+    await waitForBlockedClaim();
+    running.child.kill('SIGTERM');
+    await waitForLines(running, (lines) => lines.some((line) => line['msg'] === 'shutting down'), 'shutting down');
+
+    // Act
+    running.child.kill('SIGTERM');
+    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit after the second SIGTERM');
+    await lock.release();
+    lock = undefined;
+
+    // Assert
+    expect(exit).toEqual({ code: 1, signal: null });
+    expect(linesWithMessage(running, 'forcing exit before shutdown completed')).toEqual([
+      expect.objectContaining({ reason: 'second SIGTERM' }),
+    ]);
+    const [row] = await readOutbox();
+    expect(row).toMatchObject({ id, processedAt: null, attempts: 0 });
+  });
+});

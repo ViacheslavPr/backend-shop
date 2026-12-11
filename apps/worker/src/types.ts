@@ -1,0 +1,77 @@
+import type { Redis } from 'ioredis';
+import type { EventEnvelope, EventType } from '@orders/contracts';
+import type { Prisma, PrismaClient } from '@orders/database';
+import type { Logger } from '@orders/logger';
+import type { ProcessConfig } from '@orders/http-kit/process';
+
+export interface WorkerDeps {
+  readonly prisma: PrismaClient;
+  readonly redis: Redis;
+  readonly logger: Logger;
+}
+
+export interface WorkerConfig extends ProcessConfig {
+  readonly redisUrl: string;
+  readonly pollIntervalMs: number;
+  readonly batchSize: number;
+  readonly maxAttempts: number;
+}
+
+/** What the polling loop receives. */
+export type WorkerSettings = Pick<WorkerConfig, 'pollIntervalMs' | 'batchSize' | 'maxAttempts'>;
+
+export interface WorkerLoop {
+  readonly start: () => void;
+  readonly stop: () => Promise<void>;
+}
+
+export type Tx = Prisma.TransactionClient;
+
+/** Raw outbox row: type and version are not validated yet. */
+export interface OutboxRow {
+  readonly id: string;
+  readonly type: string;
+  readonly version: number;
+  readonly payload: unknown;
+  readonly occurredAt: Date;
+  readonly attempts: number;
+}
+
+export interface RawOutboxRow {
+  readonly id: string;
+  readonly type: string;
+  readonly version: number;
+  readonly payload: unknown;
+  readonly occurred_at: Date;
+  readonly attempts: number;
+}
+
+export interface ClaimLimits {
+  readonly batchSize: number;
+  readonly maxAttempts: number;
+}
+
+export interface BatchResult {
+  readonly claimed: number;
+  readonly failed: number;
+}
+
+export interface LogEntry {
+  readonly level: 'debug' | 'warn' | 'error';
+  readonly fields: Readonly<Record<string, unknown>>;
+  readonly message: string;
+}
+
+// Only outbox bookkeeping lines are held until the transaction commits: a rolled back batch is retried and must not
+// log them twice. Handler notification logs are not buffered: they are at-least-once and may repeat after a rollback.
+export type PendingLogs = LogEntry[];
+
+export interface EventContext {
+  readonly deps: WorkerDeps;
+  readonly tx: Tx;
+  readonly logs: PendingLogs;
+  readonly maxAttempts: number;
+}
+
+export type EventByType = { readonly [Type in EventType]: Extract<EventEnvelope, { type: Type }> };
+export type Handlers = { readonly [Type in EventType]: (deps: WorkerDeps, event: EventByType[Type]) => Promise<void> };

@@ -1,0 +1,1149 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { OrderStatus } from '../src/index.ts';
+import { UnsafeTestDatabaseError } from '../src/testing/db-guard.ts';
+import {
+  captureRejection,
+  prepareTestDatabase,
+  testDatabaseUrl,
+  testPrisma,
+  toDbErrorInfo,
+  truncateAll,
+  type DbErrorInfo,
+} from '../src/testing/index.ts';
+import { captureDbError, runNode, runPrismaCli, runTsx, runTsxAsConsumer } from './support/helpers.ts';
+
+// ---------------------------------------------------------------------------
+// Migration №2 (spec §5): outbox_events, refresh_tokens, users.password_hash,
+// orders.idempotency_key/request_hash + UNIQUE (user_id, idempotency_key), and the
+// `@orders/database/testing` export. Stage-1 tables are covered in schema.test.ts.
+// ---------------------------------------------------------------------------
+
+const INT4_MAX = 2147483647;
+
+/** The three event types allowed by outbox_events_type_check (spec §5, verbatim). */
+const EVENT_TYPES = ['order.created', 'order.status_changed', 'product.price_changed'] as const;
+
+/** gen_random_uuid() produces RFC 4122 version 4 UUIDs (lowercase as returned by PostgreSQL). */
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+const FAMILY_A = '11111111-1111-4111-8111-111111111111';
+const FAMILY_B = '22222222-2222-4222-8222-222222222222';
+const TOKEN_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const TOKEN_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const TOKEN_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const MISSING_UUID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const EXPIRES_AT = new Date('2027-01-08T10:00:00.000Z');
+const OCCURRED_AT = new Date('2026-12-09T10:00:00.000Z');
+
+/** password_hash is plain text to the database; hashing is business-logic's job. */
+const PASSWORD_HASH = 'stored-password-hash';
+
+// ---------------------------------------------------------------------------
+// Expected errors (Prisma 7.10.1 + adapter-pg shapes, see stage-1 test report)
+// ---------------------------------------------------------------------------
+
+function checkViolation(table: string, constraint: string): DbErrorInfo {
+  return {
+    prismaCode: 'P2039',
+    kind: 'postgres',
+    pgCode: '23514',
+    constraint: undefined,
+    pgMessage: `new row for relation "${table}" violates check constraint "${constraint}"`,
+  };
+}
+
+function uniqueViolation(constraint: string): DbErrorInfo {
+  return {
+    prismaCode: 'P2002',
+    kind: 'UniqueConstraintViolation',
+    pgCode: '23505',
+    constraint,
+    pgMessage: `duplicate key value violates unique constraint "${constraint}"`,
+  };
+}
+
+function foreignKeyViolation(table: string, constraint: string): DbErrorInfo {
+  return {
+    prismaCode: 'P2003',
+    kind: 'ForeignKeyConstraintViolation',
+    pgCode: '23503',
+    constraint,
+    pgMessage: `insert or update on table "${table}" violates foreign key constraint "${constraint}"`,
+  };
+}
+
+function restrictViolation(table: string, constraint: string, referencingTable: string): DbErrorInfo {
+  return {
+    prismaCode: 'P2003',
+    kind: 'RestrictViolation',
+    pgCode: '23001',
+    constraint,
+    pgMessage: `update or delete on table "${table}" violates RESTRICT setting of foreign key constraint "${constraint}" on table "${referencingTable}"`,
+  };
+}
+
+/** NOT NULL violations are provoked through raw SQL (Prisma's own validation would stop them earlier). */
+function rawNotNullViolation(table: string, column: string): DbErrorInfo {
+  return {
+    prismaCode: 'P2010',
+    kind: 'NullConstraintViolation',
+    pgCode: '23502',
+    constraint: undefined,
+    pgMessage: `null value in column "${column}" of relation "${table}" violates not-null constraint`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Arrange helpers and readers (real rows, real client)
+// ---------------------------------------------------------------------------
+
+async function createUser(email: string): Promise<number> {
+  const user = await testPrisma.user.create({ data: { email, name: email, passwordHash: PASSWORD_HASH } });
+  return user.id;
+}
+
+async function createToken(
+  id: string,
+  userId: number,
+  tokenHash: string,
+  familyId: string = FAMILY_A,
+  replacedById: string | null = null,
+): Promise<void> {
+  await testPrisma.refreshToken.create({
+    data: { id, userId, familyId, tokenHash, expiresAt: EXPIRES_AT, replacedById },
+  });
+}
+
+interface TokenRow {
+  readonly id: string;
+  readonly userId: number;
+  readonly familyId: string;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+  readonly revokedAt: Date | null;
+  readonly replacedById: string | null;
+}
+
+async function readTokens(): Promise<TokenRow[]> {
+  return testPrisma.refreshToken.findMany({
+    select: {
+      id: true,
+      userId: true,
+      familyId: true,
+      tokenHash: true,
+      expiresAt: true,
+      revokedAt: true,
+      replacedById: true,
+    },
+    orderBy: { id: 'asc' },
+  });
+}
+
+function token(id: string, userId: number, tokenHash: string, overrides: Partial<TokenRow> = {}): TokenRow {
+  return { id, userId, familyId: FAMILY_A, tokenHash, expiresAt: EXPIRES_AT, revokedAt: null, replacedById: null, ...overrides };
+}
+
+interface EventRow {
+  readonly type: string;
+  readonly version: number;
+  readonly payload: unknown;
+  readonly occurredAt: Date;
+  readonly processedAt: Date | null;
+  readonly attempts: number;
+  readonly lastError: string | null;
+}
+
+async function readEvents(): Promise<EventRow[]> {
+  return testPrisma.outboxEvent.findMany({
+    select: { type: true, version: true, payload: true, occurredAt: true, processedAt: true, attempts: true, lastError: true },
+    orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+  });
+}
+
+function event(overrides: Partial<EventRow> = {}): EventRow {
+  return {
+    type: 'order.created',
+    version: 1,
+    payload: { orderId: 1 },
+    occurredAt: OCCURRED_AT,
+    processedAt: null,
+    attempts: 0,
+    lastError: null,
+    ...overrides,
+  };
+}
+
+async function readOrderKeys(): Promise<{ id: number; userId: number; idempotencyKey: string; requestHash: string }[]> {
+  return testPrisma.order.findMany({
+    select: { id: true, userId: true, idempotencyKey: true, requestHash: true },
+    orderBy: { id: 'asc' },
+  });
+}
+
+async function readUserIds(): Promise<number[]> {
+  const users = await testPrisma.user.findMany({ select: { id: true }, orderBy: { id: 'asc' } });
+  return users.map((user) => user.id);
+}
+
+interface ColumnRow {
+  readonly table: string;
+  readonly column: string;
+  readonly dataType: string;
+  readonly udtName: string;
+  readonly nullable: string;
+  readonly columnDefault: string | null;
+  readonly precision: number | null;
+}
+
+const tstz = { dataType: 'timestamp with time zone', udtName: 'timestamptz', precision: 6 } as const;
+const int4 = { dataType: 'integer', udtName: 'int4', precision: null } as const;
+const text = { dataType: 'text', udtName: 'text', precision: null } as const;
+const uuid = { dataType: 'uuid', udtName: 'uuid', precision: null } as const;
+const jsonb = { dataType: 'jsonb', udtName: 'jsonb', precision: null } as const;
+
+beforeEach(async () => {
+  await truncateAll();
+});
+
+afterAll(async () => {
+  await testPrisma.$disconnect();
+});
+
+// ---------------------------------------------------------------------------
+
+describe('migration №2: physical schema of outbox_events and refresh_tokens (pg_catalog)', () => {
+  it('columns have the spec types, nullability and defaults', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<ColumnRow[]>`
+      SELECT table_name::text AS "table", column_name::text AS "column", data_type::text AS "dataType",
+             udt_name::text AS "udtName", is_nullable::text AS nullable, column_default::text AS "columnDefault",
+             datetime_precision::int AS precision
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name::text IN ('outbox_events', 'refresh_tokens')
+      ORDER BY table_name::text COLLATE "C", column_name::text COLLATE "C"`;
+
+    // Assert
+    expect(rows).toEqual([
+      { table: 'outbox_events', column: 'attempts', ...int4, nullable: 'NO', columnDefault: '0' },
+      { table: 'outbox_events', column: 'id', ...uuid, nullable: 'NO', columnDefault: 'gen_random_uuid()' },
+      { table: 'outbox_events', column: 'last_error', ...text, nullable: 'YES', columnDefault: null },
+      { table: 'outbox_events', column: 'occurred_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
+      { table: 'outbox_events', column: 'payload', ...jsonb, nullable: 'NO', columnDefault: null },
+      { table: 'outbox_events', column: 'processed_at', ...tstz, nullable: 'YES', columnDefault: null },
+      { table: 'outbox_events', column: 'type', ...text, nullable: 'NO', columnDefault: null },
+      { table: 'outbox_events', column: 'version', ...int4, nullable: 'NO', columnDefault: '1' },
+      { table: 'refresh_tokens', column: 'created_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
+      { table: 'refresh_tokens', column: 'expires_at', ...tstz, nullable: 'NO', columnDefault: null },
+      { table: 'refresh_tokens', column: 'family_id', ...uuid, nullable: 'NO', columnDefault: null },
+      { table: 'refresh_tokens', column: 'id', ...uuid, nullable: 'NO', columnDefault: 'gen_random_uuid()' },
+      { table: 'refresh_tokens', column: 'replaced_by_id', ...uuid, nullable: 'YES', columnDefault: null },
+      { table: 'refresh_tokens', column: 'revoked_at', ...tstz, nullable: 'YES', columnDefault: null },
+      { table: 'refresh_tokens', column: 'token_hash', ...text, nullable: 'NO', columnDefault: null },
+      { table: 'refresh_tokens', column: 'user_id', ...int4, nullable: 'NO', columnDefault: null },
+    ]);
+  });
+
+  it('primary keys are (id) on both tables', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<{ table: string; name: string; columns: string }[]>`
+      SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
+             (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
+              FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum) AS columns
+      FROM pg_constraint c
+      JOIN pg_namespace n ON n.oid = c.connamespace
+      WHERE n.nspname = 'public' AND c.contype = 'p'
+        AND c.conrelid::regclass::text IN ('outbox_events', 'refresh_tokens')
+      ORDER BY c.conrelid::regclass::text COLLATE "C"`;
+
+    // Assert
+    expect(rows).toEqual([
+      { table: 'outbox_events', name: 'outbox_events_pkey', columns: 'id' },
+      { table: 'refresh_tokens', name: 'refresh_tokens_pkey', columns: 'id' },
+    ]);
+  });
+
+  it('FKs: refresh_tokens.user_id → users ON DELETE CASCADE, replaced_by_id → refresh_tokens ON DELETE SET NULL', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<
+      { name: string; table: string; columns: string; references: string; onDelete: string }[]
+    >`
+      SELECT c.conname::text AS name, c.conrelid::regclass::text AS "table",
+             (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
+              FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum) AS columns,
+             c.confrelid::regclass::text || '(' ||
+             (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
+              FROM unnest(c.confkey) WITH ORDINALITY AS k(attnum, ord)
+              JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.attnum) || ')' AS "references",
+             c.confdeltype::text AS "onDelete"
+      FROM pg_constraint c
+      JOIN pg_namespace n ON n.oid = c.connamespace
+      WHERE n.nspname = 'public' AND c.contype = 'f'
+        AND c.conrelid::regclass::text IN ('outbox_events', 'refresh_tokens')
+      ORDER BY c.conname COLLATE "C"`;
+
+    // Assert: outbox_events has no FKs (events outlive the rows they describe).
+    expect(rows).toEqual([
+      {
+        name: 'refresh_tokens_replaced_by_id_fkey',
+        table: 'refresh_tokens',
+        columns: 'replaced_by_id',
+        references: 'refresh_tokens(id)',
+        onDelete: 'n',
+      },
+      { name: 'refresh_tokens_user_id_fkey', table: 'refresh_tokens', columns: 'user_id', references: 'users(id)', onDelete: 'c' },
+    ]);
+  });
+
+  it('hand-written CHECK constraints: exactly type/version/attempts on outbox_events, none on refresh_tokens', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<{ table: string; name: string; definition: string }[]>`
+      SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name, pg_get_constraintdef(c.oid) AS definition
+      FROM pg_constraint c
+      JOIN pg_namespace n ON n.oid = c.connamespace
+      WHERE n.nspname = 'public' AND c.contype = 'c'
+        AND c.conrelid::regclass::text IN ('outbox_events', 'refresh_tokens')
+      ORDER BY c.conname COLLATE "C"`;
+
+    // Assert
+    expect(rows).toEqual([
+      { table: 'outbox_events', name: 'outbox_events_attempts_check', definition: 'CHECK ((attempts >= 0))' },
+      {
+        table: 'outbox_events',
+        name: 'outbox_events_type_check',
+        definition:
+          "CHECK ((type = ANY (ARRAY['order.created'::text, 'order.status_changed'::text, 'product.price_changed'::text])))",
+      },
+      { table: 'outbox_events', name: 'outbox_events_version_check', definition: 'CHECK ((version >= 1))' },
+    ]);
+  });
+
+  it('indexes: partial unprocessed index on outbox, UNIQUE token_hash, (user_id) and (family_id) on refresh_tokens', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<{ name: string; definition: string }[]>`
+      SELECT indexname::text AS name, indexdef AS definition
+      FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename::text IN ('outbox_events', 'refresh_tokens')
+      ORDER BY indexname::text COLLATE "C"`;
+
+    // Assert
+    expect(rows).toEqual([
+      { name: 'outbox_events_pkey', definition: 'CREATE UNIQUE INDEX outbox_events_pkey ON public.outbox_events USING btree (id)' },
+      {
+        name: 'outbox_events_unprocessed_idx',
+        definition:
+          'CREATE INDEX outbox_events_unprocessed_idx ON public.outbox_events USING btree (occurred_at, id) WHERE (processed_at IS NULL)',
+      },
+      {
+        name: 'refresh_tokens_family_id_idx',
+        definition: 'CREATE INDEX refresh_tokens_family_id_idx ON public.refresh_tokens USING btree (family_id)',
+      },
+      { name: 'refresh_tokens_pkey', definition: 'CREATE UNIQUE INDEX refresh_tokens_pkey ON public.refresh_tokens USING btree (id)' },
+      {
+        name: 'refresh_tokens_token_hash_key',
+        definition: 'CREATE UNIQUE INDEX refresh_tokens_token_hash_key ON public.refresh_tokens USING btree (token_hash)',
+      },
+      {
+        name: 'refresh_tokens_user_id_idx',
+        definition: 'CREATE INDEX refresh_tokens_user_id_idx ON public.refresh_tokens USING btree (user_id)',
+      },
+    ]);
+  });
+
+  it('the partial index predicate is exactly processed_at IS NULL (pg_index.indpred)', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<{ predicate: string | null; unique: boolean }[]>`
+      SELECT pg_get_expr(i.indpred, i.indrelid) AS predicate, i.indisunique AS "unique"
+      FROM pg_index i
+      JOIN pg_class c ON c.oid = i.indexrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'outbox_events_unprocessed_idx'`;
+
+    // Assert
+    expect(rows).toEqual([{ predicate: '(processed_at IS NULL)', unique: false }]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('outbox_events: defaults and payload', () => {
+  it('a row with only type and payload gets a v4 uuid, version 1, attempts 0, occurred_at now(), nothing processed', async () => {
+    // Arrange
+    const before = Date.now();
+
+    // Act
+    const created = await testPrisma.outboxEvent.create({ data: { type: 'order.created', payload: { orderId: 7 } } });
+
+    // Assert
+    const stored = await testPrisma.outboxEvent.findUniqueOrThrow({ where: { id: created.id } });
+    expect(stored.id).toMatch(UUID_V4);
+    expect(Math.abs(stored.occurredAt.getTime() - before)).toBeLessThanOrEqual(5000);
+    expect({ ...stored, id: 'checked', occurredAt: 'checked' }).toEqual({
+      id: 'checked',
+      type: 'order.created',
+      version: 1,
+      payload: { orderId: 7 },
+      occurredAt: 'checked',
+      processedAt: null,
+      attempts: 0,
+      lastError: null,
+    });
+  });
+
+  it('every inserted event gets its own id', async () => {
+    // Act
+    const first = await testPrisma.outboxEvent.create({ data: { type: 'order.created', payload: {} } });
+    const second = await testPrisma.outboxEvent.create({ data: { type: 'order.created', payload: {} } });
+
+    // Assert
+    expect(second.id).not.toBe(first.id);
+    const stored = await testPrisma.outboxEvent.findMany({ select: { id: true } });
+    expect(stored.map(({ id }) => id).toSorted()).toEqual([first.id, second.id].toSorted());
+  });
+
+  it('payload is jsonb: nested objects, arrays, unicode and large integers round-trip exactly', async () => {
+    // Arrange
+    const payload = {
+      orderId: INT4_MAX,
+      userId: 1,
+      totalMinor: 9007199254740991,
+      items: [{ productId: 1, quantity: 10000, unitPriceMinor: 0 }],
+      note: 'Клавиатура ⌨️ «Pro»',
+      nested: { empty: [], flag: true, nothing: null },
+    };
+
+    // Act
+    await testPrisma.outboxEvent.create({ data: { type: 'order.created', payload, occurredAt: OCCURRED_AT } });
+
+    // Assert
+    expect(await readEvents()).toEqual([event({ payload })]);
+  });
+});
+
+describe('outbox_events: CHECK constraints', () => {
+  it.each(EVENT_TYPES)('accepts type %s', async (type) => {
+    // Act
+    await testPrisma.outboxEvent.create({ data: { type, payload: { orderId: 1 }, occurredAt: OCCURRED_AT } });
+
+    // Assert
+    expect(await readEvents()).toEqual([event({ type })]);
+  });
+
+  it.each(['order.cancelled', 'ORDER.CREATED', 'order.created ', 'order_created', ''])(
+    'rejects type %j with outbox_events_type_check; table stays empty',
+    async (type) => {
+      // Act
+      const error = await captureDbError(testPrisma.outboxEvent.create({ data: { type, payload: { orderId: 1 } } }));
+
+      // Assert
+      expect(error).toEqual(checkViolation('outbox_events', 'outbox_events_type_check'));
+      expect(await readEvents()).toEqual([]);
+    },
+  );
+
+  it.each([1, 2, INT4_MAX])('accepts boundary version %i', async (version) => {
+    // Act
+    await testPrisma.outboxEvent.create({ data: { type: 'order.created', version, payload: { orderId: 1 }, occurredAt: OCCURRED_AT } });
+
+    // Assert
+    expect(await readEvents()).toEqual([event({ version })]);
+  });
+
+  it.each([0, -1])('rejects version %i with outbox_events_version_check; table stays empty', async (version) => {
+    // Act
+    const error = await captureDbError(
+      testPrisma.outboxEvent.create({ data: { type: 'order.created', version, payload: { orderId: 1 } } }),
+    );
+
+    // Assert
+    expect(error).toEqual(checkViolation('outbox_events', 'outbox_events_version_check'));
+    expect(await readEvents()).toEqual([]);
+  });
+
+  it.each([0, 1, INT4_MAX])('accepts boundary attempts %i', async (attempts) => {
+    // Act
+    await testPrisma.outboxEvent.create({ data: { type: 'order.created', attempts, payload: { orderId: 1 }, occurredAt: OCCURRED_AT } });
+
+    // Assert
+    expect(await readEvents()).toEqual([event({ attempts })]);
+  });
+
+  it('rejects attempts -1 with outbox_events_attempts_check; table stays empty', async () => {
+    // Act
+    const error = await captureDbError(
+      testPrisma.outboxEvent.create({ data: { type: 'order.created', attempts: -1, payload: { orderId: 1 } } }),
+    );
+
+    // Assert
+    expect(error).toEqual(checkViolation('outbox_events', 'outbox_events_attempts_check'));
+    expect(await readEvents()).toEqual([]);
+  });
+
+  it.each([
+    { change: { attempts: -1 }, constraint: 'outbox_events_attempts_check' },
+    { change: { version: 0 }, constraint: 'outbox_events_version_check' },
+    { change: { type: 'order.deleted' }, constraint: 'outbox_events_type_check' },
+  ])('rejects update to $change and keeps the original row', async ({ change, constraint }) => {
+    // Arrange
+    const created = await testPrisma.outboxEvent.create({
+      data: { type: 'order.created', version: 2, attempts: 3, payload: { orderId: 1 }, occurredAt: OCCURRED_AT },
+    });
+
+    // Act
+    const error = await captureDbError(testPrisma.outboxEvent.update({ where: { id: created.id }, data: change }));
+
+    // Assert
+    expect(error).toEqual(checkViolation('outbox_events', constraint));
+    expect(await readEvents()).toEqual([event({ version: 2, attempts: 3 })]);
+  });
+
+  it('accepts the worker update: attempts back to 0 boundary, processed_at and last_error set', async () => {
+    // Arrange
+    const created = await testPrisma.outboxEvent.create({
+      data: { type: 'order.created', attempts: 3, payload: { orderId: 1 }, occurredAt: OCCURRED_AT },
+    });
+    const processedAt = new Date('2026-12-09T10:00:05.000Z');
+
+    // Act
+    await testPrisma.outboxEvent.update({
+      where: { id: created.id },
+      data: { attempts: 0, processedAt, lastError: 'timeout' },
+    });
+
+    // Assert
+    expect(await readEvents()).toEqual([event({ attempts: 0, processedAt, lastError: 'timeout' })]);
+  });
+
+  it.each([
+    { column: 'type', insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (payload) VALUES ('{}'::jsonb)` },
+    { column: 'payload', insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (type) VALUES ('order.created')` },
+    {
+      column: 'version',
+      insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (type, payload, version) VALUES ('order.created', '{}'::jsonb, NULL)`,
+    },
+    {
+      column: 'attempts',
+      insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (type, payload, attempts) VALUES ('order.created', '{}'::jsonb, NULL)`,
+    },
+    {
+      column: 'occurred_at',
+      insert: () =>
+        testPrisma.$executeRaw`INSERT INTO outbox_events (type, payload, occurred_at) VALUES ('order.created', '{}'::jsonb, NULL)`,
+    },
+  ])('rejects NULL $column (NOT NULL, not only a default); table stays empty', async ({ column, insert }) => {
+    // Act
+    const error = await captureDbError(insert());
+
+    // Assert
+    expect(error).toEqual(rawNotNullViolation('outbox_events', column));
+    expect(await readEvents()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
+  it('a token gets a v4 uuid, created_at now(), not revoked and not replaced by default', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const before = Date.now();
+
+    // Act
+    const created = await testPrisma.refreshToken.create({
+      data: { userId, familyId: FAMILY_A, tokenHash: 'hash-1', expiresAt: EXPIRES_AT },
+    });
+
+    // Assert
+    const stored = await testPrisma.refreshToken.findUniqueOrThrow({ where: { id: created.id } });
+    expect(stored.id).toMatch(UUID_V4);
+    expect(Math.abs(stored.createdAt.getTime() - before)).toBeLessThanOrEqual(5000);
+    expect({ ...stored, id: 'checked', createdAt: 'checked' }).toEqual({
+      id: 'checked',
+      userId,
+      familyId: FAMILY_A,
+      tokenHash: 'hash-1',
+      expiresAt: EXPIRES_AT,
+      createdAt: 'checked',
+      revokedAt: null,
+      replacedById: null,
+    });
+  });
+
+  it('rejects a duplicate token_hash with refresh_tokens_token_hash_key, even for another user and family', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+    const boris = await createUser('boris@example.com');
+    await createToken(TOKEN_A, anna, 'same-hash');
+
+    // Act
+    const error = await captureDbError(createToken(TOKEN_B, boris, 'same-hash', FAMILY_B));
+
+    // Assert
+    expect(error).toEqual(uniqueViolation('refresh_tokens_token_hash_key'));
+    expect(await readTokens()).toEqual([token(TOKEN_A, anna, 'same-hash')]);
+  });
+
+  it('accepts different token hashes in one family of one user', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+
+    // Act
+    await createToken(TOKEN_A, anna, 'hash-a');
+    await createToken(TOKEN_B, anna, 'hash-b');
+
+    // Assert
+    expect(await readTokens()).toEqual([token(TOKEN_A, anna, 'hash-a'), token(TOKEN_B, anna, 'hash-b')]);
+  });
+
+  it('token_hash uniqueness is exact text: hashes differing only in case are distinct', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+
+    // Act
+    await createToken(TOKEN_A, anna, 'abcdef');
+    await createToken(TOKEN_B, anna, 'ABCDEF');
+
+    // Assert
+    expect(await readTokens()).toEqual([token(TOKEN_A, anna, 'abcdef'), token(TOKEN_B, anna, 'ABCDEF')]);
+  });
+
+  it.each([0, -1, 2, INT4_MAX])('rejects a token for non-existent user id %i; tokens stay empty', async (userId) => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+
+    // Act
+    const error = await captureDbError(createToken(TOKEN_A, userId, 'hash-a'));
+
+    // Assert
+    expect(error).toEqual(foreignKeyViolation('refresh_tokens', 'refresh_tokens_user_id_fkey'));
+    expect(await readTokens()).toEqual([]);
+    expect(await readUserIds()).toEqual([anna]);
+  });
+
+  it('rejects replaced_by_id pointing at a non-existent token', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+
+    // Act
+    const error = await captureDbError(createToken(TOKEN_A, anna, 'hash-a', FAMILY_A, MISSING_UUID));
+
+    // Assert
+    expect(error).toEqual(foreignKeyViolation('refresh_tokens', 'refresh_tokens_replaced_by_id_fkey'));
+    expect(await readTokens()).toEqual([]);
+  });
+
+  it('rotation link: replaced_by_id may point at the next token of the family', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+    const revokedAt = new Date('2026-12-10T10:00:00.000Z');
+    await createToken(TOKEN_B, anna, 'hash-b');
+
+    // Act
+    await testPrisma.refreshToken.create({
+      data: { id: TOKEN_A, userId: anna, familyId: FAMILY_A, tokenHash: 'hash-a', expiresAt: EXPIRES_AT, revokedAt, replacedById: TOKEN_B },
+    });
+
+    // Assert
+    expect(await readTokens()).toEqual([
+      token(TOKEN_A, anna, 'hash-a', { revokedAt, replacedById: TOKEN_B }),
+      token(TOKEN_B, anna, 'hash-b'),
+    ]);
+  });
+
+  it('deleting the replacement token sets replaced_by_id of its predecessor to NULL (ON DELETE SET NULL)', async () => {
+    // Arrange: A → B in family A, C is unrelated.
+    const anna = await createUser('anna@example.com');
+    await createToken(TOKEN_B, anna, 'hash-b');
+    await createToken(TOKEN_A, anna, 'hash-a', FAMILY_A, TOKEN_B);
+    await createToken(TOKEN_C, anna, 'hash-c', FAMILY_B);
+
+    // Act
+    await testPrisma.refreshToken.delete({ where: { id: TOKEN_B } });
+
+    // Assert
+    expect(await readTokens()).toEqual([
+      token(TOKEN_A, anna, 'hash-a'),
+      token(TOKEN_C, anna, 'hash-c', { familyId: FAMILY_B }),
+    ]);
+  });
+
+  it('deleting a user cascades to all of their tokens (incl. a rotation chain), not to other users', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+    const boris = await createUser('boris@example.com');
+    await createToken(TOKEN_B, anna, 'hash-b');
+    await createToken(TOKEN_A, anna, 'hash-a', FAMILY_A, TOKEN_B);
+    await createToken(TOKEN_C, boris, 'hash-c', FAMILY_B);
+
+    // Act
+    await testPrisma.user.delete({ where: { id: anna } });
+
+    // Assert
+    expect(await readTokens()).toEqual([token(TOKEN_C, boris, 'hash-c', { familyId: FAMILY_B })]);
+    expect(await readUserIds()).toEqual([boris]);
+  });
+
+  it('a user with orders still cannot be deleted; their tokens survive the rolled-back cascade', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+    await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-1', requestHash: 'hash' } });
+    await createToken(TOKEN_A, anna, 'hash-a');
+
+    // Act
+    const error = await captureDbError(testPrisma.user.delete({ where: { id: anna } }));
+
+    // Assert
+    expect(error).toEqual(restrictViolation('users', 'orders_user_id_fkey', 'orders'));
+    expect(await readUserIds()).toEqual([anna]);
+    expect(await readTokens()).toEqual([token(TOKEN_A, anna, 'hash-a')]);
+  });
+
+  it.each([
+    {
+      column: 'user_id',
+      insert: () =>
+        testPrisma.$executeRaw`INSERT INTO refresh_tokens (family_id, token_hash, expires_at) VALUES (${FAMILY_A}::uuid, 'h', now())`,
+    },
+    {
+      column: 'family_id',
+      insert: (userId: number) =>
+        testPrisma.$executeRaw`INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (${userId}, 'h', now())`,
+    },
+    {
+      column: 'token_hash',
+      insert: (userId: number) =>
+        testPrisma.$executeRaw`INSERT INTO refresh_tokens (user_id, family_id, expires_at) VALUES (${userId}, ${FAMILY_A}::uuid, now())`,
+    },
+    {
+      column: 'expires_at',
+      insert: (userId: number) =>
+        testPrisma.$executeRaw`INSERT INTO refresh_tokens (user_id, family_id, token_hash) VALUES (${userId}, ${FAMILY_A}::uuid, 'h')`,
+    },
+  ])('rejects a token without $column (NOT NULL); tokens stay empty', async ({ column, insert }) => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+
+    // Act
+    const error = await captureDbError(insert(anna));
+
+    // Assert
+    expect(error).toEqual(rawNotNullViolation('refresh_tokens', column));
+    expect(await readTokens()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
+  it('rejects the same key twice for one user (whatever the request hash) with orders_user_id_idempotency_key_key', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+    const original = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-1', requestHash: 'hash-1' } });
+
+    // Act
+    const error = await captureDbError(
+      testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-1', requestHash: 'hash-2' } }),
+    );
+
+    // Assert
+    expect(error).toEqual(uniqueViolation('orders_user_id_idempotency_key_key'));
+    expect(await readOrderKeys()).toEqual([{ id: original.id, userId: anna, idempotencyKey: 'key-1', requestHash: 'hash-1' }]);
+  });
+
+  it('accepts the same key for another user', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+    const boris = await createUser('boris@example.com');
+    const first = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-1', requestHash: 'hash-1' } });
+
+    // Act
+    const second = await testPrisma.order.create({ data: { userId: boris, idempotencyKey: 'key-1', requestHash: 'hash-1' } });
+
+    // Assert
+    expect(await readOrderKeys()).toEqual([
+      { id: first.id, userId: anna, idempotencyKey: 'key-1', requestHash: 'hash-1' },
+      { id: second.id, userId: boris, idempotencyKey: 'key-1', requestHash: 'hash-1' },
+    ]);
+  });
+
+  it('accepts different keys for one user, including keys differing only in case', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+
+    // Act
+    const lower = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-1', requestHash: 'h' } });
+    const upper = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'KEY-1', requestHash: 'h' } });
+    const other = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-2', requestHash: 'h' } });
+
+    // Assert
+    expect(await readOrderKeys()).toEqual([
+      { id: lower.id, userId: anna, idempotencyKey: 'key-1', requestHash: 'h' },
+      { id: upper.id, userId: anna, idempotencyKey: 'KEY-1', requestHash: 'h' },
+      { id: other.id, userId: anna, idempotencyKey: 'key-2', requestHash: 'h' },
+    ]);
+  });
+
+  it('rejects an update that makes two orders of one user share a key; both orders keep their keys', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+    const first = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-1', requestHash: 'h1' } });
+    const second = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-2', requestHash: 'h2' } });
+
+    // Act
+    const error = await captureDbError(testPrisma.order.update({ where: { id: second.id }, data: { idempotencyKey: 'key-1' } }));
+
+    // Assert
+    expect(error).toEqual(uniqueViolation('orders_user_id_idempotency_key_key'));
+    expect(await readOrderKeys()).toEqual([
+      { id: first.id, userId: anna, idempotencyKey: 'key-1', requestHash: 'h1' },
+      { id: second.id, userId: anna, idempotencyKey: 'key-2', requestHash: 'h2' },
+    ]);
+  });
+
+  it('the composite key is reachable through Prisma as findUnique({ userId_idempotencyKey })', async () => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+    const boris = await createUser('boris@example.com');
+    await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-1', requestHash: 'anna-hash' } });
+    const borisOrder = await testPrisma.order.create({ data: { userId: boris, idempotencyKey: 'key-1', requestHash: 'boris-hash' } });
+
+    // Act
+    const found = await testPrisma.order.findUnique({
+      where: { userId_idempotencyKey: { userId: boris, idempotencyKey: 'key-1' } },
+      select: { id: true, requestHash: true, status: true },
+    });
+
+    // Assert
+    expect(found).toEqual({ id: borisOrder.id, requestHash: 'boris-hash', status: OrderStatus.CREATED });
+  });
+
+  it.each([
+    {
+      table: 'orders',
+      column: 'idempotency_key',
+      insert: (userId: number) =>
+        testPrisma.$executeRaw`INSERT INTO orders (user_id, request_hash, updated_at) VALUES (${userId}, 'h', now())`,
+    },
+    {
+      table: 'orders',
+      column: 'request_hash',
+      insert: (userId: number) =>
+        testPrisma.$executeRaw`INSERT INTO orders (user_id, idempotency_key, updated_at) VALUES (${userId}, 'k', now())`,
+    },
+    {
+      table: 'users',
+      column: 'password_hash',
+      insert: () => testPrisma.$executeRaw`INSERT INTO users (email, name) VALUES ('boris@example.com', 'Борис')`,
+    },
+  ])('rejects a row without $column in $table (NOT NULL); nothing is written', async ({ table, column, insert }) => {
+    // Arrange
+    const anna = await createUser('anna@example.com');
+
+    // Act
+    const error = await captureDbError(insert(anna));
+
+    // Assert
+    expect(error).toEqual(rawNotNullViolation(table, column));
+    expect(await readUserIds()).toEqual([anna]);
+    expect(await readOrderKeys()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('@orders/database/testing: truncateAll', () => {
+  it('empties all 7 tables and restarts identities at 1', async () => {
+    // Arrange: one row in every table, sequences advanced.
+    const anna = await createUser('anna@example.com');
+    await createUser('boris@example.com');
+    const product = await testPrisma.product.create({ data: { name: 'Мышь', priceMinor: 199000 } });
+    await testPrisma.order.create({
+      data: {
+        userId: anna,
+        idempotencyKey: 'key-1',
+        requestHash: 'h',
+        items: { create: [{ productId: product.id, quantity: 1, unitPriceMinor: 199000 }] },
+        statusHistory: { create: [{ toStatus: OrderStatus.CREATED }] },
+      },
+    });
+    await createToken(TOKEN_A, anna, 'hash-a');
+    await testPrisma.outboxEvent.create({ data: { type: 'order.created', payload: { orderId: 1 } } });
+
+    // Act
+    await truncateAll();
+
+    // Assert
+    const counts = await testPrisma.$queryRaw<{ table: string; rows: bigint }[]>`
+      SELECT 'users' AS "table", count(*) AS rows FROM users
+      UNION ALL SELECT 'products', count(*) FROM products
+      UNION ALL SELECT 'orders', count(*) FROM orders
+      UNION ALL SELECT 'order_items', count(*) FROM order_items
+      UNION ALL SELECT 'order_status_history', count(*) FROM order_status_history
+      UNION ALL SELECT 'outbox_events', count(*) FROM outbox_events
+      UNION ALL SELECT 'refresh_tokens', count(*) FROM refresh_tokens`;
+    expect(counts).toEqual([
+      { table: 'users', rows: 0n },
+      { table: 'products', rows: 0n },
+      { table: 'orders', rows: 0n },
+      { table: 'order_items', rows: 0n },
+      { table: 'order_status_history', rows: 0n },
+      { table: 'outbox_events', rows: 0n },
+      { table: 'refresh_tokens', rows: 0n },
+    ]);
+    expect(await createUser('again@example.com')).toBe(1);
+  });
+
+  it('covers every table of the live schema, so a table added later cannot be forgotten', async () => {
+    // Arrange: rows in the tables without a serial id too (their rows would survive a stale TRUNCATE list).
+    const anna = await createUser('anna@example.com');
+    await createToken(TOKEN_A, anna, 'hash-a');
+    await testPrisma.outboxEvent.create({ data: { type: 'order.created', payload: {} } });
+
+    // Act
+    await truncateAll();
+
+    // Assert: every public base table except _prisma_migrations, read from the catalog, is empty.
+    const tables = await testPrisma.$queryRaw<{ name: string }[]>`
+      SELECT table_name::text AS name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name::text <> '_prisma_migrations'
+      ORDER BY table_name::text COLLATE "C"`;
+    const counts = await Promise.all(
+      tables.map(async ({ name }) => {
+        const rows = await testPrisma.$queryRawUnsafe<{ rows: bigint }[]>(`SELECT count(*) AS rows FROM "${name}"`);
+        return { table: name, rows: rows[0]?.rows };
+      }),
+    );
+    expect(counts).toEqual([
+      { table: 'order_items', rows: 0n },
+      { table: 'order_status_history', rows: 0n },
+      { table: 'orders', rows: 0n },
+      { table: 'outbox_events', rows: 0n },
+      { table: 'products', rows: 0n },
+      { table: 'refresh_tokens', rows: 0n },
+      { table: 'users', rows: 0n },
+    ]);
+  });
+});
+
+describe('@orders/database/testing: package export (consumer seam)', () => {
+  it('the testing entry exports exactly the documented runtime API', async () => {
+    // Act
+    const entry = await import('../src/testing/index.ts');
+
+    // Assert (DbErrorInfo is a type and has no runtime key)
+    expect(Object.keys(entry).toSorted()).toEqual([
+      'captureRejection',
+      'prepareTestDatabase',
+      'testDatabaseUrl',
+      'testPrisma',
+      'toDbErrorInfo',
+      'truncateAll',
+    ]);
+  });
+
+  it('package "exports": testing → src/testing/index.ts, testing/prepare → src/testing/prepare.ts; other internals are not exported', () => {
+    // Arrange: Node's own resolver via package self-reference.
+    const script = `
+      const resolve = (specifier) => {
+        try { return import.meta.resolve(specifier); } catch (error) { return error.code; }
+      };
+      console.log(JSON.stringify([
+        resolve('@orders/database/testing'),
+        resolve('@orders/database/testing/prepare'),
+        resolve('@orders/database'),
+        resolve('@orders/database/testing/db-guard.ts'),
+        resolve('@orders/database/testing/truncate.ts'),
+        resolve('@orders/database/src/testing/index.ts'),
+        resolve('@orders/database/src/testing/prepare.ts'),
+      ]));`;
+
+    // Act
+    const run = runNode(['--input-type=module', '--eval', script]);
+
+    // Assert
+    expect(run.status, run.output).toBe(0);
+    const resolved: unknown = JSON.parse(run.output.trim().split('\n')[0] ?? '');
+    expect(resolved).toEqual([
+      new URL('../src/testing/index.ts', import.meta.url).href,
+      new URL('../src/testing/prepare.ts', import.meta.url).href,
+      new URL('../src/index.ts', import.meta.url).href,
+      'ERR_PACKAGE_PATH_NOT_EXPORTED',
+      'ERR_PACKAGE_PATH_NOT_EXPORTED',
+      'ERR_PACKAGE_PATH_NOT_EXPORTED',
+      'ERR_PACKAGE_PATH_NOT_EXPORTED',
+    ]);
+  });
+
+  it('a fresh consumer process imports @orders/database/testing by name, is on orders_test and has DATABASE_URL redirected', () => {
+    // Arrange: the child starts with DATABASE_URL from .env (dev DB), like any consumer before importing.
+    const script = `
+      const testing = await import('@orders/database/testing');
+      const rows = await testing.testPrisma.$queryRaw\`SELECT current_database()::text AS db\`;
+      console.log(JSON.stringify({
+        keys: Object.keys(testing).sort(),
+        rows,
+        databaseUrlIsTestUrl: process.env.DATABASE_URL === testing.testDatabaseUrl,
+      }));
+      await testing.testPrisma.$disconnect();`;
+
+    // Act
+    const run = runTsxAsConsumer(['--input-type=module', '--eval', script]);
+
+    // Assert
+    expect(run.status, run.output).toBe(0);
+    const reported: unknown = JSON.parse(run.output.trim().split('\n')[0] ?? '');
+    expect(reported).toEqual({
+      keys: ['captureRejection', 'prepareTestDatabase', 'testDatabaseUrl', 'testPrisma', 'toDbErrorInfo', 'truncateAll'],
+      rows: [{ db: 'orders_test' }],
+      databaseUrlIsTestUrl: true,
+    });
+  });
+});
+
+describe('@orders/database/testing: prepareTestDatabase', () => {
+  it('@orders/database/testing/prepare loads without the generated Prisma client (usable before prisma generate)', () => {
+    // Arrange: a Node resolve hook makes any import of the generated client fail loudly in the child.
+    const script = `
+      import { registerHooks } from 'node:module';
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier.includes('generated/prisma')) {
+            throw new Error('generated client imported: ' + specifier);
+          }
+          return nextResolve(specifier, context);
+        },
+      });
+      const prepare = await import('@orders/database/testing/prepare');
+      console.log(JSON.stringify({ keys: Object.keys(prepare).sort(), type: typeof prepare.prepareTestDatabase }));`;
+
+    // Act
+    const run = runNode(['--input-type=module', '--eval', script]);
+
+    // Assert
+    expect(run.status, run.output).toBe(0);
+    const reported: unknown = JSON.parse(run.output.trim().split('\n')[0] ?? '');
+    expect(reported).toEqual({ keys: ['prepareTestDatabase'], type: 'function' });
+  });
+
+  it('refuses end-to-end when DATABASE_URL has the same database name as TEST_DATABASE_URL; no Prisma command runs', () => {
+    // Arrange: runTsx gives the child DATABASE_URL = TEST_DATABASE_URL (…/orders_test), so the dev URL snapshot
+    // in test-env.ts is the test database itself.
+    const script = `
+      const { prepareTestDatabase } = await import('@orders/database/testing/prepare');
+      try {
+        await prepareTestDatabase();
+        console.log(JSON.stringify({ outcome: 'prepared' }));
+      } catch (error) {
+        console.log(JSON.stringify({ outcome: 'refused', name: error.name, message: error.message }));
+      }`;
+
+    // Act
+    const run = runTsx(['--input-type=module', '--eval', script]);
+
+    // Assert
+    expect(run.status, run.output).toBe(0);
+    const reported: unknown = JSON.parse(run.output.trim().split('\n')[0] ?? '');
+    expect(reported).toEqual({
+      outcome: 'refused',
+      name: 'UnsafeTestDatabaseError',
+      message: 'TEST_DATABASE_URL and DATABASE_URL point at the same database name "orders_test"',
+    });
+    // prisma generate / migrate deploy (stdio inherited) would print these banners.
+    expect(run.output).not.toContain('Prisma schema loaded');
+    expect(run.output).not.toContain('Loaded Prisma config');
+  });
+
+  it('works after the testing entry redirected DATABASE_URL, applies nothing destructive and leaves data intact', async () => {
+    // Arrange: this worker already imported the entry, so process.env.DATABASE_URL === TEST_DATABASE_URL here.
+    expect(process.env['DATABASE_URL']).toBe(testDatabaseUrl);
+    const anna = await createUser('anna@example.com');
+    await createToken(TOKEN_A, anna, 'hash-a');
+
+    // Act
+    await prepareTestDatabase();
+
+    // Assert
+    expect(await readUserIds()).toEqual([anna]);
+    expect(await readTokens()).toEqual([token(TOKEN_A, anna, 'hash-a')]);
+    const status = runPrismaCli(['migrate', 'status']);
+    expect(status.status, status.output).toBe(0);
+    expect(status.output).toContain('Database schema is up to date!');
+  });
+
+  it('refuses a TEST_DATABASE_URL whose database name does not end with _test, before connecting', async () => {
+    // Arrange
+    const unsafeUrl = new URL(testDatabaseUrl);
+    unsafeUrl.pathname = '/orders';
+    process.env['TEST_DATABASE_URL'] = unsafeUrl.href;
+
+    try {
+      // Act
+      const error = await captureRejection(prepareTestDatabase());
+
+      // Assert
+      expect(error).toBeInstanceOf(UnsafeTestDatabaseError);
+      expect(error).toHaveProperty(
+        'message',
+        'TEST_DATABASE_URL points at database "orders", whose name does not end with "_test"',
+      );
+    } finally {
+      process.env['TEST_DATABASE_URL'] = testDatabaseUrl;
+    }
+  });
+
+  it('refuses when TEST_DATABASE_URL is not set', async () => {
+    // Arrange
+    delete process.env['TEST_DATABASE_URL'];
+
+    try {
+      // Act
+      const error = await captureRejection(prepareTestDatabase());
+
+      // Assert
+      expect(error).toEqual(new Error('TEST_DATABASE_URL is not set (expected in packages/database/.env)'));
+    } finally {
+      process.env['TEST_DATABASE_URL'] = testDatabaseUrl;
+    }
+  });
+});
+
+describe('@orders/database/testing: captureRejection and toDbErrorInfo', () => {
+  it('captureRejection returns the rejection reason', async () => {
+    // Arrange
+    const reason = new RangeError('boom');
+
+    // Act
+    const captured = await captureRejection(Promise.reject(reason));
+
+    // Assert
+    expect(captured).toBe(reason);
+  });
+
+  it('captureRejection fails when the operation resolves', async () => {
+    // Act
+    const error = await captureRejection(captureRejection(Promise.resolve(42)));
+
+    // Assert
+    expect(error).toEqual(new Error('Expected the operation to be rejected, but it succeeded'));
+  });
+
+  it('toDbErrorInfo refuses anything that is not a PrismaClientKnownRequestError and keeps it as cause', () => {
+    // Arrange
+    const notPrisma = new TypeError('not a db error');
+
+    // Act
+    const thrown = ((): unknown => {
+      try {
+        return toDbErrorInfo(notPrisma);
+      } catch (error: unknown) {
+        return error;
+      }
+    })();
+
+    // Assert
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).toHaveProperty('message', 'Expected a PrismaClientKnownRequestError');
+    expect(thrown).toHaveProperty('cause', notPrisma);
+  });
+});

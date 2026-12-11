@@ -1,0 +1,15 @@
+import { NotFoundError } from '../../shared/errors.ts';
+import { findStatusHistory } from './status-history-reader.ts';
+import type { Deps, GetOrderStatusHistoryByIdInput, StatusHistoryEntry } from '../../types.ts';
+
+/** Back-office read: the history of any user's order. */
+export async function getOrderStatusHistoryById(
+  deps: Deps,
+  input: GetOrderStatusHistoryByIdInput,
+): Promise<readonly StatusHistoryEntry[]> {
+  const order = await deps.prisma.order.findUnique({ where: { id: input.orderId }, select: { id: true } });
+  if (order === null) {
+    throw new NotFoundError('order');
+  }
+  return findStatusHistory(deps.prisma, order.id);
+}

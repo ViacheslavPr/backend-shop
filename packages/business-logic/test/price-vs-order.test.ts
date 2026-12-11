@@ -1,0 +1,100 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { testPrisma, truncateAll } from '@orders/database/testing';
+import { createOrder, updateProductPrice } from '../src/index.ts';
+import {
+  outboxRows,
+  pendingEvent,
+  productRows,
+  seedProducts,
+  settlesWithin,
+  waitForLockWaiters,
+  withOutboxEventTypeBlocked,
+} from './support/helpers.ts';
+import { insertUser, itemRows } from './support/order-helpers.ts';
+
+// ---------------------------------------------------------------------------
+// FW6: updateProductPrice serializes price changes with a row lock that must not conflict with the
+// FOR KEY SHARE lock the order_items → products FK check takes (FOR NO KEY UPDATE, not FOR UPDATE).
+// A price change in flight therefore never blocks a concurrent createOrder on the same product.
+// ---------------------------------------------------------------------------
+
+const deps = { prisma: testPrisma };
+
+const KEYBOARD = { id: 1, name: 'Keyboard', priceMinor: 499_000 } as const;
+const NEW_PRICE = 549_000;
+
+/** Generous: an unblocked createOrder takes milliseconds; a blocked one never finishes while the price tx is open. */
+const UNBLOCKED_WITHIN_MS = 5_000;
+
+beforeEach(async () => {
+  await truncateAll();
+});
+
+afterAll(async () => {
+  await testPrisma.$disconnect();
+});
+
+describe('updateProductPrice ↔ createOrder on the same product', () => {
+  it('createOrder completes at the committed price while a price change of that product holds its lock', async () => {
+    // Arrange
+    await seedProducts([KEYBOARD]);
+    const anna = await insertUser('anna@example.com', 'Anna');
+
+    // Act: the price change locks and updates the product, then stays open (its outbox insert is held);
+    // meanwhile an order for the same product is placed.
+    const { orderOutcome, order, priceChange } = await withOutboxEventTypeBlocked('product.price_changed', async () => {
+      const inFlight = Promise.allSettled([updateProductPrice(deps, { productId: KEYBOARD.id, priceMinor: NEW_PRICE })]);
+      await waitForLockWaiters(1);
+      const placing = createOrder(deps, {
+        userId: anna,
+        idempotencyKey: 'key-1',
+        items: [{ productId: KEYBOARD.id, quantity: 2 }],
+      });
+      const outcome = await settlesWithin(placing, UNBLOCKED_WITHIN_MS);
+      return { orderOutcome: outcome, order: Promise.allSettled([placing]), priceChange: inFlight };
+    });
+    const [placed] = await order;
+    const [changed] = await priceChange;
+
+    // Assert: the order did not wait for the price change and used the price committed before it
+    expect(orderOutcome).toBe('settled');
+    expect(placed).toEqual({
+      status: 'fulfilled',
+      value: {
+        replayed: false,
+        order: {
+          id: 1,
+          userId: anna,
+          status: 'CREATED',
+          createdAt: expect.any(Date),
+          items: [{ productId: KEYBOARD.id, quantity: 2, unitPriceMinor: KEYBOARD.priceMinor }],
+          totalMinor: 998_000,
+        },
+      },
+    });
+    expect(changed).toEqual({
+      status: 'fulfilled',
+      value: { ...KEYBOARD, priceMinor: NEW_PRICE, createdAt: expect.any(Date), updatedAt: expect.any(Date) },
+    });
+    expect(await itemRows()).toEqual([
+      { orderId: 1, productId: KEYBOARD.id, quantity: 2, unitPriceMinor: KEYBOARD.priceMinor },
+    ]);
+    expect((await productRows()).map(({ id, priceMinor }) => ({ id, priceMinor }))).toEqual([
+      { id: KEYBOARD.id, priceMinor: NEW_PRICE },
+    ]);
+    const events = await outboxRows();
+    expect([...events].sort((a, b) => a.type.localeCompare(b.type))).toEqual([
+      pendingEvent('order.created', {
+        orderId: 1,
+        userId: anna,
+        totalMinor: 998_000,
+        items: [{ productId: KEYBOARD.id, quantity: 2, unitPriceMinor: KEYBOARD.priceMinor }],
+      }),
+      pendingEvent('product.price_changed', {
+        productId: KEYBOARD.id,
+        oldPriceMinor: KEYBOARD.priceMinor,
+        newPriceMinor: NEW_PRICE,
+      }),
+    ]);
+  });
+});

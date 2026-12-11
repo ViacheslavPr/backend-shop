@@ -1,0 +1,47 @@
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { registerUser, revokeRefreshToken, rotateRefreshToken, verifyCredentials } from '@orders/business-logic';
+import { LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest } from '@orders/contracts';
+import type { TokenResponse } from '@orders/contracts';
+import { CREATED, NO_CONTENT, parseRequest } from '@orders/http-kit';
+import type { AppDeps } from '../types.ts';
+import { signAccessToken } from '../auth/access-token.ts';
+import { issueTokens } from '../auth/issue-tokens.ts';
+import { toTokenResponse } from '../auth/token-response.ts';
+
+async function register(deps: AppDeps, request: FastifyRequest, reply: FastifyReply): Promise<TokenResponse> {
+  const input = parseRequest(RegisterRequest, request.body);
+  const user = await registerUser(deps, input);
+  const tokens = await issueTokens(deps, user.id);
+  reply.code(CREATED);
+  return tokens;
+}
+
+async function login(deps: AppDeps, request: FastifyRequest): Promise<TokenResponse> {
+  const input = parseRequest(LoginRequest, request.body);
+  const { userId } = await verifyCredentials(deps, input);
+  return issueTokens(deps, userId);
+}
+
+// The rotated token keeps its family's expiry, so refreshExpiresAt never moves forward.
+async function refresh(deps: AppDeps, request: FastifyRequest): Promise<TokenResponse> {
+  const { refreshToken } = parseRequest(RefreshRequest, request.body);
+  const now = deps.now();
+  const rotated = await rotateRefreshToken(deps, { refreshToken, now });
+  const accessToken = await signAccessToken(deps.jwtSecret, { userId: rotated.userId, now });
+  return toTokenResponse({ accessToken, refreshToken: rotated.refreshToken, refreshExpiresAt: rotated.expiresAt });
+}
+
+async function logout(deps: AppDeps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+  const { refreshToken } = parseRequest(LogoutRequest, request.body);
+  await revokeRefreshToken(deps, { refreshToken, now: deps.now() });
+  return reply.code(NO_CONTENT).send();
+}
+
+export function authRoutes(deps: AppDeps): FastifyPluginAsync {
+  return async (app) => {
+    app.post('/auth/register', async (request, reply) => register(deps, request, reply));
+    app.post('/auth/login', async (request) => login(deps, request));
+    app.post('/auth/refresh', async (request) => refresh(deps, request));
+    app.post('/auth/logout', async (request, reply) => logout(deps, request, reply));
+  };
+}

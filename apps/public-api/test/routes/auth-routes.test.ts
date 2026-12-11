@@ -1,0 +1,514 @@
+import { createHash } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { LightMyRequestResponse } from 'fastify';
+import { REFRESH_TOKEN_TTL_MS } from '@orders/business-logic';
+import { ProblemDetails, TokenResponse } from '@orders/contracts';
+import { truncateAll } from '@orders/database/testing';
+import { verifyAccessToken } from '../../src/auth/access-token.ts';
+import { bodyOf, expectProblem } from '@orders/http-kit/testing';
+import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../support/build-test-app.ts';
+
+const PASSWORD = 'correct horse battery';
+const EMAIL = 'anna@example.com';
+const REJECTED_PASSWORD = 'secret-1234';
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const FAMILY_EXPIRES_AT = new Date(TEST_NOW.getTime() + REFRESH_TOKEN_TTL_MS);
+
+let currentNow = TEST_NOW;
+const testApp = buildTestApp({ now: () => currentNow });
+const { app, prisma, rawLines } = testApp;
+
+interface Credentials {
+  readonly email: string;
+  readonly name: string;
+  readonly password: string;
+}
+
+const ANNA: Credentials = { email: EMAIL, name: 'Anna', password: PASSWORD };
+
+async function postJson(url: string, payload: unknown): Promise<LightMyRequestResponse> {
+  return app.inject({ method: 'POST', url, payload: JSON.stringify(payload), headers: { 'content-type': 'application/json' } });
+}
+
+async function register(credentials: Credentials = ANNA): Promise<LightMyRequestResponse> {
+  return postJson('/auth/register', credentials);
+}
+
+async function login(email: string, password: string): Promise<LightMyRequestResponse> {
+  return postJson('/auth/login', { email, password });
+}
+
+async function refresh(refreshToken: string): Promise<LightMyRequestResponse> {
+  return postJson('/auth/refresh', { refreshToken });
+}
+
+async function logout(refreshToken: string): Promise<LightMyRequestResponse> {
+  return postJson('/auth/logout', { refreshToken });
+}
+
+function tokensOf(response: LightMyRequestResponse): TokenResponse {
+  expect(response.statusCode).toBeLessThan(300);
+  return TokenResponse.parse(bodyOf(response));
+}
+
+async function registerAnna(): Promise<TokenResponse> {
+  return tokensOf(await register());
+}
+
+function withoutRequestId(response: LightMyRequestResponse): unknown {
+  return { ...ProblemDetails.parse(bodyOf(response)), requestId: undefined };
+}
+
+function sha256Hex(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+async function counts(): Promise<{ users: number; refreshTokens: number }> {
+  return { users: await prisma.user.count(), refreshTokens: await prisma.refreshToken.count() };
+}
+
+async function refreshRows(): Promise<{ id: string; familyId: string; tokenHash: string; expiresAt: Date; revokedAt: Date | null; replacedById: string | null }[]> {
+  return prisma.refreshToken.findMany({
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, familyId: true, tokenHash: true, expiresAt: true, revokedAt: true, replacedById: true },
+  });
+}
+
+// After a replay (or concurrent loser) both family rows are revoked and the old one points at its replacement.
+async function expectRotatedFamilyRevoked(oldToken: string, newToken: string): Promise<void> {
+  const rows = await refreshRows();
+  expect(rows).toHaveLength(2);
+  const [oldRow, newRow] = rows;
+  expect(rows).toEqual([
+    {
+      id: oldRow?.id,
+      familyId: oldRow?.familyId,
+      tokenHash: sha256Hex(oldToken),
+      expiresAt: FAMILY_EXPIRES_AT,
+      revokedAt: TEST_NOW,
+      replacedById: newRow?.id,
+    },
+    {
+      id: newRow?.id,
+      familyId: oldRow?.familyId,
+      tokenHash: sha256Hex(newToken),
+      expiresAt: FAMILY_EXPIRES_AT,
+      revokedAt: TEST_NOW,
+      replacedById: null,
+    },
+  ]);
+}
+
+beforeAll(async () => {
+  await app.ready();
+});
+
+beforeEach(async () => {
+  currentNow = TEST_NOW;
+  await truncateAll();
+  await testApp.flushRedis();
+  rawLines.length = 0;
+});
+
+afterAll(async () => {
+  await testApp.close();
+});
+
+describe('POST /auth/register', () => {
+  it('answers 201 with a TokenResponse whose access token belongs to the new user', async () => {
+    const response = await register({ email: '  Anna@Example.COM ', name: 'Anna', password: PASSWORD });
+
+    expect(response.statusCode).toBe(201);
+    const tokens = TokenResponse.parse(bodyOf(response));
+    expect(tokens.tokenType).toBe('Bearer');
+    expect(tokens.expiresIn).toBe(900);
+    expect(tokens.refreshExpiresAt).toBe(FAMILY_EXPIRES_AT.toISOString());
+    const users = await prisma.user.findMany({ select: { id: true, email: true, name: true, passwordHash: true } });
+    expect(users).toHaveLength(1);
+    const [user] = users;
+    expect(user?.email).toBe(EMAIL);
+    expect(user?.name).toBe('Anna');
+    expect(user?.passwordHash).not.toBe(PASSWORD);
+    expect(user?.passwordHash.startsWith('$argon2id$')).toBe(true);
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user?.id);
+  });
+
+  it('stores exactly one refresh token, hashed, for the new user', async () => {
+    const tokens = await registerAnna();
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
+    const rows = await prisma.refreshToken.findMany({ select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true } });
+    expect(rows).toEqual([
+      { userId: user.id, tokenHash: sha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
+    ]);
+    expect(rows[0]?.tokenHash).not.toBe(tokens.refreshToken);
+  });
+
+  it('issues a refresh token that works on /auth/refresh', async () => {
+    const tokens = await registerAnna();
+
+    const response = await refresh(tokens.refreshToken);
+
+    expect(response.statusCode).toBe(200);
+    expect(TokenResponse.parse(bodyOf(response)).refreshToken).not.toBe(tokens.refreshToken);
+  });
+
+  it('stores the name trimmed', async () => {
+    await register({ ...ANNA, name: '  Anna  ' });
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { name: true } });
+    expect(user.name).toBe('Anna');
+  });
+
+  it.each([
+    { length: 12, label: 'minimum password length (12)' },
+    { length: 128, label: 'maximum password length (128)' },
+  ])('accepts the $label', async ({ length }) => {
+    const response = await register({ ...ANNA, password: 'p'.repeat(length) });
+
+    expect(response.statusCode).toBe(201);
+    expect((await counts()).users).toBe(1);
+  });
+
+  it('accepts a name of 200 characters', async () => {
+    const response = await register({ ...ANNA, name: 'n'.repeat(200) });
+
+    expect(response.statusCode).toBe(201);
+    expect((await counts()).users).toBe(1);
+  });
+
+  it.each([
+    { name: 'password of 11 characters', body: { ...ANNA, password: 'p'.repeat(11) }, path: 'password' },
+    { name: 'password of 129 characters', body: { ...ANNA, password: 'p'.repeat(129) }, path: 'password' },
+    { name: 'whitespace-only name', body: { ...ANNA, name: '   ' }, path: 'name' },
+    { name: 'name of 201 characters', body: { ...ANNA, name: 'n'.repeat(201) }, path: 'name' },
+    { name: 'invalid email', body: { ...ANNA, email: 'not-an-email' }, path: 'email' },
+    { name: 'missing password', body: { email: EMAIL, name: 'Anna' }, path: 'password' },
+  ])('rejects $name with 400 VALIDATION_FAILED and creates nothing', async ({ body, path }) => {
+    const response = await postJson('/auth/register', body);
+
+    const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(JSON.stringify(problem.details)).toContain(`"${path}"`);
+    expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+  });
+
+  it('rejects a request without a body with 400 VALIDATION_FAILED', async () => {
+    const response = await app.inject({ method: 'POST', url: '/auth/register' });
+
+    expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+  });
+
+  it('rejects text/plain with 415 and creates nothing', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/auth/register',
+      payload: JSON.stringify(ANNA),
+      headers: { 'content-type': 'text/plain' },
+    });
+
+    expectProblem(response, 415, 'UNSUPPORTED_MEDIA_TYPE');
+    expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+  });
+
+  it('answers 409 EMAIL_TAKEN for the same email in another case and keeps one user', async () => {
+    await registerAnna();
+
+    const response = await register({ ...ANNA, email: 'ANNA@EXAMPLE.COM', name: 'Other' });
+
+    expectProblem(response, 409, 'EMAIL_TAKEN');
+    const users = await prisma.user.findMany({ select: { email: true, name: true } });
+    expect(users).toEqual([{ email: EMAIL, name: 'Anna' }]);
+    expect((await counts()).refreshTokens).toBe(1);
+  });
+
+  it('answers [201, 409] for two concurrent registrations of one email and keeps one user', async () => {
+    const responses = await Promise.all([register(), register({ ...ANNA, email: 'ANNA@example.com' })]);
+
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    const conflict = responses.find((response) => response.statusCode === 409);
+    expect(conflict).toBeDefined();
+    expect(ProblemDetails.parse(conflict?.json()).code).toBe('EMAIL_TAKEN');
+    expect(await counts()).toEqual({ users: 1, refreshTokens: 1 });
+  });
+});
+
+describe('POST /auth/login', () => {
+  it('answers 200 with a TokenResponse for the registered user', async () => {
+    await registerAnna();
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
+
+    const response = await login(EMAIL, PASSWORD);
+
+    expect(response.statusCode).toBe(200);
+    const tokens = TokenResponse.parse(bodyOf(response));
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user.id);
+    expect((await counts()).refreshTokens).toBe(2);
+  });
+
+  it('normalizes the email before checking credentials', async () => {
+    await registerAnna();
+
+    const response = await login('  ANNA@Example.com ', PASSWORD);
+
+    expect(response.statusCode).toBe(200);
+    TokenResponse.parse(bodyOf(response));
+  });
+
+  it('answers identical 401 INVALID_CREDENTIALS bodies for a wrong password and an unknown email', async () => {
+    await registerAnna();
+    const before = await counts();
+
+    const wrongPassword = await login(EMAIL, 'wrong password!!');
+    const unknownEmail = await login('nobody@example.com', PASSWORD);
+
+    expectProblem(wrongPassword, 401, 'INVALID_CREDENTIALS');
+    expectProblem(unknownEmail, 401, 'INVALID_CREDENTIALS');
+    expect(withoutRequestId(wrongPassword)).toEqual(withoutRequestId(unknownEmail));
+    expect(wrongPassword.headers['www-authenticate']).toBeUndefined();
+    expect(await counts()).toEqual(before);
+  });
+
+  it('accepts a password of 128 characters (last valid length) as a normal credentials check', async () => {
+    const response = await login(EMAIL, 'p'.repeat(128));
+
+    expectProblem(response, 401, 'INVALID_CREDENTIALS');
+  });
+
+  it.each([
+    { name: 'empty password', password: '' },
+    { name: 'password of 129 characters', password: 'p'.repeat(129) },
+  ])('rejects $name with 400 VALIDATION_FAILED', async ({ password }) => {
+    await registerAnna();
+    const before = await counts();
+
+    const response = await login(EMAIL, password);
+
+    expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(await counts()).toEqual(before);
+  });
+});
+
+describe('POST /auth/refresh', () => {
+  it('rotates the token: 200, old row revoked and linked to the new one, same family and expiry', async () => {
+    const first = await registerAnna();
+    currentNow = new Date(TEST_NOW.getTime() + MS_PER_DAY);
+
+    const response = await refresh(first.refreshToken);
+
+    expect(response.statusCode).toBe(200);
+    const second = TokenResponse.parse(bodyOf(response));
+    expect(second.refreshToken).not.toBe(first.refreshToken);
+    expect(second.refreshExpiresAt).toBe(first.refreshExpiresAt);
+    expect(second.refreshExpiresAt).toBe(FAMILY_EXPIRES_AT.toISOString());
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: second.accessToken, now: currentNow })).resolves.toBe(user.id);
+    const [oldRow, newRow] = await refreshRows();
+    expect(oldRow?.tokenHash).toBe(sha256Hex(first.refreshToken));
+    expect(newRow?.tokenHash).toBe(sha256Hex(second.refreshToken));
+    expect(oldRow?.revokedAt).toEqual(currentNow);
+    expect(oldRow?.replacedById).toBe(newRow?.id);
+    expect(newRow?.familyId).toBe(oldRow?.familyId);
+    expect(newRow?.revokedAt).toBeNull();
+    expect(newRow?.expiresAt).toEqual(FAMILY_EXPIRES_AT);
+    expect(await prisma.refreshToken.count()).toBe(2);
+  });
+
+  it('answers 401 REFRESH_TOKEN_REUSED for a replayed token and then revokes the whole family', async () => {
+    const first = await registerAnna();
+    const second = tokensOf(await refresh(first.refreshToken));
+
+    const replay = await refresh(first.refreshToken);
+    const newestAfterReplay = await refresh(second.refreshToken);
+
+    expectProblem(replay, 401, 'REFRESH_TOKEN_REUSED');
+    expectProblem(newestAfterReplay, 401, 'INVALID_REFRESH_TOKEN');
+    await expectRotatedFamilyRevoked(first.refreshToken, second.refreshToken);
+  });
+
+  it('answers 401 INVALID_REFRESH_TOKEN for an unknown token and changes nothing', async () => {
+    await registerAnna();
+    const before = await refreshRows();
+
+    const response = await refresh('unknown-token');
+
+    expectProblem(response, 401, 'INVALID_REFRESH_TOKEN');
+    expect(await refreshRows()).toEqual(before);
+  });
+
+  it('rejects a token exactly at the family expiry', async () => {
+    const tokens = await registerAnna();
+    currentNow = FAMILY_EXPIRES_AT;
+
+    const response = await refresh(tokens.refreshToken);
+
+    expectProblem(response, 401, 'INVALID_REFRESH_TOKEN');
+    expect(await prisma.refreshToken.count()).toBe(1);
+  });
+
+  it('accepts a token 1 ms before the family expiry', async () => {
+    const tokens = await registerAnna();
+    currentNow = new Date(FAMILY_EXPIRES_AT.getTime() - 1);
+
+    const response = await refresh(tokens.refreshToken);
+
+    expect(response.statusCode).toBe(200);
+    expect(TokenResponse.parse(bodyOf(response)).refreshExpiresAt).toBe(FAMILY_EXPIRES_AT.toISOString());
+  });
+
+  it('answers 401 INVALID_REFRESH_TOKEN when the user was deleted', async () => {
+    const tokens = await registerAnna();
+    await prisma.user.deleteMany({ where: { email: EMAIL } });
+
+    const response = await refresh(tokens.refreshToken);
+
+    expectProblem(response, 401, 'INVALID_REFRESH_TOKEN');
+    expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+  });
+
+  it('treats a 512-character token as an unknown token (401)', async () => {
+    const response = await refresh('t'.repeat(512));
+
+    expectProblem(response, 401, 'INVALID_REFRESH_TOKEN');
+  });
+
+  it.each([
+    { name: 'empty token', token: '' },
+    { name: 'token of 513 characters', token: 't'.repeat(513) },
+  ])('rejects $name with 400 VALIDATION_FAILED', async ({ token }) => {
+    await registerAnna();
+    const before = await refreshRows();
+
+    const response = await refresh(token);
+
+    expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(await refreshRows()).toEqual(before);
+  });
+
+  it('lets exactly one of two concurrent refreshes win; the other is REFRESH_TOKEN_REUSED', async () => {
+    const tokens = await registerAnna();
+
+    const responses = await Promise.all([refresh(tokens.refreshToken), refresh(tokens.refreshToken)]);
+
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 401]);
+    const rejected = responses.find((response) => response.statusCode === 401);
+    expect(rejected).toBeDefined();
+    expect(ProblemDetails.parse(rejected?.json()).code).toBe('REFRESH_TOKEN_REUSED');
+    const winner = responses.find((response) => response.statusCode === 200);
+    expect(winner).toBeDefined();
+    const newToken = TokenResponse.parse(winner?.json()).refreshToken;
+    await expectRotatedFamilyRevoked(tokens.refreshToken, newToken);
+    expectProblem(await refresh(newToken), 401, 'INVALID_REFRESH_TOKEN');
+  });
+
+  it('leaves another login family untouched when a replayed token revokes its own family', async () => {
+    const familyA = await registerAnna();
+    const familyB = tokensOf(await login(EMAIL, PASSWORD));
+    tokensOf(await refresh(familyA.refreshToken));
+
+    expectProblem(await refresh(familyA.refreshToken), 401, 'REFRESH_TOKEN_REUSED');
+
+    const survivor = await refresh(familyB.refreshToken);
+    expect(survivor.statusCode).toBe(200);
+    TokenResponse.parse(bodyOf(survivor));
+  });
+});
+
+describe('POST /auth/logout', () => {
+  it('answers 204 with an empty body, then the token no longer refreshes', async () => {
+    const tokens = await registerAnna();
+
+    const response = await logout(tokens.refreshToken);
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe('');
+    expectProblem(await refresh(tokens.refreshToken), 401, 'INVALID_REFRESH_TOKEN');
+    const rows = await refreshRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.revokedAt).toEqual(TEST_NOW);
+  });
+
+  it('answers 204 for an unknown token and leaves the database unchanged', async () => {
+    await registerAnna();
+    const before = await refreshRows();
+
+    const response = await logout('unknown-token');
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe('');
+    expect(await refreshRows()).toEqual(before);
+  });
+
+  it('answers 204 again when logging out twice', async () => {
+    const tokens = await registerAnna();
+    await logout(tokens.refreshToken);
+    const before = await refreshRows();
+
+    const response = await logout(tokens.refreshToken);
+
+    expect(response.statusCode).toBe(204);
+    expect(await refreshRows()).toEqual(before);
+  });
+
+  it('leaves another login family untouched when one family logs out', async () => {
+    const familyA = await registerAnna();
+    const familyB = tokensOf(await login(EMAIL, PASSWORD));
+
+    expect((await logout(familyA.refreshToken)).statusCode).toBe(204);
+
+    expect((await refresh(familyB.refreshToken)).statusCode).toBe(200);
+    expectProblem(await refresh(familyA.refreshToken), 401, 'INVALID_REFRESH_TOKEN');
+  });
+
+  it('revokes the whole family when logging out with an already rotated token', async () => {
+    const first = await registerAnna();
+    const second = tokensOf(await refresh(first.refreshToken));
+
+    const response = await logout(first.refreshToken);
+
+    expect(response.statusCode).toBe(204);
+    expectProblem(await refresh(second.refreshToken), 401, 'INVALID_REFRESH_TOKEN');
+  });
+
+  it.each([
+    { name: 'empty token', token: '' },
+    { name: 'token of 513 characters', token: 't'.repeat(513) },
+  ])('rejects $name with 400 VALIDATION_FAILED', async ({ token }) => {
+    const response = await logout(token);
+
+    expectProblem(response, 400, 'VALIDATION_FAILED');
+  });
+
+  it('does not invalidate an issued access token (stateless, valid until exp)', async () => {
+    const tokens = await registerAnna();
+    await logout(tokens.refreshToken);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
+
+    const userId = await verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW });
+
+    expect(userId).toBe(user.id);
+  });
+});
+
+describe('auth routes: log redaction', () => {
+  it('never writes the password, refresh tokens or access tokens to the log', async () => {
+    const registered = await registerAnna();
+    const loggedIn = tokensOf(await login(EMAIL, PASSWORD));
+    const refreshed = tokensOf(await refresh(registered.refreshToken));
+    await logout(loggedIn.refreshToken);
+    const rejectedRegistration = await register({ ...ANNA, email: 'bob@example.com', password: REJECTED_PASSWORD });
+    expectProblem(rejectedRegistration, 400, 'VALIDATION_FAILED');
+    const secrets = [
+      PASSWORD,
+      REJECTED_PASSWORD,
+      ...[registered, loggedIn, refreshed].flatMap((tokens) => [tokens.accessToken, tokens.refreshToken]),
+    ];
+
+    const logText = rawLines.join('');
+
+    expect(logText).toContain('/auth/register');
+    for (const secret of secrets) {
+      expect(logText).not.toContain(secret);
+    }
+  });
+});

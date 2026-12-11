@@ -1,0 +1,53 @@
+# @orders/worker
+
+Фоновый процесс: читает таблицу `outbox_events` и обрабатывает события.
+
+- `order.created` — пишет лог-уведомление о заказе.
+- `product.price_changed` — сбрасывает кеш каталога в Redis.
+
+События берутся пачками (`FOR UPDATE SKIP LOCKED`), поэтому можно запускать несколько worker'ов. Доставка at-least-once:
+после сбоя событие обработается повторно. Неудачная попытка увеличивает `attempts` и пишет `last_error`; когда
+`attempts >= MAX_ATTEMPTS`, событие считается мёртвым и больше не берётся.
+
+## Переменные окружения
+
+См. `.env.example`.
+
+| Переменная | Диапазон | По умолчанию | Назначение |
+|---|---|---|---|
+| `DATABASE_URL` | — | обязательна | БД заказов |
+| `REDIS_URL` | — | обязательна | Redis с кешем каталога |
+| `POLL_INTERVAL_MS` | 10..60000 | 1000 | пауза между тиками |
+| `BATCH_SIZE` | 1..100 | 50 | событий за транзакцию |
+| `MAX_ATTEMPTS` | 1..100 | 5 | попыток до «мёртвого» события |
+| `SHUTDOWN_TIMEOUT_MS` | см. http-kit | 10000 | ожидание остановки по SIGTERM |
+| `LOG_LEVEL` | — | `info` | уровень логов |
+
+## Запуск
+
+```sh
+pnpm --filter @orders/worker start   # node --env-file-if-exists=.env src/main.ts
+pnpm --filter @orders/worker dev     # то же с --watch
+pnpm --filter @orders/worker test
+pnpm --filter @orders/worker tsc
+```
+
+## Мёртвые события
+
+Событие мертво, если оно не обработано и исчерпало попытки. Найти:
+
+```sql
+SELECT id, type, attempts, last_error
+FROM outbox_events
+WHERE processed_at IS NULL AND attempts >= <MAX_ATTEMPTS>;
+```
+
+Повторить после устранения причины:
+
+```sql
+UPDATE outbox_events SET attempts = 0, last_error = NULL WHERE id = '<id>';
+```
+
+- Увеличение `MAX_ATTEMPTS` «оживляет» мёртвые события: они снова попадают под условие `attempts < MAX_ATTEMPTS`.
+- Мёртвые строки остаются в частичном индексе `processed_at IS NULL` и просматриваются каждым claim; при накоплении их
+  нужно чистить вручную.

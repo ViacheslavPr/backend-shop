@@ -1,0 +1,27 @@
+import type { FastifyInstance } from 'fastify';
+import type { PrismaClient } from '@orders/database';
+import { TokenResponse } from '@orders/contracts';
+
+export interface AuthedUser {
+  readonly id: number;
+  readonly email: string;
+  readonly accessToken: string;
+}
+
+const PASSWORD = 'correct horse battery';
+
+// Registers a user through POST /auth/register and resolves the id from the database.
+export async function registerUser(app: FastifyInstance, prisma: PrismaClient, email: string): Promise<AuthedUser> {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/register',
+    payload: JSON.stringify({ email, name: 'Test User', password: PASSWORD }),
+    headers: { 'content-type': 'application/json' },
+  });
+  if (response.statusCode !== 201) {
+    throw new Error(`register failed with ${response.statusCode}: ${response.body}`);
+  }
+  const tokens = TokenResponse.parse(response.json());
+  const row = await prisma.user.findUniqueOrThrow({ where: { email } });
+  return { id: row.id, email, accessToken: tokens.accessToken };
+}

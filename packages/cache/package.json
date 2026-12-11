@@ -1,0 +1,27 @@
+{
+  "name": "@orders/cache",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./testing/prepare": "./src/testing/prepare.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@orders/contracts": "workspace:*",
+    "ioredis": "6.1.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@orders/business-logic": "workspace:*",
+    "@orders/http-kit": "workspace:*",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

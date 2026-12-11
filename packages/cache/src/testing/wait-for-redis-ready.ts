@@ -1,0 +1,13 @@
+import type { Redis } from 'ioredis';
+
+const DEFAULT_READY_TIMEOUT_MS = 5000;
+const POLL_MS = 20;
+
+/** createRedisClient disables the offline queue, so commands fail until the client is 'ready': tests wait here first. */
+export async function waitForRedisReady(redis: Redis, timeoutMs: number = DEFAULT_READY_TIMEOUT_MS): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (redis.status !== 'ready') {
+    if (Date.now() > deadline) throw new Error(`redis client not ready, status: ${redis.status}`);
+    await new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}

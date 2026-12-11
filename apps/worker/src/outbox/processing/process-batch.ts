@@ -1,0 +1,62 @@
+import { decodeEvent } from '../../events/decode-event.ts';
+import { handleEvent } from '../../events/handle-event.ts';
+import { describeFailure } from '../../shared/describe-failure.ts';
+import type { Logger } from '@orders/logger';
+import type { BatchResult, EventContext, OutboxRow, PendingLogs, WorkerDeps, WorkerSettings } from '../../types.ts';
+import { claimBatch } from '../store/claim-batch.ts';
+import { markFailed, markProcessed } from '../store/mark-event.ts';
+
+// Prisma's 5 s default is too short: worst case BATCH_SIZE 100 x 200 ms Redis command timeout = 20 s.
+export const BATCH_TRANSACTION_TIMEOUT_MS = 30_000;
+
+async function recordFailure(context: EventContext, row: OutboxRow, error: unknown): Promise<void> {
+  const lastError = describeFailure(error);
+  const attempts = await markFailed(context.tx, row.id, lastError);
+  const fields = { eventId: row.id, type: row.type, attempts, lastError };
+  context.logs.push(
+    attempts < context.maxAttempts
+      ? { level: 'warn', fields, message: 'outbox event failed' }
+      : { level: 'error', fields, message: 'outbox event dead' },
+  );
+}
+
+/** Returns whether the event was handled. Only decode/handle errors are caught; DB errors roll the batch back. */
+async function processEvent(context: EventContext, row: OutboxRow): Promise<boolean> {
+  try {
+    await handleEvent(context.deps, decodeEvent(row));
+  } catch (error: unknown) {
+    await recordFailure(context, row, error);
+    return false;
+  }
+  await markProcessed(context.tx, row.id);
+  context.logs.push({ level: 'debug', fields: { eventId: row.id, type: row.type }, message: 'outbox event processed' });
+  return true;
+}
+
+async function processRows(context: EventContext, rows: readonly OutboxRow[]): Promise<BatchResult> {
+  let failed = 0;
+  for (const row of rows) {
+    const isHandled = await processEvent(context, row);
+    failed += isHandled ? 0 : 1;
+  }
+  return { claimed: rows.length, failed };
+}
+
+function emitLogs(logger: Logger, logs: PendingLogs): void {
+  for (const entry of logs) {
+    logger[entry.level](entry.fields, entry.message);
+  }
+}
+
+export async function processBatch(deps: WorkerDeps, settings: WorkerSettings): Promise<BatchResult> {
+  const logs: PendingLogs = [];
+  const result = await deps.prisma.$transaction(
+    async (tx) => {
+      const rows = await claimBatch(tx, settings);
+      return processRows({ deps, tx, logs, maxAttempts: settings.maxAttempts }, rows);
+    },
+    { timeout: BATCH_TRANSACTION_TIMEOUT_MS },
+  );
+  emitLogs(deps.logger, logs);
+  return result;
+}

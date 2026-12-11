@@ -1,0 +1,147 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { EventEnvelope } from '@orders/contracts';
+import { testPrisma, truncateAll } from '@orders/database/testing';
+import { changeOrderStatus, createOrder, updateProductPrice } from '../src/index.ts';
+import { UUID_PATTERN, seedProducts } from './support/helpers.ts';
+import { insertUser } from './support/order-helpers.ts';
+
+// ---------------------------------------------------------------------------
+// FW7 seam: business-logic writes outbox rows; the worker will publish them as contracts'
+// EventEnvelope { id, type, version, occurredAt (ISO), payload }. A row written by each
+// event-producing use case, mapped the way the relay will map it, must parse with exactly that data.
+// ---------------------------------------------------------------------------
+
+const deps = { prisma: testPrisma };
+
+const KEYBOARD = { id: 1, name: 'Keyboard', priceMinor: 499_000 } as const;
+const MOUSE = { id: 2, name: 'Mouse', priceMinor: 199_000 } as const;
+
+interface EnvelopeInput {
+  readonly id: string;
+  readonly type: string;
+  readonly version: number;
+  readonly occurredAt: string;
+  readonly payload: unknown;
+}
+
+/** Every outbox row mapped to the envelope the relay publishes, in (occurred_at, id) order. */
+async function envelopesFromOutbox(): Promise<EnvelopeInput[]> {
+  const rows = await testPrisma.outboxEvent.findMany({ orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] });
+  return rows.map(({ id, type, version, occurredAt, payload }) => ({
+    id,
+    type,
+    version,
+    occurredAt: occurredAt.toISOString(),
+    payload,
+  }));
+}
+
+/** The single envelope in the outbox; anything else fails the test. */
+async function onlyEnvelope(): Promise<EnvelopeInput> {
+  const envelopes = await envelopesFromOutbox();
+  expect(envelopes).toHaveLength(1);
+  const [envelope] = envelopes;
+  if (envelope === undefined) {
+    throw new Error('Expected exactly one outbox row');
+  }
+  return envelope;
+}
+
+function expectParsesExactly(envelope: EnvelopeInput, expected: EnvelopeInput): void {
+  expect(envelope).toEqual(expected);
+  expect(EventEnvelope.safeParse(envelope)).toEqual({ success: true, data: expected });
+}
+
+let anna = 0;
+
+beforeEach(async () => {
+  await truncateAll();
+  await seedProducts([KEYBOARD, MOUSE]);
+  anna = await insertUser('anna@example.com', 'Anna');
+});
+
+afterAll(async () => {
+  await testPrisma.$disconnect();
+});
+
+describe('outbox row → contracts EventEnvelope', () => {
+  it('createOrder: the order.created row parses as an EventEnvelope with exactly its data', async () => {
+    // Act
+    await createOrder(deps, {
+      userId: anna,
+      idempotencyKey: 'key-1',
+      items: [
+        { productId: MOUSE.id, quantity: 2 },
+        { productId: KEYBOARD.id, quantity: 1 },
+      ],
+    });
+
+    // Assert
+    const envelope = await onlyEnvelope();
+    expectParsesExactly(envelope, {
+      id: expect.stringMatching(UUID_PATTERN),
+      type: 'order.created',
+      version: 1,
+      occurredAt: envelope.occurredAt,
+      payload: {
+        orderId: 1,
+        userId: anna,
+        totalMinor: 897_000,
+        items: [
+          { productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 },
+          { productId: MOUSE.id, quantity: 2, unitPriceMinor: 199_000 },
+        ],
+      },
+    });
+  });
+
+  it('changeOrderStatus: the order.status_changed row parses as an EventEnvelope with exactly its data', async () => {
+    // Arrange
+    const { order } = await createOrder(deps, {
+      userId: anna,
+      idempotencyKey: 'key-1',
+      items: [{ productId: KEYBOARD.id, quantity: 1 }],
+    });
+    await testPrisma.outboxEvent.deleteMany();
+
+    // Act
+    await changeOrderStatus(deps, { orderId: order.id, toStatus: 'CONFIRMED' });
+
+    // Assert
+    const envelope = await onlyEnvelope();
+    expectParsesExactly(envelope, {
+      id: expect.stringMatching(UUID_PATTERN),
+      type: 'order.status_changed',
+      version: 1,
+      occurredAt: envelope.occurredAt,
+      payload: { orderId: order.id, userId: anna, fromStatus: 'CREATED', toStatus: 'CONFIRMED' },
+    });
+  });
+
+  it('updateProductPrice: the product.price_changed row parses as an EventEnvelope with exactly its data', async () => {
+    // Act
+    await updateProductPrice(deps, { productId: MOUSE.id, priceMinor: 0 });
+
+    // Assert
+    const envelope = await onlyEnvelope();
+    expectParsesExactly(envelope, {
+      id: expect.stringMatching(UUID_PATTERN),
+      type: 'product.price_changed',
+      version: 1,
+      occurredAt: envelope.occurredAt,
+      payload: { productId: MOUSE.id, oldPriceMinor: 199_000, newPriceMinor: 0 },
+    });
+  });
+
+  it('occurredAt is the ISO form of the stored occurred_at (UTC, millisecond, Z suffix)', async () => {
+    // Act
+    await updateProductPrice(deps, { productId: KEYBOARD.id, priceMinor: 1 });
+
+    // Assert
+    const envelope = await onlyEnvelope();
+    const [stored] = await testPrisma.$queryRaw<{ iso: string }[]>`
+      SELECT to_char(date_trunc('milliseconds', occurred_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS iso
+      FROM outbox_events`;
+    expect(envelope.occurredAt).toBe(stored?.iso);
+  });
+});

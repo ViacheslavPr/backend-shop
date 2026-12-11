@@ -1,0 +1,130 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { UUID_V4 } from '../../src/testing/index.ts';
+import { buildTestApp } from '../support/test-app.ts';
+
+const testApp = buildTestApp();
+const { app, rawLines, logLines } = testApp;
+
+async function getHealth(headers?: Record<string, string>): Promise<{ status: number; body: unknown; requestId: unknown }> {
+  const response = await app.inject({ method: 'GET', url: '/health', ...(headers ? { headers } : {}) });
+  return { status: response.statusCode, body: response.json(), requestId: response.headers['x-request-id'] };
+}
+
+beforeAll(async () => {
+  await app.ready();
+});
+
+afterAll(async () => {
+  await testApp.close();
+});
+
+describe('GET /health', () => {
+  it('answers 200 { status: "ok" }', async () => {
+    const result = await getHealth();
+
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({ status: 'ok' });
+  });
+});
+
+describe('requestId generation', () => {
+  it('generates a UUID v4 when no x-request-id header is sent', async () => {
+    const result = await getHealth();
+
+    expect(result.requestId).toMatch(UUID_V4);
+  });
+
+  it('generates a different id for every request', async () => {
+    const first = await getHealth();
+    const second = await getHealth();
+
+    expect(first.requestId).toMatch(UUID_V4);
+    expect(second.requestId).toMatch(UUID_V4);
+    expect(first.requestId).not.toBe(second.requestId);
+  });
+});
+
+describe('requestId taken from the incoming header', () => {
+  it.each([
+    ['plain token', 'abc-123'],
+    ['all allowed punctuation', 'a.b_c-D.9'],
+    ['UUID', '0b8f3c0e-6a43-4f6e-9a77-3f3c1d2f9a11'],
+    ['1 character (shortest valid)', 'x'],
+    ['128 characters (longest valid)', 'a'.repeat(128)],
+  ])('keeps a valid incoming id: %s', async (_name, incoming) => {
+    const result = await getHealth({ 'x-request-id': incoming });
+
+    expect(result.status).toBe(200);
+    expect(result.requestId).toBe(incoming);
+  });
+});
+
+describe('invalid incoming requestId is replaced', () => {
+  it.each([
+    ['contains a space', 'abc def'],
+    ['contains a newline', 'abc\ndef'],
+    ['129 characters (first too long)', 'a'.repeat(129)],
+    ['empty string', ''],
+    ['contains a slash', 'abc/def'],
+    ['contains a non-ASCII letter', 'abcé'],
+  ])('replaces an id that %s with a UUID v4', async (_name, incoming) => {
+    const result = await getHealth({ 'x-request-id': incoming });
+
+    expect(result.status).toBe(200);
+    expect(result.requestId).toMatch(UUID_V4);
+    expect(result.requestId).not.toBe(incoming);
+  });
+});
+
+describe('requestId in logs', () => {
+  it('writes the response requestId as reqId in the log lines of that request', async () => {
+    rawLines.length = 0;
+    const incoming = 'log-check-1';
+
+    const result = await getHealth({ 'x-request-id': incoming });
+    const requestLines = logLines().filter((line) => line['reqId'] !== undefined);
+
+    expect(result.requestId).toBe(incoming);
+    expect(requestLines.length).toBeGreaterThan(0);
+    expect(requestLines.map((line) => line['reqId'])).toEqual(requestLines.map(() => incoming));
+    expect(requestLines.every((line) => line['service'] === 'http-kit-test')).toBe(true);
+  });
+
+  it('logs the generated id when the incoming one was invalid, never the invalid value', async () => {
+    rawLines.length = 0;
+    const invalid = 'bad id/with space';
+
+    const result = await getHealth({ 'x-request-id': invalid });
+    const reqIds = logLines()
+      .map((line) => line['reqId'])
+      .filter((reqId) => reqId !== undefined);
+
+    expect(result.requestId).toMatch(UUID_V4);
+    expect(reqIds.length).toBeGreaterThan(0);
+    expect(reqIds).toEqual(reqIds.map(() => result.requestId));
+  });
+
+  it('never writes the invalid incoming id anywhere in the raw log text', async () => {
+    rawLines.length = 0;
+    const invalid = 'evil id/with space';
+
+    await getHealth({ 'x-request-id': invalid });
+    const rawText = rawLines.join('');
+
+    expect(rawText.length).toBeGreaterThan(0);
+    expect(rawText).not.toContain(invalid);
+    expect(rawText).not.toContain('evil');
+  });
+
+  it('keeps the log lines of two requests apart by reqId', async () => {
+    rawLines.length = 0;
+
+    const first = await getHealth({ 'x-request-id': 'first-req' });
+    const second = await getHealth({ 'x-request-id': 'second-req' });
+    const reqIds = new Set(logLines().map((line) => line['reqId']).filter((reqId) => reqId !== undefined));
+
+    expect(first.requestId).toBe('first-req');
+    expect(second.requestId).toBe('second-req');
+    expect(reqIds).toEqual(new Set(['first-req', 'second-req']));
+  });
+});

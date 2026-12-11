@@ -1,0 +1,65 @@
+import type { ExitGuard, ShutdownDeps, ShutdownHandler, ShutdownLog } from '../types.ts';
+
+const EXIT_SUCCESS = 0;
+const EXIT_FAILURE = 1;
+const SHUTTING_DOWN_MESSAGE = 'shutting down';
+const FORCED_EXIT_MESSAGE = 'forcing exit before shutdown completed';
+const CLOSE_FAILED_MESSAGE = 'failed to close server';
+const DISCONNECT_FAILED_MESSAGE = 'failed to disconnect database';
+const TIMEOUT_REASON = 'shutdown timeout';
+
+/** Runs one shutdown step, logs its failure and reports whether it succeeded. */
+async function runStep(step: () => Promise<void>, log: ShutdownLog, failureMessage: string): Promise<boolean> {
+  try {
+    await step();
+    return true;
+  } catch (error: unknown) {
+    log.error({ err: error }, failureMessage);
+    return false;
+  }
+}
+
+/** Disconnects the database; a failure is logged, never thrown. */
+export async function disconnectSafely(deps: Pick<ShutdownDeps, 'disconnect' | 'log'>): Promise<boolean> {
+  return runStep(deps.disconnect, deps.log, DISCONNECT_FAILED_MESSAGE);
+}
+
+/** Closes the app, always disconnects the database, and returns the process exit code. */
+async function closeResources(deps: ShutdownDeps): Promise<number> {
+  const isClosed = await runStep(deps.closeApp, deps.log, CLOSE_FAILED_MESSAGE);
+  const isDisconnected = await disconnectSafely(deps);
+  return isClosed && isDisconnected ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+// The timeout, a second signal and the normal completion race each other: only the first one exits.
+function createExitGuard(deps: Pick<ShutdownDeps, 'exit' | 'log'>): ExitGuard {
+  let hasExited = false;
+  const exit = (code: number): void => {
+    if (hasExited) return;
+    hasExited = true;
+    deps.exit(code);
+  };
+  const force = (reason: string): void => {
+    if (hasExited) return;
+    deps.log.error({ reason }, FORCED_EXIT_MESSAGE);
+    exit(EXIT_FAILURE);
+  };
+  return { exit, force };
+}
+
+export function createShutdownHandler(deps: ShutdownDeps): ShutdownHandler {
+  const guard = createExitGuard(deps);
+  let isShuttingDown = false;
+  return async (signal) => {
+    // A second signal means the operator does not want to wait for a graceful shutdown.
+    if (isShuttingDown) {
+      guard.force(`second ${signal}`);
+      return;
+    }
+    isShuttingDown = true;
+    deps.log.info({ signal }, SHUTTING_DOWN_MESSAGE);
+    // unref: the timer alone must not keep the process alive once everything has closed.
+    setTimeout(() => guard.force(TIMEOUT_REASON), deps.timeoutMs).unref();
+    guard.exit(await closeResources(deps));
+  };
+}

@@ -1,0 +1,193 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { ConfigError } from '@orders/http-kit/process';
+import { loadConfig } from '../src/config.ts';
+
+const DB_URL = 'postgresql://u:secret-pass@127.0.0.1:5433/orders_test';
+const REDIS = 'redis://127.0.0.1:6380/0';
+const BASE = { DATABASE_URL: DB_URL, REDIS_URL: REDIS };
+
+function configErrorMessage(env: Readonly<Record<string, string | undefined>>): string {
+  try {
+    loadConfig(env);
+  } catch (error: unknown) {
+    expect(error).toBeInstanceOf(ConfigError);
+    return error instanceof Error ? error.message : '';
+  }
+  throw new Error('loadConfig did not throw');
+}
+
+async function readEnvExample(packageDir: string): Promise<Record<string, string>> {
+  const text = await readFile(`${packageDir}.env.example`, 'utf8');
+  const entries = text
+    .split('\n')
+    .map((line) => /^([A-Z_]+)=(.*)$/.exec(line.trim()))
+    .filter((match) => match !== null)
+    .map((match): [string, string] => [match[1] ?? '', match[2] ?? '']);
+  return Object.fromEntries(entries);
+}
+
+describe('loadConfig defaults', () => {
+  it('applies defaults when only DATABASE_URL and REDIS_URL are set', () => {
+    expect(loadConfig(BASE)).toEqual({
+      databaseUrl: DB_URL,
+      redisUrl: REDIS,
+      logLevel: undefined,
+      shutdownTimeoutMs: 10_000,
+      pollIntervalMs: 1000,
+      batchSize: 50,
+      maxAttempts: 5,
+    });
+  });
+
+  it('reads every variable when all are set', () => {
+    expect(
+      loadConfig({
+        ...BASE,
+        LOG_LEVEL: 'debug',
+        SHUTDOWN_TIMEOUT_MS: '5000',
+        POLL_INTERVAL_MS: '250',
+        BATCH_SIZE: '7',
+        MAX_ATTEMPTS: '3',
+      }),
+    ).toEqual({
+      databaseUrl: DB_URL,
+      redisUrl: REDIS,
+      logLevel: 'debug',
+      shutdownTimeoutMs: 5000,
+      pollIntervalMs: 250,
+      batchSize: 7,
+      maxAttempts: 3,
+    });
+  });
+
+  it('does not read PORT and HOST (the worker has no HTTP listener)', () => {
+    const config = loadConfig({ ...BASE, PORT: 'abc', HOST: '' });
+
+    expect(config).toEqual(loadConfig(BASE));
+    expect(Object.keys(config)).not.toContain('port');
+    expect(Object.keys(config)).not.toContain('host');
+  });
+});
+
+describe('bounded integer variables', () => {
+  const BOUNDS = [
+    ['POLL_INTERVAL_MS', 10, 60_000],
+    ['BATCH_SIZE', 1, 100],
+    ['MAX_ATTEMPTS', 1, 100],
+  ] as const;
+  const ACCEPTED_CASES = BOUNDS.flatMap(([name, min, max]) => [
+    [name, String(min), min],
+    [name, String(max), max],
+  ] as const);
+  const REJECTED_CASES = BOUNDS.flatMap(([name, min, max]) => [
+    [name, String(min - 1)],
+    [name, String(max + 1)],
+  ] as const);
+  const FIELD = { POLL_INTERVAL_MS: 'pollIntervalMs', BATCH_SIZE: 'batchSize', MAX_ATTEMPTS: 'maxAttempts' } as const;
+
+  it.each(ACCEPTED_CASES)('%s=%s is accepted as %d', (name, value, numeric) => {
+    expect(loadConfig({ ...BASE, [name]: value })[FIELD[name]]).toBe(numeric);
+  });
+
+  it.each(REJECTED_CASES)('%s=%s is rejected naming only that variable', (name, value) => {
+    const lines = configErrorMessage({ ...BASE, [name]: value }).split('\n');
+
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe('Invalid environment variables:');
+    expect(lines[1]).toMatch(new RegExp(`^ {2}${name}: `));
+  });
+
+  const BAD_FORMATS = ['', ' 5', '1e3', '0x10', '5.0', '-1', '+5', '5 '];
+  const FORMAT_CASES = BOUNDS.flatMap(([name]) => BAD_FORMATS.map((value) => [name, value] as const));
+
+  it.each(FORMAT_CASES)('%s rejects non-digit value %j naming only that variable', (name, value) => {
+    const message = configErrorMessage({ ...BASE, [name]: value });
+
+    expect(message).toBe(['Invalid environment variables:', `  ${name}: must contain digits only`].join('\n'));
+  });
+
+  it('reports each invalid variable on its own line in one error', () => {
+    const message = configErrorMessage({ ...BASE, BATCH_SIZE: '0', MAX_ATTEMPTS: '101' });
+
+    const lines = message.split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toMatch(/^ {2}BATCH_SIZE: /);
+    expect(lines[2]).toMatch(/^ {2}MAX_ATTEMPTS: /);
+  });
+});
+
+describe('required connection variables', () => {
+  it('rejects a missing REDIS_URL naming it only', () => {
+    const message = configErrorMessage({ DATABASE_URL: DB_URL });
+
+    expect(message).toContain('REDIS_URL');
+    expect(message).not.toContain('DATABASE_URL');
+  });
+
+  it('rejects a non-redis REDIS_URL naming it', () => {
+    expect(configErrorMessage({ ...BASE, REDIS_URL: 'http://x' })).toContain('REDIS_URL');
+  });
+
+  it.each(['redis://localhost:6380/0', 'rediss://cache.internal:6379/2'])('accepts %s as redisUrl', (value) => {
+    expect(loadConfig({ ...BASE, REDIS_URL: value }).redisUrl).toBe(value);
+  });
+
+  it('rejects a missing DATABASE_URL naming it only', () => {
+    const message = configErrorMessage({ REDIS_URL: REDIS });
+
+    expect(message).toContain('DATABASE_URL');
+    expect(message).not.toContain('REDIS_URL');
+  });
+
+  it('never puts the DATABASE_URL value into the error text', () => {
+    const message = configErrorMessage({ ...BASE, DATABASE_URL: '', BATCH_SIZE: 'x' });
+
+    expect(message).toContain('DATABASE_URL');
+    expect(message).not.toContain('secret-pass');
+  });
+
+  it('never echoes the DATABASE_URL value when another variable is invalid', () => {
+    expect(configErrorMessage({ ...BASE, MAX_ATTEMPTS: '0' })).not.toContain('secret-pass');
+  });
+});
+
+describe('.env.example seam', () => {
+  const packageDir = fileURLToPath(new URL('..', import.meta.url));
+
+  it('has .env.example that loadConfig accepts as a whole, without PORT and HOST', async () => {
+    const env = await readEnvExample(packageDir);
+
+    expect(env).toEqual({
+      DATABASE_URL: 'postgresql://orders:orders@localhost:5433/orders',
+      REDIS_URL: 'redis://localhost:6380/0',
+      LOG_LEVEL: 'info',
+      POLL_INTERVAL_MS: '1000',
+      BATCH_SIZE: '50',
+      MAX_ATTEMPTS: '5',
+      SHUTDOWN_TIMEOUT_MS: '10000',
+    });
+    expect(loadConfig(env)).toEqual({
+      databaseUrl: 'postgresql://orders:orders@localhost:5433/orders',
+      redisUrl: 'redis://localhost:6380/0',
+      logLevel: 'info',
+      shutdownTimeoutMs: 10_000,
+      pollIntervalMs: 1000,
+      batchSize: 50,
+      maxAttempts: 5,
+    });
+  });
+
+  it('loads .env in start and dev scripts that run src/main.ts', async () => {
+    const pkg = await readFile(`${packageDir}package.json`, 'utf8');
+    const scripts: unknown = JSON.parse(pkg);
+
+    expect(scripts).toMatchObject({
+      scripts: {
+        start: 'node --env-file-if-exists=.env src/main.ts',
+        dev: 'node --env-file-if-exists=.env --watch src/main.ts',
+      },
+    });
+  });
+});

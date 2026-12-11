@@ -1,0 +1,685 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { RefreshRequest } from '@orders/contracts';
+import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/database/testing';
+import {
+  InvalidRefreshTokenError,
+  REFRESH_TOKEN_TTL_MS,
+  RefreshTokenReusedError,
+  issueRefreshToken,
+  revokeRefreshToken,
+  rotateRefreshToken,
+} from '../../src/index.ts';
+import {
+  UUID_PATTERN,
+  fulfilled,
+  queueBehindRefreshTokenLock,
+  raceBehindRefreshTokenLock,
+  rejectionReason,
+  rejections,
+  withFailingTrigger,
+} from '../support/helpers.ts';
+
+const deps = { prisma: testPrisma };
+
+beforeEach(async () => {
+  await truncateAll();
+});
+
+afterAll(async () => {
+  await testPrisma.$disconnect();
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 30 days, copied from the brief: REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000. */
+const TTL_MS = 2_592_000_000;
+
+/** Login moment of every family in these tests; time is always passed as `now`, never mocked. */
+const T0 = new Date('2026-03-01T12:00:00.000Z');
+const at = (offsetMs: number): Date => new Date(T0.getTime() + offsetMs);
+const FAMILY_EXPIRES_AT = at(TTL_MS);
+
+/** 32 random bytes as base64url without padding = 43 characters of [A-Za-z0-9_-]. */
+const RAW_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+const sha256Hex = (raw: string): string => createHash('sha256').update(raw).digest('hex');
+
+interface TokenRow {
+  readonly id: string;
+  readonly userId: number;
+  readonly familyId: string;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+  readonly createdAt: Date;
+  readonly revokedAt: Date | null;
+  readonly replacedById: string | null;
+}
+
+/** Every refresh_tokens row (all columns), ordered by id. */
+async function tokenRows(): Promise<TokenRow[]> {
+  return testPrisma.refreshToken.findMany({ orderBy: { id: 'asc' } });
+}
+
+/** The single row stored for raw token `raw` (looked up by its SHA-256); missing row fails the test. */
+async function rowOf(raw: string): Promise<TokenRow> {
+  return testPrisma.refreshToken.findUniqueOrThrow({ where: { tokenHash: sha256Hex(raw) } });
+}
+
+/** `rows` with the given ids replaced by `changes` applied, other rows as they are; result ordered by id. */
+function withChanges(rows: readonly TokenRow[], changes: Readonly<Record<string, Partial<TokenRow>>>): TokenRow[] {
+  return rows.map((row) => ({ ...row, ...changes[row.id] }));
+}
+
+/** The database server's wall clock (clock_timestamp()), so time windows compare against the same clock as now(). */
+async function dbClock(): Promise<Date> {
+  const rows = await testPrisma.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+  const [row] = rows;
+  if (row === undefined) {
+    throw new Error('clock_timestamp() returned no row');
+  }
+  return row.now;
+}
+
+async function createUser(email: string): Promise<number> {
+  const user = await testPrisma.user.create({ data: { email, name: email, passwordHash: '!test-no-password' } });
+  return user.id;
+}
+
+function expectInvalid(error: unknown): void {
+  expect(error).toBeInstanceOf(InvalidRefreshTokenError);
+  expect(error).toMatchObject({ name: 'InvalidRefreshTokenError', code: 'INVALID_REFRESH_TOKEN', message: 'Refresh token is invalid' });
+}
+
+function expectReused(error: unknown): void {
+  expect(error).toBeInstanceOf(RefreshTokenReusedError);
+  expect(error).toMatchObject({ name: 'RefreshTokenReusedError', code: 'REFRESH_TOKEN_REUSED', message: 'Refresh token was already used' });
+}
+
+describe('REFRESH_TOKEN_TTL_MS', () => {
+  it('is 30 days in milliseconds', () => {
+    expect(REFRESH_TOKEN_TTL_MS).toBe(TTL_MS);
+    expect(REFRESH_TOKEN_TTL_MS).toBe(30 * DAY_MS);
+  });
+});
+
+describe('issueRefreshToken', () => {
+  it('returns a 43-char base64url token of 32 bytes expiring 30 days after now', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+
+    // Act
+    const issued = await issueRefreshToken(deps, { userId, now: T0 });
+
+    // Assert
+    expect(issued).toEqual({ refreshToken: expect.stringMatching(RAW_TOKEN), expiresAt: FAMILY_EXPIRES_AT });
+    expect(Buffer.from(issued.refreshToken, 'base64url')).toHaveLength(32);
+    expect(RefreshRequest.parse({ refreshToken: issued.refreshToken })).toEqual({ refreshToken: issued.refreshToken });
+  });
+
+  it('stores one active row with a new family and only the SHA-256 hex of the token', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+
+    // Act
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+
+    // Assert: the row is found by sha256(raw) and by nothing derived from the raw token itself
+    const rows = await tokenRows();
+    expect(rows).toEqual([
+      {
+        id: expect.stringMatching(UUID_PATTERN),
+        userId,
+        familyId: expect.stringMatching(UUID_PATTERN),
+        tokenHash: sha256Hex(refreshToken),
+        expiresAt: FAMILY_EXPIRES_AT,
+        createdAt: expect.any(Date),
+        revokedAt: null,
+        replacedById: null,
+      },
+    ]);
+    expect(rows[0]?.tokenHash).toMatch(SHA256_HEX);
+    expect(rows[0]?.familyId).not.toBe(rows[0]?.id);
+    expect(await testPrisma.refreshToken.count({ where: { tokenHash: refreshToken } })).toBe(0);
+    const containingRaw = await testPrisma.$queryRaw<{ found: number }[]>`
+      SELECT count(*)::int AS found FROM refresh_tokens r WHERE strpos(row_to_json(r)::text, ${refreshToken}) > 0`;
+    expect(containingRaw).toEqual([{ found: 0 }]);
+  });
+
+  it('gives every login its own token and family, also for the same user', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+
+    // Act
+    const first = await issueRefreshToken(deps, { userId, now: T0 });
+    const second = await issueRefreshToken(deps, { userId, now: T0 });
+
+    // Assert
+    expect(second.refreshToken).not.toBe(first.refreshToken);
+    const [firstRow, secondRow] = [await rowOf(first.refreshToken), await rowOf(second.refreshToken)];
+    expect(secondRow.familyId).not.toBe(firstRow.familyId);
+    expect(await testPrisma.refreshToken.count()).toBe(2);
+  });
+});
+
+describe('issueRefreshToken for a nonexistent user', () => {
+  it('rejects with the refresh_tokens_user_id_fkey violation and writes no row', async () => {
+    // Arrange: a real user exists, the id passed is one past it
+    const userId = await createUser('anna@example.com');
+    const missingUserId = userId + 1;
+
+    // Act
+    const error = await captureRejection(issueRefreshToken(deps, { userId: missingUserId, now: T0 }));
+
+    // Assert
+    expect(toDbErrorInfo(error)).toEqual({
+      prismaCode: 'P2003',
+      kind: 'ForeignKeyConstraintViolation',
+      pgCode: '23503',
+      constraint: 'refresh_tokens_user_id_fkey',
+      pgMessage: 'insert or update on table "refresh_tokens" violates foreign key constraint "refresh_tokens_user_id_fkey"',
+    });
+    expect(await tokenRows()).toEqual([]);
+  });
+});
+
+describe('rotateRefreshToken', () => {
+  it('revokes the presented token, links it to a new token of the same family with the same expires_at', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken: oldToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    const oldRow = await rowOf(oldToken);
+    const now = at(DAY_MS);
+
+    // Act
+    const calledAt = await dbClock();
+    const rotated = await rotateRefreshToken(deps, { refreshToken: oldToken, now });
+    const returnedAt = await dbClock();
+
+    // Assert
+    expect(rotated).toEqual({ userId, refreshToken: expect.stringMatching(RAW_TOKEN), expiresAt: FAMILY_EXPIRES_AT });
+    expect(rotated.refreshToken).not.toBe(oldToken);
+    const newRow = await rowOf(rotated.refreshToken);
+    expect(newRow).toEqual({
+      id: expect.stringMatching(UUID_PATTERN),
+      userId,
+      familyId: oldRow.familyId,
+      tokenHash: sha256Hex(rotated.refreshToken),
+      expiresAt: FAMILY_EXPIRES_AT,
+      createdAt: expect.any(Date),
+      revokedAt: null,
+      replacedById: null,
+    });
+    // created_at is the real insertion time (DB clock), not the business `now` passed in
+    expect(newRow.createdAt.getTime()).toBeGreaterThanOrEqual(calledAt.getTime());
+    expect(newRow.createdAt.getTime()).toBeLessThanOrEqual(returnedAt.getTime());
+    expect(await rowOf(oldToken)).toEqual({ ...oldRow, revokedAt: now, replacedById: newRow.id });
+    expect(await testPrisma.refreshToken.count()).toBe(2);
+  });
+
+  it('returns the userId of the token owner and leaves other users\' tokens untouched', async () => {
+    // Arrange
+    const annaId = await createUser('anna@example.com');
+    const borisId = await createUser('boris@example.com');
+    await issueRefreshToken(deps, { userId: annaId, now: T0 });
+    const { refreshToken } = await issueRefreshToken(deps, { userId: borisId, now: T0 });
+    const annaRows = await testPrisma.refreshToken.findMany({ where: { userId: annaId } });
+
+    // Act
+    const rotated = await rotateRefreshToken(deps, { refreshToken, now: at(DAY_MS) });
+
+    // Assert
+    expect(rotated.userId).toBe(borisId);
+    expect(await testPrisma.refreshToken.findMany({ where: { userId: annaId } })).toEqual(annaRows);
+  });
+
+  it('keeps the absolute family lifetime: a chain of rotations never moves expires_at past login + 30 days', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId, now: T0 });
+
+    // Act: rotate on day 10, day 20 and 1 ms before the family expires
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(10 * DAY_MS) });
+    const third = await rotateRefreshToken(deps, { refreshToken: second.refreshToken, now: at(20 * DAY_MS) });
+    const fourth = await rotateRefreshToken(deps, { refreshToken: third.refreshToken, now: at(TTL_MS - 1) });
+    const before = await tokenRows();
+    const expired = await captureRejection(rotateRefreshToken(deps, { refreshToken: fourth.refreshToken, now: at(TTL_MS) }));
+
+    // Assert
+    expect([second.expiresAt, third.expiresAt, fourth.expiresAt]).toEqual([FAMILY_EXPIRES_AT, FAMILY_EXPIRES_AT, FAMILY_EXPIRES_AT]);
+    expectInvalid(expired);
+    expect(await tokenRows()).toEqual(before);
+    const chain = [await rowOf(first), await rowOf(second.refreshToken), await rowOf(third.refreshToken), await rowOf(fourth.refreshToken)];
+    expect(chain.map(({ familyId, expiresAt, revokedAt, replacedById }) => ({ familyId, expiresAt, revokedAt, replacedById }))).toEqual([
+      { familyId: chain[0]?.familyId, expiresAt: FAMILY_EXPIRES_AT, revokedAt: at(10 * DAY_MS), replacedById: chain[1]?.id },
+      { familyId: chain[0]?.familyId, expiresAt: FAMILY_EXPIRES_AT, revokedAt: at(20 * DAY_MS), replacedById: chain[2]?.id },
+      { familyId: chain[0]?.familyId, expiresAt: FAMILY_EXPIRES_AT, revokedAt: at(TTL_MS - 1), replacedById: chain[3]?.id },
+      { familyId: chain[0]?.familyId, expiresAt: FAMILY_EXPIRES_AT, revokedAt: null, replacedById: null },
+    ]);
+  });
+
+  it('accepts a token 1 ms before expires_at', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+
+    // Act
+    const rotated = await rotateRefreshToken(deps, { refreshToken, now: at(TTL_MS - 1) });
+
+    // Assert
+    expect(rotated).toEqual({ userId, refreshToken: expect.stringMatching(RAW_TOKEN), expiresAt: FAMILY_EXPIRES_AT });
+    expect((await rowOf(refreshToken)).revokedAt).toEqual(at(TTL_MS - 1));
+  });
+
+  it.each([
+    { case: 'exactly at expires_at', offsetMs: TTL_MS },
+    { case: '1 ms after expires_at', offsetMs: TTL_MS + 1 },
+  ])('rejects a token $case with InvalidRefreshTokenError and changes nothing', async ({ offsetMs }) => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    const before = await tokenRows();
+
+    // Act
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken, now: at(offsetMs) }));
+
+    // Assert
+    expectInvalid(error);
+    expect(await tokenRows()).toEqual(before);
+  });
+
+  it('honours expires_at as stored in the database (an earlier expiry set directly is enforced)', async () => {
+    // Arrange: shorten the family in the DB; the rule is read from the row, not recomputed from created_at
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    await testPrisma.refreshToken.update({ where: { tokenHash: sha256Hex(refreshToken) }, data: { expiresAt: at(DAY_MS) } });
+    const before = await tokenRows();
+
+    // Act
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken, now: at(DAY_MS) }));
+
+    // Assert
+    expectInvalid(error);
+    expect(await tokenRows()).toEqual(before);
+  });
+
+  it.each([
+    { case: 'a random well-formed token that was never issued', present: (): string => randomBytes(32).toString('base64url') },
+    { case: 'an empty string', present: (): string => '' },
+    { case: 'the stored SHA-256 hash of a real token', present: (issued: string): string => sha256Hex(issued) },
+  ])('rejects $case with InvalidRefreshTokenError and changes nothing', async ({ present }) => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    const presented = present(refreshToken);
+    const before = await tokenRows();
+
+    // Act
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken: presented, now: at(DAY_MS) }));
+
+    // Assert
+    expectInvalid(error);
+    expect(await tokenRows()).toEqual(before);
+  });
+
+  it('on reuse of a rotated token revokes the whole family and throws RefreshTokenReusedError; other families stay', async () => {
+    // Arrange: family F1 (first → second), family F2 of the same user, family F3 of another user
+    const annaId = await createUser('anna@example.com');
+    const borisId = await createUser('boris@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId: annaId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    const { refreshToken: otherLogin } = await issueRefreshToken(deps, { userId: annaId, now: T0 });
+    const { refreshToken: borisToken } = await issueRefreshToken(deps, { userId: borisId, now: T0 });
+    const before = await tokenRows();
+    const secondRow = await rowOf(second.refreshToken);
+    const reusedAt = at(2 * DAY_MS);
+
+    // Act
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken: first, now: reusedAt }));
+
+    // Assert: the error is committed together with the revocation (not rolled back with it)
+    expectReused(error);
+    expect(await tokenRows()).toEqual(withChanges(before, { [secondRow.id]: { revokedAt: reusedAt } }));
+    expect((await rowOf(first)).revokedAt).toEqual(at(DAY_MS));
+    expect((await rowOf(otherLogin)).revokedAt).toBeNull();
+    expect((await rowOf(borisToken)).revokedAt).toBeNull();
+  });
+
+  it('treats a token that is both expired and already rotated as reuse: RefreshTokenReusedError, family revoked', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    const before = await tokenRows();
+    const secondRow = await rowOf(second.refreshToken);
+
+    // Act: presented exactly at the family's expiry — reuse detection wins over expiry
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken: first, now: at(TTL_MS) }));
+
+    // Assert
+    expectReused(error);
+    expect(await tokenRows()).toEqual(withChanges(before, { [secondRow.id]: { revokedAt: at(TTL_MS) } }));
+  });
+
+  it('detects reuse of a token two rotations back and revokes the current head of the chain', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    const third = await rotateRefreshToken(deps, { refreshToken: second.refreshToken, now: at(2 * DAY_MS) });
+    const before = await tokenRows();
+    const thirdRow = await rowOf(third.refreshToken);
+
+    // Act
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken: first, now: at(3 * DAY_MS) }));
+
+    // Assert
+    expectReused(error);
+    expect(await tokenRows()).toEqual(withChanges(before, { [thirdRow.id]: { revokedAt: at(3 * DAY_MS) } }));
+  });
+
+  it('rejects the newest token of a family revoked for reuse with InvalidRefreshTokenError, changing nothing', async () => {
+    // Arrange: second was revoked by reuse detection (no replaced_by_id), not by a rotation
+    const userId = await createUser('anna@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    expectReused(await captureRejection(rotateRefreshToken(deps, { refreshToken: first, now: at(2 * DAY_MS) })));
+    const before = await tokenRows();
+
+    // Act
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken: second.refreshToken, now: at(3 * DAY_MS) }));
+
+    // Assert
+    expectInvalid(error);
+    expect(await tokenRows()).toEqual(before);
+  });
+
+  it('rejects a token after logout with InvalidRefreshTokenError (not reuse) and changes nothing', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    await revokeRefreshToken(deps, { refreshToken, now: at(DAY_MS) });
+    const before = await tokenRows();
+
+    // Act
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken, now: at(2 * DAY_MS) }));
+
+    // Assert
+    expectInvalid(error);
+    expect(await tokenRows()).toEqual(before);
+  });
+
+  it('lets exactly one of two concurrent rotations of the same token win; the loser triggers reuse and revokes the family', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    const original = await rowOf(refreshToken);
+    const now = at(DAY_MS);
+
+    // Act: both rotations are in flight (blocked on the token row) before either can write
+    const results = await raceBehindRefreshTokenLock(original.id, 2, () => [
+      rotateRefreshToken(deps, { refreshToken, now }),
+      rotateRefreshToken(deps, { refreshToken, now }),
+    ]);
+
+    // Assert: one winner, one RefreshTokenReusedError; the loser left no token of its own behind
+    const winners = fulfilled(results);
+    const losers = rejections(results);
+    expect(winners).toEqual([{ userId, refreshToken: expect.stringMatching(RAW_TOKEN), expiresAt: FAMILY_EXPIRES_AT }]);
+    expect(losers).toHaveLength(1);
+    expectReused(losers[0]);
+    const winnerRow = await rowOf(winners[0]?.refreshToken ?? '');
+    expect(await tokenRows()).toEqual(
+      [
+        { ...original, revokedAt: now, replacedById: winnerRow.id },
+        {
+          id: winnerRow.id,
+          userId,
+          familyId: original.familyId,
+          tokenHash: sha256Hex(winners[0]?.refreshToken ?? ''),
+          expiresAt: FAMILY_EXPIRES_AT,
+          createdAt: winnerRow.createdAt,
+          revokedAt: now,
+          replacedById: null,
+        },
+      ].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+  });
+});
+
+describe('revokeRefreshToken', () => {
+  it('revokes every active token of the family at now and leaves other families untouched', async () => {
+    // Arrange: family F1 (first → second), family F2 of the same user, family F3 of another user
+    const annaId = await createUser('anna@example.com');
+    const borisId = await createUser('boris@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId: annaId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    await issueRefreshToken(deps, { userId: annaId, now: T0 });
+    await issueRefreshToken(deps, { userId: borisId, now: T0 });
+    const before = await tokenRows();
+    const secondRow = await rowOf(second.refreshToken);
+
+    // Act
+    const result = await revokeRefreshToken(deps, { refreshToken: second.refreshToken, now: at(2 * DAY_MS) });
+
+    // Assert: first keeps its rotation timestamp; only the active head changes
+    expect(result).toBeUndefined();
+    expect(await tokenRows()).toEqual(withChanges(before, { [secondRow.id]: { revokedAt: at(2 * DAY_MS) } }));
+  });
+
+  it('is idempotent: a second logout with the same token succeeds and changes nothing', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    await revokeRefreshToken(deps, { refreshToken, now: at(DAY_MS) });
+    const before = await tokenRows();
+
+    // Act
+    const result = await revokeRefreshToken(deps, { refreshToken, now: at(2 * DAY_MS) });
+
+    // Assert
+    expect(result).toBeUndefined();
+    expect(before.map(({ revokedAt }) => revokedAt)).toEqual([at(DAY_MS)]);
+    expect(await tokenRows()).toEqual(before);
+  });
+
+  it('with a token already revoked by rotation revokes the rest of its family, keeping earlier revoked_at', async () => {
+    // Arrange: family F1 first → second → third, plus another family of the same user and one of another user
+    const annaId = await createUser('anna@example.com');
+    const borisId = await createUser('boris@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId: annaId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    const third = await rotateRefreshToken(deps, { refreshToken: second.refreshToken, now: at(2 * DAY_MS) });
+    await issueRefreshToken(deps, { userId: annaId, now: T0 });
+    await issueRefreshToken(deps, { userId: borisId, now: T0 });
+    const before = await tokenRows();
+    const thirdRow = await rowOf(third.refreshToken);
+
+    // Act: logout presents the oldest (rotated) token
+    const result = await revokeRefreshToken(deps, { refreshToken: first, now: at(3 * DAY_MS) });
+
+    // Assert: no error; only the active head of F1 changes
+    expect(result).toBeUndefined();
+    expect(await tokenRows()).toEqual(withChanges(before, { [thirdRow.id]: { revokedAt: at(3 * DAY_MS) } }));
+  });
+
+  it('with a token revoked by reuse detection (family already revoked) succeeds and changes nothing', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    expectReused(await captureRejection(rotateRefreshToken(deps, { refreshToken: first, now: at(2 * DAY_MS) })));
+    const before = await tokenRows();
+
+    // Act
+    const result = await revokeRefreshToken(deps, { refreshToken: second.refreshToken, now: at(3 * DAY_MS) });
+
+    // Assert
+    expect(result).toBeUndefined();
+    expect(await tokenRows()).toEqual(before);
+  });
+
+  it.each([
+    { case: 'a random well-formed token that was never issued', token: randomBytes(32).toString('base64url') },
+    { case: 'an empty string', token: '' },
+  ])('succeeds without changes for $case', async ({ token }) => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    await issueRefreshToken(deps, { userId, now: T0 });
+    const before = await tokenRows();
+
+    // Act
+    const result = await revokeRefreshToken(deps, { refreshToken: token, now: at(DAY_MS) });
+
+    // Assert
+    expect(result).toBeUndefined();
+    expect(await tokenRows()).toEqual(before);
+  });
+});
+
+/** rotateRefreshToken reduced to the raw token it hands out, so it can share a race with logout. */
+async function rotatedRaw(refreshToken: string, now: Date): Promise<string | null> {
+  const rotated = await rotateRefreshToken(deps, { refreshToken, now });
+  return rotated.refreshToken;
+}
+
+/** revokeRefreshToken in a race whose contenders return the raw token they hand out (logout hands out none). */
+async function loggedOut(refreshToken: string, now: Date): Promise<string | null> {
+  await revokeRefreshToken(deps, { refreshToken, now });
+  return null;
+}
+
+describe('logout racing a rotation of the same token', () => {
+  it('rotation first, then logout: the token handed out by the rotation ends up revoked', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    const original = await rowOf(refreshToken);
+    const rotateAt = at(DAY_MS);
+    const logoutAt = at(DAY_MS + 1_000);
+
+    // Act: the rotation queues on the token row first, the logout right behind it
+    const results = await queueBehindRefreshTokenLock(original.id, [
+      async () => rotatedRaw(refreshToken, rotateAt),
+      async () => loggedOut(refreshToken, logoutAt),
+    ]);
+
+    // Assert: both succeed; no token of the family stays active
+    expect(results).toEqual([
+      { status: 'fulfilled', value: expect.stringMatching(RAW_TOKEN) },
+      { status: 'fulfilled', value: null },
+    ]);
+    const handedOut = await rowOf(fulfilled(results)[0] ?? '');
+    expect(await tokenRows()).toEqual(
+      [
+        { ...original, revokedAt: rotateAt, replacedById: handedOut.id },
+        { ...handedOut, familyId: original.familyId, expiresAt: FAMILY_EXPIRES_AT, revokedAt: logoutAt, replacedById: null },
+      ].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+  });
+
+  it('logout first, then rotation: the rotation is refused and hands out no token', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    const original = await rowOf(refreshToken);
+    const logoutAt = at(DAY_MS);
+
+    // Act: the logout queues on the token row first, the rotation right behind it
+    const results = await queueBehindRefreshTokenLock(original.id, [
+      async () => loggedOut(refreshToken, logoutAt),
+      async () => rotatedRaw(refreshToken, at(DAY_MS + 1_000)),
+    ]);
+
+    // Assert
+    expect(results[0]).toEqual({ status: 'fulfilled', value: null });
+    expectInvalid(rejectionReason(results[1]));
+    expect(await tokenRows()).toEqual([{ ...original, revokedAt: logoutAt }]);
+  });
+});
+
+describe('family revocation racing a legitimate rotation in the same family', () => {
+  it.each([
+    {
+      trigger: 'reuse of the rotated token',
+      revokeWith: async (token: string, now: Date) => rotatedRaw(token, now),
+      settled: { status: 'rejected', reason: expect.any(RefreshTokenReusedError) },
+    },
+    {
+      trigger: 'logout with the rotated token',
+      revokeWith: async (token: string, now: Date) => loggedOut(token, now),
+      settled: { status: 'fulfilled', value: null },
+    },
+  ])('$trigger while second → third rotates leaves no active token, third included', async ({ revokeWith, settled }) => {
+    // Arrange: first → second; second is the active head
+    const userId = await createUser('anna@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    const before = await tokenRows();
+    const secondRow = await rowOf(second.refreshToken);
+    const rotateAt = at(2 * DAY_MS);
+    const revokeAt = at(2 * DAY_MS + 1_000);
+
+    // Act: the rotation of second queues on its row first; the revocation of the family comes right behind it
+    const results = await queueBehindRefreshTokenLock(secondRow.id, [
+      async () => rotatedRaw(second.refreshToken, rotateAt),
+      async () => revokeWith(first, revokeAt),
+    ]);
+
+    // Assert: the rotation hands out third, and the family revocation reaches it
+    expect(results[0]).toEqual({ status: 'fulfilled', value: expect.stringMatching(RAW_TOKEN) });
+    expect(results[1]).toEqual(settled);
+    const third = await rowOf(fulfilled(results)[0] ?? '');
+    expect(await tokenRows()).toEqual(
+      [
+        ...withChanges(before, { [secondRow.id]: { revokedAt: rotateAt, replacedById: third.id } }),
+        { ...third, familyId: secondRow.familyId, expiresAt: FAMILY_EXPIRES_AT, revokedAt: revokeAt, replacedById: null },
+      ].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+  });
+});
+
+describe('rotateRefreshToken failing mid-way', () => {
+  it.each([
+    { step: 'inserting the new token', operation: 'INSERT' },
+    { step: 'revoking the presented token', operation: 'UPDATE' },
+  ] as const)('rolls back completely when $step fails: presented token still active, no new row', async ({ operation }) => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });
+    const before = await tokenRows();
+
+    await withFailingTrigger('refresh_tokens', operation, 'refresh token write failed', async () => {
+      // Act
+      const error = await captureRejection(rotateRefreshToken(deps, { refreshToken, now: at(DAY_MS) }));
+
+      // Assert
+      expect(toDbErrorInfo(error)).toEqual({
+        prismaCode: 'P2039',
+        kind: 'postgres',
+        pgCode: 'P0001',
+        constraint: undefined,
+        pgMessage: 'refresh token write failed',
+      });
+      expect(await tokenRows()).toEqual(before);
+    });
+  });
+});
+
+describe('rotated token presented after the family was logged out', () => {
+  it('is still reuse: RefreshTokenReusedError and no row changes', async () => {
+    // Arrange
+    const userId = await createUser('anna@example.com');
+    const { refreshToken: first } = await issueRefreshToken(deps, { userId, now: T0 });
+    const second = await rotateRefreshToken(deps, { refreshToken: first, now: at(DAY_MS) });
+    await revokeRefreshToken(deps, { refreshToken: second.refreshToken, now: at(2 * DAY_MS) });
+    const before = await tokenRows();
+
+    // Act
+    const error = await captureRejection(rotateRefreshToken(deps, { refreshToken: first, now: at(3 * DAY_MS) }));
+
+    // Assert
+    expectReused(error);
+    expect(await tokenRows()).toEqual(before);
+  });
+});

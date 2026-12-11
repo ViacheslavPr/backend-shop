@@ -1,0 +1,27 @@
+{
+  "name": "@orders/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "dev": "node --env-file-if-exists=.env --watch src/main.ts",
+    "test": "vitest run",
+    "tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@orders/cache": "workspace:*",
+    "@orders/contracts": "workspace:*",
+    "@orders/database": "workspace:*",
+    "@orders/http-kit": "workspace:*",
+    "@orders/logger": "workspace:*",
+    "ioredis": "6.1.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@orders/business-logic": "workspace:*",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

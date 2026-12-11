@@ -1,0 +1,401 @@
+import { Writable } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createLogger } from '../src/index.ts';
+import type { LogLevel } from '../src/index.ts';
+
+const NOW = new Date('2026-01-02T03:04:05.678Z');
+
+interface Sink {
+  readonly stream: Writable;
+  lines(): readonly unknown[];
+  raw(): string;
+}
+
+function createSink(): Sink {
+  const chunks: string[] = [];
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, callback): void {
+      chunks.push(chunk.toString('utf8'));
+      callback();
+    },
+  });
+  return {
+    stream,
+    raw: (): string => chunks.join(''),
+    lines: (): readonly unknown[] =>
+      chunks
+        .join('')
+        .split('\n')
+        .filter((line) => line.length > 0)
+        .map((line): unknown => JSON.parse(line)),
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  vi.stubEnv('LOG_LEVEL', undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+describe('log line format', () => {
+  it('writes one JSON line with exactly service, level, ISO time and msg', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'public-api', destination: sink.stream });
+
+    logger.info('hello');
+
+    expect(sink.raw().endsWith('\n')).toBe(true);
+    expect(sink.lines()).toEqual([
+      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 'public-api', msg: 'hello' },
+    ]);
+  });
+
+  it('merges object fields next to the standard ones', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'worker', destination: sink.stream });
+
+    logger.warn({ orderId: 42 }, 'stuck');
+
+    expect(sink.lines()).toEqual([
+      { level: 40, time: '2026-01-02T03:04:05.678Z', service: 'worker', orderId: 42, msg: 'stuck' },
+    ]);
+  });
+
+  it('child() adds its bindings to every line and leaves the parent untouched', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'private-api', destination: sink.stream });
+
+    logger.child({ requestId: 'r-1' }).info('inside');
+    logger.info('outside');
+
+    expect(sink.lines()).toEqual([
+      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 'private-api', requestId: 'r-1', msg: 'inside' },
+      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 'private-api', msg: 'outside' },
+    ]);
+  });
+});
+
+describe('redaction', () => {
+  it('redacts req.headers.authorization and keeps sibling headers', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.info({ req: { method: 'GET', headers: { authorization: 'Bearer secret', accept: 'json' } } }, 'm');
+
+    expect(sink.lines()).toEqual([
+      {
+        level: 30,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        req: { method: 'GET', headers: { authorization: '[Redacted]', accept: 'json' } },
+        msg: 'm',
+      },
+    ]);
+    expect(sink.raw()).not.toContain('Bearer secret');
+  });
+
+  it('redacts req.headers["x-api-key"] and keeps sibling headers', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.info({ req: { headers: { 'x-api-key': 'key-123', 'x-request-id': 'r-9' } } }, 'm');
+
+    expect(sink.lines()).toEqual([
+      {
+        level: 30,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        req: { headers: { 'x-api-key': '[Redacted]', 'x-request-id': 'r-9' } },
+        msg: 'm',
+      },
+    ]);
+    expect(sink.raw()).not.toContain('key-123');
+  });
+
+  it.each(['password', 'token'])('redacts *.%s one level deep and keeps neighbours', (field) => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.info({ user: { email: 'a@b.c', [field]: 'hunter2' } }, 'm');
+
+    expect(sink.lines()).toEqual([
+      {
+        level: 30,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        user: { email: 'a@b.c', [field]: '[Redacted]' },
+        msg: 'm',
+      },
+    ]);
+    expect(sink.raw()).not.toContain('hunter2');
+  });
+
+  it.each(['password', 'token'])('redacts top-level %s and keeps neighbours', (field) => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.info({ login: 'bob', [field]: 'hunter2' }, 'm');
+
+    expect(sink.lines()).toEqual([
+      {
+        level: 30,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        login: 'bob',
+        [field]: '[Redacted]',
+        msg: 'm',
+      },
+    ]);
+    expect(sink.raw()).not.toContain('hunter2');
+  });
+
+  it.each([
+    ['refreshToken', 'body'],
+    ['accessToken', 'res'],
+  ])('redacts *.%s one level deep (under %s) and keeps neighbours', (field, parent) => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.info({ [parent]: { userId: 7, [field]: 'jwt-secret-value' } }, 'm');
+
+    expect(sink.lines()).toEqual([
+      {
+        level: 30,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        [parent]: { userId: 7, [field]: '[Redacted]' },
+        msg: 'm',
+      },
+    ]);
+    expect(sink.raw()).not.toContain('jwt-secret-value');
+  });
+
+  it.each(['refreshToken', 'accessToken'])('redacts top-level %s and keeps neighbours', (field) => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.info({ userId: 7, [field]: 'jwt-secret-value' }, 'm');
+
+    expect(sink.lines()).toEqual([
+      {
+        level: 30,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        userId: 7,
+        [field]: '[Redacted]',
+        msg: 'm',
+      },
+    ]);
+    expect(sink.raw()).not.toContain('jwt-secret-value');
+  });
+
+  it('redacts accessToken and refreshToken together in one payload', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.info({ tokens: { accessToken: 'acc-secret', refreshToken: 'ref-secret', tokenType: 'Bearer' } }, 'm');
+
+    expect(sink.lines()).toEqual([
+      {
+        level: 30,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        tokens: { accessToken: '[Redacted]', refreshToken: '[Redacted]', tokenType: 'Bearer' },
+        msg: 'm',
+      },
+    ]);
+    expect(sink.raw()).not.toContain('acc-secret');
+    expect(sink.raw()).not.toContain('ref-secret');
+  });
+
+  it('redacts through child loggers too', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream }).child({ requestId: 'r' });
+
+    logger.info({ body: { password: 'hunter2', login: 'bob' } }, 'm');
+
+    expect(sink.lines()).toEqual([
+      {
+        level: 30,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        requestId: 'r',
+        body: { password: '[Redacted]', login: 'bob' },
+        msg: 'm',
+      },
+    ]);
+  });
+
+  it.each([
+    ['no req at all', { other: 1 }],
+    ['req without headers', { req: { method: 'GET' } }],
+    ['headers without secrets', { req: { headers: { accept: 'json' } } }],
+    ['null req', { req: null }],
+    ['empty object', {}],
+  ])('does not throw and leaves the payload intact for %s', (_name, payload) => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    expect(() => logger.info(payload, 'm')).not.toThrow();
+
+    expect(sink.lines()).toEqual([
+      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 's', ...payload, msg: 'm' },
+    ]);
+  });
+});
+
+describe('level selection', () => {
+  it('defaults to info: info is written, debug is not', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.debug('hidden');
+    logger.info('shown');
+
+    expect(sink.lines()).toEqual([
+      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+    ]);
+  });
+
+  it('takes the level from LOG_LEVEL when no option is given', () => {
+    vi.stubEnv('LOG_LEVEL', 'debug');
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.trace('hidden');
+    logger.debug('shown');
+
+    expect(sink.lines()).toEqual([
+      { level: 20, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+    ]);
+  });
+
+  it('option level wins over LOG_LEVEL (stricter option)', () => {
+    vi.stubEnv('LOG_LEVEL', 'debug');
+    const sink = createSink();
+    const logger = createLogger({ service: 's', level: 'error', destination: sink.stream });
+
+    logger.warn('hidden');
+    logger.error('shown');
+
+    expect(sink.lines()).toEqual([
+      { level: 50, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+    ]);
+  });
+
+  it('option level wins over LOG_LEVEL (looser option)', () => {
+    vi.stubEnv('LOG_LEVEL', 'error');
+    const sink = createSink();
+    const logger = createLogger({ service: 's', level: 'trace', destination: sink.stream });
+
+    logger.trace('shown');
+
+    expect(sink.lines()).toEqual([
+      { level: 10, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+    ]);
+  });
+
+  it.each([
+    ['trace', 10],
+    ['debug', 20],
+    ['info', 30],
+    ['warn', 40],
+    ['error', 50],
+    ['fatal', 60],
+  ] as const satisfies readonly (readonly [Exclude<LogLevel, 'silent'>, number])[])(
+    'level %s writes number %i and nothing below it',
+    (level, expectedNumber) => {
+      const sink = createSink();
+      const logger = createLogger({ service: 's', level, destination: sink.stream });
+      const order = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'] as const;
+
+      for (const name of order) {
+        logger[name](name);
+      }
+
+      const written = sink.lines();
+      const expectedNames = order.slice(order.indexOf(level));
+      expect(written).toHaveLength(expectedNames.length);
+      expect(written[0]).toEqual({
+        level: expectedNumber,
+        time: '2026-01-02T03:04:05.678Z',
+        service: 's',
+        msg: level,
+      });
+    },
+  );
+
+  it('silent writes nothing, even for fatal', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 's', level: 'silent', destination: sink.stream });
+
+    logger.fatal('x');
+    logger.error('x');
+
+    expect(sink.raw()).toBe('');
+  });
+
+  it("LOG_LEVEL='' behaves as unset: defaults to info", () => {
+    vi.stubEnv('LOG_LEVEL', '');
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.debug('hidden');
+    logger.info('shown');
+
+    expect(sink.lines()).toEqual([
+      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+    ]);
+  });
+
+  it("LOG_LEVEL=' ' (whitespace only) is still rejected as invalid", () => {
+    vi.stubEnv('LOG_LEVEL', ' ');
+
+    expect(() => createLogger({ service: 's' })).toThrow(new Error('Invalid LOG_LEVEL:  '));
+  });
+
+  it('LOG_LEVEL=silent writes nothing', () => {
+    vi.stubEnv('LOG_LEVEL', 'silent');
+    const sink = createSink();
+    const logger = createLogger({ service: 's', destination: sink.stream });
+
+    logger.fatal('x');
+
+    expect(sink.raw()).toBe('');
+  });
+});
+
+describe('invalid level', () => {
+  it('throws the exact error for an unknown LOG_LEVEL', () => {
+    vi.stubEnv('LOG_LEVEL', 'verbose');
+    const sink = createSink();
+
+    expect(() => createLogger({ service: 's', destination: sink.stream })).toThrow(
+      new Error('Invalid LOG_LEVEL: verbose'),
+    );
+    expect(sink.raw()).toBe('');
+  });
+
+  it('is case sensitive: INFO is rejected', () => {
+    vi.stubEnv('LOG_LEVEL', 'INFO');
+
+    expect(() => createLogger({ service: 's' })).toThrow(new Error('Invalid LOG_LEVEL: INFO'));
+  });
+
+  it('does not validate LOG_LEVEL when the option level is given', () => {
+    vi.stubEnv('LOG_LEVEL', 'verbose');
+    const sink = createSink();
+
+    const logger = createLogger({ service: 's', level: 'info', destination: sink.stream });
+    logger.info('ok');
+
+    expect(sink.lines()).toEqual([
+      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'ok' },
+    ]);
+  });
+});

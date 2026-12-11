@@ -1,0 +1,45 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { classifyError, INTERNAL_PROBLEM } from './classify-error.ts';
+import { buildProblem, sendProblem } from './problem.ts';
+import type { ProblemSpec, SerializedProblem } from '../types.ts';
+
+const SERVER_ERROR_MIN_STATUS = 500;
+const ROUTE_NOT_FOUND: ProblemSpec = { status: 404, code: 'ROUTE_NOT_FOUND', detail: 'Route not found' };
+const UNHANDLED_ERROR_MESSAGE = 'Unhandled error';
+const BUILD_FAILURE_MESSAGE = 'Failed to build the problem response';
+
+function logProblem(request: FastifyRequest, spec: ProblemSpec, error: unknown): void {
+  if (spec.status >= SERVER_ERROR_MIN_STATUS) {
+    request.log.error({ err: error }, UNHANDLED_ERROR_MESSAGE);
+    return;
+  }
+  request.log.info({ code: spec.code, status: spec.status }, spec.detail ?? spec.code);
+}
+
+function serializeProblem(spec: ProblemSpec, request: FastifyRequest): SerializedProblem {
+  return { status: spec.status, body: JSON.stringify(buildProblem(spec, request)), headers: spec.headers };
+}
+
+// Domain details are arbitrary data (getters, bigint), so classifying or serializing them may throw.
+function serializeSafely(error: unknown, request: FastifyRequest): SerializedProblem {
+  try {
+    const spec = classifyError(error);
+    const problem = serializeProblem(spec, request);
+    logProblem(request, spec, error);
+    return problem;
+  } catch (buildFailure) {
+    request.log.error({ err: error }, UNHANDLED_ERROR_MESSAGE);
+    request.log.error({ err: buildFailure }, BUILD_FAILURE_MESSAGE);
+    return serializeProblem(INTERNAL_PROBLEM, request);
+  }
+}
+
+// Accepts unknown because route handlers may throw non-Error values.
+export function handleError(error: unknown, request: FastifyRequest, reply: FastifyReply): void {
+  sendProblem(reply, serializeSafely(error, request));
+}
+
+export function handleNotFound(request: FastifyRequest, reply: FastifyReply): void {
+  logProblem(request, ROUTE_NOT_FOUND, undefined);
+  sendProblem(reply, serializeProblem(ROUTE_NOT_FOUND, request));
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@orders/public-api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./app": "./src/app.ts"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "dev": "node --env-file-if-exists=.env --watch src/server.ts",
+    "test": "vitest run",
+    "tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@orders/business-logic": "workspace:*",
+    "@orders/cache": "workspace:*",
+    "@orders/contracts": "workspace:*",
+    "@orders/database": "workspace:*",
+    "@orders/http-kit": "workspace:*",
+    "@orders/logger": "workspace:*",
+    "fastify": "5.12.8",
+    "jose": "6.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

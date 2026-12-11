@@ -1,0 +1,16 @@
+import { createServer } from 'node:net';
+
+const LOOPBACK = '127.0.0.1';
+const ANY_PORT = 0;
+
+/** Asks the OS for a currently unused port; it may be taken again before the caller binds it. */
+export async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(ANY_PORT, LOOPBACK, resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (address === null || typeof address === 'string') {
+    throw new Error('no port assigned');
+  }
+  return address.port;
+}
