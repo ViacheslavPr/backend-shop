@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MS_PER_DAY, RedisUrl } from '@orders/core';
+import { HOURS_PER_DAY, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, RedisUrl } from '@orders/core';
 import { boundedIntegerSchema, parseEnv, processEnvShape } from '@orders/core/process';
 import type { WorkerConfig } from '../types.ts';
 
@@ -21,10 +21,12 @@ const MIN_MAX_ATTEMPTS = 1;
 const MAX_MAX_ATTEMPTS = 100;
 const MIN_OUTBOX_RETENTION_HOURS = 1;
 // One week of processed events stays for inspection and replay.
-export const DEFAULT_OUTBOX_RETENTION_HOURS = 7 * 24;
-const MAX_OUTBOX_RETENTION_HOURS = 365 * 24;
-const MIN_OUTBOX_CLEANUP_INTERVAL_MS = 60 * 1_000;
-export const DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS = 60 * 60 * 1_000;
+const DEFAULT_OUTBOX_RETENTION_DAYS = 7;
+export const DEFAULT_OUTBOX_RETENTION_HOURS = DEFAULT_OUTBOX_RETENTION_DAYS * HOURS_PER_DAY;
+const MAX_OUTBOX_RETENTION_DAYS = 365;
+export const MAX_OUTBOX_RETENTION_HOURS = MAX_OUTBOX_RETENTION_DAYS * HOURS_PER_DAY;
+const MIN_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_MINUTE;
+export const DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_HOUR;
 const MAX_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_DAY;
 
 const EnvSchema = z.object({

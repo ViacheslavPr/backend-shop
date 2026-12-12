@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { TEST_RACE_MS, testPrisma, truncateAll } from '@orders/core/testing';
+import { SECONDS_PER_HOUR, TEST_RACE_MS, testPrisma, truncateAll } from '@orders/core/testing';
 import { CLEANUP_BATCH_SIZE, deleteProcessedBatch } from './index.ts';
+import { MAX_OUTBOX_RETENTION_HOURS } from '../../../config/index.ts';
 import { countOutbox, insertProcessedEvents, insertRawEvent, readOutbox, setProcessedAgo } from '../../../testing/outbox-rows/index.ts';
 import { EXPIRED_AGE_SECONDS, KEPT_AGE_SECONDS, TEST_RETENTION_HOURS } from '../../../testing/retention/index.ts';
 
-const YEAR_SECONDS = 365 * 24 * 60 * 60;
+// As old as the longest retention the config allows: no setting would keep a processed row this old.
+const MAX_RETENTION_SECONDS = MAX_OUTBOX_RETENTION_HOURS * SECONDS_PER_HOUR;
 
 const T1 = new Date('2025-01-01T10:00:00.000Z');
 
@@ -61,7 +63,7 @@ describe('deleteProcessedBatch retention', () => {
     const pending = await seed(1);
     const dead = await seed(2, 100);
     await testPrisma.$executeRaw`
-      UPDATE outbox_events SET occurred_at = clock_timestamp() - make_interval(secs => ${YEAR_SECONDS}::float8), last_error = 'Error: boom'
+      UPDATE outbox_events SET occurred_at = clock_timestamp() - make_interval(secs => ${MAX_RETENTION_SECONDS}::float8), last_error = 'Error: boom'
       WHERE id = ${dead}::uuid`;
     const before = await readOutbox();
 

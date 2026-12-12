@@ -1,4 +1,5 @@
 import { describeFailure } from '../../../shared/describe-failure/index.ts';
+import { systemScheduler } from '../../../shared/system-scheduler/index.ts';
 import type { TickScheduler, WorkerDeps, WorkerLoop, WorkerSettings } from '../../../types.ts';
 import { createCleanupSchedule } from '../cleanup-schedule/index.ts';
 import { drain } from '../drain/index.ts';
@@ -7,11 +8,6 @@ const FIRST_TICK_DELAY_MS = 0;
 /** Longest wait after consecutive failed ticks, unless the poll interval itself is longer. */
 export const MAX_FAILURE_BACKOFF_MS = 30_000;
 const BACKOFF_FACTOR = 2;
-
-const systemScheduler: TickScheduler = (callback, delayMs) => {
-  const timer = setTimeout(callback, delayMs);
-  return () => clearTimeout(timer);
-};
 
 /**
  * Polls the outbox with a single setTimeout chain (further start() calls are no-ops). A failed tick is logged and

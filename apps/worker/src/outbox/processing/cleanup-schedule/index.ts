@@ -1,16 +1,17 @@
 import { describeFailure } from '../../../shared/describe-failure/index.ts';
-import type { CleanupSettings, WorkerDeps, WorkerLoop } from '../../../types.ts';
+import { systemScheduler } from '../../../shared/system-scheduler/index.ts';
+import type { CleanupSettings, Schedule, TickScheduler, WorkerDeps } from '../../../types.ts';
 import { cleanUpOutbox } from '../cleanup/index.ts';
 
 /**
- * Runs the outbox cleanup one interval after start() and then one interval after each run ends (a setTimeout chain,
- * so runs never overlap); a failed run is logged and the next one is still scheduled. stop() aborts a running
- * cleanup between batches and waits for it.
+ * Runs the outbox cleanup one interval after start() and then one interval after each run ends (a timer chain,
+ * so runs never overlap); a failed run is logged and the next one is still scheduled. stop() cancels a pending run,
+ * aborts a running cleanup between batches and waits for it.
  */
-export function createCleanupSchedule(deps: WorkerDeps, settings: CleanupSettings): WorkerLoop {
+export function createCleanupSchedule(deps: WorkerDeps, settings: CleanupSettings, schedule: TickScheduler = systemScheduler): Schedule {
   const stopping = new AbortController();
   let isStarted = false;
-  let timer: NodeJS.Timeout | undefined;
+  let cancelScheduledRun: () => void = () => undefined;
   let inFlightRun: Promise<void> = Promise.resolve();
 
   async function run(): Promise<void> {
@@ -25,7 +26,7 @@ export function createCleanupSchedule(deps: WorkerDeps, settings: CleanupSetting
 
   function scheduleRun(): void {
     if (stopping.signal.aborted) return;
-    timer = setTimeout(() => {
+    cancelScheduledRun = schedule(() => {
       inFlightRun = run();
     }, settings.outboxCleanupIntervalMs);
   }
@@ -38,7 +39,7 @@ export function createCleanupSchedule(deps: WorkerDeps, settings: CleanupSetting
     },
     stop: async () => {
       stopping.abort();
-      clearTimeout(timer);
+      cancelScheduledRun();
       await inFlightRun;
     },
   };

@@ -50,7 +50,9 @@ the same transaction as the business change. The worker polls those rows and act
   - CHECKs: `type` is one of the three known types, `version >= 1`, `attempts >= 0`.
   - Partial index `outbox_events_unprocessed_idx` on `(occurred_at, id) WHERE processed_at IS NULL`:
     the claim query's order. `next_attempt_at` is not in it: pending rows are few, and the claim
-    reads and locks their heap rows anyway.
+    reads and locks their heap rows anyway. Paused and dead rows stay in this index too, so a long
+    outage with thousands of paused rows makes each claim scan past them; acceptable, since pauses
+    end within `MAX_ATTEMPTS` failures and the cleanup never deletes dead rows (replay or delete them).
   - Partial index `outbox_events_processed_at_idx` on `(processed_at) WHERE processed_at IS NOT
     NULL`: what the cleanup searches.
 - **The worker deletes old processed rows.** Every `OUTBOX_CLEANUP_INTERVAL_MS` (default 1 hour)
@@ -284,8 +286,10 @@ FOR UPDATE SKIP LOCKED
      at max is an error (`outbox event dead`).
    - the same error also pauses the event: `next_attempt_at = clock_timestamp() +
      least(2 * 2^(n-1), 600)` seconds, where `n` is the new `attempts`. So 2, 4, 8, ... 512 s,
-     then 600 s from the tenth failure on. `least()` comes before the interval is built: 2 * 2^99
-     seconds would overflow it. With the default `MAX_ATTEMPTS = 10` an event fails nine times
+     then 600 s from the tenth failure on. Both caps apply before the interval is built: the
+     exponent is cut to 9 (`least(attempts, 9)`, the first one past 600 s) because `2^attempts`
+     overflows float8 past about 1023 attempts, and `least(..., 600)` caps the seconds; a row
+     edited by hand to 2000 attempts still pauses 600 s (tested). With the default `MAX_ATTEMPTS = 10` an event fails nine times
      with pauses of 2 + 4 + ... + 512 = 1022 s (about 17 minutes) before the tenth failure makes
      it dead. Constants: `RETRY_BASE_DELAY_SECONDS`, `MAX_RETRY_DELAY_SECONDS`.
 
@@ -401,6 +405,7 @@ delivered in strict order. For example, if an order's `order.created` fails once
 | Envelope check, supported version | `events/decode-event` |
 | The three handlers | `events/handle-event` |
 | `last_error` text | `shared/describe-failure` |
+| Real timer behind the loop and the cleanup schedule (tests inject a manual one) | `shared/system-scheduler` |
 | Writing events | `packages/core/src/modules/outbox/repositories/outbox` |
 | Event payload schemas | `packages/contracts/src/events/index.ts` |
 | Cache invalidation | `packages/core/src/modules/catalog/cache/{catalog,invalidate}` |
@@ -410,6 +415,7 @@ delivered in strict order. For example, if an order's `order.created` fails once
 | End-to-end process tests (signals, timeouts, DB/Redis down) | `main.test.ts` |
 | Batch, retry, rollback, concurrency, drain tests | `outbox/processing/process-batch/index.test.ts` |
 | Claim SQL, `markProcessed`/`markFailed` tests | `outbox/store/claim-batch/index.test.ts` |
-| Retry pause boundaries (attempts 1, 9, 10, 100) | `outbox/store/mark-event/index.test.ts` |
+| Retry pause boundaries (attempts 1, 2, 9, 10, 100, 2001) | `outbox/store/mark-event/index.test.ts` |
 | Cleanup SQL, batches, abort | `outbox/store/delete-processed/index.test.ts`, `outbox/processing/cleanup/index.test.ts` |
+| Cleanup schedule: start once, cancel, stop waits for a run (manual scheduler) | `outbox/processing/cleanup-schedule/index.test.ts` |
 | Loop start/stop, Postgres-down ticks, failure backoff, cleanup scheduling | `outbox/processing/worker-loop/index.test.ts` |

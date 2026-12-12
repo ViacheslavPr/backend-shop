@@ -395,9 +395,14 @@ describe('worker loop outbox cleanup', () => {
 
     // Act
     await insertProcessedEvents(2, EXPIRED_AGE_SECONDS);
-    await waitUntil(async () => (await countOutbox()) === 0, { timeoutMs: TEST_WAIT_MS, what: 'later expired events deleted' });
+    // The log line comes after the DELETE commits, so wait for the line, not for the empty table.
+    await waitUntil(() => Promise.resolve(cleanupLines(worker, 'outbox cleanup finished').some((line) => line['deleted'] === 2)), {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'later expired events deleted',
+    });
 
     // Assert
+    expect(await countOutbox()).toBe(0);
     expect(cleanupLines(worker, 'outbox cleanup finished').map((line) => line['deleted'])).toEqual(expect.arrayContaining([1, 2]));
   });
 
@@ -455,12 +460,13 @@ describe('worker loop outbox cleanup', () => {
   });
 
   it('stop() during a cleanup waits for the running batch, then starts no further batch', async () => {
-    // Arrange: a held table lock blocks the worker's claim and then the cleanup's first DELETE
+    // Arrange: a SHARE lock blocks the cleanup's first DELETE but not the claim (FOR UPDATE), so only the cleanup is
+    // running when stop() is called
     await insertProcessedEvents(2 * CLEANUP_BATCH_SIZE + 1, EXPIRED_AGE_SECONDS);
-    lock = await holdOutboxLock();
+    lock = await holdOutboxLock('SHARE');
     const worker = buildTestWorker();
     const loop = startCleanupLoop(worker);
-    await waitUntil(async () => (await blockedOutboxQueries()) >= 2, { timeoutMs: TEST_WAIT_MS, what: 'claim and cleanup blocked' });
+    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_WAIT_MS, what: 'cleanup DELETE blocked' });
 
     // Act
     let stopResolved = false;
@@ -470,12 +476,14 @@ describe('worker loop outbox cleanup', () => {
     })();
     await pause(POLL_INTERVAL_MS * 4);
     const resolvedWhileLocked = stopResolved;
+    const blockedWhileStopping = await blockedOutboxQueries();
     await lock.release();
     lock = undefined;
     await stopping;
 
     // Assert
     expect(resolvedWhileLocked).toBe(false);
+    expect(blockedWhileStopping).toBe(1);
     expect(await countOutbox()).toBe(CLEANUP_BATCH_SIZE + 1);
     expect(cleanupLines(worker, 'outbox cleanup finished').map((line) => line['deleted'])).toEqual([CLEANUP_BATCH_SIZE]);
   });

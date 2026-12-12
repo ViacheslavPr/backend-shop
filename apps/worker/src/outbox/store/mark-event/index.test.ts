@@ -49,6 +49,8 @@ describe('markFailed retry delay (2 s doubling per attempt, capped at 600 s)', (
     { attemptsBefore: 9, attempts: 10, delaySeconds: 600 },
     // 2 * 2^99 s is far past the largest interval: the cap must apply before the interval is built.
     { attemptsBefore: 99, attempts: 100, delaySeconds: 600 },
+    // Far past MAX_ATTEMPTS (a row edited by hand): 2^2000 alone overflows float8, so the exponent itself must be capped.
+    { attemptsBefore: 2000, attempts: 2001, delaySeconds: 600 },
   ])(
     'failure number $attempts sets next_attempt_at to the database clock + $delaySeconds s',
     async ({ attemptsBefore, attempts, delaySeconds }) => {
