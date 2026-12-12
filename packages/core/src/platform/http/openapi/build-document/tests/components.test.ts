@@ -6,7 +6,7 @@ import type { ApiDocumentInfo, OperationSpec } from '../../../../../http.ts';
 import { jsonKeyPaths, openApiProblems } from '../../../../../testing/openapi/index.ts';
 
 const INFO: ApiDocumentInfo = { title: 'Components', version: '0.0.1' };
-const INT_MAX = 9_007_199_254_740_991;
+const INT_MAX = Number.MAX_SAFE_INTEGER;
 
 interface CategoryNode {
   readonly name: string;

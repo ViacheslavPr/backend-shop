@@ -2,7 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
 import { captureRejection, testPrisma, truncateAll } from '@orders/core/testing';
 import { getOrderStatusHistory, getOrderStatusHistoryById } from '../../../../../index.ts';
-import { INT4_MAX, seedProducts } from '../../../../../testing/domain-helpers/index.ts';
+import { INT4_MAX } from '@orders/contracts';
+import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
 import { expectOrderNotFound, insertOrder, insertUser } from '../../../../../testing/order-helpers/index.ts';
 
 // Status history reads (services/order-status/): owner-checked and back-office.

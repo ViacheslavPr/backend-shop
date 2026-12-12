@@ -2,8 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Prisma, Tx } from '@orders/core';
 import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { appendOutboxEvent } from '../../../../index.ts';
+import { INT4_MAX } from '@orders/contracts';
 import {
-  INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,
   UUID_PATTERN,
   outboxRows,

@@ -25,5 +25,3 @@ export function issuesOf(schema: z.ZodType, input: unknown): IssueSummary[] {
 export function str(length: number, char = 'a'): string {
   return char.repeat(length);
 }
-
-export const INT4_MAX = 2147483647;

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed } from '../src/index.ts';
 import type { SeedResult } from '../src/index.ts';
 import { captureRejection, testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
@@ -120,7 +121,6 @@ const EXPECTED_TOTALS = [
   { orderId: 3, total: 5197000n },
 ] as const;
 
-const INT4_MAX = 2147483647;
 const INT4_MIN = -2147483648;
 
 // ---------------------------------------------------------------------------
@@ -962,8 +962,8 @@ describe('getOrderTotalMinor', () => {
     { title: 'a fraction', orderId: 1.5, message: 'orderId must be an integer in int4 range, got 1.5' },
     { title: 'Infinity', orderId: Number.POSITIVE_INFINITY, message: 'orderId must be an integer in int4 range, got Infinity' },
     { title: '-Infinity', orderId: Number.NEGATIVE_INFINITY, message: 'orderId must be an integer in int4 range, got -Infinity' },
-    { title: 'int4 max + 1', orderId: INT4_MAX + 1, message: 'orderId must be an integer in int4 range, got 2147483648' },
-    { title: 'int4 min - 1', orderId: INT4_MIN - 1, message: 'orderId must be an integer in int4 range, got -2147483649' },
+    { title: 'int4 max + 1', orderId: INT4_MAX + 1, message: `orderId must be an integer in int4 range, got ${INT4_MAX + 1}` },
+    { title: 'int4 min - 1', orderId: INT4_MIN - 1, message: `orderId must be an integer in int4 range, got ${INT4_MIN - 1}` },
   ])('rejects $title with RangeError before querying', async ({ orderId, message }) => {
     // Arrange
     await seed(testPrisma);
@@ -1004,12 +1004,13 @@ describe('getOrderTotalMinor', () => {
   });
 
   it('is exact beyond Number.MAX_SAFE_INTEGER: 420 items of quantity 10000 × int4 max price plus 1 minor unit', async () => {
-    // Arrange: quantity is capped at 10000 by order_items_quantity_max_check, so the overflow needs many lines.
-    // 420 × 10000 × 2147483647 = 9019431317400000 (> 2^53 − 1 = 9007199254740991), + 1 × 1 → an odd total
-    // above 2^53, which a JS number cannot hold exactly.
-    const maxLines = Array.from({ length: 420 }, (_unused, index) => ({
+    // Arrange: quantity is capped at MAX_ORDER_QUANTITY by order_items_quantity_max_check, so the overflow needs many
+    // lines: MAX_LINE_COUNT × MAX_ORDER_QUANTITY × INT4_MAX exceeds Number.MAX_SAFE_INTEGER, and + 1 × 1 makes an odd
+    // total above it, which a JS number cannot hold exactly.
+    const MAX_LINE_COUNT = 420;
+    const maxLines = Array.from({ length: MAX_LINE_COUNT }, (_unused, index) => ({
       name: `Line ${String(index + 1)}`,
-      quantity: 10_000,
+      quantity: MAX_ORDER_QUANTITY,
       unitPriceMinor: INT4_MAX,
     }));
     const orderId = await createOrderWithItems([...maxLines, { name: 'One', quantity: 1, unitPriceMinor: 1 }]);
@@ -1018,7 +1019,7 @@ describe('getOrderTotalMinor', () => {
     const result = await getOrderTotalMinor(testPrisma, orderId);
 
     // Assert
-    expect(result).toBe(9019431317400001n);
+    expect(result).toBe(BigInt(MAX_LINE_COUNT) * BigInt(MAX_ORDER_QUANTITY) * BigInt(INT4_MAX) + 1n);
     expect(Number.isSafeInteger(Number(result))).toBe(false);
   });
 

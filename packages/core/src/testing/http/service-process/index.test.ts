@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { startServiceProcess } from './index.ts';
+import { EXIT_FAILURE, EXIT_SUCCESS } from '../../../platform/process/lifecycle/exit-codes/index.ts';
 
 const FIXTURE_DIR = fileURLToPath(new URL('../fixtures/service/', import.meta.url));
 
@@ -10,7 +11,7 @@ describe('startServiceProcess', () => {
 
     const exit = await running.exited;
 
-    expect(exit).toEqual({ code: 1, signal: null });
+    expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     expect(running.output()).toContain('Invalid environment variables:');
     expect(running.output()).toContain('DATABASE_URL');
     expect(running.output()).toContain('PORT');
@@ -36,7 +37,7 @@ describe('startServiceProcess', () => {
 
     const exit = await running.exited;
 
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(running.output()).toContain('fixture main DATABASE_URL,LOG_LEVEL,SHUTDOWN_TIMEOUT_MS');
     expect(running.output()).not.toContain('Invalid environment variables');
   });

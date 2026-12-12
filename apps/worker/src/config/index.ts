@@ -10,11 +10,11 @@ const MIN_POLL_INTERVAL_MS = 10;
 const MAX_POLL_INTERVAL_MS = 60_000;
 const DEFAULT_BATCH_SIZE = 50;
 const MIN_BATCH_SIZE = 1;
-// 100 events x 200 ms Redis command timeout = 20 s must stay under the 30 s batch transaction timeout.
-const MAX_BATCH_SIZE = 100;
+// MAX_BATCH_SIZE events x the Redis command timeout must stay under BATCH_TRANSACTION_TIMEOUT_MS.
+export const MAX_BATCH_SIZE = 100;
 const DEFAULT_MAX_ATTEMPTS = 5;
-// Longer than the 30 s batch transaction, so a graceful stop lets the batch in flight finish.
-const DEFAULT_SHUTDOWN_TIMEOUT_MS = 35_000;
+// Longer than BATCH_TRANSACTION_TIMEOUT_MS, so a graceful stop lets the batch in flight finish.
+export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 35_000;
 const MIN_MAX_ATTEMPTS = 1;
 const MAX_MAX_ATTEMPTS = 100;
 

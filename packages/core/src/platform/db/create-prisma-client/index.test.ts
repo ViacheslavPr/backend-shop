@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { captureRejection, toDbErrorInfo } from '../../../testing/db/db-error/index.ts';
 import { testDatabaseUrl } from '../../../testing/db/truncate/index.ts';
+import { TEST_TX_TIMEOUT_MS, TEST_WAIT_MS } from '../../../testing/timeouts/index.ts';
 import { createPrismaClient } from './index.ts';
 import type { CreatePrismaClientOptions } from '../types.ts';
 import type { PrismaClient } from '../../../../generated/prisma/client.ts';
@@ -11,6 +12,13 @@ import type { PrismaClient } from '../../../../generated/prisma/client.ts';
 const POOL_SIZE = 10;
 const SHORT_MAX_WAIT_MS = 300;
 const PRISMA_DEFAULT_MAX_WAIT_MS = 2_000;
+/** Timers may fire slightly before the deadline; the bounds below allow for it. */
+const SHORT_WAIT_EARLY_SLACK_MS = 50;
+const DEFAULT_WAIT_EARLY_SLACK_MS = 100;
+/** The short wait must end clearly before the default one, or the option had no effect. */
+const DEFAULT_WAIT_MARGIN_MS = 500;
+/** A loaded machine may end the default wait late; half of it still tells 2 s from any other wait. */
+const DEFAULT_WAIT_LATE_SLACK_MS = PRISMA_DEFAULT_MAX_WAIT_MS / 2;
 
 /** What a $transaction that could not get a connection rejected with, and how long it waited. */
 interface TransactionFailure {
@@ -45,7 +53,7 @@ function holdConnection(
       markOpened();
       await released;
     },
-    { maxWait: 10_000, timeout: 20_000 },
+    { maxWait: TEST_WAIT_MS, timeout: TEST_TX_TIMEOUT_MS },
   );
   return { opened, finished };
 }
@@ -80,8 +88,8 @@ describe('createPrismaClient transactionMaxWaitMs', () => {
 
     // Assert
     expect(toDbErrorInfo(failure).prismaCode).toBe('P2028');
-    expect(elapsedMs).toBeGreaterThanOrEqual(SHORT_MAX_WAIT_MS - 50);
-    expect(elapsedMs).toBeLessThan(PRISMA_DEFAULT_MAX_WAIT_MS - 500);
+    expect(elapsedMs).toBeGreaterThanOrEqual(SHORT_MAX_WAIT_MS - SHORT_WAIT_EARLY_SLACK_MS);
+    expect(elapsedMs).toBeLessThan(PRISMA_DEFAULT_MAX_WAIT_MS - DEFAULT_WAIT_MARGIN_MS);
   });
 
   it("without the option, Prisma's default wait of 2 s applies", async () => {
@@ -90,8 +98,8 @@ describe('createPrismaClient transactionMaxWaitMs', () => {
 
     // Assert
     expect(toDbErrorInfo(failure).prismaCode).toBe('P2028');
-    expect(elapsedMs).toBeGreaterThanOrEqual(PRISMA_DEFAULT_MAX_WAIT_MS - 100);
-    expect(elapsedMs).toBeLessThan(PRISMA_DEFAULT_MAX_WAIT_MS + 1_000);
+    expect(elapsedMs).toBeGreaterThanOrEqual(PRISMA_DEFAULT_MAX_WAIT_MS - DEFAULT_WAIT_EARLY_SLACK_MS);
+    expect(elapsedMs).toBeLessThan(PRISMA_DEFAULT_MAX_WAIT_MS + DEFAULT_WAIT_LATE_SLACK_MS);
   });
 
   it('throws when no connection string is given', () => {

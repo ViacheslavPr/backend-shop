@@ -2,14 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
-import { OrderDto, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
+import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
-const INT4_MAX = 2147483647;
 const BASE_TIME = Date.parse('2026-01-01T00:00:00.000Z');
 
 const testApp = buildTestApp();
@@ -204,20 +203,20 @@ describe('GET /orders: limit boundaries', () => {
   }
 
   it('defaults to 20 items: 21 orders give 20 and a cursor', async () => {
-    await seed(21);
+    await seed(DEFAULT_PAGE_LIMIT + 1);
 
     const result = await listPage('');
 
-    expect(result.items).toHaveLength(20);
+    expect(result.items).toHaveLength(DEFAULT_PAGE_LIMIT);
     expect(result.nextCursor).toEqual(expect.any(String));
   });
 
   it('accepts limit=100 (last valid) and returns all 100 of 100 without a cursor', async () => {
-    await seed(100);
+    await seed(MAX_PAGE_LIMIT);
 
-    const result = await listPage('?limit=100');
+    const result = await listPage(`?limit=${String(MAX_PAGE_LIMIT)}`);
 
-    expect(result.items).toHaveLength(100);
+    expect(result.items).toHaveLength(MAX_PAGE_LIMIT);
     expect(result.nextCursor).toBeNull();
   });
 
@@ -231,7 +230,7 @@ describe('GET /orders: limit boundaries', () => {
   });
 
   it.each([
-    { name: '101', query: '?limit=101' },
+    { name: '101', query: `?limit=${String(MAX_PAGE_LIMIT + 1)}` },
     { name: '0', query: '?limit=0' },
     { name: '05', query: '?limit=05' },
     { name: '1e1', query: '?limit=1e1' },

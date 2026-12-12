@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { IsoDateTime, PositiveInt4 } from '../../shared/limits/index.ts';
 import { OrderStatus } from '../order-status/index.ts';
 
-const MAX_ORDER_ITEMS = 50;
+export const MAX_ORDER_ITEMS = 50;
 /** The most of one product an order may hold: per line, and summed over lines of one productId. */
 export const MAX_ORDER_QUANTITY = 10000;
 

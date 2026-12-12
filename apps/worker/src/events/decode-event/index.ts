@@ -1,7 +1,5 @@
-import { EventEnvelope } from '@orders/contracts';
+import { EVENT_VERSION, EventEnvelope } from '@orders/contracts';
 import type { OutboxRow } from '../../types.ts';
-
-export const SUPPORTED_EVENT_VERSION = 1;
 
 export class InvalidEventError extends Error {
   override name = 'InvalidEventError';
@@ -23,7 +21,7 @@ export function decodeEvent(row: OutboxRow): EventEnvelope {
   if (!parsed.success) {
     throw new InvalidEventError(`invalid event envelope: ${formatIssues(parsed.error.issues)}`);
   }
-  if (parsed.data.version !== SUPPORTED_EVENT_VERSION) {
+  if (parsed.data.version !== EVENT_VERSION) {
     throw new InvalidEventError(`unsupported event version ${parsed.data.version} for ${parsed.data.type}`);
   }
   return parsed.data;

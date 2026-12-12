@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { baseEnvShape, boundedIntegerSchema, minBytesSecretSchema, parseEnv, processEnvShape } from '../../../../http.ts';
-import { baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
+import {
+  HTTP_SHUTDOWN_TIMEOUT_MS,
+  baseEnvShape,
+  boundedIntegerSchema,
+  minBytesSecretSchema,
+  parseEnv,
+  processEnvShape,
+} from '../../../../http.ts';
+import { BASE_DEFAULT_PORT, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
 import type { TestEnv } from '../../../../testing/types.ts';
 
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
@@ -11,11 +18,11 @@ describe('baseEnvShape defaults', () => {
     const env = parseBase({ DATABASE_URL: DB_URL });
 
     expect(env).toEqual({
-      PORT: 3000,
+      PORT: BASE_DEFAULT_PORT,
       HOST: '0.0.0.0',
       DATABASE_URL: DB_URL,
       LOG_LEVEL: undefined,
-      SHUTDOWN_TIMEOUT_MS: 10_000,
+      SHUTDOWN_TIMEOUT_MS: HTTP_SHUTDOWN_TIMEOUT_MS,
     });
   });
 
@@ -197,8 +204,8 @@ describe('minBytesSecretSchema', () => {
 });
 
 describe('processEnvShape', () => {
-  // Deliberately not the HTTP default (10 000): proves the parameter, not a constant, sets the default.
-  const SERVICE_DEFAULT_MS = 35_000;
+  // Deliberately not the HTTP default: proves the parameter, not a constant, sets the default.
+  const SERVICE_DEFAULT_MS = 2 * HTTP_SHUTDOWN_TIMEOUT_MS;
   const ProcessSchema = z.object(processEnvShape(SERVICE_DEFAULT_MS));
 
   function parseProcess(env: TestEnv): z.output<typeof ProcessSchema> {
@@ -267,7 +274,7 @@ describe('processEnvShape', () => {
   });
 
   it('baseEnvShape is processEnvShape plus PORT and HOST, keeping the 10 000 ms HTTP default', () => {
-    const base = baseEnvShape(3000);
+    const base = baseEnvShape(BASE_DEFAULT_PORT);
     const process = processEnvShape(SERVICE_DEFAULT_MS);
 
     expect(Object.keys(base).sort()).toEqual(['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'SHUTDOWN_TIMEOUT_MS']);

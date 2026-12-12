@@ -2,6 +2,7 @@
 export { ConfigError } from './platform/process/env/config-error/index.ts';
 export { boundedIntegerSchema, processEnvShape } from './platform/process/env/env-schemas/index.ts';
 export { parseEnv } from './platform/process/env/parse-env/index.ts';
+export { EXIT_FAILURE, EXIT_SUCCESS } from './platform/process/lifecycle/exit-codes/index.ts';
 export { buildShutdownDeps } from './platform/process/lifecycle/shutdown-deps/index.ts';
 export { createShutdownHandler } from './platform/process/lifecycle/shutdown/index.ts';
 export { handleShutdownSignals, loadConfigOrExit } from './platform/process/lifecycle/start-server/index.ts';

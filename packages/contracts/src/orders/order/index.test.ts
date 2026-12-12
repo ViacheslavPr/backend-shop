@@ -7,7 +7,8 @@ import {
   OrderItemDto,
   OrderStatusHistoryEntryDto,
 } from '../../index.ts';
-import { INT4_MAX, issuesOf, parseOk } from '../../testing/issues/index.ts';
+import { INT4_MAX } from '../../shared/limits/index.ts';
+import { issuesOf, parseOk } from '../../testing/issues/index.ts';
 
 function items(count: number, productId = 1, quantity = 1): { productId: number; quantity: number }[] {
   return Array.from({ length: count }, (_unused, index) => ({ productId: productId + index, quantity }));

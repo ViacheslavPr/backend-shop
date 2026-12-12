@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '@orders/core/testing';
-import { freePort } from '@orders/core/testing';
+import { LEVEL_ERROR, TEST_WAIT_MS, freePort } from '@orders/core/testing';
 import { createWorkerLoop } from './index.ts';
 import type { WorkerLoop } from '../../../types.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
@@ -11,7 +11,6 @@ import { insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.t
 import { waitUntil } from '../../../testing/wait-until/index.ts';
 
 const POLL_INTERVAL_MS = 50;
-const WAIT_MS = 10_000;
 const SECRET_PASSWORD = 'pw-must-not-leak-9f3a';
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -68,9 +67,9 @@ describe('worker loop polling', () => {
 
     // Act
     const first = await insertCreated(1);
-    await waitUntil(() => isProcessed(first), { timeoutMs: WAIT_MS, what: 'first event processed' });
+    await waitUntil(() => isProcessed(first), { timeoutMs: TEST_WAIT_MS, what: 'first event processed' });
     const second = await insertCreated(2);
-    await waitUntil(() => isProcessed(second), { timeoutMs: WAIT_MS, what: 'second event processed' });
+    await waitUntil(() => isProcessed(second), { timeoutMs: TEST_WAIT_MS, what: 'second event processed' });
 
     // Assert
     expect((await readOutbox()).map((row) => [row.id, row.processedAt !== null, row.attempts])).toEqual([
@@ -105,7 +104,7 @@ describe('worker loop start()', () => {
     // Act
     loop.start();
     loop.start();
-    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: WAIT_MS, what: 'worker blocked on claim' });
+    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_WAIT_MS, what: 'worker blocked on claim' });
     await pause(POLL_INTERVAL_MS * 3);
 
     // Assert
@@ -142,12 +141,12 @@ describe('worker loop resilience', () => {
     // Act
     loop.start();
     const failures = (): Record<string, unknown>[] => worker.logLines().filter((line) => line['msg'] === 'outbox batch failed');
-    await waitUntil(() => Promise.resolve(failures().length >= 2), { timeoutMs: WAIT_MS, what: 'two failed ticks' });
+    await waitUntil(() => Promise.resolve(failures().length >= 2), { timeoutMs: TEST_WAIT_MS, what: 'two failed ticks' });
     await loop.stop();
 
     // Assert
     for (const line of failures()) {
-      expect(line['level']).toBe(50);
+      expect(line['level']).toBe(LEVEL_ERROR);
       expect(line['error']).toEqual(expect.any(String));
     }
     expect(worker.rawLines.join('')).not.toContain(SECRET_PASSWORD);
@@ -158,7 +157,7 @@ describe('worker loop resilience', () => {
     const closedPort = await freePort();
     const worker = buildTestWorker({ databaseUrl: `postgresql://orders:pw@127.0.0.1:${closedPort}/orders` });
     const loop = startLoop(worker);
-    await waitUntil(() => Promise.resolve(worker.logLines().some((line) => line['msg'] === 'outbox batch failed')), { timeoutMs: WAIT_MS, what: 'first failed tick' });
+    await waitUntil(() => Promise.resolve(worker.logLines().some((line) => line['msg'] === 'outbox batch failed')), { timeoutMs: TEST_WAIT_MS, what: 'first failed tick' });
 
     // Act
     await loop.stop();
@@ -177,7 +176,7 @@ describe('worker loop stop()', () => {
     lock = await holdOutboxLock();
     const worker = buildTestWorker();
     const loop = startLoop(worker);
-    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: WAIT_MS, what: 'worker blocked on claim' });
+    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_WAIT_MS, what: 'worker blocked on claim' });
 
     // Act
     let stopResolved = false;

@@ -1,9 +1,7 @@
-import { eventPayloadSchemas } from '@orders/contracts';
+import { EVENT_VERSION, eventPayloadSchemas } from '@orders/contracts';
 import type { EventType } from '@orders/contracts';
 import type { EventPayload } from '../../types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
-
-const EVENT_VERSION = 1;
 
 /**
  * Writes an event into outbox_events within the caller's transaction; the payload is validated before INSERT.

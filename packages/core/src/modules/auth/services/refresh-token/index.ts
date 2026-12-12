@@ -10,9 +10,11 @@ import type {
   StoredRefreshToken,
 } from '../../types.ts';
 import type { Deps, Tx } from '../../../../platform/db/types.ts';
+import { MS_PER_DAY } from '../../../../shared/time/index.ts';
 
+const REFRESH_TOKEN_TTL_DAYS = 30;
 /** Absolute lifetime of a token family, counted from login; rotation never extends it. */
-export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const REFRESH_TOKEN_TTL_MS = REFRESH_TOKEN_TTL_DAYS * MS_PER_DAY;
 
 const REUSED = Symbol('reused');
 

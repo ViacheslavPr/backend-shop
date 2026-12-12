@@ -11,8 +11,8 @@ import {
   updateProductPrice,
 } from '../../../../../index.ts';
 import type { Order } from '../../../../../index.ts';
+import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import {
-  INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,
   fulfilled,
   outboxRows,
@@ -22,6 +22,7 @@ import {
   seedProducts,
   withFailingOutboxInsert,
 } from '../../../../../testing/domain-helpers/index.ts';
+import { CLOCK_SLACK_MS } from '../../../../../testing/timeouts/index.ts';
 import { dbState, insertOrder, insertUser, itemRows, historyRows, orderRows } from '../../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
@@ -45,8 +46,6 @@ const MONITOR = { id: 3, name: 'Monitor', priceMinor: 2_499_000 } as const;
 const HASH_K1_M2 = '72c55504314a2749d182df3b68e21ab2b9bdb9a144e3a68deb780c259e59f1d5'; // [{1,1},{2,2}] = seed order 1
 const HASH_K3_M1 = '4b7c70a8c7c7f30956d7a6a4c5e9825659b45174ce2efcfc745a6219c4daa7fd'; // [{1,3},{2,1}]
 
-/** Slack for comparing DB timestamps with the host clock (Prisma fills @default(now()) on the host). */
-const CLOCK_SLACK_MS = 1_000;
 
 let anna = 0;
 let boris = 0;
@@ -258,23 +257,23 @@ describe('createOrder: totals are summed exactly beyond int4', () => {
   });
 
   it.each([
-    { label: 'price 0 × 10000 → 0', items: [{ productId: FREE.id, quantity: 10_000 }], total: 0 },
-    { label: 'int4 max × 1 → int4 max', items: [{ productId: MAX.id, quantity: 1 }], total: 2_147_483_647 },
+    { label: 'price 0 × 10000 → 0', items: [{ productId: FREE.id, quantity: MAX_ORDER_QUANTITY }], total: 0 },
+    { label: 'int4 max × 1 → int4 max', items: [{ productId: MAX.id, quantity: 1 }], total: INT4_MAX },
     {
       label: 'int4 max + 1 → first total beyond int4',
       items: [
         { productId: MAX.id, quantity: 1 },
         { productId: CHEAP.id, quantity: 1 },
       ],
-      total: 2_147_483_648,
+      total: INT4_MAX + 1,
     },
     {
       label: 'int4 max × 10000, twice',
       items: [
-        { productId: MAX.id, quantity: 10_000 },
-        { productId: MAX_2.id, quantity: 10_000 },
+        { productId: MAX.id, quantity: MAX_ORDER_QUANTITY },
+        { productId: MAX_2.id, quantity: MAX_ORDER_QUANTITY },
       ],
-      total: 42_949_672_940_000,
+      total: 2 * MAX_ORDER_QUANTITY * INT4_MAX,
     },
   ])('$label', async ({ items, total }) => {
     // Act

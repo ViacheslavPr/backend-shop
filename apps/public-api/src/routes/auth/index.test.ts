@@ -1,17 +1,16 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { REFRESH_TOKEN_TTL_MS } from '@orders/core';
-import { ProblemDetails, TokenResponse } from '@orders/contracts';
+import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS } from '@orders/core';
+import { MAX_USER_NAME_LENGTH, ProblemDetails, TokenResponse } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
-import { verifyAccessToken } from '../../auth/access-token/index.ts';
+import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../../auth/access-token/index.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 
 const PASSWORD = 'correct horse battery';
 const EMAIL = 'anna@example.com';
 const REJECTED_PASSWORD = 'secret-1234';
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const FAMILY_EXPIRES_AT = new Date(TEST_NOW.getTime() + REFRESH_TOKEN_TTL_MS);
 
 let currentNow = TEST_NOW;
@@ -121,7 +120,7 @@ describe('POST /auth/register', () => {
     expect(response.statusCode).toBe(201);
     const tokens = TokenResponse.parse(bodyOf(response));
     expect(tokens.tokenType).toBe('Bearer');
-    expect(tokens.expiresIn).toBe(900);
+    expect(tokens.expiresIn).toBe(ACCESS_TOKEN_TTL_SECONDS);
     expect(tokens.refreshExpiresAt).toBe(FAMILY_EXPIRES_AT.toISOString());
     const users = await prisma.user.findMany({ select: { id: true, email: true, name: true, passwordHash: true } });
     expect(users).toHaveLength(1);
@@ -171,7 +170,7 @@ describe('POST /auth/register', () => {
   });
 
   it('accepts a name of 200 characters', async () => {
-    const response = await register({ ...ANNA, name: 'n'.repeat(200) });
+    const response = await register({ ...ANNA, name: 'n'.repeat(MAX_USER_NAME_LENGTH) });
 
     expect(response.statusCode).toBe(201);
     expect((await counts()).users).toBe(1);
@@ -181,7 +180,7 @@ describe('POST /auth/register', () => {
     { name: 'password of 11 characters', body: { ...ANNA, password: 'p'.repeat(11) }, path: 'password' },
     { name: 'password of 129 characters', body: { ...ANNA, password: 'p'.repeat(129) }, path: 'password' },
     { name: 'whitespace-only name', body: { ...ANNA, name: '   ' }, path: 'name' },
-    { name: 'name of 201 characters', body: { ...ANNA, name: 'n'.repeat(201) }, path: 'name' },
+    { name: 'name of 201 characters', body: { ...ANNA, name: 'n'.repeat(MAX_USER_NAME_LENGTH + 1) }, path: 'name' },
     { name: 'invalid email', body: { ...ANNA, email: 'not-an-email' }, path: 'email' },
     { name: 'missing password', body: { email: EMAIL, name: 'Anna' }, path: 'password' },
   ])('rejects $name with 400 VALIDATION_FAILED and creates nothing', async ({ body, path }) => {

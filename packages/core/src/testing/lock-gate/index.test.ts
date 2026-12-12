@@ -3,19 +3,20 @@ import { testPrisma, truncateAll } from '../db/truncate/index.ts';
 import { seedProducts, settlesWithin } from '../domain-helpers/index.ts';
 import { lockGateOf, waitForLockWaiters } from './index.ts';
 import type { LockGate } from '../types.ts';
+import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 
 // waitForLockWaiters decides when a race's gate opens: it must count only backends blocked behind that gate
 // (not lock waits elsewhere in the database) and must not wait out its timeout for a contender that has
-// already settled and so can never block. Not tested: the 10 s timeout and its pg_stat_activity snapshot
+// already settled and so can never block. Not tested: the TEST_WAIT_MS timeout and its pg_stat_activity snapshot
 // (a test would have to sit out the timeout).
 
 const GATE_KEY = 8_101_001;
 const FOREIGN_KEY = 8_101_002;
 const PRODUCT = { id: 1, name: 'Keyboard', priceMinor: 4_990 } as const;
 
-/** Well under the 10 s timeout: a helper that ignores a settled contender cannot finish this fast. */
+/** Well under the TEST_WAIT_MS timeout: a helper that ignores a settled contender cannot finish this fast. */
 const FAIL_FAST_WITHIN_MS = 2_000;
-/** Long enough for several 20 ms polls: a helper that counts the foreign waiter resolves well within it. */
+/** Long enough for several TEST_POLL_MS polls: a helper that counts the foreign waiter resolves well within it. */
 const NOT_RESOLVED_FOR_MS = 500;
 
 /** Runs `body` inside a transaction holding advisory lock `key`; the lock is released when `body` resolves. */
@@ -25,7 +26,7 @@ async function holdingAdvisoryLock<T>(key: number, body: (gate: LockGate) => Pro
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${key})`;
       return body(await lockGateOf(tx));
     },
-    { timeout: 20_000 },
+    { timeout: TEST_TX_TIMEOUT_MS },
   );
 }
 
@@ -35,7 +36,7 @@ async function waitForAdvisoryLock(key: number): Promise<void> {
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${key})`;
     },
-    { timeout: 20_000 },
+    { timeout: TEST_TX_TIMEOUT_MS },
   );
 }
 
@@ -46,7 +47,7 @@ async function holdingProductRowLock<T>(productId: number, body: (gate: LockGate
       await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} FOR UPDATE`;
       return body(await lockGateOf(tx));
     },
-    { timeout: 20_000 },
+    { timeout: TEST_TX_TIMEOUT_MS },
   );
 }
 
@@ -56,7 +57,7 @@ async function waitForProductRowLock(productId: number): Promise<void> {
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} FOR UPDATE`;
     },
-    { timeout: 20_000 },
+    { timeout: TEST_TX_TIMEOUT_MS },
   );
 }
 

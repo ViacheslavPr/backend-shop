@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   EVENT_TYPES,
+  EVENT_VERSION,
   EventEnvelope,
   OrderCreatedPayload,
   OrderStatusChangedPayload,
@@ -8,7 +9,8 @@ import {
   eventPayloadSchemas,
 } from '../index.ts';
 import type { EventType } from '../index.ts';
-import { INT4_MAX, issuesOf, parseOk } from '../testing/issues/index.ts';
+import { INT4_MAX } from '../shared/limits/index.ts';
+import { issuesOf, parseOk } from '../testing/issues/index.ts';
 
 const ORDER_CREATED = {
   orderId: 10,
@@ -28,6 +30,12 @@ const OCCURRED_AT = '2026-12-09T10:00:00.000Z';
 function envelope(type: string, payload: unknown, version: unknown = 1): Record<string, unknown> {
   return { id: EVENT_ID, type, version, occurredAt: OCCURRED_AT, payload };
 }
+
+describe('EVENT_VERSION', () => {
+  it('is 1, the version outbox writes and the worker accepts', () => {
+    expect(EVENT_VERSION).toBe(1);
+  });
+});
 
 describe('EVENT_TYPES', () => {
   it('lists exactly the three event types of spec §5', () => {

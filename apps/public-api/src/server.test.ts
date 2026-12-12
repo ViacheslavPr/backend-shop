@@ -4,13 +4,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { testRedisUrl } from '@orders/core/testing';
 import { testDatabaseUrl, truncateAll } from '@orders/core/testing';
 import { createPrismaClient } from '@orders/core';
-import { UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
+import { TEST_POLL_MS, TEST_PROCESS_WAIT_MS, TEST_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
+import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
 import { TEST_JWT_SECRET } from './testing/build-test-app/index.ts';
 import { openTestRedis } from './testing/test-redis/index.ts';
+import { LEVEL_ERROR } from '@orders/core/testing';
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
-const EXIT_TIMEOUT_MS = 10_000;
 
 const started: ServiceProcess[] = [];
 
@@ -54,7 +55,7 @@ interface CachedAnswer {
 
 // A request served before the Redis client is 'ready' is not cached, so repeat until the key appears.
 async function fetchUntilCached(redis: Awaited<ReturnType<typeof openTestRedis>>, url: string, key: string): Promise<CachedAnswer> {
-  const deadline = Date.now() + EXIT_TIMEOUT_MS;
+  const deadline = Date.now() + TEST_WAIT_MS;
   while (Date.now() < deadline) {
     const response = await fetch(url);
     const body: unknown = await response.json();
@@ -63,7 +64,7 @@ async function fetchUntilCached(redis: Awaited<ReturnType<typeof openTestRedis>>
       const stored: unknown = JSON.parse(value);
       return { status: response.status, body, stored };
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    await new Promise<void>((resolve) => setTimeout(resolve, TEST_POLL_MS));
   }
   throw new Error(`key ${key} was not stored`);
 }
@@ -81,9 +82,9 @@ describe('server process', () => {
     const response = await waitForHealth(running, port);
     expect(response.headers.get('x-request-id')).toMatch(UUID_V4);
     running.child.kill('SIGTERM');
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(await canBind(port)).toBe(true);
     const lines = parseLogLines(running.output());
     expect(lines.some((line) => line['service'] === 'public-api')).toBe(true);
@@ -103,10 +104,10 @@ describe('server process', () => {
         LOG_LEVEL: 'info',
       });
 
-      const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on EADDRINUSE');
+      const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on EADDRINUSE');
 
-      expect(exit.code).toBe(1);
-      const errors = parseLogLines(running.output()).filter((line) => line['level'] === 50);
+      expect(exit.code).toBe(EXIT_FAILURE);
+      const errors = parseLogLines(running.output()).filter((line) => line['level'] === LEVEL_ERROR);
       expect(errors.length).toBeGreaterThan(0);
       expect(JSON.stringify(errors)).toContain('EADDRINUSE');
     } finally {
@@ -120,18 +121,18 @@ describe('server process', () => {
 
     await waitForHealth(running, port);
     running.child.kill('SIGINT');
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGINT');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGINT');
 
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
   });
 
   it('exits 1 naming DATABASE_URL when it is missing', async () => {
     const port = await freePort();
     const running = startServer({ JWT_SECRET: TEST_JWT_SECRET, PORT: String(port) });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on bad env');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on bad env');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('DATABASE_URL');
     expect(await canBind(port)).toBe(true);
   });
@@ -139,9 +140,9 @@ describe('server process', () => {
   it('exits 1 naming PORT when PORT=0', async () => {
     const running = startServer({ DATABASE_URL: testDatabaseUrl, JWT_SECRET: TEST_JWT_SECRET, PORT: '0' });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on bad env');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on bad env');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('PORT');
   });
 
@@ -150,9 +151,9 @@ describe('server process', () => {
     const shortSecret = 'short-secret-value';
     const running = startServer({ DATABASE_URL: testDatabaseUrl, JWT_SECRET: shortSecret, PORT: String(port) });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on short JWT_SECRET');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on short JWT_SECRET');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('JWT_SECRET');
     expect(running.output()).not.toContain(shortSecret);
     expect(await canBind(port)).toBe(true);
@@ -162,9 +163,9 @@ describe('server process', () => {
     const port = await freePort();
     const running = startServer({ DATABASE_URL: testDatabaseUrl, PORT: String(port) });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on missing JWT_SECRET');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on missing JWT_SECRET');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('JWT_SECRET');
     expect(await canBind(port)).toBe(true);
   });
@@ -177,9 +178,9 @@ describe('server process', () => {
     });
     started.push(running);
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on missing REDIS_URL');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on missing REDIS_URL');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('REDIS_URL');
     expect(await canBind(port)).toBe(true);
   });
@@ -193,9 +194,9 @@ describe('server process', () => {
       REDIS_URL: 'http://x',
     });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on bad REDIS_URL');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on bad REDIS_URL');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('REDIS_URL');
   });
 });
@@ -220,7 +221,7 @@ describe('server process with a live Redis', () => {
 
       const answer = await fetchUntilCached(redis, `http://127.0.0.1:${port}/products`, 'orders:v1:products:list');
       running.child.kill('SIGTERM');
-      const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+      const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
       expect(keysBefore).toEqual([]);
       expect(answer.status).toBe(200);
@@ -234,7 +235,7 @@ describe('server process with a live Redis', () => {
           updatedAt: row.updatedAt.toISOString(),
         },
       ]);
-      expect(exit).toEqual({ code: 0, signal: null });
+      expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     } finally {
       await prisma.$disconnect();
       await redis.flushdb();
@@ -263,7 +264,7 @@ describe('server process with an unreachable Redis', () => {
       const list = await fetch(`http://127.0.0.1:${port}/products`);
       const one = await fetch(`http://127.0.0.1:${port}/products/${row.id}`);
       running.child.kill('SIGTERM');
-      const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+      const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
       expect(health.status).toBe(200);
       expect(list.status).toBe(200);
@@ -277,7 +278,7 @@ describe('server process with an unreachable Redis', () => {
         },
       ]);
       expect(one.status).toBe(200);
-      expect(exit).toEqual({ code: 0, signal: null });
+      expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
       expect(await canBind(port)).toBe(true);
     } finally {
       await prisma.$disconnect();

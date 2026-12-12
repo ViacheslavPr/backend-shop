@@ -2,13 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
-import { OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
+import { INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
-const INT4_MAX = 2147483647;
 const BASE_TIME = Date.parse('2026-01-01T00:00:00.000Z');
 
 const testApp = buildTestApp();
@@ -171,16 +170,16 @@ describe('GET /orders: query validation', () => {
   it('accepts limit=100 (last valid) and returns all 100 of 100 without a cursor', async () => {
     await prisma.$executeRaw`
       INSERT INTO orders (user_id, idempotency_key, request_hash, status, created_at, updated_at)
-      SELECT ${anna}, 'bulk-' || n, 'hash', 'CREATED', now(), now() FROM generate_series(1, 100) AS n`;
+      SELECT ${anna}, 'bulk-' || n, 'hash', 'CREATED', now(), now() FROM generate_series(1, ${MAX_PAGE_LIMIT}::int) AS n`;
 
-    const result = await listPage('?status=CREATED&limit=100');
+    const result = await listPage(`?status=CREATED&limit=${String(MAX_PAGE_LIMIT)}`);
 
-    expect(result.items).toHaveLength(100);
+    expect(result.items).toHaveLength(MAX_PAGE_LIMIT);
     expect(result.nextCursor).toBeNull();
   });
 
   it.each([
-    { name: '101', limit: '101' },
+    { name: '101', limit: String(MAX_PAGE_LIMIT + 1) },
     { name: '0', limit: '0' },
     { name: '05', limit: '05' },
     { name: '1e1', limit: '1e1' },

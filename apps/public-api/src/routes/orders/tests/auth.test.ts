@@ -1,16 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, OrderDto, ProblemDetails } from '@orders/contracts';
-import { expectProblem, truncateAll } from '@orders/core/testing';
+import { BODY_LIMIT_BYTES, expectProblem, truncateAll } from '@orders/core/testing';
 import { signAccessToken } from '../../../auth/access-token/index.ts';
-import { registerUser } from '../../../testing/auth/index.ts';
+import { NEVER_EXISTED_USER_ID, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
 
 // Fastify's default bodyLimit is 1 MiB; this JSON body is one byte over it.
-const ONE_MIB = 1_048_576;
-const OVERSIZED_JSON = `{"items":"${'a'.repeat(ONE_MIB - '{"items":""}'.length + 1)}"}`;
-const NEVER_EXISTED_USER_ID = 2_000_000_000;
+const OVERSIZED_JSON = `{"items":"${'a'.repeat(BODY_LIMIT_BYTES - '{"items":""}'.length + 1)}"}`;
 
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
@@ -150,7 +148,7 @@ const FRAMEWORK_CASES: readonly FrameworkCase[] = [
 
 describe('POST /orders: authentication runs before body parsing (F4)', () => {
   it('builds the oversized body exactly one byte over 1 MiB', () => {
-    expect(Buffer.byteLength(OVERSIZED_JSON)).toBe(ONE_MIB + 1);
+    expect(Buffer.byteLength(OVERSIZED_JSON)).toBe(BODY_LIMIT_BYTES + 1);
   });
 
   it.each(FRAMEWORK_CASES)('answers 401 (not $status) to $name without a token and writes nothing', async ({ contentType, payload }) => {

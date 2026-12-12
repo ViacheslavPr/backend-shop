@@ -1,13 +1,13 @@
 import { SignJWT, jwtVerify } from 'jose';
 import type { JWTPayload } from 'jose';
 import { INT4_MAX } from '@orders/contracts';
+import { MS_PER_SECOND } from '@orders/core';
 import { CANONICAL_POSITIVE_INTEGER, UnauthorizedError } from '@orders/core/http';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 900;
 
 const ALGORITHM = 'HS256';
 const TOKEN_TYPE = 'JWT';
-const MS_PER_SECOND = 1000;
 const REQUIRED_CLAIMS = ['sub', 'iat', 'exp'];
 const encoder = new TextEncoder();
 

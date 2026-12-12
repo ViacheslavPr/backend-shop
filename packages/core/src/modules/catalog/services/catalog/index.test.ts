@@ -8,8 +8,8 @@ import {
   updateProductPrice,
 } from '../../../../index.ts';
 import type { Product } from '../../../../index.ts';
+import { INT4_MAX } from '@orders/contracts';
 import {
-  INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,
   PRICE_CHECK_VIOLATION,
   PRICE_INT4_OVERFLOW,

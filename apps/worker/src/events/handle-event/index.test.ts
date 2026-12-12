@@ -11,6 +11,8 @@ import { handleEvent } from './index.ts';
 import { buildTestWorker } from '../../testing/build-test-worker/index.ts';
 import { claimAll } from '../../testing/claimed-events/index.ts';
 import { flushRedis } from '../../testing/redis/index.ts';
+import { LEVEL_INFO } from '@orders/core/testing';
+import { EVENT_VERSION } from '@orders/contracts';
 
 const businessDeps = { prisma: testPrisma };
 const EVENT_ID = '00000000-0000-4000-8000-0000000000bb';
@@ -24,7 +26,7 @@ function priceChanged(productId: number): EventEnvelope {
   return {
     id: EVENT_ID,
     type: 'product.price_changed',
-    version: 1,
+    version: EVENT_VERSION,
     occurredAt: OCCURRED_AT,
     payload: { productId, oldPriceMinor: 100, newPriceMinor: 200 },
   };
@@ -158,7 +160,7 @@ describe('handleEvent notifications', () => {
     // Assert
     expect(worker.logLines().map(stable)).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         service: 'worker-test',
         msg: 'notification: order created',
         notification: 'order.created',
@@ -213,7 +215,7 @@ describe('handleEvent notifications', () => {
     // Assert
     expect(worker.logLines().map(stable)).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         service: 'worker-test',
         msg: 'notification: order status changed',
         notification: 'order.status_changed',

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildShutdownDeps, createShutdownHandler } from '../../../../http.ts';
 import type { ShutdownApp, ShutdownClients } from '../../../../http.ts';
+import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 
 const TIMEOUT_MS = 1234;
 const CACHE_FAILED = 'failed to disconnect cache';
@@ -130,7 +131,7 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
 
     expect(recorded.events).toEqual(['app.close', 'redis.disconnect', 'prisma.$disconnect']);
     expect(recorded.errors).toEqual([]);
-    expect(shutdown.exitCodes).toEqual([0]);
+    expect(shutdown.exitCodes).toEqual([EXIT_SUCCESS]);
   });
 
   it('still disconnects prisma when Redis throws, logs the cache failure and exits 1', async () => {
@@ -145,7 +146,7 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
 
     expect(recorded.events).toEqual(['app.close', 'redis.disconnect', 'prisma.$disconnect']);
     expect(recorded.errors).toEqual([[CACHE_FAILED, 'redis down']]);
-    expect(shutdown.exitCodes).toEqual([1]);
+    expect(shutdown.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it('logs the prisma failure as a database failure and exits 1 when Redis succeeded', async () => {
@@ -156,7 +157,7 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
 
     expect(recorded.events).toEqual(['app.close', 'redis.disconnect', 'prisma.$disconnect']);
     expect(recorded.errors).toEqual([[DATABASE_FAILED, 'prisma down']]);
-    expect(shutdown.exitCodes).toEqual([1]);
+    expect(shutdown.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it('logs both failures separately and exits 1 once when Redis and prisma both fail', async () => {
@@ -174,6 +175,6 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
       [CACHE_FAILED, 'redis down'],
       [DATABASE_FAILED, 'prisma down'],
     ]);
-    expect(shutdown.exitCodes).toEqual([1]);
+    expect(shutdown.exitCodes).toEqual([EXIT_FAILURE]);
   });
 });

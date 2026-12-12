@@ -11,7 +11,7 @@ export type { Logger } from 'pino';
 
 // ---- cache ----
 export { RedisUrl } from './platform/cache/redis-url/index.ts';
-export { createRedisClient } from './platform/cache/redis-client/index.ts';
+export { REDIS_COMMAND_TIMEOUT_MS, createRedisClient } from './platform/cache/redis-client/index.ts';
 export type {
   CacheDeps,
   CacheLog,
@@ -101,6 +101,7 @@ export {
   userExists,
 } from './modules/auth/index.ts';
 export { encodeCursor, decodeCursor } from './shared/pagination/cursor/index.ts';
+export { MS_PER_DAY, MS_PER_SECOND } from './shared/time/index.ts';
 export {
   getOrderTotalMinor,
   computeOrderRequestHash,

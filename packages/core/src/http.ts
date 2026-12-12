@@ -1,7 +1,13 @@
 export { buildOpenApiDocument } from './platform/http/openapi/build-document/index.ts';
 export { createHttpApp } from './platform/http/app/create-http-app/index.ts';
 export { ConfigError } from './platform/process/env/config-error/index.ts';
-export { baseEnvShape, boundedIntegerSchema, minBytesSecretSchema, processEnvShape } from './platform/process/env/env-schemas/index.ts';
+export {
+  HTTP_SHUTDOWN_TIMEOUT_MS,
+  baseEnvShape,
+  boundedIntegerSchema,
+  minBytesSecretSchema,
+  processEnvShape,
+} from './platform/process/env/env-schemas/index.ts';
 export { parseEnv } from './platform/process/env/parse-env/index.ts';
 export { toOrderDto } from './modules/orders/mappers/order/index.ts';
 export { toPageDto } from './shared/pagination/page-dto/index.ts';

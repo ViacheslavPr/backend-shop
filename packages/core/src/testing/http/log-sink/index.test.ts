@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createLogSink, isLogLine, parseLogLines } from './index.ts';
+import { LEVEL_ERROR, LEVEL_INFO } from '../log-levels/index.ts';
 
 describe('parseLogLines', () => {
   it('keeps JSON object lines and skips blanks, plain text, scalars and null', () => {
     const output = ['{"msg":"a","level":30}', '', 'plain text', '42', 'null', '{broken', '{"msg":"b"}', ''].join('\n');
 
-    expect(parseLogLines(output)).toEqual([{ msg: 'a', level: 30 }, { msg: 'b' }]);
+    expect(parseLogLines(output)).toEqual([{ msg: 'a', level: LEVEL_INFO }, { msg: 'b' }]);
   });
 
   it('returns an empty list for empty output', () => {
@@ -21,7 +22,7 @@ describe('createLogSink', () => {
     sink.destination.write('\n  \n{"msg":"c"}');
 
     expect(sink.rawLines).toEqual(['{"level":30,"msg":"a"}\n{"level":50,"msg":"b"}\n', '\n  \n{"msg":"c"}']);
-    expect(sink.logLines()).toEqual([{ level: 30, msg: 'a' }, { level: 50, msg: 'b' }, { msg: 'c' }]);
+    expect(sink.logLines()).toEqual([{ level: LEVEL_INFO, msg: 'a' }, { level: LEVEL_ERROR, msg: 'b' }, { msg: 'c' }]);
   });
 
   it('starts empty and is cleared by truncating rawLines', () => {

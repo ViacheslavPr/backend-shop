@@ -58,7 +58,7 @@ describe('catalog cache', () => {
     expect(JSON.parse((await inspector.get(productListKey())) ?? 'null')).toEqual(products);
     const ttl = await inspector.ttl(productListKey());
     expect(ttl).toBeGreaterThanOrEqual(1);
-    expect(ttl).toBeLessThanOrEqual(60);
+    expect(ttl).toBeLessThanOrEqual(CATALOG_TTL_SECONDS);
     expect(deps.log.entries).toEqual([]);
   });
 
@@ -95,7 +95,7 @@ describe('catalog cache', () => {
     expect(await inspector.keys('*')).toEqual([productKey(5)]);
     const ttl = await inspector.ttl(productKey(5));
     expect(ttl).toBeGreaterThanOrEqual(1);
-    expect(ttl).toBeLessThanOrEqual(60);
+    expect(ttl).toBeLessThanOrEqual(CATALOG_TTL_SECONDS);
   });
 
   it('does not cache a missing product: NotFoundError reaches the caller, key absent, retry loads again', async () => {

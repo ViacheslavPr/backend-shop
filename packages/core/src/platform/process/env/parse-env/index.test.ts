@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { baseEnvShape, parseEnv } from '../../../../http.ts';
-import { baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
+import { BASE_DEFAULT_PORT, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
 
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
-const DEFAULT_PORT = 3000;
 
 describe('parseEnv error format', () => {
   it('reports every invalid variable in one pinned message', () => {
@@ -39,7 +38,7 @@ describe('parseEnv error format', () => {
   });
 
   it('works for any schema: extra keys are reported with their own names', () => {
-    const schema = z.object({ ...baseEnvShape(DEFAULT_PORT), CACHE_URL: z.string().min(1) });
+    const schema = z.object({ ...baseEnvShape(BASE_DEFAULT_PORT), CACHE_URL: z.string().min(1) });
 
     const message = configErrorMessage(() => parseEnv(schema, { DATABASE_URL: DB_URL }));
 

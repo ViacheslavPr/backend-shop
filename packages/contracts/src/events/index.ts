@@ -3,6 +3,9 @@ import { Int4, IsoDateTime } from '../shared/limits/index.ts';
 import { OrderItemDto } from '../orders/order/index.ts';
 import { OrderStatus } from '../orders/order-status/index.ts';
 
+/** The version every outbox event is written with and the only one the worker accepts. */
+export const EVENT_VERSION = 1;
+
 export const EVENT_TYPES = ['order.created', 'order.status_changed', 'product.price_changed'] as const;
 
 export type EventType = (typeof EVENT_TYPES)[number];

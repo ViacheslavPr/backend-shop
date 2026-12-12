@@ -2,13 +2,12 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ProblemDetails } from '@orders/contracts';
 import { createHttpApp } from '@orders/core/http';
-import { createLogSink, expectProblem } from '@orders/core/testing';
+import { LEVEL_INFO, createLogSink, expectProblem } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import { digestApiKey } from '../api-key/index.ts';
 import { requireApiKey } from './index.ts';
 
 const KEY = 'require-api-key-test-key-0123456789';
-const LEVEL_INFO = 30;
 
 const sink = createLogSink();
 const logger = createLogger({ service: 'private-api-test', level: 'info', destination: sink.destination });

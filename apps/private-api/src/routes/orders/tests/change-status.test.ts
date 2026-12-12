@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
-import { OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
+import { INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
+import { MS_PER_SECOND } from '@orders/core';
 import { truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
-const INT4_MAX = 2147483647;
 const CREATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const testApp = buildTestApp();
@@ -52,7 +52,7 @@ async function insertOrder(userId: number, status: OrderStatus): Promise<number>
       createdAt: CREATED_AT,
       items: { create: [{ productId: ticket, quantity: 2, unitPriceMinor: 1500 }] },
       statusHistory: {
-        create: PRIOR_STEPS[status].map((step, index) => ({ ...step, changedAt: new Date(CREATED_AT.getTime() + index * 1000) })),
+        create: PRIOR_STEPS[status].map((step, index) => ({ ...step, changedAt: new Date(CREATED_AT.getTime() + index * MS_PER_SECOND) })),
       },
     },
     select: { id: true },

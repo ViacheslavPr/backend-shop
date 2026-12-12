@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { EventEnvelope } from '@orders/contracts';
+import { EVENT_VERSION, EventEnvelope } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { changeOrderStatus, createOrder, updateProductPrice } from '../../index.ts';
 import { UUID_PATTERN, seedProducts } from '../../testing/domain-helpers/index.ts';
@@ -81,7 +81,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     expectParsesExactly(envelope, {
       id: expect.stringMatching(UUID_PATTERN),
       type: 'order.created',
-      version: 1,
+      version: EVENT_VERSION,
       occurredAt: envelope.occurredAt,
       payload: {
         orderId: 1,
@@ -112,7 +112,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     expectParsesExactly(envelope, {
       id: expect.stringMatching(UUID_PATTERN),
       type: 'order.status_changed',
-      version: 1,
+      version: EVENT_VERSION,
       occurredAt: envelope.occurredAt,
       payload: { orderId: order.id, userId: anna, fromStatus: 'CREATED', toStatus: 'CONFIRMED' },
     });
@@ -127,7 +127,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     expectParsesExactly(envelope, {
       id: expect.stringMatching(UUID_PATTERN),
       type: 'product.price_changed',
-      version: 1,
+      version: EVENT_VERSION,
       occurredAt: envelope.occurredAt,
       payload: { productId: MOUSE.id, oldPriceMinor: 199_000, newPriceMinor: 0 },
     });

@@ -2,7 +2,8 @@ import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest
 import { captureRejection, testPrisma, truncateAll } from '@orders/core/testing';
 import { DomainError, getOrderById, getOrderStatusHistoryById } from '../../../../../index.ts';
 import type { Order, StatusHistoryEntry } from '../../../../../index.ts';
-import { INT4_MAX, seedProducts } from '../../../../../testing/domain-helpers/index.ts';
+import { INT4_MAX } from '@orders/contracts';
+import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
 import {
   expectOrderNotFound,
   insertOrder,
@@ -78,7 +79,7 @@ describe('getOrderById', () => {
   });
 
   it('a total of exactly Number.MAX_SAFE_INTEGER is returned as a number', async () => {
-    // 421 lines, each within quantity 10000, summing to 2^53 − 1 (see seedSafeIntegerBoundaryItems)
+    // Lines each within MAX_ORDER_QUANTITY, summing to Number.MAX_SAFE_INTEGER (see seedSafeIntegerBoundaryItems)
     const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 0);
     const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
 

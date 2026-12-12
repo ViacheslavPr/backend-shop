@@ -1,15 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { testRedisUrl } from '@orders/core/testing';
 import { testDatabaseUrl } from '@orders/core/testing';
-import { parseLogLines, startServiceProcess } from '@orders/core/testing';
+import { TEST_POLL_MS, TEST_PROCESS_WAIT_MS, parseLogLines, startServiceProcess } from '@orders/core/testing';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
 
 type ServiceExit = Awaited<ServiceProcess['exited']>;
 
 const PACKAGE_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 const ENTRY = 'src/main.ts';
-const WAIT_POLL_MS = 20;
-const DEFAULT_WAIT_MS = 15_000;
 
 export const READY_MESSAGE = 'worker started';
 
@@ -60,13 +58,13 @@ export async function waitForLines(
   running: ServiceProcess,
   predicate: (lines: LogLine[]) => boolean,
   what: string,
-  timeoutMs: number = DEFAULT_WAIT_MS,
+  timeoutMs: number = TEST_PROCESS_WAIT_MS,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!predicate(outputLines(running))) {
     if (hasExited(running)) throw new Error(`worker exited while waiting for ${what}; output:\n${running.output()}`);
     if (Date.now() >= deadline) throw new Error(`timed out waiting for ${what}; output:\n${running.output()}`);
-    await new Promise<void>((resolve) => setTimeout(resolve, WAIT_POLL_MS));
+    await new Promise<void>((resolve) => setTimeout(resolve, TEST_POLL_MS));
   }
 }
 

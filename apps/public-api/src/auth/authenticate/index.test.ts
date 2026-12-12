@@ -1,18 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { InvalidCredentialsError } from '@orders/core';
+import { InvalidCredentialsError, MS_PER_SECOND } from '@orders/core';
 import { ProblemDetails } from '@orders/contracts';
-import { signAccessToken } from '../access-token/index.ts';
+import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../access-token/index.ts';
 import { authenticate } from './index.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
-import { UUID_V4 } from '@orders/core/testing';
+import { LEVEL_INFO, UUID_V4 } from '@orders/core/testing';
+import { NEVER_EXISTED_USER_ID } from '../../testing/auth/index.ts';
 
 const PROBLEM_JSON = /^application\/problem\+json/;
-const LEVEL_INFO = 30;
-const MS_PER_SECOND = 1000;
-const TOKEN_TTL_SECONDS = 900;
 const USER_ID = 42;
-const MISSING_USER_ID = 2_000_000_000;
 const OTHER_SECRET = 'another-secret-another-secret-another-0123456789';
 
 const testApp = buildTestApp();
@@ -68,7 +65,7 @@ const REJECTED_CASES: readonly RejectedCase[] = [
   {
     name: 'expired token',
     authorization: async () =>
-      `Bearer ${await signAccessToken(TEST_JWT_SECRET, { userId: USER_ID, now: secondsBeforeNow(TOKEN_TTL_SECONDS) })}`,
+      `Bearer ${await signAccessToken(TEST_JWT_SECRET, { userId: USER_ID, now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS) })}`,
   },
   {
     name: 'token signed with another secret',
@@ -102,7 +99,7 @@ describe('authenticate: accepted credentials', () => {
   it('accepts a token issued 899 seconds ago (last valid second)', async () => {
     const token = await signAccessToken(TEST_JWT_SECRET, {
       userId: USER_ID,
-      now: secondsBeforeNow(TOKEN_TTL_SECONDS - 1),
+      now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS - 1),
     });
 
     const response = await getMe(`Bearer ${token}`);
@@ -113,12 +110,12 @@ describe('authenticate: accepted credentials', () => {
 
   it('accepts a token for a user that does not exist (authenticate is stateless)', async () => {
     const usersBefore = await testApp.prisma.user.count();
-    const token = await validToken(MISSING_USER_ID);
+    const token = await validToken(NEVER_EXISTED_USER_ID);
 
     const response = await getMe(`Bearer ${token}`);
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ userId: MISSING_USER_ID });
+    expect(response.json()).toEqual({ userId: NEVER_EXISTED_USER_ID });
     expect(await testApp.prisma.user.count()).toBe(usersBefore);
   });
 });
@@ -161,7 +158,7 @@ describe('authenticate: rejected credentials', () => {
   it('rejects a token issued exactly 900 seconds ago (first expired second)', async () => {
     const token = await signAccessToken(TEST_JWT_SECRET, {
       userId: USER_ID,
-      now: secondsBeforeNow(TOKEN_TTL_SECONDS),
+      now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS),
     });
 
     const response = await getMe(`Bearer ${token}`);

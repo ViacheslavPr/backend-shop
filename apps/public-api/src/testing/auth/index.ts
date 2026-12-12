@@ -8,6 +8,9 @@ export interface AuthedUser {
   readonly accessToken: string;
 }
 
+/** A valid user id no test ever inserts: a signed token for it names a user that does not exist. */
+export const NEVER_EXISTED_USER_ID = 2_000_000_000;
+
 const PASSWORD = 'correct horse battery';
 
 // Registers a user through POST /auth/register and resolves the id from the database.

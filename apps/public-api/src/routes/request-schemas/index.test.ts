@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { IdempotencyKey } from '@orders/contracts';
+import { IdempotencyKey, MAX_IDEMPOTENCY_KEY_LENGTH } from '@orders/contracts';
 import { IdempotencyKeyHeader } from './index.ts';
 
 function failurePaths(schema: z.ZodType, value: unknown): readonly (readonly PropertyKey[])[] | undefined {
@@ -10,7 +10,7 @@ function failurePaths(schema: z.ZodType, value: unknown): readonly (readonly Pro
 describe('IdempotencyKeyHeader', () => {
   it.each([
     ['1 character', 'k'],
-    ['200 characters', 'k'.repeat(200)],
+    ['200 characters', 'k'.repeat(MAX_IDEMPOTENCY_KEY_LENGTH)],
     ['uuid', '3f2b8c1e-0d4a-4c8e-9b1a-5e6f7a8b9c0d'],
   ])('accepts a key of %s', (_name, key) => {
     expect(IdempotencyKeyHeader.parse({ 'idempotency-key': key })).toEqual({ 'idempotency-key': key });
@@ -18,7 +18,7 @@ describe('IdempotencyKeyHeader', () => {
 
   it.each([
     ['empty', ''],
-    ['201 characters', 'k'.repeat(201)],
+    ['201 characters', 'k'.repeat(MAX_IDEMPOTENCY_KEY_LENGTH + 1)],
     ['inner space', 'a b'],
     ['joined duplicate header', 'a, b'],
     ['non-ASCII', 'ключ'],

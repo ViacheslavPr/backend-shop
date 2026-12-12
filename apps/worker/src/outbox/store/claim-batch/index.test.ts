@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { testPrisma, truncateAll } from '@orders/core/testing';
+import { TEST_RACE_MS, testPrisma, truncateAll } from '@orders/core/testing';
 import { claimBatch } from './index.ts';
 import { markFailed, markProcessed } from '../mark-event/index.ts';
 import type { OutboxRow } from '../../../types.ts';
 import { insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
+import { EVENT_VERSION } from '@orders/contracts';
 
 const T1 = new Date('2026-01-01T10:00:00.000Z');
 const T2 = new Date('2026-01-01T10:00:01.000Z');
@@ -13,12 +14,11 @@ const ID_2 = '00000000-0000-4000-8000-000000000002';
 const ID_3 = '00000000-0000-4000-8000-000000000003';
 const ID_4 = '00000000-0000-4000-8000-000000000004';
 const LIMITS = { batchSize: 50, maxAttempts: 5 };
-const RACE_TIMEOUT_MS = 5000;
 
 class RollbackSignal extends Error {}
 
 function row(id: string, occurredAt: Date, n: number, attempts = 0): OutboxRow {
-  return { id, type: 'order.created', version: 1, payload: { n }, occurredAt, attempts };
+  return { id, type: 'order.created', version: EVENT_VERSION, payload: { n }, occurredAt, attempts };
 }
 
 async function seed(id: string, occurredAt: Date, n: number, attempts = 0): Promise<void> {
@@ -138,7 +138,7 @@ describe('claimBatch row locking (SKIP LOCKED)', () => {
     const rowsA = await claimedByA;
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<'blocked'>((resolve) => {
-      timer = setTimeout(() => resolve('blocked'), RACE_TIMEOUT_MS);
+      timer = setTimeout(() => resolve('blocked'), TEST_RACE_MS);
     });
     const rowsB = await Promise.race([claim({ batchSize: 50, maxAttempts: 5 }), timeout]).finally(() => {
       clearTimeout(timer);
@@ -218,8 +218,8 @@ describe('markFailed', () => {
     expect(afterFirst[0]).toMatchObject({ id: ID_1, attempts: 1, lastError: 'Error: boom', processedAt: null });
     expect(second).toBe(2);
     expect(afterSecond).toEqual([
-      { id: ID_1, type: 'order.created', version: 1, payload: { n: 1 }, occurredAt: T1, processedAt: null, attempts: 2, lastError: 'TypeError: again' },
-      { id: ID_2, type: 'order.created', version: 1, payload: { n: 2 }, occurredAt: T2, processedAt: null, attempts: 0, lastError: null },
+      { id: ID_1, type: 'order.created', version: EVENT_VERSION, payload: { n: 1 }, occurredAt: T1, processedAt: null, attempts: 2, lastError: 'TypeError: again' },
+      { id: ID_2, type: 'order.created', version: EVENT_VERSION, payload: { n: 2 }, occurredAt: T2, processedAt: null, attempts: 0, lastError: null },
     ]);
   });
 

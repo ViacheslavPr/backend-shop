@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
+import { INT4_MAX } from '@orders/contracts';
 import { UUID_V4, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from './testing/build-test-app/index.ts';
 
@@ -153,7 +154,7 @@ describe('every registered /orders* route requires the token (invariant)', () =>
   });
 
   it('answers GET /products/:id of a missing product with 404 NOT_FOUND, not 401', async () => {
-    const response = await app.inject({ method: 'GET', url: '/products/2147483647' });
+    const response = await app.inject({ method: 'GET', url: `/products/${String(INT4_MAX)}` });
 
     expectProblem(response, 404, 'NOT_FOUND');
     expect(response.headers['www-authenticate']).toBeUndefined();

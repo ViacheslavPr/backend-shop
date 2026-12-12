@@ -1,14 +1,14 @@
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { UUID_V4, freePort, isLogLine, startServiceProcess, waitForHealth } from '../../../../testing/http/index.ts';
+import { LEVEL_ERROR, UUID_V4, freePort, isLogLine, startServiceProcess, waitForHealth } from '../../../../testing/http/index.ts';
+import { TEST_PROCESS_WAIT_MS } from '../../../../testing/timeouts/index.ts';
+import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 import type { LogLine, ServiceProcess } from '../../../../testing/http/index.ts';
 
 const FIXTURE_DIR = fileURLToPath(new URL('../../../../testing/http/fixtures/service/', import.meta.url));
-const EXIT_TIMEOUT_MS = 10_000;
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/never_connected';
 const TOKEN = 'fixture-token-ok';
-const LEVEL_ERROR = 50;
 const CACHE_DISCONNECTED = 'fixture cache disconnected';
 const DATABASE_DISCONNECTED = 'fixture database disconnected';
 const CACHE_FAILED = 'failed to disconnect cache';
@@ -87,9 +87,9 @@ describe('service started from http-kit pieces', () => {
     const response = await waitForHealth(running, port);
     expect(response.headers.get('x-request-id')).toMatch(UUID_V4);
     running.child.kill('SIGTERM');
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(await canBind(port)).toBe(true);
     const lines = jsonLines(running.output());
     expect(lines.some((line) => line['service'] === 'fixture-service')).toBe(true);
@@ -103,9 +103,9 @@ describe('service started from http-kit pieces', () => {
 
     await waitForHealth(running, port);
     running.child.kill('SIGTERM');
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
-    expect(exit).toEqual({ code: 1, signal: null });
+    expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     const lines = jsonLines(running.output());
     expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_FAILED, DATABASE_DISCONNECTED]);
     const failure = lines.find((line) => line['msg'] === CACHE_FAILED);
@@ -120,18 +120,18 @@ describe('service started from http-kit pieces', () => {
 
     await waitForHealth(running, port);
     running.child.kill('SIGINT');
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGINT');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGINT');
 
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
   });
 
   it('exits 1 with a structured error log and disconnects the cache and the database when the port is taken', async () => {
     const lines = await takenPort(async (port) => {
       const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info' });
 
-      const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on EADDRINUSE');
+      const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on EADDRINUSE');
 
-      expect(exit.code).toBe(1);
+      expect(exit.code).toBe(EXIT_FAILURE);
       return jsonLines(running.output());
     });
 
@@ -145,9 +145,9 @@ describe('service started from http-kit pieces', () => {
     const lines = await takenPort(async (port) => {
       const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info', ...CACHE_FAILS });
 
-      const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on EADDRINUSE');
+      const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on EADDRINUSE');
 
-      expect(exit.code).toBe(1);
+      expect(exit.code).toBe(EXIT_FAILURE);
       return jsonLines(running.output());
     });
 
@@ -162,9 +162,9 @@ describe('loadConfigOrExit', () => {
     const port = await freePort();
     const running = startFixture({ FIXTURE_TOKEN: TOKEN, PORT: String(port) });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on bad env');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on bad env');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain(
       'Invalid environment variables:\n  DATABASE_URL: Invalid input: expected string, received undefined',
     );
@@ -174,9 +174,9 @@ describe('loadConfigOrExit', () => {
   it('exits 1 naming PORT when PORT=0', async () => {
     const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: '0' });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on bad env');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on bad env');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('PORT');
   });
 
@@ -185,9 +185,9 @@ describe('loadConfigOrExit', () => {
     const shortToken = 'tiny';
     const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: shortToken, PORT: String(port) });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on short secret');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on short secret');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('FIXTURE_TOKEN: must be at least 8 bytes');
     expect(running.output()).not.toContain(shortToken);
     expect(await canBind(port)).toBe(true);

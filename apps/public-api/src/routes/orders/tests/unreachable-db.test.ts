@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { ProblemDetails } from '@orders/contracts';
+import { MS_PER_SECOND } from '@orders/core';
 import { expectProblem } from '@orders/core/testing';
-import { signAccessToken } from '../../../auth/access-token/index.ts';
+import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../../auth/access-token/index.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW, unreachableDatabaseUrl } from '../../../testing/build-test-app/index.ts';
 
 // The app's Prisma client points at a closed port: any database query fails at once with a connection error.
@@ -11,7 +12,6 @@ const testApp = buildTestApp({ databaseUrl: await unreachableDatabaseUrl() });
 const { app } = testApp;
 
 const OTHER_SECRET = 'another-secret-another-secret-another-0123456789';
-const TOKEN_TTL_MS = 900_000;
 const SIGNED_USER_ID = 1;
 
 interface Credential {
@@ -29,7 +29,7 @@ const BAD_CREDENTIALS: readonly Credential[] = [
   {
     name: 'an expired token',
     authorization: async () =>
-      `Bearer ${await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: new Date(TEST_NOW.getTime() - TOKEN_TTL_MS) })}`,
+      `Bearer ${await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: new Date(TEST_NOW.getTime() - ACCESS_TOKEN_TTL_SECONDS * MS_PER_SECOND) })}`,
   },
 ];
 

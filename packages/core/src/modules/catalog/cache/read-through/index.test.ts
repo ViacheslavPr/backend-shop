@@ -10,6 +10,8 @@ import { productFixture } from '../../../../testing/redis/product/index.ts';
 
 const KEY = productKey(7);
 const TTL_SECONDS = 30;
+/** Longer than the client's command timeout, so a read during the pause can only end by timing out. */
+const REDIS_PAUSE_MS = 600;
 const STALE = productFixture(7, 1000);
 const FRESH = productFixture(7, 2000);
 
@@ -298,7 +300,7 @@ describe('readThrough: Redis unavailable', () => {
     // Arrange
     const log = recordingLog();
     const load = vi.fn(async () => STALE);
-    await inspector.call('CLIENT', 'PAUSE', '600', 'ALL');
+    await inspector.call('CLIENT', 'PAUSE', String(REDIS_PAUSE_MS), 'ALL');
     const startedAt = performance.now();
 
     try {
@@ -308,7 +310,7 @@ describe('readThrough: Redis unavailable', () => {
 
       // Assert
       expect(result).toEqual(STALE);
-      expect(elapsedMs).toBeLessThan(600);
+      expect(elapsedMs).toBeLessThan(REDIS_PAUSE_MS);
       expect(load).toHaveBeenCalledTimes(1);
       expect(log.entries).toEqual([
         {

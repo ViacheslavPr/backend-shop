@@ -1,10 +1,10 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { classifyError, INTERNAL_PROBLEM } from '../classify-error/index.ts';
 import { buildProblem, sendProblem } from '../problem/index.ts';
+import { NOT_FOUND, SERVER_ERROR_MIN_STATUS } from '../../request/status/index.ts';
 import type { ProblemSpec, SerializedProblem } from '../../types.ts';
 
-const SERVER_ERROR_MIN_STATUS = 500;
-const ROUTE_NOT_FOUND: ProblemSpec = { status: 404, code: 'ROUTE_NOT_FOUND', detail: 'Route not found' };
+const ROUTE_NOT_FOUND: ProblemSpec = { status: NOT_FOUND, code: 'ROUTE_NOT_FOUND', detail: 'Route not found' };
 const UNHANDLED_ERROR_MESSAGE = 'Unhandled error';
 const BUILD_FAILURE_MESSAGE = 'Failed to build the problem response';
 

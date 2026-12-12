@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { InvalidCursorError, decodeCursor, encodeCursor } from '../../../index.ts';
-import { INT4_MAX } from '../../../testing/domain-helpers/index.ts';
+import { INT4_MAX } from '@orders/contracts';
 import type { CursorPosition } from '../types.ts';
 
 /** base64url of arbitrary text: well-formed transport, but not a cursor encodeCursor produced. */
@@ -103,7 +103,7 @@ describe('a position outside the CursorPosition rules never yields a usable curs
     { label: 'createdAt year 0000 (JS Date accepts it, PostgreSQL rejects it)', position: { createdAt: '0000-01-01T00:00:00.000000Z', id: 5 } },
     { label: 'id 0 (first invalid below 1)', position: { createdAt: AT, id: 0 } },
     { label: 'id -1', position: { createdAt: AT, id: -1 } },
-    { label: 'id int4 max + 1 (2147483648)', position: { createdAt: AT, id: 2_147_483_648 } },
+    { label: 'id int4 max + 1 (2147483648)', position: { createdAt: AT, id: INT4_MAX + 1 } },
     { label: 'fractional id', position: { createdAt: AT, id: 1.5 } },
   ] satisfies readonly { label: string; position: CursorPosition }[])('$label', ({ position }) => {
     // Act
@@ -125,7 +125,7 @@ describe('decodeCursor rejects tampered or garbage cursors with InvalidCursorErr
     { label: 'empty object', cursor: craftCursor('{}') },
     { label: 'missing id', cursor: craftCursor(`{"createdAt":"${AT}"}`) },
     { label: 'missing createdAt', cursor: craftCursor('{"id":5}') },
-    { label: 'id = int4 max + 1 (2147483648)', cursor: craftCursor(`{"createdAt":"${AT}","id":2147483648}`) },
+    { label: 'id = int4 max + 1 (2147483648)', cursor: craftCursor(`{"createdAt":"${AT}","id":${INT4_MAX + 1}}`) },
     { label: 'id = 0', cursor: craftCursor(`{"createdAt":"${AT}","id":0}`) },
     { label: 'id = -1', cursor: craftCursor(`{"createdAt":"${AT}","id":-1}`) },
     { label: 'fractional id', cursor: craftCursor(`{"createdAt":"${AT}","id":1.5}`) },

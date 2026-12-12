@@ -1,13 +1,13 @@
 import { ZodError } from 'zod';
+import { EVENT_VERSION, INT4_MAX } from '@orders/contracts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testPrisma } from '../db/truncate/index.ts';
 import type { Tx } from '../../index.ts';
 import type { GateEnding, GateOrder, LockGate, OutboxRow, ProductRow } from '../types.ts';
 import { GateRollback } from '../gate-rollback/index.ts';
-import { LOCK_WAIT_TIMEOUT_MS, lockGateOf, waitForLockWaiters } from '../lock-gate/index.ts';
+import { lockGateOf, waitForLockWaiters } from '../lock-gate/index.ts';
+import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 import type { NewUser } from '../../modules/auth/types.ts';
-
-export const INT4_MAX = 2147483647;
 
 /** RFC 4122 UUID (any version), as produced by gen_random_uuid(). */
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -37,9 +37,9 @@ export async function outboxRows(): Promise<OutboxRow[]> {
   });
 }
 
-/** The outbox row a freshly appended event must produce: version 1, unprocessed, no attempts. */
+/** The outbox row a freshly appended event must produce: EVENT_VERSION, unprocessed, no attempts. */
 export function pendingEvent(type: string, payload: unknown): OutboxRow {
-  return { type, version: 1, payload, processedAt: null, attempts: 0, lastError: null };
+  return { type, version: EVENT_VERSION, payload, processedAt: null, attempts: 0, lastError: null };
 }
 
 /**
@@ -105,7 +105,7 @@ export const PRICE_INT4_OVERFLOW = {
   kind: 'ValueOutOfRange',
   pgCode: '22003',
   constraint: undefined,
-  pgMessage: 'value "2147483648" is out of range for type integer',
+  pgMessage: `value "${INT4_MAX + 1}" is out of range for type integer`,
 } as const;
 
 /** A promise plus its resolver (Promise.withResolvers is not in the ES2023 lib of tsconfig.base). */
@@ -161,7 +161,7 @@ async function settleBehindGate<T>(
         await gate.promise;
         endGate(ending);
       },
-      { timeout: LOCK_WAIT_TIMEOUT_MS * 2 },
+      { timeout: TEST_TX_TIMEOUT_MS },
     ),
   );
   const lockGate = await locked.promise;
@@ -324,7 +324,7 @@ export async function withOrderRowLocked<T>(orderId: number, whileLocked: (gate:
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
       return whileLocked(await lockGateOf(tx));
     },
-    { timeout: LOCK_WAIT_TIMEOUT_MS * 2 },
+    { timeout: TEST_TX_TIMEOUT_MS },
   );
 }
 
@@ -347,7 +347,7 @@ export async function raceBehindOrderDeletion<T>(
       await waitForLockWaiters(gate, 1, started);
       await tx.$executeRaw`DELETE FROM orders WHERE id = ${orderId}`;
     },
-    { timeout: LOCK_WAIT_TIMEOUT_MS * 2 },
+    { timeout: TEST_TX_TIMEOUT_MS },
   );
   return settled;
 }
@@ -383,7 +383,7 @@ export async function withOutboxEventTypeBlocked<T>(
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${OUTBOX_BLOCK_LOCK_KEY})`;
         return body(await lockGateOf(tx));
       },
-      { timeout: LOCK_WAIT_TIMEOUT_MS * 2 },
+      { timeout: TEST_TX_TIMEOUT_MS },
     );
   } finally {
     await testPrisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${OUTBOX_BLOCK_NAME} ON outbox_events`);

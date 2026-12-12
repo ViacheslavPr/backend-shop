@@ -1,10 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { ConfigError } from '../../env/config-error/index.ts';
+import { EXIT_FAILURE } from '../exit-codes/index.ts';
 import { disconnectSafely } from '../shutdown/index.ts';
 import type { ListenAddress, ShutdownDeps, ShutdownHandler } from '../../types.ts';
 
 const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
-const EXIT_FAILURE = 1;
 const START_FAILED_MESSAGE = 'failed to start server';
 
 function exitOnConfigError(error: unknown): never {

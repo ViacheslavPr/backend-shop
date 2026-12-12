@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CreateProductRequest, ProductDto, UpdateProductPriceRequest } from '../index.ts';
-import { INT4_MAX, issuesOf, parseOk, str } from '../testing/issues/index.ts';
+import { INT4_MAX } from '../shared/limits/index.ts';
+import { issuesOf, parseOk, str } from '../testing/issues/index.ts';
 
 const VALID_PRODUCT = {
   id: 1,

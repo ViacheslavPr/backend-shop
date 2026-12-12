@@ -3,12 +3,12 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { testRedisUrl } from '@orders/core/testing';
 import { testDatabaseUrl } from '@orders/core/testing';
-import { UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
+import { TEST_PROCESS_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
+import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
 import { TEST_API_KEY } from './testing/api-key/index.ts';
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
-const EXIT_TIMEOUT_MS = 10_000;
 
 const started: ServiceProcess[] = [];
 
@@ -64,9 +64,9 @@ describe('server process', () => {
     const response = await waitForHealth(running, port);
     expect(response.headers.get('x-request-id')).toMatch(UUID_V4);
     running.child.kill('SIGTERM');
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(await canBind(port)).toBe(true);
     const lines = parseLogLines(running.output());
     expect(lines.some((line) => line['service'] === 'private-api')).toBe(true);
@@ -78,7 +78,7 @@ describe('server process', () => {
 
     const response = await waitForHealth(running, 3001);
     running.child.kill('SIGTERM');
-    await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+    await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
     expect(response.status).toBe(200);
   });
@@ -90,7 +90,7 @@ describe('server process', () => {
 
     const answer = await fetch(`http://127.0.0.1:${port}/no/such/route`, { headers: { 'x-api-key': TEST_API_KEY } });
     running.child.kill('SIGTERM');
-    await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+    await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
     expect(answer.status).toBe(404);
     expect(running.output()).not.toContain(TEST_API_KEY);
@@ -100,9 +100,9 @@ describe('server process', () => {
     const port = await freePort();
     const running = startServer(without(validEnv(port), 'PRIVATE_API_KEY'));
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on missing key');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on missing key');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('PRIVATE_API_KEY');
     expect(await canBind(port)).toBe(true);
   });
@@ -112,10 +112,10 @@ describe('server process', () => {
     const shortKey = 'short-key-0123456789-abcdefghij';
     const running = startServer({ ...validEnv(port), PRIVATE_API_KEY: shortKey });
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on short key');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on short key');
 
     expect(shortKey).toHaveLength(31);
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('PRIVATE_API_KEY');
     expect(running.output()).not.toContain(shortKey);
     expect(await canBind(port)).toBe(true);
@@ -125,9 +125,9 @@ describe('server process', () => {
     const port = await freePort();
     const running = startServer(without(validEnv(port), 'REDIS_URL'));
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on missing REDIS_URL');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on missing REDIS_URL');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('REDIS_URL');
     expect(await canBind(port)).toBe(true);
   });
@@ -136,9 +136,9 @@ describe('server process', () => {
     const port = await freePort();
     const running = startServer(without(validEnv(port), 'DATABASE_URL'));
 
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on missing DATABASE_URL');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on missing DATABASE_URL');
 
-    expect(exit.code).toBe(1);
+    expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('DATABASE_URL');
   });
 });
@@ -151,10 +151,10 @@ describe('server process with an unreachable Redis', () => {
 
     const health = await waitForHealth(running, port);
     running.child.kill('SIGTERM');
-    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
     expect(health.status).toBe(200);
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(await canBind(port)).toBe(true);
   });
 });

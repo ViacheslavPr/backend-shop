@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
+import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { loadConfig } from './index.ts';
 
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
@@ -25,7 +26,7 @@ describe('loadConfig defaults', () => {
       redisUrl: REDIS,
       jwtSecret: SECRET,
       logLevel: undefined,
-      shutdownTimeoutMs: 10_000,
+      shutdownTimeoutMs: HTTP_SHUTDOWN_TIMEOUT_MS,
     });
   });
 

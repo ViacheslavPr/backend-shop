@@ -2,8 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { productKey, productListKey } from '@orders/core';
 import { waitForRedisReady } from '@orders/core/testing';
+import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import { testPrisma, truncateAll } from '@orders/core/testing';
-import { freePort } from '@orders/core/testing';
+import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
 import type { ServiceProcess } from '@orders/core/testing';
 import { buildTestWorker } from './testing/build-test-worker/index.ts';
 import { blockedOutboxQueries, holdOutboxLock } from './testing/outbox-lock/index.ts';
@@ -25,8 +26,6 @@ import { waitUntil } from './testing/wait-until/index.ts';
 
 const businessDeps = { prisma: testPrisma };
 const helper = buildTestWorker();
-const EXIT_WAIT_MS = 15_000;
-const WAIT_MS = 15_000;
 const SECRET_PASSWORD = 'pw-must-not-leak-77c1';
 const GRACE_MS = 400;
 
@@ -64,7 +63,7 @@ async function insertCreated(orderId: number): Promise<string> {
 }
 
 async function waitForBlockedClaim(): Promise<void> {
-  await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: WAIT_MS, what: 'worker blocked on the claim query' });
+  await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_PROCESS_WAIT_MS, what: 'worker blocked on the claim query' });
 }
 
 async function closedPortUrl(scheme: string, credentials: string, path: string): Promise<string> {
@@ -73,7 +72,7 @@ async function closedPortUrl(scheme: string, credentials: string, path: string):
 
 async function sigterm(running: ServiceProcess): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
   running.child.kill('SIGTERM');
-  return exitWithin(running, EXIT_WAIT_MS, 'exit after SIGTERM');
+  return exitWithin(running, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 }
 
 describe('worker process end to end', () => {
@@ -96,13 +95,13 @@ describe('worker process end to end', () => {
     await changeOrderStatus(businessDeps, { orderId: order.id, toStatus: 'CONFIRMED' });
     await updateProductPrice(businessDeps, { productId: product.id, priceMinor: 1200 });
     await waitUntil(async () => (await readOutbox()).length === 3 && (await unprocessedCount()) === 0, {
-      timeoutMs: WAIT_MS,
+      timeoutMs: TEST_PROCESS_WAIT_MS,
       what: 'all three outbox events processed',
     });
     const exit = await sigterm(running);
 
     // Assert
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     const notifications = outputLines(running).filter((line) => 'notification' in line);
     expect(notifications.map((line) => [line['notification'], line['orderId'], line['fromStatus'], line['toStatus']])).toEqual([
       ['order.created', order.id, undefined, undefined],
@@ -128,10 +127,10 @@ describe('worker process signals', () => {
 
     // Act
     running.child.kill(signal);
-    const exit = await exitWithin(running, EXIT_WAIT_MS, `exit after ${signal}`);
+    const exit = await exitWithin(running, TEST_PROCESS_WAIT_MS, `exit after ${signal}`);
 
     // Assert
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(linesWithMessage(running, 'shutting down')).toEqual([expect.objectContaining({ signal, service: 'worker' })]);
   });
 });
@@ -142,10 +141,10 @@ describe('worker process configuration errors', () => {
     const running = startWorkerWithoutDatabaseUrl();
 
     // Act
-    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit on missing DATABASE_URL');
+    const exit = await exitWithin(running, TEST_PROCESS_WAIT_MS, 'exit on missing DATABASE_URL');
 
     // Assert
-    expect(exit).toEqual({ code: 1, signal: null });
+    expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     expect(running.output()).toContain('DATABASE_URL');
     expect(linesWithMessage(running, 'worker started')).toEqual([]);
   });
@@ -155,10 +154,10 @@ describe('worker process configuration errors', () => {
     const running = startWorker({ BATCH_SIZE: value });
 
     // Act
-    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit on invalid BATCH_SIZE');
+    const exit = await exitWithin(running, TEST_PROCESS_WAIT_MS, 'exit on invalid BATCH_SIZE');
 
     // Assert
-    expect(exit).toEqual({ code: 1, signal: null });
+    expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     expect(running.output()).toContain('BATCH_SIZE');
     expect(linesWithMessage(running, 'worker started')).toEqual([]);
   });
@@ -172,7 +171,7 @@ describe('worker process configuration errors', () => {
 
     // Assert
     expect(linesWithMessage(running, 'worker started')).toEqual([expect.objectContaining({ batchSize: Number(value) })]);
-    expect(await sigterm(running)).toEqual({ code: 0, signal: null });
+    expect(await sigterm(running)).toEqual({ code: EXIT_SUCCESS, signal: null });
   });
 
   it('never prints configuration values', async () => {
@@ -181,10 +180,10 @@ describe('worker process configuration errors', () => {
     const running = startWorker({ DATABASE_URL: databaseUrl, BATCH_SIZE: 'leaky-batch-value' });
 
     // Act
-    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit on invalid BATCH_SIZE');
+    const exit = await exitWithin(running, TEST_PROCESS_WAIT_MS, 'exit on invalid BATCH_SIZE');
 
     // Assert
-    expect(exit).toEqual({ code: 1, signal: null });
+    expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     expect(running.output()).not.toContain(SECRET_PASSWORD);
     expect(running.output()).not.toContain('leaky-batch-value');
   });
@@ -208,7 +207,7 @@ describe('worker process with unavailable dependencies', () => {
 
     // Assert
     expect(stillRunning).toBe(true);
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(running.output()).not.toContain(SECRET_PASSWORD);
   });
 
@@ -231,12 +230,12 @@ describe('worker process with unavailable dependencies', () => {
         const createdRow = rows.find((row) => row.id === created);
         return createdRow?.processedAt != null && (pricedRow?.attempts ?? 0) >= 1;
       },
-      { timeoutMs: WAIT_MS, what: 'created processed and price_changed attempted' },
+      { timeoutMs: TEST_PROCESS_WAIT_MS, what: 'created processed and price_changed attempted' },
     );
     const exit = await sigterm(running);
 
     // Assert
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     const rows = await readOutbox();
     const pricedRow = rows.find((row) => row.id === priced.id);
     expect(pricedRow?.processedAt).toBeNull();
@@ -260,11 +259,11 @@ describe('worker process shutdown with an in-flight batch', () => {
     const whileLocked = await stateAfter(running, GRACE_MS);
     await lock.release();
     lock = undefined;
-    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit after the lock is released');
+    const exit = await exitWithin(running, TEST_PROCESS_WAIT_MS, 'exit after the lock is released');
 
     // Assert
     expect(whileLocked).toBe('running');
-    expect(exit).toEqual({ code: 0, signal: null });
+    expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     const row = (await readOutbox()).find((candidate) => candidate.id === id);
     expect(row?.processedAt).toEqual(expect.any(Date));
     expect(row?.attempts).toBe(0);
@@ -284,7 +283,7 @@ describe('worker process shutdown with an in-flight batch', () => {
     lock = undefined;
 
     // Assert
-    expect(exit).toEqual({ code: 1, signal: null });
+    expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     expect(linesWithMessage(running, 'forcing exit before shutdown completed')).toEqual([
       expect.objectContaining({ reason: 'shutdown timeout' }),
     ]);
@@ -304,12 +303,12 @@ describe('worker process shutdown with an in-flight batch', () => {
 
     // Act
     running.child.kill('SIGTERM');
-    const exit = await exitWithin(running, EXIT_WAIT_MS, 'exit after the second SIGTERM');
+    const exit = await exitWithin(running, TEST_PROCESS_WAIT_MS, 'exit after the second SIGTERM');
     await lock.release();
     lock = undefined;
 
     // Assert
-    expect(exit).toEqual({ code: 1, signal: null });
+    expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     expect(linesWithMessage(running, 'forcing exit before shutdown completed')).toEqual([
       expect.objectContaining({ reason: 'second SIGTERM' }),
     ]);

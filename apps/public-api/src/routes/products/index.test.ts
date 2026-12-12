@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
-import { ProblemDetails, ProductDto } from '@orders/contracts';
+import { INT4_MAX, ProblemDetails, ProductDto } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 
-const INT4_MAX = 2147483647;
 
 const testApp = buildTestApp();
 const { app, prisma, rawLines } = testApp;
@@ -152,7 +151,7 @@ describe('GET /products/:id', () => {
     { name: '01 (leading zero)', id: '01' },
     { name: '1e1 (exponent)', id: '1e1' },
     { name: 'abc', id: 'abc' },
-    { name: '2147483648 (int4 max + 1)', id: '2147483648' },
+    { name: '2147483648 (int4 max + 1)', id: String(INT4_MAX + 1) },
   ])('rejects id $name with 400 VALIDATION_FAILED at path ["id"]', async ({ id }) => {
     await seedProducts();
 

@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { EVENT_VERSION, INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
+import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { OrderStatus } from '../src/index.ts';
 import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
 import {
@@ -18,8 +20,6 @@ import type { ColumnRow } from '../src/testing/types.ts';
 // orders.idempotency_key/request_hash + UNIQUE (user_id, idempotency_key), and the
 // `@orders/core/testing` export. Stage-1 tables are covered in schema.test.ts.
 // ---------------------------------------------------------------------------
-
-const INT4_MAX = 2147483647;
 
 /** The three event types allowed by outbox_events_type_check (spec §5, verbatim). */
 const EVENT_TYPES = ['order.created', 'order.status_changed', 'product.price_changed'] as const;
@@ -164,7 +164,7 @@ async function readEvents(): Promise<EventRow[]> {
 function event(overrides: Partial<EventRow> = {}): EventRow {
   return {
     type: 'order.created',
-    version: 1,
+    version: EVENT_VERSION,
     payload: { orderId: 1 },
     occurredAt: OCCURRED_AT,
     processedAt: null,
@@ -369,11 +369,11 @@ describe('outbox_events: defaults and payload', () => {
     // Assert
     const stored = await testPrisma.outboxEvent.findUniqueOrThrow({ where: { id: created.id } });
     expect(stored.id).toMatch(UUID_V4);
-    expect(Math.abs(stored.occurredAt.getTime() - before)).toBeLessThanOrEqual(5000);
+    expect(Math.abs(stored.occurredAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
     expect({ ...stored, id: 'checked', occurredAt: 'checked' }).toEqual({
       id: 'checked',
       type: 'order.created',
-      version: 1,
+      version: EVENT_VERSION,
       payload: { orderId: 7 },
       occurredAt: 'checked',
       processedAt: null,
@@ -399,7 +399,7 @@ describe('outbox_events: defaults and payload', () => {
       orderId: INT4_MAX,
       userId: 1,
       totalMinor: 9007199254740991,
-      items: [{ productId: 1, quantity: 10000, unitPriceMinor: 0 }],
+      items: [{ productId: 1, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 0 }],
       note: 'Клавиатура ⌨️ «Pro»',
       nested: { empty: [], flag: true, nothing: null },
     };
@@ -548,7 +548,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
     // Assert
     const stored = await testPrisma.refreshToken.findUniqueOrThrow({ where: { id: created.id } });
     expect(stored.id).toMatch(UUID_V4);
-    expect(Math.abs(stored.createdAt.getTime() - before)).toBeLessThanOrEqual(5000);
+    expect(Math.abs(stored.createdAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
     expect({ ...stored, id: 'checked', createdAt: 'checked' }).toEqual({
       id: 'checked',
       userId,
@@ -986,6 +986,18 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
     const reported: unknown = JSON.parse(run.output.trim().split('\n')[0] ?? '');
     expect(reported).toEqual({
       keys: [
+        'BODY_LIMIT_BYTES',
+        'LEVEL_ERROR',
+        'LEVEL_INFO',
+        'LEVEL_WARN',
+        'SECONDS_PER_DAY',
+        'SECONDS_PER_HOUR',
+        'TEST_CLI_TIMEOUT_MS',
+        'TEST_POLL_MS',
+        'TEST_PROCESS_WAIT_MS',
+        'TEST_RACE_MS',
+        'TEST_TX_TIMEOUT_MS',
+        'TEST_WAIT_MS',
         'UUID_V4',
         'bodyOf',
         'captureRejection',

@@ -2,15 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { CATALOG_GENERATION_KEY, cachedProduct, cachedProductList, invalidateProductList, productKey, productListKey } from '@orders/core';
-import { ProblemDetails, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
+import { EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProblemDetails, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
-import { bodyOf, expectProblem, freePort } from '@orders/core/testing';
+import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { cacheDepsOf, openTestRedis } from '../../testing/test-redis/index.ts';
 
-const INT4_MAX = 2147483647;
-const LEVEL_WARN = 40;
 const SEED_UPDATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const testApp = buildTestApp();
@@ -93,7 +91,7 @@ describe('POST /products', () => {
 
   it.each([
     { name: 'a 1-character name', body: { name: 'a', priceMinor: 100 } },
-    { name: 'a 200-character name', body: { name: 'n'.repeat(200), priceMinor: 100 } },
+    { name: 'a 200-character name', body: { name: 'n'.repeat(MAX_PRODUCT_NAME_LENGTH), priceMinor: 100 } },
     { name: 'price 0', body: { name: 'Free', priceMinor: 0 } },
     { name: 'price int4 max', body: { name: 'Max', priceMinor: INT4_MAX } },
   ])('accepts $name (last valid value)', async ({ body }) => {
@@ -105,7 +103,7 @@ describe('POST /products', () => {
   });
 
   it.each([
-    { name: 'a 201-character name', body: { name: 'n'.repeat(201), priceMinor: 100 }, path: ['name'] },
+    { name: 'a 201-character name', body: { name: 'n'.repeat(MAX_PRODUCT_NAME_LENGTH + 1), priceMinor: 100 }, path: ['name'] },
     { name: 'an empty name', body: { name: '', priceMinor: 100 }, path: ['name'] },
     { name: 'a missing name', body: { priceMinor: 100 }, path: ['name'] },
     { name: 'price -1', body: { name: 'x', priceMinor: -1 }, path: ['priceMinor'] },
@@ -164,7 +162,7 @@ describe('PATCH /products/:id/price', () => {
     expect(await outbox()).toEqual([
       {
         type: 'product.price_changed',
-        version: 1,
+        version: EVENT_VERSION,
         payload: { productId: seeded.id, oldPriceMinor: 100, newPriceMinor: 250 },
         processedAt: null,
       },
@@ -208,7 +206,7 @@ describe('PATCH /products/:id/price', () => {
     expect(await outbox()).toEqual([]);
   });
 
-  it.each(['0', '01', '2147483648', 'abc', '-1'])('rejects id %s with 400 at path ["id"] and changes nothing', async (id) => {
+  it.each(['0', '01', String(INT4_MAX + 1), 'abc', '-1'])('rejects id %s with 400 at path ["id"] and changes nothing', async (id) => {
     const seeded = await seedProduct('Ticket', 100);
 
     const response = await patch(id, { priceMinor: 5 });

@@ -6,7 +6,7 @@ import type { BatchResult, EventContext, OutboxRow, PendingLogs, WorkerDeps, Wor
 import { claimBatch } from '../../store/claim-batch/index.ts';
 import { markFailed, markProcessed } from '../../store/mark-event/index.ts';
 
-// Prisma's 5 s default is too short: worst case BATCH_SIZE 100 x 200 ms Redis command timeout = 20 s.
+// Prisma's default is too short: the worst case is MAX_BATCH_SIZE events each waiting out the Redis command timeout.
 export const BATCH_TRANSACTION_TIMEOUT_MS = 30_000;
 
 async function recordFailure(context: EventContext, row: OutboxRow, error: unknown): Promise<void> {

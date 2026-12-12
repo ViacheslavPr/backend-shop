@@ -2,12 +2,14 @@ import { CompactSign, SignJWT, UnsecuredJWT, base64url, decodeJwt, decodeProtect
 import { describe, expect, it } from 'vitest';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken, verifyAccessToken } from './index.ts';
 import { UnauthorizedError } from '@orders/core/http';
+import { INT4_MAX } from '@orders/contracts';
+import { MS_PER_SECOND } from '@orders/core';
+import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '@orders/core/testing';
 
 const SECRET = 'access-token-secret-access-token-secret';
 const OTHER_SECRET = 'another-secret-another-secret-another!';
 const NOW = new Date('2026-12-09T10:00:00.000Z');
-const IAT = Math.floor(NOW.getTime() / 1000);
-const INT4_MAX = 2_147_483_647;
+const IAT = Math.floor(NOW.getTime() / MS_PER_SECOND);
 const encoder = new TextEncoder();
 
 function key(secret: string): Uint8Array {
@@ -15,7 +17,7 @@ function key(secret: string): Uint8Array {
 }
 
 function secondsAfter(date: Date, seconds: number): Date {
-  return new Date(date.getTime() + seconds * 1000);
+  return new Date(date.getTime() + seconds * MS_PER_SECOND);
 }
 
 async function signRaw(
@@ -46,7 +48,7 @@ describe('signAccessToken', () => {
   it('produces a payload of exactly { sub, iat, exp }', async () => {
     const token = await signAccessToken(SECRET, { userId: 42, now: NOW });
 
-    expect(decodeJwt(token)).toEqual({ sub: '42', iat: 1_796_810_400, exp: 1_796_810_400 + 900 });
+    expect(decodeJwt(token)).toEqual({ sub: '42', iat: 1_796_810_400, exp: 1_796_810_400 + ACCESS_TOKEN_TTL_SECONDS });
   });
 
   it('floors iat to whole seconds when now has 999 ms', async () => {
@@ -54,7 +56,7 @@ describe('signAccessToken', () => {
 
     const token = await signAccessToken(SECRET, { userId: 1, now });
 
-    expect(decodeJwt(token)).toEqual({ sub: '1', iat: 1_796_810_400, exp: 1_796_810_400 + 900 });
+    expect(decodeJwt(token)).toEqual({ sub: '1', iat: 1_796_810_400, exp: 1_796_810_400 + ACCESS_TOKEN_TTL_SECONDS });
   });
 
   it('is signed with the given secret (independent jose verification)', async () => {
@@ -86,19 +88,19 @@ describe('verifyAccessToken', () => {
   it('accepts a token one second before exp (iat + 899 s)', async () => {
     const token = await signAccessToken(SECRET, { userId: 9, now: NOW });
 
-    expect(await verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, 899) })).toBe(9);
+    expect(await verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, ACCESS_TOKEN_TTL_SECONDS - 1) })).toBe(9);
   });
 
   it('rejects a token exactly at exp (iat + 900 s)', async () => {
     const token = await signAccessToken(SECRET, { userId: 9, now: NOW });
 
-    await expect(verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, 900) })).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, ACCESS_TOKEN_TTL_SECONDS) })).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
   it('rejects a token long after exp', async () => {
     const token = await signAccessToken(SECRET, { userId: 9, now: NOW });
 
-    await expect(verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, 86_400) })).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, SECONDS_PER_DAY) })).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
   describe('rejections (always UnauthorizedError)', () => {
@@ -118,24 +120,24 @@ describe('verifyAccessToken', () => {
       ['HS512 signed with the same secret', () => signRaw(validPayload(), { alg: 'HS512' })],
       [
         'alg none (UnsecuredJWT)',
-        async () => new UnsecuredJWT({ iat: IAT, exp: IAT + 900 }).setSubject('7').encode(),
+        async () => new UnsecuredJWT({ iat: IAT, exp: IAT + ACCESS_TOKEN_TTL_SECONDS }).setSubject('7').encode(),
       ],
       ['a missing exp', () => signRaw({ sub: '7', iat: IAT })],
-      ['a missing sub', () => signRaw({ iat: IAT, exp: IAT + 900 })],
-      ['a missing iat', () => signRaw({ sub: '7', exp: IAT + 900 })],
+      ['a missing sub', () => signRaw({ iat: IAT, exp: IAT + ACCESS_TOKEN_TTL_SECONDS })],
+      ['a missing iat', () => signRaw({ sub: '7', exp: IAT + ACCESS_TOKEN_TTL_SECONDS })],
       ['a numeric sub', () => signRaw(validPayload(7))],
       ["sub '0'", () => signRaw(validPayload('0'))],
       ["sub '01'", () => signRaw(validPayload('01'))],
       ["sub '-1'", () => signRaw(validPayload('-1'))],
       ["sub 'abc'", () => signRaw(validPayload('abc'))],
-      ["sub '2147483648' (int4 max + 1)", () => signRaw(validPayload('2147483648'))],
+      ["sub '2147483648' (int4 max + 1)", () => signRaw(validPayload(String(INT4_MAX + 1)))],
       ["sub ''", () => signRaw(validPayload(''))],
       ["sub ' 7'", () => signRaw(validPayload(' 7'))],
       ["typ 'at+jwt'", () => signRaw(validPayload(), { typ: 'at+jwt' })],
-      ['an iat 60 s in the future', () => signRaw({ sub: '7', iat: IAT + 60, exp: IAT + 60 + 900 })],
-      ['an iat 1 hour in the future', () => signRaw({ sub: '7', iat: IAT + 3600, exp: IAT + 3600 + 900 })],
-      ['a lifetime of 901 s (exp = iat + 901)', () => signRaw({ sub: '7', iat: IAT, exp: IAT + 901 })],
-      ['a lifetime of one day', () => signRaw({ sub: '7', iat: IAT, exp: IAT + 86_400 })],
+      ['an iat 60 s in the future', () => signRaw({ sub: '7', iat: IAT + 60, exp: IAT + 60 + ACCESS_TOKEN_TTL_SECONDS })],
+      ['an iat 1 hour in the future', () => signRaw({ sub: '7', iat: IAT + SECONDS_PER_HOUR, exp: IAT + SECONDS_PER_HOUR + ACCESS_TOKEN_TTL_SECONDS })],
+      ['a lifetime of 901 s (exp = iat + 901)', () => signRaw({ sub: '7', iat: IAT, exp: IAT + ACCESS_TOKEN_TTL_SECONDS + 1 })],
+      ['a lifetime of one day', () => signRaw({ sub: '7', iat: IAT, exp: IAT + SECONDS_PER_DAY })],
       ['garbage a.b.c', async () => 'a.b.c'],
       ['an empty string', async () => ''],
       ['not a JWT at all', async () => 'not-a-jwt'],
@@ -154,13 +156,13 @@ describe('verifyAccessToken', () => {
     });
 
     it('accepts a lifetime of exactly 900 s (boundary next to the rejected 901 s)', async () => {
-      const token = await signRaw({ sub: '7', iat: IAT, exp: IAT + 900 });
+      const token = await signRaw({ sub: '7', iat: IAT, exp: IAT + ACCESS_TOKEN_TTL_SECONDS });
 
       expect(await verifyAccessToken(SECRET, { token, now: NOW })).toBe(7);
     });
 
     it('accepts an iat equal to now (boundary next to the rejected future iat)', async () => {
-      const token = await signRaw({ sub: '7', iat: IAT, exp: IAT + 900 });
+      const token = await signRaw({ sub: '7', iat: IAT, exp: IAT + ACCESS_TOKEN_TTL_SECONDS });
 
       expect(await verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, 0) })).toBe(7);
     });
@@ -169,7 +171,7 @@ describe('verifyAccessToken', () => {
       const expired = await signAccessToken(SECRET, { userId: 7, now: NOW });
       const forged = await signRaw(validPayload(), { secret: OTHER_SECRET });
 
-      const expiredFailure = await verifyAccessToken(SECRET, { token: expired, now: secondsAfter(NOW, 900) }).catch(
+      const expiredFailure = await verifyAccessToken(SECRET, { token: expired, now: secondsAfter(NOW, ACCESS_TOKEN_TTL_SECONDS) }).catch(
         (error: unknown) => error,
       );
       const forgedFailure = await verifyAccessToken(SECRET, { token: forged, now: NOW }).catch((error: unknown) => error);

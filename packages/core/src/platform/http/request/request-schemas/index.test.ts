@@ -1,21 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { PageQuery } from '@orders/contracts';
+import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_CURSOR_LENGTH, MAX_PAGE_LIMIT, PageQuery } from '@orders/contracts';
 import { CANONICAL_POSITIVE_INTEGER, StrictIdParam, StrictPageQuery } from '../../../../http.ts';
-
-const INT4_MAX = 2_147_483_647;
 
 const VALID_LIMITS: readonly (readonly [string, number])[] = [
   ['1', 1],
   ['5', 5],
-  ['20', 20],
-  ['99', 99],
-  ['100', 100],
+  [String(DEFAULT_PAGE_LIMIT), DEFAULT_PAGE_LIMIT],
+  [String(MAX_PAGE_LIMIT - 1), MAX_PAGE_LIMIT - 1],
+  [String(MAX_PAGE_LIMIT), MAX_PAGE_LIMIT],
 ];
 
 const INVALID_LIMITS: readonly (readonly [string, unknown])[] = [
   ['0', '0'],
-  ['101', '101'],
+  [String(MAX_PAGE_LIMIT + 1), String(MAX_PAGE_LIMIT + 1)],
   ['05', '05'],
   ['+5', '+5'],
   ['-1', '-1'],
@@ -57,7 +55,7 @@ function failurePaths(schema: z.ZodType, value: unknown): readonly (readonly Pro
 }
 
 describe('CANONICAL_POSITIVE_INTEGER', () => {
-  it.each([['1'], ['10'], ['2147483648'], ['99999999999999999999']])('matches %s', (value) => {
+  it.each([['1'], ['10'], [String(INT4_MAX + 1)], ['99999999999999999999']])('matches %s', (value) => {
     expect(CANONICAL_POSITIVE_INTEGER.test(value)).toBe(true);
   });
 
@@ -75,7 +73,7 @@ describe('StrictPageQuery limit', () => {
   });
 
   it('defaults limit to 20 when absent', () => {
-    expect(StrictPageQuery.parse({})).toEqual({ limit: 20 });
+    expect(StrictPageQuery.parse({})).toEqual({ limit: DEFAULT_PAGE_LIMIT });
   });
 
   it.each(INVALID_LIMITS)('rejects limit %s with an issue on the limit path', (_name, raw) => {
@@ -90,14 +88,14 @@ describe('StrictPageQuery limit', () => {
 describe('StrictPageQuery cursor', () => {
   it.each([
     ['1 character', 'a'],
-    ['500 characters', 'c'.repeat(500)],
+    ['500 characters', 'c'.repeat(MAX_CURSOR_LENGTH)],
   ])('accepts a cursor of %s', (_name, cursor) => {
-    expect(StrictPageQuery.parse({ cursor })).toEqual({ limit: 20, cursor });
+    expect(StrictPageQuery.parse({ cursor })).toEqual({ limit: DEFAULT_PAGE_LIMIT, cursor });
   });
 
   it.each([
     ['empty', ''],
-    ['501 characters', 'c'.repeat(501)],
+    ['501 characters', 'c'.repeat(MAX_CURSOR_LENGTH + 1)],
     ['array', ['a', 'b']],
     ['number', 5],
   ])('rejects a cursor that is %s with an issue on the cursor path', (_name, cursor) => {
@@ -114,7 +112,7 @@ describe('StrictPageQuery cursor', () => {
 });
 
 describe('StrictPageQuery and the contracts PageQuery (seam)', () => {
-  it.each([['1'], ['20'], ['100']])('gives the same result as PageQuery for limit %s', (limit) => {
+  it.each([['1'], [String(DEFAULT_PAGE_LIMIT)], [String(MAX_PAGE_LIMIT)]])('gives the same result as PageQuery for limit %s', (limit) => {
     expect(StrictPageQuery.parse({ limit })).toEqual(PageQuery.parse({ limit }));
   });
 
@@ -128,12 +126,12 @@ describe('StrictPageQuery and the contracts PageQuery (seam)', () => {
     expect(asContract).toEqual({ limit: 7, cursor: 'abc' });
   });
 
-  it.each([['101'], ['0'], ['1000']])('both reject limit %j (limit constants must not drift)', (limit) => {
+  it.each([[String(MAX_PAGE_LIMIT + 1)], ['0'], ['1000']])('both reject limit %j (limit constants must not drift)', (limit) => {
     expect(PageQuery.safeParse({ limit }).success).toBe(false);
     expect(StrictPageQuery.safeParse({ limit }).success).toBe(false);
   });
 
-  it.each([['1'], ['100']])('both accept the boundary limit %j', (limit) => {
+  it.each([['1'], [String(MAX_PAGE_LIMIT)]])('both accept the boundary limit %j', (limit) => {
     expect(PageQuery.safeParse({ limit }).success).toBe(true);
     expect(StrictPageQuery.safeParse({ limit }).success).toBe(true);
   });

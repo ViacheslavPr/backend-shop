@@ -1,7 +1,6 @@
+import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 import type { ExitGuard, ShutdownDeps, ShutdownHandler, ShutdownLog } from '../../types.ts';
 
-const EXIT_SUCCESS = 0;
-const EXIT_FAILURE = 1;
 const SHUTTING_DOWN_MESSAGE = 'shutting down';
 const FORCED_EXIT_MESSAGE = 'forcing exit before shutdown completed';
 const CLOSE_FAILED_MESSAGE = 'failed to close server';

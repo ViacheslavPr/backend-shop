@@ -2,7 +2,7 @@ import { Redis } from 'ioredis';
 import { toLoggableError } from '../loggable-error/index.ts';
 import type { CacheLog } from '../types.ts';
 
-const REDIS_COMMAND_TIMEOUT_MS = 200;
+export const REDIS_COMMAND_TIMEOUT_MS = 200;
 const REDIS_CONNECT_TIMEOUT_MS = 1000;
 const RECONNECT_STEP_MS = 200;
 const RECONNECT_MAX_DELAY_MS = 2000;

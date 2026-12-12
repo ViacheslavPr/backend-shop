@@ -11,6 +11,7 @@ import {
 } from '../../../../../testing/domain-helpers/index.ts';
 import { waitForLockWaiters } from '../../../../../testing/lock-gate/index.ts';
 import { insertUser, itemRows } from '../../../../../testing/order-helpers/index.ts';
+import { TEST_RACE_MS } from '../../../../../testing/timeouts/index.ts';
 
 // ---------------------------------------------------------------------------
 // FW6: updateProductPrice serializes price changes with a row lock that must not conflict with the
@@ -22,9 +23,6 @@ const deps = { prisma: testPrisma };
 
 const KEYBOARD = { id: 1, name: 'Keyboard', priceMinor: 499_000 } as const;
 const NEW_PRICE = 549_000;
-
-/** Generous: an unblocked createOrder takes milliseconds; a blocked one never finishes while the price tx is open. */
-const UNBLOCKED_WITHIN_MS = 5_000;
 
 beforeEach(async () => {
   await truncateAll();
@@ -51,7 +49,7 @@ describe('updateProductPrice ↔ createOrder on the same product', () => {
         idempotencyKey: 'key-1',
         items: [{ productId: KEYBOARD.id, quantity: 2 }],
       });
-      const outcome = await settlesWithin(placing, UNBLOCKED_WITHIN_MS);
+      const outcome = await settlesWithin(placing, TEST_RACE_MS);
       return { orderOutcome: outcome, order: Promise.allSettled([placing]), priceChange: inFlight };
     });
     const [placed] = await order;

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { IsoDateTime } from '../shared/limits/index.ts';
 
-const MAX_NAME_LENGTH = 200;
+export const MAX_USER_NAME_LENGTH = 200;
 const MIN_NEW_PASSWORD_LENGTH = 12;
 const MAX_PASSWORD_LENGTH = 128;
 const MAX_REFRESH_TOKEN_LENGTH = 512;
@@ -15,7 +15,7 @@ const RefreshToken = z.string().min(1).max(MAX_REFRESH_TOKEN_LENGTH);
 
 export const RegisterRequest = z.object({
   email: Email,
-  name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
+  name: z.string().trim().min(1).max(MAX_USER_NAME_LENGTH),
   password: z.string().normalize(PASSWORD_NORMAL_FORM).min(MIN_NEW_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
 });
 export type RegisterRequest = z.infer<typeof RegisterRequest>;

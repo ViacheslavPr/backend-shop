@@ -3,19 +3,23 @@ import { DomainError } from '../../../../shared/errors/domain-errors/index.ts';
 import { DOMAIN_ERROR_STATUS } from '../domain-error-status/index.ts';
 import { RequestValidationError } from '../request-validation-error/index.ts';
 import { UnauthorizedError } from '../unauthorized-error/index.ts';
+import {
+  BAD_REQUEST,
+  CLIENT_ERROR_MIN_STATUS,
+  INTERNAL_SERVER_ERROR,
+  SERVER_ERROR_MIN_STATUS,
+  UNAUTHORIZED,
+} from '../../request/status/index.ts';
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
 
-const VALIDATION_FAILED_STATUS = 400;
 const VALIDATION_FAILED_CODE = 'VALIDATION_FAILED';
 const VALIDATION_FAILED_DETAIL = 'Request validation failed';
 
-const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: 401, code: 'UNAUTHORIZED', detail: 'Authentication required' };
+const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: 'UNAUTHORIZED', detail: 'Authentication required' };
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
 
-export const INTERNAL_PROBLEM: ProblemSpec = { status: 500, code: 'INTERNAL' };
+export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, code: 'INTERNAL' };
 
-const CLIENT_ERROR_MIN_STATUS = 400;
-const CLIENT_ERROR_MAX_STATUS = 499;
 const FASTIFY_ERROR_CODE_PREFIX = 'FST_';
 
 function classifyDomainError(error: unknown): ProblemSpec | undefined {
@@ -31,7 +35,7 @@ function classifyValidationError(error: unknown): ProblemSpec | undefined {
     return undefined;
   }
   return {
-    status: VALIDATION_FAILED_STATUS,
+    status: BAD_REQUEST,
     code: VALIDATION_FAILED_CODE,
     detail: VALIDATION_FAILED_DETAIL,
     details: { issues: error.issues },
@@ -60,7 +64,7 @@ function isFastifyStatusError(error: unknown): error is FastifyStatusError {
 }
 
 function isClientStatus(status: number): boolean {
-  return status >= CLIENT_ERROR_MIN_STATUS && status <= CLIENT_ERROR_MAX_STATUS;
+  return status >= CLIENT_ERROR_MIN_STATUS && status < SERVER_ERROR_MIN_STATUS;
 }
 
 // "I'm a Teapot" -> IM_A_TEAPOT: apostrophes vanish, other non-alphanumeric runs become one '_'.

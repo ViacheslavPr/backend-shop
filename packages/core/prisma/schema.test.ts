@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { createPrismaClient, OrderStatus } from '../src/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
@@ -7,6 +8,10 @@ import type { ItemRow } from '../src/testing/types.ts';
 import { captureDbError, runNode, runPrismaCli } from '../src/testing/db/schema-helpers/index.ts';
 import type { ColumnRow } from '../src/testing/types.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
+import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
+
+/** Long enough for now() to move past the timestamp the row was created with. */
+const TIMESTAMP_STEP_MS = 50;
 
 // ---------------------------------------------------------------------------
 // Arrange helpers (real rows through the real client, no mocks)
@@ -126,10 +131,6 @@ function uniqueViolation(constraint: string): DbErrorInfo {
     pgMessage: `duplicate key value violates unique constraint "${constraint}"`,
   };
 }
-
-const INT4_MAX = 2147483647;
-/** The bound of order_items_quantity_max_check, written out here (the contract seam lives in src/seams/contracts). */
-const MAX_ORDER_QUANTITY = 10000;
 
 beforeEach(async () => {
   await truncateAll();
@@ -363,7 +364,7 @@ describe('CHECK constraints', () => {
         kind: 'ValueOutOfRange',
         pgCode: '22003',
         constraint: undefined,
-        pgMessage: 'value "2147483648" is out of range for type integer',
+        pgMessage: `value "${INT4_MAX + 1}" is out of range for type integer`,
       });
       expect(await readProducts()).toEqual([]);
     });
@@ -387,7 +388,7 @@ describe('CHECK constraints', () => {
         {
           table: 'order_items',
           name: 'order_items_quantity_max_check',
-          definition: 'CHECK ((quantity <= 10000))',
+          definition: `CHECK ((quantity <= ${String(MAX_ORDER_QUANTITY)}))`,
         },
         {
           table: 'order_items',
@@ -688,8 +689,8 @@ describe('defaults and uniqueness', () => {
     // Assert
     const stored = await testPrisma.order.findUniqueOrThrow({ where: { id: order.id } });
     expect(stored.status).toBe(OrderStatus.CREATED);
-    expect(Math.abs(stored.createdAt.getTime() - before)).toBeLessThanOrEqual(5000);
-    expect(Math.abs(stored.updatedAt.getTime() - before)).toBeLessThanOrEqual(5000);
+    expect(Math.abs(stored.createdAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
+    expect(Math.abs(stored.updatedAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
   });
 
   it('createdAt of users/products and changedAt of history default to now()', async () => {
@@ -706,10 +707,10 @@ describe('defaults and uniqueness', () => {
     const storedUser = await testPrisma.user.findUniqueOrThrow({ where: { id: user.id } });
     const storedProduct = await testPrisma.product.findUniqueOrThrow({ where: { id: product.id } });
     const storedHistory = await testPrisma.orderStatusHistory.findUniqueOrThrow({ where: { id: history.id } });
-    expect(Math.abs(storedUser.createdAt.getTime() - before)).toBeLessThanOrEqual(5000);
-    expect(Math.abs(storedProduct.createdAt.getTime() - before)).toBeLessThanOrEqual(5000);
-    expect(Math.abs(storedProduct.updatedAt.getTime() - before)).toBeLessThanOrEqual(5000);
-    expect(Math.abs(storedHistory.changedAt.getTime() - before)).toBeLessThanOrEqual(5000);
+    expect(Math.abs(storedUser.createdAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
+    expect(Math.abs(storedProduct.createdAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
+    expect(Math.abs(storedProduct.updatedAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
+    expect(Math.abs(storedHistory.changedAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
     expect(storedHistory.fromStatus).toBeNull();
   });
 
@@ -717,7 +718,7 @@ describe('defaults and uniqueness', () => {
     // Arrange
     const user = await createUser();
     const created = await testPrisma.order.create({ data: { userId: user.id, ...newOrderKeys() } });
-    await sleep(50);
+    await sleep(TIMESTAMP_STEP_MS);
 
     // Act
     await testPrisma.order.update({ where: { id: created.id }, data: { status: OrderStatus.CONFIRMED } });
@@ -732,7 +733,7 @@ describe('defaults and uniqueness', () => {
   it('product updatedAt changes on update, createdAt does not', async () => {
     // Arrange
     const created = await testPrisma.product.create({ data: { name: 'Мышь', priceMinor: 199000 } });
-    await sleep(50);
+    await sleep(TIMESTAMP_STEP_MS);
 
     // Act
     await testPrisma.product.update({ where: { id: created.id }, data: { priceMinor: 249000 } });
@@ -1086,10 +1087,13 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'InvalidRefreshTokenError',
       'InvalidStatusTransitionError',
       'LOG_LEVELS',
+      'MS_PER_DAY',
+      'MS_PER_SECOND',
       'NotFoundError',
       'OrderStatus',
       'Prisma',
       'PrismaClient',
+      'REDIS_COMMAND_TIMEOUT_MS',
       'REFRESH_TOKEN_TTL_MS',
       'RedisUrl',
       'RefreshTokenReusedError',

@@ -11,8 +11,8 @@ import {
   listOrdersByStatus,
 } from '../../../../index.ts';
 import type { Deps, Order } from '../../../../index.ts';
+import { INT4_MAX } from '@orders/contracts';
 import {
-  INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,
   SEEDED_AT,
   fulfilled,
@@ -26,6 +26,7 @@ import {
   withOrderRowLocked,
 } from '../../../../testing/domain-helpers/index.ts';
 import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
+import { CLOCK_SLACK_MS } from '../../../../testing/timeouts/index.ts';
 import { dbState, expectOrderNotFound, historyRows, insertOrder, insertUser, orderRows } from '../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
@@ -49,8 +50,6 @@ const TOTAL_MINOR = 897_000;
 
 const ORDER_CREATED_AT = new Date('2026-12-01T10:00:00.000Z');
 
-/** Slack for comparing DB timestamps with the host clock (Prisma may fill defaults on the host). */
-const CLOCK_SLACK_MS = 1_000;
 
 interface HistoryStep {
   readonly fromStatus: OrderStatus;

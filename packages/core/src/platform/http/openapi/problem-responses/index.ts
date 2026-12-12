@@ -1,14 +1,12 @@
-import { ProblemDetails } from '@orders/contracts';
+import { MAX_ERROR_STATUS, MIN_ERROR_STATUS, ProblemDetails } from '@orders/contracts';
 import type { ResponseExample, ResponseSpec } from '../../types.ts';
 import { PROBLEM_CONTENT_TYPE, PROBLEM_TYPE, problemTitle } from '../../errors/problem/index.ts';
 
-const MIN_PROBLEM_STATUS = 400;
-const MAX_PROBLEM_STATUS = 599;
 const EXAMPLE_REQUEST_ID = '00000000-0000-4000-8000-000000000000';
 
 function assertProblemCodes(status: number, codes: readonly string[]): void {
-  if (!Number.isInteger(status) || status < MIN_PROBLEM_STATUS || status > MAX_PROBLEM_STATUS) {
-    throw new Error(`Problem status ${String(status)} is outside ${String(MIN_PROBLEM_STATUS)}-${String(MAX_PROBLEM_STATUS)}`);
+  if (!Number.isInteger(status) || status < MIN_ERROR_STATUS || status > MAX_ERROR_STATUS) {
+    throw new Error(`Problem status ${String(status)} is outside ${String(MIN_ERROR_STATUS)}-${String(MAX_ERROR_STATUS)}`);
   }
   if (codes.length === 0) {
     throw new Error(`Problem status ${String(status)} has no error codes`);

@@ -7,6 +7,7 @@ import {
   RegisterRequest,
   TokenResponse,
 } from '../index.ts';
+import { INT4_MAX } from '../shared/limits/index.ts';
 import { issuesOf, parseOk, str } from '../testing/issues/index.ts';
 
 const VALID_REGISTER = { email: 'anna@example.com', name: 'Anna', password: 'correct-horse-1' } as const;
@@ -291,7 +292,7 @@ describe('TokenResponse', () => {
 
   it.each([
     ['1 (min)', 1],
-    ['int4 max', 2147483647],
+    ['int4 max', INT4_MAX],
   ])('accepts expiresIn of %s', (_case, expiresIn) => {
     expect(parseOk(TokenResponse, { ...VALID_TOKENS, expiresIn }).expiresIn).toBe(expiresIn);
   });

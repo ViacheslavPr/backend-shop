@@ -2,6 +2,7 @@ import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../../../index.ts';
 import type { LogLevel } from '../../../index.ts';
+import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '../../../testing/http/log-levels/index.ts';
 
 const NOW = new Date('2026-01-02T03:04:05.678Z');
 
@@ -51,7 +52,7 @@ describe('log line format', () => {
 
     expect(sink.raw().endsWith('\n')).toBe(true);
     expect(sink.lines()).toEqual([
-      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 'public-api', msg: 'hello' },
+      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 'public-api', msg: 'hello' },
     ]);
   });
 
@@ -62,7 +63,7 @@ describe('log line format', () => {
     logger.warn({ orderId: 42 }, 'stuck');
 
     expect(sink.lines()).toEqual([
-      { level: 40, time: '2026-01-02T03:04:05.678Z', service: 'worker', orderId: 42, msg: 'stuck' },
+      { level: LEVEL_WARN, time: '2026-01-02T03:04:05.678Z', service: 'worker', orderId: 42, msg: 'stuck' },
     ]);
   });
 
@@ -74,8 +75,8 @@ describe('log line format', () => {
     logger.info('outside');
 
     expect(sink.lines()).toEqual([
-      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 'private-api', requestId: 'r-1', msg: 'inside' },
-      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 'private-api', msg: 'outside' },
+      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 'private-api', requestId: 'r-1', msg: 'inside' },
+      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 'private-api', msg: 'outside' },
     ]);
   });
 });
@@ -89,7 +90,7 @@ describe('redaction', () => {
 
     expect(sink.lines()).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
         req: { method: 'GET', headers: { authorization: '[Redacted]', accept: 'json' } },
@@ -107,7 +108,7 @@ describe('redaction', () => {
 
     expect(sink.lines()).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
         req: { headers: { 'x-api-key': '[Redacted]', 'x-request-id': 'r-9' } },
@@ -125,7 +126,7 @@ describe('redaction', () => {
 
     expect(sink.lines()).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
         user: { email: 'a@b.c', [field]: '[Redacted]' },
@@ -143,7 +144,7 @@ describe('redaction', () => {
 
     expect(sink.lines()).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
         login: 'bob',
@@ -165,7 +166,7 @@ describe('redaction', () => {
 
     expect(sink.lines()).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
         [parent]: { userId: 7, [field]: '[Redacted]' },
@@ -183,7 +184,7 @@ describe('redaction', () => {
 
     expect(sink.lines()).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
         userId: 7,
@@ -202,7 +203,7 @@ describe('redaction', () => {
 
     expect(sink.lines()).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
         tokens: { accessToken: '[Redacted]', refreshToken: '[Redacted]', tokenType: 'Bearer' },
@@ -221,7 +222,7 @@ describe('redaction', () => {
 
     expect(sink.lines()).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
         requestId: 'r',
@@ -244,7 +245,7 @@ describe('redaction', () => {
     expect(() => logger.info(payload, 'm')).not.toThrow();
 
     expect(sink.lines()).toEqual([
-      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 's', ...payload, msg: 'm' },
+      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 's', ...payload, msg: 'm' },
     ]);
   });
 });
@@ -258,7 +259,7 @@ describe('level selection', () => {
     logger.info('shown');
 
     expect(sink.lines()).toEqual([
-      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
     ]);
   });
 
@@ -284,7 +285,7 @@ describe('level selection', () => {
     logger.error('shown');
 
     expect(sink.lines()).toEqual([
-      { level: 50, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+      { level: LEVEL_ERROR, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
     ]);
   });
 
@@ -349,7 +350,7 @@ describe('level selection', () => {
     logger.info('shown');
 
     expect(sink.lines()).toEqual([
-      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
     ]);
   });
 
@@ -395,7 +396,7 @@ describe('invalid level', () => {
     logger.info('ok');
 
     expect(sink.lines()).toEqual([
-      { level: 30, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'ok' },
+      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'ok' },
     ]);
   });
 });

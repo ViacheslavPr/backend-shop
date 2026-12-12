@@ -1,15 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { InvalidCredentialsError, REFRESH_TOKEN_TTL_MS } from '@orders/core';
-import { TokenResponse } from '@orders/contracts';
+import { INT4_MAX, TokenResponse } from '@orders/contracts';
 import { Prisma } from '@orders/core';
 import { captureRejection, toDbErrorInfo, truncateAll } from '@orders/core/testing';
-import { verifyAccessToken } from '../access-token/index.ts';
+import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../access-token/index.ts';
 import { issueTokens } from './index.ts';
 import type { AppDeps } from '../../app.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 
-const INT4_MAX = 2_147_483_647;
-const ACCESS_TTL_SECONDS = 900;
 
 const testApp = buildTestApp();
 const deps: AppDeps = {
@@ -45,7 +43,7 @@ describe('issueTokens: success', () => {
 
     expect(TokenResponse.parse(tokens)).toEqual(tokens);
     expect(tokens.tokenType).toBe('Bearer');
-    expect(tokens.expiresIn).toBe(ACCESS_TTL_SECONDS);
+    expect(tokens.expiresIn).toBe(ACCESS_TOKEN_TTL_SECONDS);
     expect(tokens.refreshExpiresAt).toBe(new Date(TEST_NOW.getTime() + REFRESH_TOKEN_TTL_MS).toISOString());
     await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(userId);
     const rows = await testApp.prisma.refreshToken.findMany({

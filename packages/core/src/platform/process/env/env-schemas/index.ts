@@ -6,7 +6,7 @@ const DEFAULT_HOST = '0.0.0.0';
 const MIN_PORT = 1;
 const MAX_PORT = 65_535;
 // HTTP services finish a request well within 10 s; a service with longer work passes its own default.
-const HTTP_SHUTDOWN_TIMEOUT_MS = 10_000;
+export const HTTP_SHUTDOWN_TIMEOUT_MS = 10_000;
 const MIN_SHUTDOWN_TIMEOUT_MS = 1;
 const MAX_SHUTDOWN_TIMEOUT_MS = 600_000;
 // Digits only: Number() would also accept ' 3000', '0x10', '1e3', '+80'.

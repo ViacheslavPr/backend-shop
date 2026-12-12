@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Int4, IsoDateTime } from '../shared/limits/index.ts';
 
-const MAX_NAME_LENGTH = 200;
+export const MAX_PRODUCT_NAME_LENGTH = 200;
 
 export const ProductDto = z.object({
   id: z.int(),
@@ -13,7 +13,7 @@ export const ProductDto = z.object({
 export type ProductDto = z.infer<typeof ProductDto>;
 
 export const CreateProductRequest = z.object({
-  name: z.string().min(1).max(MAX_NAME_LENGTH),
+  name: z.string().min(1).max(MAX_PRODUCT_NAME_LENGTH),
   priceMinor: Int4,
 });
 export type CreateProductRequest = z.infer<typeof CreateProductRequest>;

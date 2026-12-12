@@ -1,16 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { REDIS_COMMAND_TIMEOUT_MS } from '@orders/core';
 import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
 import { BATCH_TRANSACTION_TIMEOUT_MS } from '../outbox/processing/process-batch/index.ts';
-import { loadConfig } from './index.ts';
+import { DEFAULT_SHUTDOWN_TIMEOUT_MS, MAX_BATCH_SIZE, loadConfig } from './index.ts';
 
 const DB_URL = 'postgresql://u:secret-pass@127.0.0.1:5433/orders_test';
 const REDIS = 'redis://127.0.0.1:6380/0';
 const BASE = { DATABASE_URL: DB_URL, REDIS_URL: REDIS };
-// Longer than the 30 s batch transaction, so a graceful stop lets the batch in flight finish.
-const WORKER_SHUTDOWN_TIMEOUT_MS = 35_000;
 
 function configErrorMessage(env: TestEnv): string {
   return configErrorMessageOf(() => loadConfig(env));
@@ -22,7 +21,7 @@ describe('loadConfig defaults', () => {
       databaseUrl: DB_URL,
       redisUrl: REDIS,
       logLevel: undefined,
-      shutdownTimeoutMs: WORKER_SHUTDOWN_TIMEOUT_MS,
+      shutdownTimeoutMs: DEFAULT_SHUTDOWN_TIMEOUT_MS,
       pollIntervalMs: 1000,
       batchSize: 50,
       maxAttempts: 5,
@@ -63,7 +62,7 @@ describe('SHUTDOWN_TIMEOUT_MS', () => {
   it('defaults to 35 000 ms, longer than the batch transaction timeout', () => {
     const { shutdownTimeoutMs } = loadConfig(BASE);
 
-    expect(shutdownTimeoutMs).toBe(WORKER_SHUTDOWN_TIMEOUT_MS);
+    expect(shutdownTimeoutMs).toBe(35_000);
     expect(shutdownTimeoutMs).toBeGreaterThan(BATCH_TRANSACTION_TIMEOUT_MS);
   });
 
@@ -80,6 +79,14 @@ describe('SHUTDOWN_TIMEOUT_MS', () => {
 
     expect(lines).toHaveLength(2);
     expect(lines[1]).toMatch(/^ {2}SHUTDOWN_TIMEOUT_MS: /);
+  });
+});
+
+describe('BATCH_SIZE upper bound', () => {
+  it('is the largest batch whose Redis commands, all timing out, still end inside the batch transaction', () => {
+    expect(loadConfig({ ...BASE, BATCH_SIZE: String(MAX_BATCH_SIZE) }).batchSize).toBe(MAX_BATCH_SIZE);
+    expect(configErrorMessage({ ...BASE, BATCH_SIZE: String(MAX_BATCH_SIZE + 1) })).toMatch(/^ {2}BATCH_SIZE: /m);
+    expect(MAX_BATCH_SIZE * REDIS_COMMAND_TIMEOUT_MS).toBeLessThan(BATCH_TRANSACTION_TIMEOUT_MS);
   });
 });
 
@@ -184,7 +191,7 @@ describe('.env.example seam', () => {
       databaseUrl: 'postgresql://orders:orders@localhost:5433/orders',
       redisUrl: 'redis://localhost:6380/0',
       logLevel: 'info',
-      shutdownTimeoutMs: WORKER_SHUTDOWN_TIMEOUT_MS,
+      shutdownTimeoutMs: DEFAULT_SHUTDOWN_TIMEOUT_MS,
       pollIntervalMs: 1000,
       batchSize: 50,
       maxAttempts: 5,

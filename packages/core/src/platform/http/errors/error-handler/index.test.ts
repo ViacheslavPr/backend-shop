@@ -15,14 +15,11 @@ import {
 } from '@orders/core';
 import { ProblemDetails } from '@orders/contracts';
 import { UnauthorizedError, parseRequest } from '../../../../http.ts';
-import { UUID_V4 } from '../../../../testing/http/index.ts';
+import { BODY_LIMIT_BYTES, LEVEL_ERROR, LEVEL_INFO, UUID_V4 } from '../../../../testing/http/index.ts';
 import type { LogLine } from '../../../../testing/http/index.ts';
 import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
 
 const PROBLEM_JSON = /^application\/problem\+json/;
-const BODY_LIMIT_BYTES = 1_048_576; // Fastify default, createHttpApp does not override it.
-const LEVEL_INFO = 30;
-const LEVEL_ERROR = 50;
 
 interface DomainCase {
   readonly error: DomainError;

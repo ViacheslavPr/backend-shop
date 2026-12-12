@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import type { Prisma } from '@orders/core';
-import { EventEnvelope } from '@orders/contracts';
+import { EVENT_VERSION, EventEnvelope, INT4_MAX } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
-import { InvalidEventError, SUPPORTED_EVENT_VERSION, decodeEvent } from './index.ts';
+import { InvalidEventError, decodeEvent } from './index.ts';
 import type { OutboxRow } from '../../types.ts';
 import { claimAll } from '../../testing/claimed-events/index.ts';
 import { insertRawEvent } from '../../testing/outbox-rows/index.ts';
@@ -37,7 +37,7 @@ async function insertAndClaim(input: { type: string; version?: number; payload: 
 }
 
 function inMemoryRow(overrides: Partial<OutboxRow>): OutboxRow {
-  return { id: EVENT_ID, type: 'order.created', version: 1, payload: VALID_CREATED, occurredAt: OCCURRED_AT, attempts: 0, ...overrides };
+  return { id: EVENT_ID, type: 'order.created', version: EVENT_VERSION, payload: VALID_CREATED, occurredAt: OCCURRED_AT, attempts: 0, ...overrides };
 }
 
 beforeEach(async () => {
@@ -46,7 +46,7 @@ beforeEach(async () => {
 
 describe('decodeEvent of real scenario rows', () => {
   it('uses version 1 as the supported version', () => {
-    expect(SUPPORTED_EVENT_VERSION).toBe(1);
+    expect(decodeEvent(inMemoryRow({ version: EVENT_VERSION })).version).toBe(EVENT_VERSION);
   });
 
   it('decodes order.created, order.status_changed and product.price_changed written by the use cases', async () => {
@@ -97,7 +97,7 @@ describe('decodeEvent of real scenario rows', () => {
     expect(envelope).toEqual({
       id: EVENT_ID,
       type: 'order.created',
-      version: 1,
+      version: EVENT_VERSION,
       occurredAt: '2026-01-01T10:00:00.123Z',
       payload: VALID_CREATED,
     });
@@ -107,19 +107,19 @@ describe('decodeEvent of real scenario rows', () => {
 describe('decodeEvent rejections', () => {
   it('rejects an unsupported version with the exact message', async () => {
     // Arrange
-    const row = await insertAndClaim({ type: 'order.created', version: 2, payload: VALID_CREATED });
+    const row = await insertAndClaim({ type: 'order.created', version: EVENT_VERSION + 1, payload: VALID_CREATED });
 
     // Act
     const error = caught(row);
 
     // Assert
     expect(error).toBeInstanceOf(InvalidEventError);
-    expect(error).toMatchObject({ name: 'InvalidEventError', message: 'unsupported event version 2 for order.created' });
+    expect(error).toMatchObject({ name: 'InvalidEventError', message: `unsupported event version ${String(EVENT_VERSION + 1)} for order.created` });
   });
 
   it('accepts version 1 of the same payload (last valid version)', async () => {
     // Arrange
-    const row = await insertAndClaim({ type: 'order.created', version: 1, payload: VALID_CREATED });
+    const row = await insertAndClaim({ type: 'order.created', version: EVENT_VERSION, payload: VALID_CREATED });
 
     // Act
     const envelope = decodeEvent(row);
@@ -150,7 +150,7 @@ describe('decodeEvent rejections', () => {
     {
       label: 'newPriceMinor above int4',
       type: 'product.price_changed',
-      payload: { productId: 1, oldPriceMinor: 1, newPriceMinor: 2147483648 },
+      payload: { productId: 1, oldPriceMinor: 1, newPriceMinor: INT4_MAX + 1 },
       paths: ['payload.newPriceMinor'],
     },
     {
@@ -178,14 +178,14 @@ describe('decodeEvent rejections', () => {
     // Arrange
     const row = await insertAndClaim({
       type: 'product.price_changed',
-      payload: { productId: 1, oldPriceMinor: 1, newPriceMinor: 2147483647 },
+      payload: { productId: 1, oldPriceMinor: 1, newPriceMinor: INT4_MAX },
     });
 
     // Act
     const envelope = decodeEvent(row);
 
     // Assert
-    expect(envelope.payload).toEqual({ productId: 1, oldPriceMinor: 1, newPriceMinor: 2147483647 });
+    expect(envelope.payload).toEqual({ productId: 1, oldPriceMinor: 1, newPriceMinor: INT4_MAX });
   });
 
   it('rejects a JSON null payload with the payload path', () => {

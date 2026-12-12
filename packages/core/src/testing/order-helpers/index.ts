@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
-import { MAX_ORDER_QUANTITY } from '@orders/contracts';
+import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { testPrisma } from '../db/truncate/index.ts';
 import { NotFoundError } from '../../index.ts';
-import { INT4_MAX, outboxRows, productRows, seedProducts } from '../domain-helpers/index.ts';
+import { outboxRows, productRows, seedProducts } from '../domain-helpers/index.ts';
 import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderKeys, OrderRow, OutboxRow, ProductRow } from '../types.ts';
 import type { OrderItem } from '../../modules/orders/index.ts';
 
@@ -88,22 +88,34 @@ export function newOrderKeys(): OrderKeys {
   return { idempotencyKey: `fixture-key-${orderKeySequence}`, requestHash: 'fixture-request-hash' };
 }
 
+// The order total of seedSafeIntegerBoundaryItems is built from the two limits: as many full lines
+// (MAX_ORDER_QUANTITY × INT4_MAX) as fit under Number.MAX_SAFE_INTEGER, one line of MAX_ORDER_QUANTITY for most of
+// the rest, and one single unit for the remainder.
+const SAFE_TOTAL_MINOR = BigInt(Number.MAX_SAFE_INTEGER);
+const QUANTITY = BigInt(MAX_ORDER_QUANTITY);
+const FULL_LINE_MINOR = QUANTITY * BigInt(INT4_MAX);
+const FULL_LINE_COUNT = Number(SAFE_TOTAL_MINOR / FULL_LINE_MINOR);
+const REST_MINOR = SAFE_TOTAL_MINOR % FULL_LINE_MINOR;
+const PARTIAL_LINE_PRICE_MINOR = Number(REST_MINOR / QUANTITY);
+const LAST_LINE_PRICE_MINOR = Number(REST_MINOR % QUANTITY);
+const BOUNDARY_PRODUCT_COUNT = FULL_LINE_COUNT + 2;
+
 /**
- * Seeds 421 products (ids `firstProductId` .. `firstProductId + 420`) and returns order lines for them whose
- * snapshot total is exactly Number.MAX_SAFE_INTEGER + `extraMinor`, every line within MAX_ORDER_QUANTITY (10000):
- *   419 × 10000 × 2147483647 = 8997956480930000
- *   + 1 × 10000 × 924277381   =    9242773810000
- *   + 1 × 1 × (991 + extra)   →  9007199254740991 + extra  (2^53 − 1 + extra)
+ * Seeds BOUNDARY_PRODUCT_COUNT products (ids from `firstProductId` on) and returns order lines for them whose
+ * snapshot total is exactly Number.MAX_SAFE_INTEGER + `extraMinor`, every line within MAX_ORDER_QUANTITY:
+ *   FULL_LINE_COUNT × MAX_ORDER_QUANTITY × INT4_MAX
+ *   + 1 × MAX_ORDER_QUANTITY × PARTIAL_LINE_PRICE_MINOR
+ *   + 1 × 1 × (LAST_LINE_PRICE_MINOR + extra)   →  Number.MAX_SAFE_INTEGER + extra
  */
 export async function seedSafeIntegerBoundaryItems(firstProductId: number, extraMinor: 0 | 1): Promise<OrderItem[]> {
-  const productIds = Array.from({ length: 421 }, (_unused, index) => firstProductId + index);
+  const productIds = Array.from({ length: BOUNDARY_PRODUCT_COUNT }, (_unused, index) => firstProductId + index);
   await seedProducts(productIds.map((id) => ({ id, name: `Bulk ${String(id)}`, priceMinor: INT4_MAX })));
   const fullLines = productIds
-    .slice(0, 419)
+    .slice(0, FULL_LINE_COUNT)
     .map((productId) => ({ productId, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: INT4_MAX }));
   return [
     ...fullLines,
-    { productId: firstProductId + 419, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 924_277_381 },
-    { productId: firstProductId + 420, quantity: 1, unitPriceMinor: 991 + extraMinor },
+    { productId: firstProductId + FULL_LINE_COUNT, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: PARTIAL_LINE_PRICE_MINOR },
+    { productId: firstProductId + FULL_LINE_COUNT + 1, quantity: 1, unitPriceMinor: LAST_LINE_PRICE_MINOR + extraMinor },
   ];
 }

@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import {
   EmailTakenError,
+  REFRESH_TOKEN_TTL_MS,
   issueRefreshToken,
   registerUser,
   registerUserWithSession,
@@ -25,10 +26,8 @@ afterAll(async () => {
 const ANNA = { email: 'anna@example.com', name: 'Anna', password: 'anna-secret-password-1' } as const;
 const BORIS = { email: 'boris@example.com', name: 'Boris', password: 'boris-secret-password-2' } as const;
 
-/** 30 days, copied from the plan: the family expiry is login time + REFRESH_TOKEN_TTL_MS. */
-const TTL_MS = 2_592_000_000;
 const T0 = new Date('2026-03-01T12:00:00.000Z');
-const T0_EXPIRES_AT = new Date(T0.getTime() + TTL_MS);
+const T0_EXPIRES_AT = new Date(T0.getTime() + REFRESH_TOKEN_TTL_MS);
 
 /**
  * A `now` the refresh-token INSERT cannot store: its expiry (now + 30 days = 5000-01-31 BC) lies before the earliest

@@ -6,25 +6,36 @@ export {
   RefreshRequest,
   LogoutRequest,
   TokenResponse,
+  MAX_USER_NAME_LENGTH,
 } from './auth/index.ts';
-export { ProductDto, CreateProductRequest, UpdateProductPriceRequest } from './catalog/index.ts';
+export { ProductDto, CreateProductRequest, UpdateProductPriceRequest, MAX_PRODUCT_NAME_LENGTH } from './catalog/index.ts';
 export {
   CreateOrderRequest,
   OrderItemDto,
   OrderDto,
   OrderStatusHistoryEntryDto,
   ChangeOrderStatusRequest,
+  MAX_ORDER_ITEMS,
   MAX_ORDER_QUANTITY,
 } from './orders/order/index.ts';
-export { IdempotencyKey, PageQuery, page } from './shared/pagination/index.ts';
+export {
+  IdempotencyKey,
+  PageQuery,
+  page,
+  DEFAULT_PAGE_LIMIT,
+  MAX_PAGE_LIMIT,
+  MAX_CURSOR_LENGTH,
+  MAX_IDEMPOTENCY_KEY_LENGTH,
+} from './shared/pagination/index.ts';
 export { IdParam } from './shared/params/index.ts';
 export { INT4_MAX } from './shared/limits/index.ts';
-export { ProblemDetails } from './shared/problem/index.ts';
+export { ProblemDetails, MIN_ERROR_STATUS, MAX_ERROR_STATUS } from './shared/problem/index.ts';
 export {
   OrderCreatedPayload,
   OrderStatusChangedPayload,
   ProductPriceChangedPayload,
   EVENT_TYPES,
+  EVENT_VERSION,
   eventPayloadSchemas,
   EventEnvelope,
 } from './events/index.ts';

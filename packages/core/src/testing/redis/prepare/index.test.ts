@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { freePort } from '@orders/core/testing';
+import { TEST_PROCESS_WAIT_MS, TEST_RACE_MS, freePort } from '@orders/core/testing';
 
 const run = promisify(execFile);
 const prepareModule = fileURLToPath(new URL('./index.ts', import.meta.url));
@@ -17,7 +17,7 @@ describe('prepareTestRedis', () => {
     // Act
     const outcome = await run(process.execPath, ['-e', script], {
       env: { ...process.env, TEST_REDIS_URL: `redis://127.0.0.1:${port}/15` },
-      timeout: 15_000,
+      timeout: TEST_PROCESS_WAIT_MS,
     }).then(
       () => ({ code: 0, stderr: '' }),
       (error: unknown) => ({
@@ -31,6 +31,6 @@ describe('prepareTestRedis', () => {
     expect(outcome.code).toBe(1);
     expect(outcome.stderr).toMatch(/redis/i);
     expect(outcome.stderr).toContain(`127.0.0.1:${port}`);
-    expect(elapsedMs).toBeLessThan(5_000);
+    expect(elapsedMs).toBeLessThan(TEST_RACE_MS);
   });
 });

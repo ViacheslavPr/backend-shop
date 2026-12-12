@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createShutdownHandler } from '../../../../http.ts';
 import type { ShutdownDeps } from '../../../../http.ts';
 import { disconnectSafely } from './index.ts';
+import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
+import { HTTP_SHUTDOWN_TIMEOUT_MS } from '../../env/env-schemas/index.ts';
 
-const TIMEOUT_MS = 5000;
 const CACHE_FAILED = 'failed to disconnect cache';
 const DATABASE_FAILED = 'failed to disconnect database';
 const CLOSE_FAILED = 'failed to close server';
@@ -79,7 +80,7 @@ function createDeps(behavior: Behavior, recorder: Recorder): ShutdownDeps {
         events.push(`error:${String(args.at(-1))}`);
       },
     },
-    timeoutMs: TIMEOUT_MS,
+    timeoutMs: HTTP_SHUTDOWN_TIMEOUT_MS,
   };
 }
 
@@ -137,16 +138,16 @@ describe('graceful shutdown', () => {
     expect(h.infoCalls[0]).toEqual([{ signal: 'SIGTERM' }, expect.any(String)]);
     expect(h.errorCalls).toEqual([]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:0']);
-    expect(h.exitCodes).toEqual([0]);
+    expect(h.exitCodes).toEqual([EXIT_SUCCESS]);
   });
 
   it('does not exit a second time when the timeout elapses after a normal completion', async () => {
     const h = createHarness({});
     await h.handler('SIGINT');
 
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS * 10);
+    await vi.advanceTimersByTimeAsync(HTTP_SHUTDOWN_TIMEOUT_MS * 10);
 
-    expect(h.exitCodes).toEqual([0]);
+    expect(h.exitCodes).toEqual([EXIT_SUCCESS]);
     expect(h.errorCalls).toEqual([]);
   });
 });
@@ -159,7 +160,7 @@ describe('failures during shutdown', () => {
 
     expect(errorLines(h.errorCalls)).toEqual([[CLOSE_FAILED, 'close boom']]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it('still disconnects the database when the cache step rejects, logs the cache failure on its own, exits 1', async () => {
@@ -170,7 +171,7 @@ describe('failures during shutdown', () => {
     expect(errorLines(h.errorCalls)).toEqual([[CACHE_FAILED, 'cache boom']]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
     expect(h.databaseDisconnects()).toBe(1);
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it('still disconnects the database when the cache step throws synchronously, exits 1', async () => {
@@ -184,7 +185,7 @@ describe('failures during shutdown', () => {
 
     expect(errorLines(h.errorCalls)).toEqual([[CACHE_FAILED, 'cache sync boom']]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it('logs a database failure on its own (cache succeeded) and exits 1', async () => {
@@ -194,7 +195,7 @@ describe('failures during shutdown', () => {
 
     expect(errorLines(h.errorCalls)).toEqual([[DATABASE_FAILED, 'database boom']]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it('logs both disconnect failures with distinct messages and exits 1 exactly once', async () => {
@@ -206,7 +207,7 @@ describe('failures during shutdown', () => {
       [CACHE_FAILED, 'cache boom'],
       [DATABASE_FAILED, 'database boom'],
     ]);
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it('logs all three failures in step order and exits 1 exactly once when every step rejects', async () => {
@@ -230,9 +231,9 @@ describe('failures during shutdown', () => {
     const h = createHarness({ disconnectCache: rejectsWith('cache boom') });
     await h.handler('SIGTERM');
 
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS * 10);
+    await vi.advanceTimersByTimeAsync(HTTP_SHUTDOWN_TIMEOUT_MS * 10);
 
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 });
 
@@ -288,7 +289,7 @@ describe('second signal', () => {
 
     await h.handler('SIGINT');
 
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
     expect(h.errorCalls).toHaveLength(1);
     expect(logText(h.errorCalls)).toContain('second');
     expect(logText(h.errorCalls)).toContain('SIGINT');
@@ -302,9 +303,9 @@ describe('second signal', () => {
     await vi.advanceTimersByTimeAsync(0);
     await h.handler('SIGTERM');
 
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS * 10);
+    await vi.advanceTimersByTimeAsync(HTTP_SHUTDOWN_TIMEOUT_MS * 10);
 
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 });
 
@@ -313,7 +314,7 @@ describe('shutdown timeout', () => {
     const h = createHarness({ closeApp: never });
     void h.handler('SIGTERM');
 
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+    await vi.advanceTimersByTimeAsync(HTTP_SHUTDOWN_TIMEOUT_MS - 1);
 
     expect(h.exitCodes).toEqual([]);
     expect(h.errorCalls).toEqual([]);
@@ -322,11 +323,11 @@ describe('shutdown timeout', () => {
   it('exits 1 with an error log exactly at the timeout', async () => {
     const h = createHarness({ closeApp: never });
     void h.handler('SIGTERM');
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+    await vi.advanceTimersByTimeAsync(HTTP_SHUTDOWN_TIMEOUT_MS - 1);
 
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
     expect(h.errorCalls).toHaveLength(1);
     expect(logText(h.errorCalls)).toContain('timeout');
   });
@@ -335,9 +336,9 @@ describe('shutdown timeout', () => {
     const h = createHarness({ closeApp: never });
     void h.handler('SIGTERM');
 
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS * 10);
+    await vi.advanceTimersByTimeAsync(HTTP_SHUTDOWN_TIMEOUT_MS * 10);
 
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it.each([
@@ -347,9 +348,9 @@ describe('shutdown timeout', () => {
     const h = createHarness(behavior);
     void h.handler('SIGTERM');
 
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(HTTP_SHUTDOWN_TIMEOUT_MS);
 
     expect(steps(h.events)).toEqual(expected);
-    expect(h.exitCodes).toEqual([1]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 });

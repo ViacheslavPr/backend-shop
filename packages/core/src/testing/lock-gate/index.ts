@@ -2,9 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { testPrisma } from '../db/truncate/index.ts';
 import type { Tx } from '../../index.ts';
 import type { ContenderSettlements, LockGate } from '../types.ts';
-
-export const LOCK_WAIT_TIMEOUT_MS = 10_000;
-const LOCK_WAIT_POLL_MS = 20;
+import { TEST_POLL_MS, TEST_WAIT_MS } from '../timeouts/index.ts';
 
 /** The gate is the transaction running on `tx`; {@link waitForLockWaiters} counts only backends blocked behind it. */
 export async function lockGateOf(tx: Tx): Promise<LockGate> {
@@ -92,7 +90,7 @@ async function assertBeforeDeadline(deadline: number, gate: LockGate, count: num
  * Resolves once at least `count` backends are blocked behind `gate`. `contenders` are the operations expected to
  * block: once fewer than `count` of them are still pending, the count can never be reached, so it rejects at once
  * with their settlements as the cause (e.g. a contender whose transaction could not even start). Throws after
- * 10 s with a pg_stat_activity snapshot.
+ * TEST_WAIT_MS with a pg_stat_activity snapshot.
  */
 export async function waitForLockWaiters(
   gate: LockGate,
@@ -100,10 +98,10 @@ export async function waitForLockWaiters(
   contenders: readonly Promise<unknown>[],
 ): Promise<void> {
   const settlements = trackSettlements(contenders);
-  const deadline = Date.now() + LOCK_WAIT_TIMEOUT_MS;
+  const deadline = Date.now() + TEST_WAIT_MS;
   while ((await waitersBehind(gate)) < count) {
     assertReachable(settlements, contenders.length, count);
     await assertBeforeDeadline(deadline, gate, count);
-    await sleep(LOCK_WAIT_POLL_MS);
+    await sleep(TEST_POLL_MS);
   }
 }

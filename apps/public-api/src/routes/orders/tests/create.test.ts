@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
-import { OrderCreatedPayload, OrderDto, ProblemDetails } from '@orders/contracts';
+import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto, ProblemDetails } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
@@ -12,6 +12,8 @@ const KEY = 'order-key-1';
 
 const testApp = buildTestApp();
 const { app, prisma, rawLines } = testApp;
+
+const HALF_MAX_QUANTITY = MAX_ORDER_QUANTITY / 2;
 
 const Issues = z.object({ issues: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])) })) });
 
@@ -345,7 +347,7 @@ describe('POST /orders: body validation', () => {
 
   it.each([
     { name: '1 item', count: 1 },
-    { name: '50 items', count: 50 },
+    { name: '50 items', count: MAX_ORDER_ITEMS },
   ])('accepts $name (boundary)', async ({ count }) => {
     const items = Array.from({ length: count }, () => ({ productId: ticketA, quantity: 1 }));
 
@@ -356,24 +358,25 @@ describe('POST /orders: body validation', () => {
 
   it('accepts 50 distinct products as 50 order items', async () => {
     const ids = [ticketA, ticketB];
-    for (let i = 0; i < 48; i += 1) {
+    const bulkCount = MAX_ORDER_ITEMS - ids.length;
+    for (let i = 0; i < bulkCount; i += 1) {
       ids.push(await createProduct(`Bulk ${i}`, 100));
     }
 
     const response = await postOrder(ids.map((productId) => ({ productId, quantity: 1 })));
 
     expect(response.statusCode).toBe(201);
-    expect(OrderDto.parse(bodyOf(response)).items).toHaveLength(50);
-    expect(await prisma.orderItem.count()).toBe(50);
+    expect(OrderDto.parse(bodyOf(response)).items).toHaveLength(MAX_ORDER_ITEMS);
+    expect(await prisma.orderItem.count()).toBe(MAX_ORDER_ITEMS);
   });
 
   it.each([
     { name: '0 items', items: [] as Item[], path: ['items'] },
-    { name: '51 items', items: Array.from({ length: 51 }, () => item(1)), path: ['items'] },
+    { name: '51 items', items: Array.from({ length: MAX_ORDER_ITEMS + 1 }, () => item(1)), path: ['items'] },
     { name: 'quantity 0', items: [item(0)], path: ['items', 0, 'quantity'] },
-    { name: 'quantity 10001', items: [item(10001)], path: ['items', 0, 'quantity'] },
+    { name: 'quantity 10001', items: [item(MAX_ORDER_QUANTITY + 1)], path: ['items', 0, 'quantity'] },
     { name: 'productId 0', items: [{ productId: 0, quantity: 1 }], path: ['items', 0, 'productId'] },
-    { name: 'productId 2147483648', items: [{ productId: 2147483648, quantity: 1 }], path: ['items', 0, 'productId'] },
+    { name: 'productId 2147483648', items: [{ productId: INT4_MAX + 1, quantity: 1 }], path: ['items', 0, 'productId'] },
     { name: 'quantity 1.5', items: [{ productId: 1, quantity: 1.5 }], path: ['items', 0, 'quantity'] },
     { name: 'quantity -1', items: [item(-1)], path: ['items', 0, 'quantity'] },
   ])('rejects $name with 400 VALIDATION_FAILED and writes nothing', async ({ items, path }) => {
@@ -386,7 +389,7 @@ describe('POST /orders: body validation', () => {
 
   it.each([
     { name: 'quantity 1', quantity: 1 },
-    { name: 'quantity 10000', quantity: 10000 },
+    { name: 'quantity 10000', quantity: MAX_ORDER_QUANTITY },
   ])('accepts $name (boundary)', async ({ quantity }) => {
     const response = await postOrder([{ productId: ticketA, quantity }]);
 
@@ -396,22 +399,22 @@ describe('POST /orders: body validation', () => {
 
   it('accepts 5000 + 5000 of one product (summed quantity 10000, boundary) as one merged item of 10000', async () => {
     const response = await postOrder([
-      { productId: ticketA, quantity: 5000 },
-      { productId: ticketA, quantity: 5000 },
+      { productId: ticketA, quantity: HALF_MAX_QUANTITY },
+      { productId: ticketA, quantity: HALF_MAX_QUANTITY },
     ]);
 
     expect(response.statusCode).toBe(201);
     const order = OrderDto.parse(bodyOf(response));
-    expect(order.items).toEqual([{ productId: ticketA, quantity: 10000, unitPriceMinor: 150000 }]);
-    expect(order.totalMinor).toBe(150000 * 10000);
+    expect(order.items).toEqual([{ productId: ticketA, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 150000 }]);
+    expect(order.totalMinor).toBe(150000 * MAX_ORDER_QUANTITY);
     expect(await prisma.orderItem.findMany({ select: { productId: true, quantity: true } })).toEqual([
-      { productId: ticketA, quantity: 10000 },
+      { productId: ticketA, quantity: MAX_ORDER_QUANTITY },
     ]);
   });
 
   it.each([
-    { name: '5000 + 5001 of one product (sum 10001)', items: [{ quantity: 5000 }, { quantity: 5001 }] },
-    { name: '50 lines x 10000 of one product (sum 500000)', items: Array.from({ length: 50 }, () => ({ quantity: 10000 })) },
+    { name: '5000 + 5001 of one product (sum 10001)', items: [{ quantity: HALF_MAX_QUANTITY }, { quantity: HALF_MAX_QUANTITY + 1 }] },
+    { name: '50 lines x 10000 of one product (sum 500000)', items: Array.from({ length: MAX_ORDER_ITEMS }, () => ({ quantity: MAX_ORDER_QUANTITY })) },
   ])('rejects $name with 400 VALIDATION_FAILED at ["items"] and writes nothing', async ({ items }) => {
     const response = await postOrder(items.map(({ quantity }) => ({ productId: ticketA, quantity })));
 
@@ -421,10 +424,10 @@ describe('POST /orders: body validation', () => {
   });
 
   it('accepts the largest productId (int4 max) as valid input and answers 422 UNKNOWN_PRODUCTS', async () => {
-    const response = await postOrder([{ productId: 2147483647, quantity: 1 }]);
+    const response = await postOrder([{ productId: INT4_MAX, quantity: 1 }]);
 
     const problem = expectProblem(response, 422, 'UNKNOWN_PRODUCTS');
-    expect(problem.details).toEqual({ productIds: [2147483647] });
+    expect(problem.details).toEqual({ productIds: [INT4_MAX] });
     expect(await snapshot()).toEqual(NOTHING);
   });
 
@@ -443,7 +446,7 @@ describe('POST /orders: Idempotency-Key header', () => {
   it.each([
     { name: 'missing', key: null },
     { name: 'empty', key: '' },
-    { name: '201 characters', key: 'k'.repeat(201) },
+    { name: '201 characters', key: 'k'.repeat(MAX_IDEMPOTENCY_KEY_LENGTH + 1) },
     { name: 'with a space', key: 'a b' },
     { name: 'non-ASCII', key: 'ключ' },
   ])('rejects a $name key with 400 at path ["idempotency-key"] and writes nothing', async ({ key }) => {
@@ -463,7 +466,7 @@ describe('POST /orders: Idempotency-Key header', () => {
   });
 
   it('accepts a 200-character key (boundary) and stores it', async () => {
-    const key = 'k'.repeat(200);
+    const key = 'k'.repeat(MAX_IDEMPOTENCY_KEY_LENGTH);
 
     const response = await postOrder(items(), { key });
 

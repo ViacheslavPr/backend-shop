@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-const MIN_ERROR_STATUS = 400;
-const MAX_ERROR_STATUS = 599;
+export const MIN_ERROR_STATUS = 400;
+export const MAX_ERROR_STATUS = 599;
 
 export const ProblemDetails = z.object({
   type: z.string(),

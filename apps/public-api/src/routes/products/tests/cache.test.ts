@@ -1,15 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { ProductDto } from '@orders/contracts';
+import { CATALOG_GENERATION_KEY, CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
+import { INT4_MAX, ProductDto } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
-import { bodyOf, expectProblem, freePort } from '@orders/core/testing';
+import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { openTestRedis } from '../../../testing/test-redis/index.ts';
 
-const INT4_MAX = 2147483647;
-const LEVEL_WARN = 40;
-const MAX_TTL_SECONDS = 60;
 
 const LIST_KEY = 'orders:v1:products:list';
 
@@ -75,7 +72,7 @@ describe('GET /products through the cache', () => {
     expect(await storedJson(LIST_KEY)).toEqual(bodyOf(response));
     const ttl = await inspector.ttl(LIST_KEY);
     expect(ttl).toBeGreaterThanOrEqual(1);
-    expect(ttl).toBeLessThanOrEqual(MAX_TTL_SECONDS);
+    expect(ttl).toBeLessThanOrEqual(CATALOG_TTL_SECONDS);
   });
 
   it('touches no key except the list key (no per-product entry, no generation)', async () => {
@@ -132,7 +129,7 @@ describe('GET /products/:id through the cache', () => {
     expect(await storedJson(key)).toEqual(first);
     const ttl = await inspector.ttl(key);
     expect(ttl).toBeGreaterThanOrEqual(1);
-    expect(ttl).toBeLessThanOrEqual(MAX_TTL_SECONDS);
+    expect(ttl).toBeLessThanOrEqual(CATALOG_TTL_SECONDS);
     expect(await inspector.keys('*')).toEqual([key]);
   });
 
@@ -181,7 +178,7 @@ describe('GET /products/:id through the cache', () => {
     expect(await inspector.dbsize()).toBe(0);
   });
 
-  it.each(['0', '-1', '01', '1e1', 'abc', '2147483648'])(
+  it.each(['0', '-1', '01', '1e1', 'abc', String(INT4_MAX + 1)])(
     'rejects id %s with 400 VALIDATION_FAILED before the cache is touched (no keys in Redis)',
     async (id) => {
       await seedProducts();

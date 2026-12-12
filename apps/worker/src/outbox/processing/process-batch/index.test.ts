@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
+import { MS_PER_SECOND, changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
 import { waitForRedisReady } from '@orders/core/testing';
 import { testPrisma, truncateAll } from '@orders/core/testing';
@@ -12,12 +12,15 @@ import type { TestWorker } from '../../../testing/build-test-worker/index.ts';
 import { flushRedis } from '../../../testing/redis/index.ts';
 import { insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
 import type { OutboxRowSnapshot } from '../../../testing/outbox-rows/index.ts';
+import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '@orders/core/testing';
+import { EVENT_VERSION } from '@orders/contracts';
 
 const businessDeps = { prisma: testPrisma };
 const worker = buildTestWorker();
 
 const T0 = Date.parse('2026-01-01T10:00:00.000Z');
-const UNSUPPORTED_VERSION_ERROR = 'InvalidEventError: unsupported event version 2 for order.created';
+const UNSUPPORTED_VERSION = EVENT_VERSION + 1;
+const UNSUPPORTED_VERSION_ERROR = `InvalidEventError: unsupported event version ${String(UNSUPPORTED_VERSION)} for order.created`;
 const REDIS_DOWN_ERROR = "Error: Stream isn't writeable and enableOfflineQueue options is false";
 
 function eventId(n: number): string {
@@ -25,7 +28,7 @@ function eventId(n: number): string {
 }
 
 function at(n: number): Date {
-  return new Date(T0 + n * 1000);
+  return new Date(T0 + n * MS_PER_SECOND);
 }
 
 // A valid order.created event; `n` fixes id and occurred_at, so ordering is by n.
@@ -42,7 +45,7 @@ async function seedUnsupportedVersion(n: number): Promise<OutboxRowSnapshot> {
   return insertRawEvent({
     id: eventId(n),
     type: 'order.created',
-    version: 2,
+    version: UNSUPPORTED_VERSION,
     payload: { orderId: n, userId: 1, totalMinor: 100, items: [] },
     occurredAt: at(n),
   });
@@ -150,7 +153,7 @@ describe('processBatch success', () => {
     const [created, changed] = before;
     expect(worker.logLines().map(stable)).toEqual([
       {
-        level: 30,
+        level: LEVEL_INFO,
         service: 'worker-test',
         msg: 'notification: order created',
         notification: 'order.created',
@@ -161,7 +164,7 @@ describe('processBatch success', () => {
         itemCount: 1,
       },
       {
-        level: 30,
+        level: LEVEL_INFO,
         service: 'worker-test',
         msg: 'notification: order status changed',
         notification: 'order.status_changed',
@@ -239,7 +242,7 @@ describe('processBatch mixed batch and retry', () => {
       last.id,
     ]);
     const warnings = linesWithMessage(worker, 'outbox event failed');
-    expect(warnings).toEqual([expect.objectContaining({ level: 40, eventId: bad.id, attempts: 1 })]);
+    expect(warnings).toEqual([expect.objectContaining({ level: LEVEL_WARN, eventId: bad.id, attempts: 1 })]);
     expect(linesWithMessage(worker, 'outbox event dead')).toEqual([]);
   });
 
@@ -259,7 +262,7 @@ describe('processBatch mixed batch and retry', () => {
     expect(await readOutbox()).toEqual([processed(first), failedOnce(bad, 2, UNSUPPORTED_VERSION_ERROR), processed(last)]);
     expect(notificationEventIds(worker)).toEqual([]);
     expect(linesWithMessage(worker, 'outbox event failed')).toEqual([
-      expect.objectContaining({ level: 40, eventId: bad.id, attempts: 2 }),
+      expect.objectContaining({ level: LEVEL_WARN, eventId: bad.id, attempts: 2 }),
     ]);
   });
 
@@ -293,11 +296,11 @@ describe('processBatch attempts cap', () => {
     expect(second).toEqual({ claimed: 1, failed: 1 });
     expect(await readOutbox()).toEqual([failedOnce(bad, 2, UNSUPPORTED_VERSION_ERROR)]);
     expect(linesWithMessage(worker, 'outbox event failed')).toEqual([
-      expect.objectContaining({ level: 40, eventId: bad.id, attempts: 1 }),
+      expect.objectContaining({ level: LEVEL_WARN, eventId: bad.id, attempts: 1 }),
     ]);
     expect(linesWithMessage(worker, 'outbox event dead')).toEqual([
       expect.objectContaining({
-        level: 50,
+        level: LEVEL_ERROR,
         eventId: bad.id,
         type: 'order.created',
         attempts: 2,
@@ -327,7 +330,7 @@ describe('processBatch attempts cap', () => {
     expect(await readOutbox()).toEqual([failedOnce(bad, 1, UNSUPPORTED_VERSION_ERROR)]);
     expect(linesWithMessage(worker, 'outbox event failed')).toEqual([]);
     expect(linesWithMessage(worker, 'outbox event dead')).toEqual([
-      expect.objectContaining({ level: 50, eventId: bad.id, type: 'order.created', attempts: 1, lastError: UNSUPPORTED_VERSION_ERROR }),
+      expect.objectContaining({ level: LEVEL_ERROR, eventId: bad.id, type: 'order.created', attempts: 1, lastError: UNSUPPORTED_VERSION_ERROR }),
     ]);
   });
 
@@ -456,7 +459,7 @@ describe('processBatch failure logs and rollback', () => {
     expect(result).toEqual({ claimed: 2, failed: 1 });
     expect(await readOutbox()).toEqual([failedOnce(dying, 2, UNSUPPORTED_VERSION_ERROR), processed(later)]);
     expect(linesWithMessage(worker, 'outbox event dead')).toEqual([
-      expect.objectContaining({ level: 50, eventId: dying.id, type: 'order.created', attempts: 2, lastError: UNSUPPORTED_VERSION_ERROR }),
+      expect.objectContaining({ level: LEVEL_ERROR, eventId: dying.id, type: 'order.created', attempts: 2, lastError: UNSUPPORTED_VERSION_ERROR }),
     ]);
     expect(linesWithMessage(worker, 'outbox event failed')).toEqual([]);
   });

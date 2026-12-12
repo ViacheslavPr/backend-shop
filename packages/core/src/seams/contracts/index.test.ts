@@ -120,7 +120,7 @@ describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
 
     // Assert
     expect(parsed.success).toBe(true);
-    expect(await itemQuantities()).toEqual([10000]);
+    expect(await itemQuantities()).toEqual([MAX_ORDER_QUANTITY]);
   });
 
   it('a line at MAX_ORDER_QUANTITY + 1 fails the contract and the database (order_items_quantity_max_check), nothing written', async () => {

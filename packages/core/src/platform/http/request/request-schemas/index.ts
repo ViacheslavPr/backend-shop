@@ -1,11 +1,7 @@
 import { z } from 'zod';
-import { INT4_MAX } from '@orders/contracts';
+import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_CURSOR_LENGTH, MAX_PAGE_LIMIT } from '@orders/contracts';
 
 export const CANONICAL_POSITIVE_INTEGER = /^[1-9][0-9]*$/;
-
-const DEFAULT_PAGE_LIMIT = 20;
-const MAX_PAGE_LIMIT = 100;
-const MAX_CURSOR_LENGTH = 500;
 
 function canonicalInteger(max: number): z.ZodType<number, string> {
   return z.string().regex(CANONICAL_POSITIVE_INTEGER).transform(Number).pipe(z.number().max(max));

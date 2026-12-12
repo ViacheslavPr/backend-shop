@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { captureRejection, testDatabaseUrl, toDbErrorInfo } from '../index.ts';
 import type { DbErrorInfo } from '../index.ts';
 import type { CliResult } from '../../types.ts';
+import { TEST_CLI_TIMEOUT_MS } from '../../timeouts/index.ts';
 
 /** Package-local helpers on top of the public `@orders/core/testing` entry. */
 
@@ -31,10 +32,10 @@ function consumerEnv(): NodeJS.ProcessEnv {
 
 /**
  * Runs a binary in this package directory.
- * A 20 s timeout turns a process that never exits (open connection) into `status: null`.
+ * TEST_CLI_TIMEOUT_MS turns a process that never exits (open connection) into `status: null`.
  */
 function run(bin: string, args: readonly string[], env: NodeJS.ProcessEnv): CliResult {
-  const result = spawnSync(bin, args, { cwd: packageDir, env, encoding: 'utf8', timeout: 20_000 });
+  const result = spawnSync(bin, args, { cwd: packageDir, env, encoding: 'utf8', timeout: TEST_CLI_TIMEOUT_MS });
   return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
 }
 
