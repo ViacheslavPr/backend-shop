@@ -93,8 +93,11 @@ pnpm --filter @orders/worker dev         # no HTTP port
 ```
 
 Health check: `GET /health` on both APIs answers `200 {"status":"ok"}` without auth and touches
-neither Postgres nor Redis. There is no `/ready` endpoint yet, and no Swagger UI or
-`/openapi.json` is served yet: `buildOpenApiDocument` exists in `@orders/core/http`, wiring it into
+neither Postgres nor Redis. Readiness: `GET /ready` on both APIs (no auth, outside the private-api
+key check) pings Postgres and Redis on every request. It answers `200` with
+`{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
+catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
+`"database":"down"` when Postgres is down. No Swagger UI or `/openapi.json` is served yet: `buildOpenApiDocument` exists in `@orders/core/http`, wiring it into
 the apps is planned in [the OpenAPI plan](packages/core/docs/2026-12-12-openapi-plan.md).
 
 ## Tests
@@ -159,6 +162,18 @@ apps/worker/src/          main.ts, config/, outbox/, events/
   migration `20261212190000_order_item_quantity_max`):** before applying it to an existing
   database, run `SELECT max(quantity) FROM order_items;`. Any row above 10000 makes the migration
   fail and must be dealt with first.
+- **`product.created` event (F10, migrations `20261212200000_product_created_event` and
+  `20261212200500_product_created_event_validate`):** the first re-adds `outbox_events_type_check`
+  with the fourth type as `NOT VALID` (no table scan under the lock), the second runs
+  `VALIDATE CONSTRAINT`. Deploy order: migrate -> worker -> private-api, so the worker can handle
+  the event before the private-api writes it.
+- **Outbox retry pause and cleanup (F11, F13, migration `20261212210000_outbox_retry_and_cleanup`):**
+  adds `outbox_events.next_attempt_at` and a partial index on `processed_at`. Migrate first, then
+  deploy the worker and the APIs: the new code reads `RETURNING next_attempt_at` and fails against
+  a database without the column. New worker env vars (see `apps/worker/.env.example`):
+  `MAX_ATTEMPTS` now defaults to 10 (pauses of 2 s, 4 s, ... 512 s, about 17 minutes before an
+  event is dead), `OUTBOX_RETENTION_HOURS` (default 168, processed events older than this are
+  deleted) and `OUTBOX_CLEANUP_INTERVAL_MS` (default 3600000, how often the cleanup runs).
 - **Dead outbox events** (attempts exhausted) are not retried automatically; how to find and replay
   them is in the [worker README](apps/worker/README.md).
 
