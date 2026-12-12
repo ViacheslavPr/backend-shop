@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { ADMIN_SHUTDOWN } from '../../../platform/db/db-unavailable/index.ts';
+import { readField } from '../../../shared/read-field/index.ts';
+import { STARTING_UP, TOO_MANY_CLIENTS } from '../fake-postgres/index.ts';
 import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from './index.ts';
 import type { CapturedFailure } from '../../types.ts';
 
@@ -10,26 +13,27 @@ interface FailureShape {
   readonly errorClass: string;
   readonly prismaCode: unknown;
   readonly driverKind: unknown;
+  /** The SQLSTATE Postgres sent, when the adapter kept it. */
+  readonly sqlState: unknown;
   /** The last line of the message: Prisma puts the call site above it. */
   readonly reason: unknown;
 }
 
-function field(source: unknown, key: string): unknown {
-  return typeof source === 'object' && source !== null ? Reflect.get(source, key) : undefined;
-}
-
 function shapeOf({ name, error }: CapturedFailure): FailureShape {
-  const message = field(error, 'message');
+  const message = readField(error, 'message');
   return {
     name,
     errorClass: error instanceof Error ? error.constructor.name : typeof error,
-    prismaCode: field(error, 'code'),
-    driverKind: field(field(field(field(error, 'meta'), 'driverAdapterError'), 'cause'), 'kind'),
+    prismaCode: readField(error, 'code'),
+    driverKind: readField(error, 'meta', 'driverAdapterError', 'cause', 'kind'),
+    sqlState: readField(error, 'meta', 'driverAdapterError', 'cause', 'originalCode'),
     reason: typeof message === 'string' ? message.split('\n').at(-1) : undefined,
   };
 }
 
 const KNOWN = 'PrismaClientKnownRequestError';
+/** What Postgres tells a backend that pg_terminate_backend ended. */
+const TERMINATED_BY_ADMIN = 'terminating connection due to administrator command';
 const REFUSED_REASON = expect.stringMatching(/^Can't reach database server at 127\.0\.0\.1:\d+$/);
 
 describe('captureUnavailableDatabaseFailures', () => {
@@ -60,6 +64,54 @@ describe('captureUnavailableDatabaseFailures', () => {
       { name: 'connection closed by the server, model query', errorClass: 'Error', prismaCode: undefined, driverKind: undefined, reason: 'Connection terminated unexpectedly' },
       { name: 'new-connection timeout, model query', errorClass: 'Error', prismaCode: undefined, driverKind: undefined, reason: 'Connection terminated due to connection timeout' },
       {
+        name: `startup rejected with ${TOO_MANY_CLIENTS.sqlState}, model query`,
+        errorClass: KNOWN,
+        prismaCode: 'P2037',
+        driverKind: 'TooManyConnections',
+        sqlState: TOO_MANY_CLIENTS.sqlState,
+        reason: `Too many database connections opened: ${TOO_MANY_CLIENTS.message}`,
+      },
+      {
+        name: `startup rejected with ${TOO_MANY_CLIENTS.sqlState}, raw query`,
+        errorClass: KNOWN,
+        prismaCode: 'P2010',
+        driverKind: 'TooManyConnections',
+        sqlState: TOO_MANY_CLIENTS.sqlState,
+        reason: `Raw query failed. Code: \`${TOO_MANY_CLIENTS.sqlState}\`. Message: \`${TOO_MANY_CLIENTS.message}\``,
+      },
+      {
+        name: `startup rejected with ${STARTING_UP.sqlState}, model query`,
+        errorClass: KNOWN,
+        prismaCode: 'P2039',
+        driverKind: 'postgres',
+        sqlState: STARTING_UP.sqlState,
+        reason: `Database error. Code: \`${STARTING_UP.sqlState}\`. Message: \`${STARTING_UP.message}\``,
+      },
+      {
+        name: `startup rejected with ${STARTING_UP.sqlState}, raw query`,
+        errorClass: KNOWN,
+        prismaCode: 'P2010',
+        driverKind: 'postgres',
+        sqlState: STARTING_UP.sqlState,
+        reason: `Raw query failed. Code: \`${STARTING_UP.sqlState}\`. Message: \`${STARTING_UP.message}\``,
+      },
+      {
+        name: 'backend terminated, raw query',
+        errorClass: KNOWN,
+        prismaCode: 'P2010',
+        driverKind: 'postgres',
+        sqlState: ADMIN_SHUTDOWN,
+        reason: `Raw query failed. Code: \`${ADMIN_SHUTDOWN}\`. Message: \`${TERMINATED_BY_ADMIN}\``,
+      },
+      {
+        name: 'backend terminated, model query',
+        errorClass: KNOWN,
+        prismaCode: 'P2039',
+        driverKind: 'postgres',
+        sqlState: ADMIN_SHUTDOWN,
+        reason: `Database error. Code: \`${ADMIN_SHUTDOWN}\`. Message: \`${TERMINATED_BY_ADMIN}\``,
+      },
+      {
         name: 'pool full, transaction start timeout',
         errorClass: KNOWN,
         prismaCode: 'P2028',
@@ -83,6 +135,7 @@ describe('captureOtherDatabaseFailures', () => {
         errorClass: KNOWN,
         prismaCode: 'P2002',
         driverKind: 'UniqueConstraintViolation',
+        sqlState: '23505',
         reason: 'Unique constraint failed on the constraint: `users_email_key`',
       },
       {
@@ -90,6 +143,7 @@ describe('captureOtherDatabaseFailures', () => {
         errorClass: KNOWN,
         prismaCode: 'P2010',
         driverKind: 'UniqueConstraintViolation',
+        sqlState: '23505',
         reason: expect.stringMatching(/^Raw query failed\. Code: `23505`\./),
       },
       {
@@ -97,6 +151,7 @@ describe('captureOtherDatabaseFailures', () => {
         errorClass: KNOWN,
         prismaCode: 'P2003',
         driverKind: 'ForeignKeyConstraintViolation',
+        sqlState: '23503',
         reason: 'Foreign key constraint violated on the constraint: `refresh_tokens_user_id_fkey`',
       },
       {

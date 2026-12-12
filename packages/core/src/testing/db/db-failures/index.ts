@@ -1,19 +1,14 @@
-import { createServer } from 'node:net';
-import type { Socket } from 'node:net';
-import type { PrismaClient } from '../../../../generated/prisma/client.ts';
-import { createPrismaClient } from '../../../platform/db/create-prisma-client/index.ts';
 import { captureRejection } from '../db-error/index.ts';
-import { deferred } from '../../deferred/index.ts';
+import { STARTING_UP, TOO_MANY_CLIENTS, rejectStartup, withFakePostgres } from '../fake-postgres/index.ts';
+import { fillPool } from '../pool/index.ts';
+import { captureTerminatedBackendFailures } from '../terminated-backend/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../truncate/index.ts';
 import { databaseUrlOnPort, unreachableDatabaseUrl } from '../unreachable-url/index.ts';
-import { ANY_PORT, LOOPBACK } from '../../http/free-port/index.ts';
+import { withClient } from '../with-client/index.ts';
+import { deferred } from '../../deferred/index.ts';
 import { startSilentServer } from '../../http/silent-server/index.ts';
-import { TEST_TX_TIMEOUT_MS, TEST_WAIT_MS } from '../../timeouts/index.ts';
-import type { CapturedFailure } from '../../types.ts';
-import type { CreatePrismaClientOptions } from '../../../platform/db/types.ts';
+import type { CapturedFailure, PostgresRefusal } from '../../types.ts';
 
-/** The connections PrismaPg's pool holds (pg's default): this many open transactions leave no slot for the next query. */
-export const POOL_SIZE = 10;
 /** maxWait of the client whose pool is full: short, so its P2028 arrives long before the 3 s slot-wait timeout. */
 const POOL_FULL_MAX_WAIT_MS = 250;
 /** A host name that never resolves (RFC 6761 reserves `.invalid`). */
@@ -26,40 +21,6 @@ const MISSING_USER_ID = 2;
 /** An interactive transaction that outlives its own timeout: the next query in it meets an expired transaction. */
 const SHORT_TX_TIMEOUT_MS = 50;
 const TX_OVERRUN_MS = SHORT_TX_TIMEOUT_MS * 4;
-
-// A client reset when the server closes is expected; without a listener it would crash the run.
-function ignoreClientReset(): void {}
-
-async function withClient<T>(url: string, use: (prisma: PrismaClient) => Promise<T>, options?: CreatePrismaClientOptions): Promise<T> {
-  const prisma = createPrismaClient(url, options);
-  try {
-    return await use(prisma);
-  } finally {
-    await prisma.$disconnect();
-  }
-}
-
-/** A loopback TCP server that hands every accepted socket to `onConnection`, for as long as `use` runs. */
-async function withTcpServer<T>(onConnection: (socket: Socket) => void, use: (port: number) => Promise<T>): Promise<T> {
-  const sockets = new Set<Socket>();
-  const server = createServer((socket) => {
-    sockets.add(socket);
-    socket.on('error', ignoreClientReset);
-    onConnection(socket);
-  });
-  await new Promise<void>((resolve) => server.listen(ANY_PORT, LOOPBACK, resolve));
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    throw new Error('no port assigned');
-  }
-  try {
-    return await use(address.port);
-  } finally {
-    // A half-closed socket would keep server.close waiting forever.
-    for (const socket of sockets) socket.destroy();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  }
-}
 
 async function refusedFailures(): Promise<CapturedFailure[]> {
   return withClient(await unreachableDatabaseUrl(), async (prisma) => [
@@ -81,7 +42,7 @@ async function unresolvableHostFailures(): Promise<CapturedFailure[]> {
 }
 
 async function resetFailures(): Promise<CapturedFailure[]> {
-  return withTcpServer(
+  return withFakePostgres(
     (socket) => socket.resetAndDestroy(),
     async (port) =>
       withClient(databaseUrlOnPort(port), async (prisma) => [
@@ -92,7 +53,7 @@ async function resetFailures(): Promise<CapturedFailure[]> {
 }
 
 async function closedByServerFailures(): Promise<CapturedFailure[]> {
-  return withTcpServer(
+  return withFakePostgres(
     (socket) => socket.end(),
     async (port) =>
       withClient(databaseUrlOnPort(port), async (prisma) => [
@@ -112,23 +73,15 @@ async function silentHostFailures(): Promise<CapturedFailure[]> {
   }
 }
 
-/** Holds every pooled connection in an open transaction until `released`; resolves once all of them are open. */
-async function fillPool(prisma: PrismaClient, released: Promise<void>): Promise<Promise<void>[]> {
-  const opened: Promise<void>[] = [];
-  const holders = Array.from({ length: POOL_SIZE }, async () => {
-    const { promise, resolve } = deferred();
-    opened.push(promise);
-    await prisma.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT 1`;
-        resolve();
-        await released;
-      },
-      { maxWait: TEST_WAIT_MS, timeout: TEST_TX_TIMEOUT_MS },
-    );
-  });
-  await Promise.all(opened);
-  return holders;
+/** Postgres refuses the connection during startup with a FATAL ErrorResponse: the client never gets a session. */
+async function rejectedStartupFailures(refusal: PostgresRefusal): Promise<CapturedFailure[]> {
+  const { sqlState } = refusal;
+  return withFakePostgres(rejectStartup(refusal), async (port) =>
+    withClient(databaseUrlOnPort(port), async (prisma) => [
+      { name: `startup rejected with ${sqlState}, model query`, error: await captureRejection(prisma.user.findMany()) },
+      { name: `startup rejected with ${sqlState}, raw query`, error: await captureRejection(prisma.$queryRaw`SELECT 1`) },
+    ]),
+  );
 }
 
 async function poolFullFailures(): Promise<CapturedFailure[]> {
@@ -157,7 +110,8 @@ async function poolFullFailures(): Promise<CapturedFailure[]> {
 
 /**
  * Real errors of a Prisma client whose Postgres cannot serve it, one per shape: refused, unresolvable, reset and
- * closed connections, a host that never answers, and a full pool. Captured from live failures, never built by hand.
+ * closed connections, a host that never answers, a server refusing the session (too many clients, starting up), a
+ * terminated backend, and a full pool. Captured from live failures, never built by hand.
  */
 export async function captureUnavailableDatabaseFailures(): Promise<readonly CapturedFailure[]> {
   const groups = await Promise.all([
@@ -166,6 +120,9 @@ export async function captureUnavailableDatabaseFailures(): Promise<readonly Cap
     resetFailures(),
     closedByServerFailures(),
     silentHostFailures(),
+    rejectedStartupFailures(TOO_MANY_CLIENTS),
+    rejectedStartupFailures(STARTING_UP),
+    captureTerminatedBackendFailures(),
     poolFullFailures(),
   ]);
   return groups.flat();

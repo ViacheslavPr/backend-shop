@@ -227,7 +227,7 @@ completion exits (`createExitGuard`).
 | `RequestValidationError` (from `parseRequest`) | 400 `VALIDATION_FAILED`, `details.issues: [{ path, message }]` |
 | `UnauthorizedError` | 401 `UNAUTHORIZED`, `www-authenticate` set to the error's challenge (`ApiKey header="x-api-key"` here) |
 | Fastify's own `FST_*` 4xx error | that status, `code` derived from the phrase (`UNSUPPORTED_MEDIA_TYPE`, `BAD_REQUEST`, …) |
-| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-errors`) | 503 `SERVICE_UNAVAILABLE`, `detail` "Database unavailable", header `Retry-After: 1`; the original error logged at `error` |
+| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 `SERVICE_UNAVAILABLE`, `detail` "Database unavailable", header `Retry-After: 1`; the original error logged at `error` |
 | anything else | 500 `INTERNAL`, logged at `error`, never described to the client |
 
 Every error body is `ProblemDetails` (`packages/contracts/src/shared/problem`):
@@ -235,13 +235,21 @@ Every error body is `ProblemDetails` (`packages/contracts/src/shared/problem`):
 A 500 has no `detail`. `CONCURRENT_MODIFICATION` and `INVALID_CURSOR` carry `details: {}`.
 4xx are logged at `info`, 5xx at `error`.
 
-"Database unavailable" (F22) is a failure a retry may fix: P1001 (refused connection, unknown host), P1017 (connection
-reset), P1008 (socket timeout), a P2010 raw-query error wrapping one of those, P2028 "Unable to start a transaction in
-the given time" (full pool), and the node-postgres errors the adapter passes through unconverted ("timeout exceeded
-when trying to connect", "Connection terminated due to connection timeout", "Connection terminated unexpectedly").
-Constraint violations, P2025, an expired transaction (also P2028) and validation errors stay 500. The full list and
-the reason for `Retry-After: 1` are in `apps/public-api/docs/how-it-works.md`, section 3. Every DB-backed route of this
-app answers 503 while PostgreSQL is down (`app.test.ts`, invariant over the registered routes).
+"Database unavailable" (F22) is a failure a retry may fix. The list is complete: P1001 (refused connection, unknown
+host), P1017 (connection reset), P1008 (socket timeout), P2037 (too many clients, 53300), Postgres errors of SQLSTATE
+57P01 (backend terminated), 57P02 (crash shutdown) and 57P03 (starting up), reported as P2039 by a model query and
+P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
+time" (full pool), and the node-postgres errors the adapter passes through unconverted, as plain `Error`s with the
+exact text ("timeout exceeded when trying to connect", "Connection terminated due to connection timeout", "Connection
+terminated unexpectedly"). Constraint violations, P2025, an expired transaction (also P2028), other SQLSTATEs and
+validation errors stay 500. The full list and the reason for `Retry-After: 1` are in
+`apps/public-api/docs/how-it-works.md`, section 3. Every DB-backed route of this app answers 503 while PostgreSQL is
+down (`app.test.ts`, invariant over the registered routes).
+
+A 503 can hide a committed write: when the connection is lost after `COMMIT` reached the server, the outcome is
+unknown. `POST /products` has no idempotency key, so a client that retries it after such a 503 can create the
+product twice. In public-api, `POST /orders` is protected by its `Idempotency-Key` and `POST /auth/register` answers
+409 `EMAIL_TAKEN` on such a retry.
 
 **Parsing rules shared by all routes.** `:id` is `StrictIdParam`: a canonical positive integer
 string (`^[1-9][0-9]*$`) up to 2147483647, so `0`, `01`, `-1`, `abc` and `2147483648` all give

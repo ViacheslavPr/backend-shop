@@ -191,3 +191,9 @@ export interface Deferred<T> {
   readonly resolve: (value: T) => void;
   readonly reject: (reason: unknown) => void;
 }
+
+/** How a Postgres server refuses a new session: the SQLSTATE and message of its FATAL ErrorResponse. */
+export interface PostgresRefusal {
+  readonly sqlState: string;
+  readonly message: string;
+}

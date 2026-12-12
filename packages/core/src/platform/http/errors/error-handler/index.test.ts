@@ -94,7 +94,20 @@ const UNAVAILABLE = (await captureUnavailableDatabaseFailures()).map((failure, i
   url: `/__test/db-unavailable/${String(index)}`,
 }));
 /** What the driver messages of UNAVAILABLE carry: the database host and the failure text, never meant for a client. */
-const DRIVER_DETAILS: readonly string[] = ['127.0.0.1', 'db.invalid', "Can't reach", 'Connection terminated', 'timeout exceeded', 'Raw query failed', 'Transaction API error'];
+const DRIVER_DETAILS: readonly string[] = [
+  '127.0.0.1',
+  'db.invalid',
+  "Can't reach",
+  'Connection terminated',
+  'timeout exceeded',
+  'Raw query failed',
+  'Transaction API error',
+  'Database error',
+  'Too many database connections',
+  'too many clients',
+  'administrator command',
+  'starting up',
+];
 
 function messageOf(error: unknown): string {
   if (!(error instanceof Error)) {
@@ -533,8 +546,10 @@ describe('database unavailable', () => {
   });
 
   it('a 500 still carries no Retry-After', async () => {
+    // Act
     const response = await app.inject({ method: 'GET', url: '/__test/generic' });
 
+    // Assert
     expect(response.statusCode).toBe(500);
     expect(response.headers['retry-after']).toBeUndefined();
   });

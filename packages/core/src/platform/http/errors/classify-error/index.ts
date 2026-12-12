@@ -1,5 +1,5 @@
 import { STATUS_CODES } from 'node:http';
-import { isDatabaseUnavailable } from '../../../db/db-errors/index.ts';
+import { isDatabaseUnavailable } from '../../../db/db-unavailable/index.ts';
 import { DomainError } from '../../../../shared/errors/domain-errors/index.ts';
 import { DOMAIN_ERROR_STATUS } from '../domain-error-status/index.ts';
 import { RequestValidationError } from '../request-validation-error/index.ts';
@@ -23,8 +23,10 @@ const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
 export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, code: 'INTERNAL' };
 
 /**
- * Retry-After of a 503 for an unavailable database. Short: a full pool frees a slot within the 3 s connect timeout and
- * a restarting Postgres is back in seconds, while /ready (polled by the orchestrator) is what takes an instance out.
+ * Retry-After of a 503 for an unavailable database. Short on purpose: a refused connection (closed port, Postgres
+ * restarting) fails at once and is often gone a second later, while /ready (polled by the orchestrator) is what takes
+ * an instance out of rotation. A 503 for a full pool comes only after the client has already waited
+ * DATABASE_CONNECT_TIMEOUT_MS for a slot, so a second more does not turn the retry into a stampede.
  */
 export const DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS = 1;
 const RETRY_AFTER_HEADER = 'retry-after';

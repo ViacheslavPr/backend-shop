@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { captureRejection, toDbErrorInfo } from '../../../testing/db/db-error/index.ts';
-import { POOL_SIZE } from '../../../testing/db/db-failures/index.ts';
+import { POOL_SIZE } from '../../../testing/db/pool/index.ts';
 import { testDatabaseUrl } from '../../../testing/db/truncate/index.ts';
 import { databaseUrlOnPort } from '../../../testing/db/unreachable-url/index.ts';
 import { startSilentServer } from '../../../testing/http/silent-server/index.ts';

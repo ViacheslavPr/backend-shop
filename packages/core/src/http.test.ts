@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as httpEntry from './http.ts';
+import { runNode } from './testing/db/schema-helpers/index.ts';
 
 const PACKAGE_JSON = fileURLToPath(new URL('../package.json', import.meta.url));
 
@@ -43,5 +44,48 @@ describe('@orders/core/http entry', () => {
       'toProductDto',
       'toStatusHistoryEntryDto',
     ]);
+  });
+});
+
+// The apps load @orders/core/http for the error handler and the request helpers; it must not load the Prisma runtime
+// (the generated client and @prisma/*). As in the Fastify ban of process.test.ts, a child process loads the entry with
+// a resolve hook that fails on any import resolving into the generated client or naming a @prisma package, so the
+// whole import graph of src/http.ts is checked, however indirect the path.
+describe('@orders/core/http without Prisma (runtime seam)', () => {
+  function loadUnderPrismaBan(specifier: string): { readonly reported: unknown; readonly output: string } {
+    const script = `
+      import { registerHooks } from 'node:module';
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          const resolved = nextResolve(specifier, context);
+          if (specifier.startsWith('@prisma/') || resolved.url.includes('/generated/prisma/')) {
+            throw new Error('prisma imported: ' + resolved.url + ' by ' + context.parentURL);
+          }
+          return resolved;
+        },
+      });
+      try {
+        await import(${JSON.stringify(specifier)});
+        console.log(JSON.stringify({ loaded: true }));
+      } catch (error) {
+        console.error(error.message);
+        console.log(JSON.stringify({ loaded: false, reason: String(error.message).split(':')[0] }));
+      }`;
+    const run = runNode(['--input-type=module', '--eval', script]);
+    expect(run.status, run.output).toBe(0);
+    return { reported: JSON.parse(run.output.trim().split('\n')[0] ?? ''), output: run.output };
+  }
+
+  it('loads with every Prisma import banned', () => {
+    // Act: on failure the child's stderr (in `output`) names the module and its importer.
+    const { reported, output } = loadUnderPrismaBan('@orders/core/http');
+
+    // Assert
+    expect(reported, output).toEqual({ loaded: true });
+  });
+
+  it('control: @orders/core trips the ban, so the hook really sees Prisma imports', () => {
+    // Act + Assert
+    expect(loadUnderPrismaBan('@orders/core').reported).toEqual({ loaded: false, reason: 'prisma imported' });
   });
 });

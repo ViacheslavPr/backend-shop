@@ -257,7 +257,7 @@ Classifiers run in this order; the first match wins:
 | `RequestValidationError` (from `parseRequest`) | 400 | `VALIDATION_FAILED` | `{ issues: [{ path, message }] }` |
 | `UnauthorizedError` | 401 | `UNAUTHORIZED` | none (`detail` is "Authentication required"); `www-authenticate` if a challenge is set |
 | Fastify's own `FST_*` error with a 4xx status | that status | from the status phrase (`BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`) | none (`detail` is Fastify's message) |
-| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-errors`) | 503 | `SERVICE_UNAVAILABLE` | none; `detail` is "Database unavailable", header `Retry-After: 1` |
+| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 | `SERVICE_UNAVAILABLE` | none; `detail` is "Database unavailable", header `Retry-After: 1` |
 | anything else (including a raw `ZodError`) | 500 | `INTERNAL` | none, and no `detail` either; message and stack are only logged |
 
 Domain statuses used by this app: `NOT_FOUND` 404, `UNKNOWN_PRODUCTS` 422,
@@ -273,17 +273,32 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 `details`, and a 500 has no `detail`. 4xx are logged at `info`, 5xx at
 `error` with the stack. Every log line of a request carries `reqId`.
 
-"Database unavailable" means the request may succeed when retried, so it is not a bug (F22). It covers, as
-Prisma 7.10 with `@prisma/adapter-pg` surfaces them (shapes pinned by `packages/core/src/testing/db/db-failures`):
-P1001 (refused connection, unknown host), P1017 (connection reset), P1008 (socket timeout), P2010 raw-query errors
-whose driver error is one of those three, P2028 only with "Unable to start a transaction in the given time" (full
-pool), and the plain node-postgres errors the adapter passes through: "timeout exceeded when trying to connect" (pool
-slot wait), "Connection terminated due to connection timeout" and "Connection terminated unexpectedly". Constraint
-violations, P2025, other P2028 (an expired transaction) and validation errors stay 500. The client gets a fixed
-`detail` (the driver message names the host and port); the original error is logged at `error` (`Unhandled error`).
-`Retry-After` is 1 s (`DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS`): a full pool frees a slot within the 3 s connect
-timeout, and taking an instance out of rotation is the job of `/ready`, not of the client's back-off. The cache stays
-fail-soft: Redis down alone changes nothing.
+"Database unavailable" means the request may succeed when retried, so it is not a bug (F22). The list is complete
+for Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures and pinned by
+`packages/core/src/testing/db/db-failures`): P1001 (refused connection, unknown host), P1017 (connection reset), P1008
+(socket timeout), P2037 (Postgres refused the session: too many clients, 53300), Postgres errors of SQLSTATE 57P01
+(backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown) and 57P03 (the server is starting
+up), which a model query reports as P2039 and a raw query as P2010; a P2010 raw-query error whose driver error is one
+of the above; P2028 only with "Unable to start a transaction in the given time" (full pool); and the plain
+node-postgres errors the adapter passes through, matched by exact text and only as a plain `Error`: "timeout exceeded
+when trying to connect" (pool slot wait), "Connection terminated due to connection timeout" and "Connection terminated
+unexpectedly". Constraint violations, P2025, other P2028 (an expired transaction), other SQLSTATEs (57014, a statement
+timeout, for one) and validation errors stay 500. The predicate (`isDatabaseUnavailable`,
+`packages/core/src/platform/db/db-unavailable`) recognises Prisma's error by its `name` and `code` instead of
+`instanceof`, so `@orders/core/http` never loads the Prisma runtime (`packages/core/src/http.test.ts` guards that). The
+client gets a fixed `detail` (the driver message names the host and port); the original error is logged at `error`
+(`Unhandled error`).
+`Retry-After` is 1 s (`DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS`), short on purpose: a refused connection (closed port,
+Postgres restarting) fails at once and is often gone a second later, and taking an instance out of rotation is the job
+of `/ready`, not of the client's back-off. A 503 for a full pool comes only after the client has already waited
+`DATABASE_CONNECT_TIMEOUT_MS` (3 s) for a slot.
+
+A 503 does not always mean nothing happened. When the connection is lost after the server received `COMMIT` but
+before the client read the answer, the write may have been committed: the outcome is unknown. Retrying a write that
+is not idempotent can then apply it twice. `POST /orders` is protected by its `Idempotency-Key`: the retry returns
+the order the first attempt created. `POST /auth/register` is not, but a retry after a committed first attempt gets
+409 `EMAIL_TAKEN` instead of a second user. private-api's `POST /products` has no idempotency key, so a retry after
+an unknown outcome can create a duplicate product. The cache stays fail-soft: Redis down alone changes nothing.
 
 ---
 
@@ -611,7 +626,7 @@ on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)`.
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
 | 422 | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending |
 | 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
-| 503 | `SERVICE_UNAVAILABLE` | the database is unavailable (unreachable, connection lost, pool full); `Retry-After: 1` |
+| 503 | `SERVICE_UNAVAILABLE` | the database is unavailable (unreachable, connection lost, refused or terminated session, pool full); `Retry-After: 1` |
 | 500 | `INTERNAL` | anything unexpected |
 
 **Writes** (all in one transaction, or none): `orders` (with `idempotency_key`, `request_hash`),
