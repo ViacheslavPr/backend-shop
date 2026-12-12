@@ -1,6 +1,6 @@
 import type { OrderStatus } from '@orders/contracts';
 import { ConcurrentModificationError, NotFoundError } from '../../../../shared/errors/domain-errors.ts';
-import { appendOutboxEvent } from '../../../outbox/repositories/append-outbox-event.ts';
+import { outboxRepository } from '../../../outbox/index.ts';
 import { getExistingOrder } from '../../repositories/order-reader.ts';
 import { assertTransitionAllowed } from '../../entities/status-transitions.ts';
 import type { ChangeOrderStatusInput, CurrentOrderStatus, Order } from '../../../types.ts';
@@ -22,7 +22,7 @@ async function changeStatusInTx(tx: Tx, input: ChangeOrderStatusInput): Promise<
   assertTransitionAllowed(current.status, toStatus);
   await updateStatusIfUnchanged(tx, input, current.status);
   await tx.orderStatusHistory.create({ data: { orderId, fromStatus: current.status, toStatus } });
-  await appendOutboxEvent(tx, 'order.status_changed', {
+  await outboxRepository.append(tx, 'order.status_changed', {
     orderId,
     userId: current.userId,
     fromStatus: current.status,

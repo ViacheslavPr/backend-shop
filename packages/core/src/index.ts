@@ -42,35 +42,9 @@ export {
   InvalidCursorError,
 } from './shared/errors/domain-errors.ts';
 export { isForeignKeyViolation } from './shared/errors/db-errors.ts';
-export { appendOutboxEvent } from './modules/outbox/repositories/append-outbox-event.ts';
-export type {
-  EventPayload,
-  Product,
-  Order,
-  OrderItem,
-  StatusHistoryEntry,
-  User,
-  GetProductInput,
-  CreateProductInput,
-  UpdateProductPriceInput,
-  RegisterUserInput,
-  VerifyCredentialsInput,
-  IssueRefreshTokenInput,
-  IssuedRefreshToken,
-  RotateRefreshTokenInput,
-  RotatedRefreshToken,
-  RevokeRefreshTokenInput,
-  OrderItemRequest,
-  CreateOrderInput,
-  CreateOrderResult,
-  GetOrderInput,
-  GetOrderByIdInput,
-  GetOrderStatusHistoryByIdInput,
-  GetOrderStatusHistoryInput,
-  ListUserOrdersInput,
-  ListOrdersByStatusInput,
-  ChangeOrderStatusInput,
-} from './modules/types.ts';
+export { appendOutboxEvent } from './modules/outbox/index.ts';
+export type { Product, Order, OrderItem, StatusHistoryEntry, User, GetProductInput, CreateProductInput, UpdateProductPriceInput, RegisterUserInput, VerifyCredentialsInput, IssueRefreshTokenInput, IssuedRefreshToken, RotateRefreshTokenInput, RotatedRefreshToken, RevokeRefreshTokenInput, OrderItemRequest, CreateOrderInput, CreateOrderResult, GetOrderInput, GetOrderByIdInput, GetOrderStatusHistoryByIdInput, GetOrderStatusHistoryInput, ListUserOrdersInput, ListOrdersByStatusInput, ChangeOrderStatusInput } from './modules/types.ts';
+export type { EventPayload } from './modules/outbox/index.ts';
 export type { Deps, Tx } from './platform/db/types.ts';
 export type { Page, CursorPosition } from './shared/pagination/types.ts';
 export type { DomainErrorCode, NotFoundEntity } from './shared/errors/types.ts';

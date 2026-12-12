@@ -1,4 +1,4 @@
-import type { eventPayloadSchemas, EventType, OrderStatus } from '@orders/contracts';
+import type { OrderStatus } from '@orders/contracts';
 import type { Prisma } from '../../generated/prisma/client.ts';
 import type { CursorPosition } from '../shared/pagination/types.ts';
 
@@ -208,5 +208,3 @@ export interface CanonicalOrderRequest {
   readonly items: readonly OrderItemRequest[];
   readonly requestHash: string;
 }
-
-export type EventPayload<T extends EventType> = ReturnType<(typeof eventPayloadSchemas)[T]['parse']>;

@@ -1,5 +1,5 @@
 import { NotFoundError } from '../../../shared/errors/domain-errors.ts';
-import { appendOutboxEvent } from '../../outbox/repositories/append-outbox-event.ts';
+import { outboxRepository } from '../../outbox/index.ts';
 import type { Product, UpdateProductPriceInput } from '../../types.ts';
 import type { Deps, Tx } from '../../../platform/db/types.ts';
 
@@ -26,7 +26,7 @@ async function updatePriceInTx(tx: Tx, input: UpdateProductPriceInput): Promise<
     return current;
   }
   const updated = await tx.product.update({ where: { id: current.id }, data: { priceMinor: input.priceMinor } });
-  await appendOutboxEvent(tx, 'product.price_changed', {
+  await outboxRepository.append(tx, 'product.price_changed', {
     productId: current.id,
     oldPriceMinor: current.priceMinor,
     newPriceMinor: updated.priceMinor,

@@ -1,5 +1,5 @@
 import { NotFoundError, UnknownProductsError } from '../../../shared/errors/domain-errors.ts';
-import { appendOutboxEvent } from '../../outbox/repositories/append-outbox-event.ts';
+import { outboxRepository } from '../../outbox/index.ts';
 import { getExistingOrder } from './order-reader.ts';
 import type { CanonicalOrderRequest, Order, OrderItem, OrderItemRequest } from '../../types.ts';
 import type { Tx } from '../../../platform/db/types.ts';
@@ -20,7 +20,7 @@ export async function insertOrder(tx: Tx, request: CanonicalOrderRequest): Promi
   });
   const order = await getExistingOrder(tx, id);
   const { userId, totalMinor } = order;
-  await appendOutboxEvent(tx, 'order.created', { orderId: id, userId, totalMinor, items: [...order.items] });
+  await outboxRepository.append(tx, 'order.created', { orderId: id, userId, totalMinor, items: [...order.items] });
   return order;
 }
 
