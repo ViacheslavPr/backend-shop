@@ -151,7 +151,8 @@ Every name in here is a real file or function. Paths are relative to the repo ro
  │ business rows              │             │ BEGIN                                        │
  │ + INSERT outbox_events     │  commit     │ SELECT … WHERE processed_at IS NULL          │
  │   (type, payload, version) ├────────────►│        AND attempts < max                    │
- └────────────────────────────┘             │   ORDER BY occurred_at, id LIMIT batch       │
+ └────────────────────────────┘             │        AND next_attempt_at <= now            │
+                                            │   ORDER BY occurred_at, id LIMIT batch       │
                                             │   FOR UPDATE SKIP LOCKED   ← many workers OK │
                                             │ for each event:                              │
                                             │   decode (Zod, contracts/events)             │
@@ -161,7 +162,9 @@ Every name in here is a real file or function. Paths are relative to the repo ro
                                             │     order.created         → notification log │
                                             │     order.status_changed  → notification log │
                                             │   ok   → processed_at = now                  │
-                                            │   fail → attempts + 1, last_error            │
+                                            │   fail → attempts + 1, last_error,           │
+                                            │          next_attempt_at = now + pause       │
+                                            │          (2, 4, 8 … 512 s, at most 600 s)    │
                                             │          (attempts = max → "dead", stop)     │
                                             │ COMMIT                                       │
                                             └──────────────────────────────────────────────┘
@@ -171,6 +174,8 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 - **Delivery is at least once.** An event can run twice, so handlers must be safe to repeat: they only write logs or delete cache keys.
 - **The loop.** While batches come back full and clean, the worker takes the next one at once; it waits `pollInterval` only after a short or failed batch. Each batch is its own transaction.
 - **Many workers can run side by side.** `SKIP LOCKED` keeps two workers from taking the same event.
+- **A failed event waits before its retry.** Each failure doubles the pause (2 s, 4 s, … capped at 600 s). With the default 10 attempts an event survives about 17 minutes of failures, so a short Redis outage no longer kills it.
+- **Old processed events are deleted.** Once an hour (`OUTBOX_CLEANUP_INTERVAL_MS`) the worker deletes events processed more than a week ago (`OUTBOX_RETENTION_HOURS`), 1000 rows per DELETE. Events that were never processed, pending or dead, are kept.
 
 ---
 

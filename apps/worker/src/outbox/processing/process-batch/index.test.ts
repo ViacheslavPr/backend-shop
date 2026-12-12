@@ -10,7 +10,7 @@ import { processBatch } from './index.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
 import type { TestWorker } from '../../../testing/build-test-worker/index.ts';
 import { flushRedis } from '../../../testing/redis/index.ts';
-import { insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
+import { insertRawEvent, makeRetriesDue, readOutbox } from '../../../testing/outbox-rows/index.ts';
 import type { OutboxRowSnapshot } from '../../../testing/outbox-rows/index.ts';
 import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '@orders/core/testing';
 import { EVENT_VERSION } from '@orders/contracts';
@@ -256,6 +256,7 @@ describe('processBatch mixed batch and retry', () => {
     const bad = await seedUnsupportedVersion(2);
     const last = await seedValid(3);
     await processBatch(worker.deps, worker.settings);
+    await makeRetriesDue();
     worker.rawLines.length = 0;
 
     // Act
@@ -270,11 +271,28 @@ describe('processBatch mixed batch and retry', () => {
     ]);
   });
 
+  it('does not retry the failed event before its pause ends: the next batch claims nothing and changes nothing', async () => {
+    // Arrange
+    const first = await seedValid(1);
+    const bad = await seedUnsupportedVersion(2);
+    await processBatch(worker.deps, worker.settings);
+    worker.rawLines.length = 0;
+
+    // Act
+    const result = await processBatch(worker.deps, worker.settings);
+
+    // Assert
+    expect(result).toEqual({ claimed: 0, failed: 0 });
+    expect(await readOutbox()).toEqual([processed(first), failedOnce(bad, 1, UNSUPPORTED_VERSION_ERROR)]);
+    expect(worker.rawLines).toEqual([]);
+  });
+
   it('keeps the processed rows unchanged across the retry batch', async () => {
     // Arrange
     await seedValid(1);
     await seedUnsupportedVersion(2);
     await processBatch(worker.deps, worker.settings);
+    await makeRetriesDue();
     const afterFirst = await readOutbox();
 
     // Act
@@ -292,6 +310,7 @@ describe('processBatch attempts cap', () => {
     const bad = await seedUnsupportedVersion(1);
     const settings = { ...worker.settings, maxAttempts: 2 };
     await processBatch(worker.deps, settings);
+    await makeRetriesDue();
 
     // Act
     const second = await processBatch(worker.deps, settings);
@@ -312,7 +331,8 @@ describe('processBatch attempts cap', () => {
       }),
     ]);
 
-    // Act: a third batch must ignore the dead row
+    // Act: a third batch must ignore the dead row, even with its pause over
+    await makeRetriesDue();
     worker.rawLines.length = 0;
     const third = await processBatch(worker.deps, settings);
 
@@ -343,6 +363,7 @@ describe('processBatch attempts cap', () => {
     const bad = await seedUnsupportedVersion(1);
     const settings = { ...worker.settings, maxAttempts: 3 };
     await processBatch(worker.deps, settings);
+    await makeRetriesDue();
 
     // Act
     await processBatch(worker.deps, settings);
@@ -374,7 +395,8 @@ describe('processBatch with Redis unavailable', () => {
       await down.close();
     }
 
-    // Act: the same event with a working Redis
+    // Act: the same event with a working Redis, once its retry pause is over
+    await makeRetriesDue();
     const okResult = await processBatch(worker.deps, worker.settings);
 
     // Assert

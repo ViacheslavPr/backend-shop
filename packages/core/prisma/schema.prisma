@@ -82,16 +82,18 @@ model OrderStatusHistory {
   @@map("order_status_history")
 }
 
-/// CHECKs on type (one of EVENT_TYPES in @orders/contracts)/version/attempts and the partial index on unprocessed events are hand-written in the migration SQL.
+/// CHECKs on type (one of EVENT_TYPES in @orders/contracts)/version/attempts and the partial indexes on unprocessed events
+/// (claim) and on processed_at (cleanup) are hand-written in the migration SQL.
 model OutboxEvent {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  type        String
-  version     Int       @default(1)
-  payload     Json
-  occurredAt  DateTime  @default(dbgenerated("clock_timestamp()")) @map("occurred_at") @db.Timestamptz(6)
-  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
-  attempts    Int       @default(0)
-  lastError   String?   @map("last_error")
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  type          String
+  version       Int       @default(1)
+  payload       Json
+  occurredAt    DateTime  @default(dbgenerated("clock_timestamp()")) @map("occurred_at") @db.Timestamptz(6)
+  processedAt   DateTime? @map("processed_at") @db.Timestamptz(6)
+  attempts      Int       @default(0)
+  lastError     String?   @map("last_error")
+  nextAttemptAt DateTime  @default(dbgenerated("clock_timestamp()")) @map("next_attempt_at") @db.Timestamptz(6)
 
   @@map("outbox_events")
 }

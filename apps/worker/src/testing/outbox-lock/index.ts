@@ -1,4 +1,5 @@
 import { testPrisma } from '@orders/core/testing';
+import type { Tx } from '../../types.ts';
 
 const LOCK_HOLD_LIMIT_MS = 60_000;
 
@@ -15,17 +16,24 @@ function deferred(): Deferred {
   return { promise, resolve };
 }
 
+// ACCESS EXCLUSIVE blocks every query on the table. SHARE blocks writes (UPDATE, DELETE) but not SELECT ... FOR UPDATE,
+// so the claim still runs while a DELETE waits.
+const LOCK_STATEMENTS = {
+  'ACCESS EXCLUSIVE': (tx: Tx) => tx.$executeRaw`LOCK TABLE outbox_events IN ACCESS EXCLUSIVE MODE`,
+  SHARE: (tx: Tx) => tx.$executeRaw`LOCK TABLE outbox_events IN SHARE MODE`,
+} as const;
+
 export interface OutboxLock {
   readonly release: () => Promise<void>;
 }
 
-/** Holds LOCK TABLE outbox_events IN ACCESS EXCLUSIVE MODE in an open transaction until release() is called. */
-export async function holdOutboxLock(): Promise<OutboxLock> {
+/** Holds LOCK TABLE outbox_events IN <mode> MODE in an open transaction until release() is called. */
+export async function holdOutboxLock(mode: keyof typeof LOCK_STATEMENTS = 'ACCESS EXCLUSIVE'): Promise<OutboxLock> {
   const locked = deferred();
   const released = deferred();
   const transaction = testPrisma.$transaction(
     async (tx) => {
-      await tx.$executeRaw`LOCK TABLE outbox_events IN ACCESS EXCLUSIVE MODE`;
+      await LOCK_STATEMENTS[mode](tx);
       locked.resolve();
       await released.promise;
     },

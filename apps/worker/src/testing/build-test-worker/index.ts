@@ -7,9 +7,17 @@ import { createLogSink } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import type { Logger } from '@orders/core';
+import { DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS, DEFAULT_OUTBOX_RETENTION_HOURS } from '../../config/index.ts';
 import type { WorkerSettings } from '../../types.ts';
 
-const DEFAULT_SETTINGS: WorkerSettings = { pollIntervalMs: 20, batchSize: 50, maxAttempts: 5 };
+// Cleanup keeps the production interval, so it never runs inside a test that does not ask for it.
+const DEFAULT_SETTINGS: WorkerSettings = {
+  pollIntervalMs: 20,
+  batchSize: 50,
+  maxAttempts: 5,
+  outboxRetentionHours: DEFAULT_OUTBOX_RETENTION_HOURS,
+  outboxCleanupIntervalMs: DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
+};
 
 export interface TestWorkerOverrides {
   // Defaults to the test Redis (DB 15); a closed port simulates an unavailable cache.

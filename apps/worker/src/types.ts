@@ -15,18 +15,27 @@ export interface WorkerConfig extends ProcessConfig {
   readonly pollIntervalMs: number;
   readonly batchSize: number;
   readonly maxAttempts: number;
+  readonly outboxRetentionHours: number;
+  readonly outboxCleanupIntervalMs: number;
 }
 
+/** What the outbox cleanup schedule receives. */
+export type CleanupSettings = Pick<WorkerConfig, 'outboxRetentionHours' | 'outboxCleanupIntervalMs'>;
+
 /** What the polling loop receives. */
-export type WorkerSettings = Pick<WorkerConfig, 'pollIntervalMs' | 'batchSize' | 'maxAttempts'>;
+export type WorkerSettings = Pick<WorkerConfig, 'pollIntervalMs' | 'batchSize' | 'maxAttempts'> & CleanupSettings;
 
 /** Runs `callback` once after `delayMs`; the returned function cancels it if it has not run yet. */
 export type TickScheduler = (callback: () => void, delayMs: number) => () => void;
 
-export interface WorkerLoop {
+/** Something that runs on its own timer chain: start() begins it (once), stop() ends it and waits for a running pass. */
+export interface Schedule {
   readonly start: () => void;
   readonly stop: () => Promise<void>;
 }
+
+/** The outbox polling loop: a schedule of ticks. */
+export type WorkerLoop = Schedule;
 
 export type Tx = Prisma.TransactionClient;
 

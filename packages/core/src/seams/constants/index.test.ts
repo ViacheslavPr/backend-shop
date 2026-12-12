@@ -42,6 +42,7 @@ const TIMEOUTS = `${CORE}testing/timeouts/index.ts`;
 const TIME = `${CORE}shared/time/index.ts`;
 const REDIS_CLIENT = `${CORE}platform/cache/redis-client/index.ts`;
 const WORKER_CONFIG = 'apps/worker/src/config/index.ts';
+const MARK_EVENT = 'apps/worker/src/outbox/store/mark-event/index.ts';
 
 interface SourceFile {
   readonly path: string;
@@ -104,6 +105,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'MS_PER_SECOND', value: 1_000, path: TIME },
   { name: 'CLOCK_SLACK_MS', value: 1_000, path: TIMEOUTS },
   { name: 'DEFAULT_POLL_INTERVAL_MS', value: 1_000, path: WORKER_CONFIG },
+  { name: 'CLEANUP_BATCH_SIZE', value: 1_000, path: 'apps/worker/src/outbox/store/delete-processed/index.ts' },
   { name: 'REDIS_CONNECT_TIMEOUT_MS', value: 1_000, path: REDIS_CLIENT },
   { name: 'CACHE_PING_TIMEOUT_MS', value: 750, path: `${CORE}platform/cache/ping-cache/index.ts` },
   { name: 'DATABASE_PING_TIMEOUT_MS', value: 1_500, path: `${CORE}platform/db/ping-database/index.ts` },
@@ -112,6 +114,9 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'SECONDS_PER_HOUR', value: 3_600, path: TIME, isDistinctive: true },
   { name: 'SECONDS_PER_DAY', value: 86_400, path: TIME, isDistinctive: true },
   { name: 'MS_PER_DAY', value: 86_400_000, path: TIME, isDistinctive: true },
+  { name: 'MS_PER_MINUTE', value: 60_000, path: TIME },
+  { name: 'MS_PER_HOUR', value: 3_600_000, path: TIME, isDistinctive: true },
+  { name: 'HOURS_PER_DAY', value: 24, path: TIME },
   { name: 'ACCESS_TOKEN_TTL_SECONDS', value: 900, path: 'apps/public-api/src/auth/access-token/index.ts' },
   { name: 'TEST_POLL_MS', value: 20, path: TIMEOUTS },
   { name: 'DEFAULT_PAGE_LIMIT', value: 20, path: `${CONTRACTS}shared/pagination/index.ts` },
@@ -125,6 +130,11 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'DEFAULT_SHUTDOWN_TIMEOUT_MS', value: 35_000, path: WORKER_CONFIG },
   { name: 'HOOK_TIMEOUT_MS', value: 60_000, path: SHARED_VITEST_OPTIONS },
   { name: 'MAX_POLL_INTERVAL_MS', value: 60_000, path: WORKER_CONFIG },
+  { name: 'DEFAULT_MAX_ATTEMPTS', value: 10, path: WORKER_CONFIG },
+  { name: 'DEFAULT_OUTBOX_RETENTION_DAYS', value: 7, path: WORKER_CONFIG },
+  { name: 'MAX_OUTBOX_RETENTION_DAYS', value: 365, path: WORKER_CONFIG },
+  { name: 'RETRY_BASE_DELAY_SECONDS', value: 2, path: MARK_EVENT },
+  { name: 'MAX_RETRY_DELAY_SECONDS', value: 600, path: MARK_EVENT },
   { name: 'LOCK_HOLD_LIMIT_MS', value: 60_000, path: 'apps/worker/src/testing/outbox-lock/index.ts' },
   { name: 'BASE_DEFAULT_PORT', value: 3_000, path: `${CORE}testing/env/parse-base/index.ts` },
   { name: 'DEFAULT_PORT', value: 3_000, path: 'apps/public-api/src/config/index.ts' },
