@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
-import { EVENT_TYPES, OrderStatus } from '@orders/contracts';
+import { CreateOrderRequest, EVENT_TYPES, MAX_ORDER_QUANTITY, OrderStatus } from '@orders/contracts';
 
-// Contracts are the single source of truth for statuses and event types; these tests pin them to
+// Contracts are the single source of truth for statuses, event types and the order quantity limit; these tests pin them to
 // the physical schema of orders_test (pg_catalog), so a migration and the contracts cannot drift apart.
 
 beforeEach(async () => {
@@ -76,5 +76,74 @@ describe('EVENT_TYPES <-> CHECK outbox_events_type_check', () => {
       pgMessage: 'new row for relation "outbox_events" violates check constraint "outbox_events_type_check"',
     });
     expect(await outboxTypes()).toEqual([]);
+  });
+});
+
+describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
+  /** One user, one product, one order without items; returns the ids an order_items row needs. */
+  async function arrangeOrder(): Promise<{ orderId: number; productId: number }> {
+    const user = await testPrisma.user.create({
+      data: { email: 'seam@example.com', name: 'Seam', passwordHash: 'fixture-password-hash' },
+    });
+    const product = await testPrisma.product.create({ data: { name: 'Seam product', priceMinor: 100 } });
+    const order = await testPrisma.order.create({
+      data: { userId: user.id, idempotencyKey: 'seam-key', requestHash: 'seam-hash' },
+    });
+    return { orderId: order.id, productId: product.id };
+  }
+
+  async function itemQuantities(): Promise<number[]> {
+    const rows = await testPrisma.orderItem.findMany({ select: { quantity: true }, orderBy: { productId: 'asc' } });
+    return rows.map((row) => row.quantity);
+  }
+
+  it('MAX_ORDER_QUANTITY equals the bound of the CHECK constraint definition', async () => {
+    // Arrange / Act
+    const rows = await testPrisma.$queryRaw<{ def: string }[]>`
+      SELECT pg_get_constraintdef(c.oid) AS def
+      FROM pg_constraint c
+      JOIN pg_class r ON r.oid = c.conrelid
+      WHERE c.conname = 'order_items_quantity_max_check' AND r.relname = 'order_items' AND c.contype = 'c'`;
+    const boundPerConstraint = rows.map((row) => /^CHECK \(\(quantity <= (\d+)\)\)$/.exec(row.def)?.[1]);
+
+    // Assert: exactly one such constraint, of the form quantity <= N, with N = the contract limit
+    expect(boundPerConstraint).toEqual([String(MAX_ORDER_QUANTITY)]);
+  });
+
+  it('a line at MAX_ORDER_QUANTITY passes both the contract and the database', async () => {
+    // Arrange
+    const { orderId, productId } = await arrangeOrder();
+
+    // Act
+    const parsed = CreateOrderRequest.safeParse({ items: [{ productId, quantity: MAX_ORDER_QUANTITY }] });
+    await testPrisma.orderItem.create({ data: { orderId, productId, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 100 } });
+
+    // Assert
+    expect(parsed.success).toBe(true);
+    expect(await itemQuantities()).toEqual([10000]);
+  });
+
+  it('a line at MAX_ORDER_QUANTITY + 1 fails the contract and the database (order_items_quantity_max_check), nothing written', async () => {
+    // Arrange
+    const { orderId, productId } = await arrangeOrder();
+
+    // Act
+    const parsed = CreateOrderRequest.safeParse({ items: [{ productId, quantity: MAX_ORDER_QUANTITY + 1 }] });
+    const error = await captureRejection(
+      testPrisma.orderItem.create({ data: { orderId, productId, quantity: MAX_ORDER_QUANTITY + 1, unitPriceMinor: 100 } }),
+    );
+
+    // Assert
+    expect(parsed.error?.issues.map((issue) => ({ code: issue.code, path: issue.path }))).toEqual([
+      { code: 'too_big', path: ['items', 0, 'quantity'] },
+    ]);
+    expect(toDbErrorInfo(error)).toEqual({
+      prismaCode: 'P2039',
+      kind: 'postgres',
+      pgCode: '23514',
+      constraint: undefined,
+      pgMessage: 'new row for relation "order_items" violates check constraint "order_items_quantity_max_check"',
+    });
+    expect(await itemQuantities()).toEqual([]);
   });
 });

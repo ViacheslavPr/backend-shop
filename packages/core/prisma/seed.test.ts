@@ -1003,18 +1003,23 @@ describe('getOrderTotalMinor', () => {
     expect(result).toBe(4294967294n);
   });
 
-  it('is exact at int4 max × int4 max for two items (beyond Number.MAX_SAFE_INTEGER)', async () => {
-    // Arrange
-    const orderId = await createOrderWithItems([
-      { name: 'A', quantity: INT4_MAX, unitPriceMinor: INT4_MAX },
-      { name: 'B', quantity: INT4_MAX, unitPriceMinor: INT4_MAX },
-    ]);
+  it('is exact beyond Number.MAX_SAFE_INTEGER: 420 items of quantity 10000 × int4 max price plus 1 minor unit', async () => {
+    // Arrange: quantity is capped at 10000 by order_items_quantity_max_check, so the overflow needs many lines.
+    // 420 × 10000 × 2147483647 = 9019431317400000 (> 2^53 − 1 = 9007199254740991), + 1 × 1 → an odd total
+    // above 2^53, which a JS number cannot hold exactly.
+    const maxLines = Array.from({ length: 420 }, (_unused, index) => ({
+      name: `Line ${String(index + 1)}`,
+      quantity: 10_000,
+      unitPriceMinor: INT4_MAX,
+    }));
+    const orderId = await createOrderWithItems([...maxLines, { name: 'One', quantity: 1, unitPriceMinor: 1 }]);
 
     // Act
     const result = await getOrderTotalMinor(testPrisma, orderId);
 
-    // Assert: 2 × 2147483647² = 9223372028264841218 (fits int8, not a JS number).
-    expect(result).toBe(9223372028264841218n);
+    // Assert
+    expect(result).toBe(9019431317400001n);
+    expect(Number.isSafeInteger(Number(result))).toBe(false);
   });
 
   it('ignores current product price', async () => {

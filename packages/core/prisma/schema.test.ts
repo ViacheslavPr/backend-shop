@@ -128,6 +128,8 @@ function uniqueViolation(constraint: string): DbErrorInfo {
 }
 
 const INT4_MAX = 2147483647;
+/** The bound of order_items_quantity_max_check, written out here (the contract seam lives in src/seams/contracts). */
+const MAX_ORDER_QUANTITY = 10000;
 
 beforeEach(async () => {
   await truncateAll();
@@ -207,6 +209,8 @@ describe('CHECK constraints', () => {
     it.each([
       { quantity: 0, unitPriceMinor: 1000, constraint: 'order_items_quantity_check' },
       { quantity: -1, unitPriceMinor: 1000, constraint: 'order_items_quantity_check' },
+      { quantity: MAX_ORDER_QUANTITY + 1, unitPriceMinor: 1000, constraint: 'order_items_quantity_max_check' },
+      { quantity: INT4_MAX, unitPriceMinor: 1000, constraint: 'order_items_quantity_max_check' },
       { quantity: 1, unitPriceMinor: -1, constraint: 'order_items_unit_price_minor_check' },
     ])(
       'rejects quantity=$quantity unitPriceMinor=$unitPriceMinor with $constraint',
@@ -230,7 +234,7 @@ describe('CHECK constraints', () => {
 
     it.each([
       { quantity: 1, unitPriceMinor: 0 },
-      { quantity: INT4_MAX, unitPriceMinor: INT4_MAX },
+      { quantity: MAX_ORDER_QUANTITY, unitPriceMinor: INT4_MAX },
     ])('accepts boundary quantity=$quantity unitPriceMinor=$unitPriceMinor', async ({ quantity, unitPriceMinor }) => {
       // Arrange
       const user = await createUser();
@@ -249,6 +253,7 @@ describe('CHECK constraints', () => {
     it.each([
       { change: { quantity: 0 }, constraint: 'order_items_quantity_check' },
       { change: { quantity: -1 }, constraint: 'order_items_quantity_check' },
+      { change: { quantity: MAX_ORDER_QUANTITY + 1 }, constraint: 'order_items_quantity_max_check' },
       { change: { unitPriceMinor: -1 }, constraint: 'order_items_unit_price_minor_check' },
     ])('rejects update to $change and keeps the original row', async ({ change, constraint }) => {
       // Arrange
@@ -272,6 +277,7 @@ describe('CHECK constraints', () => {
 
     it.each([
       { change: { quantity: 1 }, expected: { quantity: 1, unitPriceMinor: 500 } },
+      { change: { quantity: MAX_ORDER_QUANTITY }, expected: { quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 500 } },
       { change: { unitPriceMinor: 0 }, expected: { quantity: 3, unitPriceMinor: 0 } },
     ])('accepts boundary update to $change', async ({ change, expected }) => {
       // Arrange
@@ -364,7 +370,7 @@ describe('CHECK constraints', () => {
   });
 
   describe('hand-written CHECK constraints exist in pg_constraint (migration seam)', () => {
-    it('stage-1 tables have exactly the three CHECK constraints with the spec definitions', async () => {
+    it('stage-1 tables have exactly the four CHECK constraints with the spec definitions', async () => {
       // Act
       const rows = await testPrisma.$queryRaw<{ table: string; name: string; definition: string }[]>`
         SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
@@ -378,6 +384,11 @@ describe('CHECK constraints', () => {
       // Assert
       expect(rows).toEqual([
         { table: 'order_items', name: 'order_items_quantity_check', definition: 'CHECK ((quantity > 0))' },
+        {
+          table: 'order_items',
+          name: 'order_items_quantity_max_check',
+          definition: 'CHECK ((quantity <= 10000))',
+        },
         {
           table: 'order_items',
           name: 'order_items_unit_price_minor_check',

@@ -18,6 +18,7 @@ import {
   expectOrderNotFound,
   insertOrder,
   insertUser,
+  seedSafeIntegerBoundaryItems,
   setCreatedAtExactly,
 } from '../../../../../testing/order-helpers/index.ts';
 
@@ -167,32 +168,22 @@ describe('getOrder', () => {
   });
 
   it('a total of exactly Number.MAX_SAFE_INTEGER is returned as a number', async () => {
-    // Arrange: 441650591 × 20394401 = 9007199254740991 = 2^53 − 1 (both factors fit int4)
-    const orderId = await insertOrder({
-      userId: anna,
-      idempotencyKey: 'k',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
-      items: [{ productId: KEYBOARD.id, quantity: 441_650_591, unitPriceMinor: 20_394_401 }],
-    });
+    // Arrange: 421 lines, each within quantity 10000, summing to 2^53 − 1 (see seedSafeIntegerBoundaryItems)
+    const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 0);
+    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
 
     // Act
     const order = await getOrder(deps, { userId: anna, orderId });
 
     // Assert
     expect(order.totalMinor).toBe(Number.MAX_SAFE_INTEGER);
+    expect(order.items).toEqual(items);
   });
 
   it('a total of Number.MAX_SAFE_INTEGER + 1 is an error, not a silently rounded number', async () => {
-    // Arrange: 2^53 − 1 plus one more minor unit
-    const orderId = await insertOrder({
-      userId: anna,
-      idempotencyKey: 'k',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
-      items: [
-        { productId: KEYBOARD.id, quantity: 441_650_591, unitPriceMinor: 20_394_401 },
-        { productId: MOUSE.id, quantity: 1, unitPriceMinor: 1 },
-      ],
-    });
+    // Arrange: the same 421 lines with one more minor unit on the last line
+    const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 1);
+    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
 
     // Act
     const error = await captureRejection(getOrder(deps, { userId: anna, orderId }));

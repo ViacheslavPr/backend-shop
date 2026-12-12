@@ -3,18 +3,33 @@ import { IsoDateTime, PositiveInt4 } from '../../shared/limits/index.ts';
 import { OrderStatus } from '../order-status/index.ts';
 
 const MAX_ORDER_ITEMS = 50;
-const MAX_ITEM_QUANTITY = 10000;
+/** The most of one product an order may hold: per line, and summed over lines of one productId. */
+export const MAX_ORDER_QUANTITY = 10000;
+
+const CreateOrderLine = z.object({
+  productId: PositiveInt4,
+  quantity: z.int().min(1).max(MAX_ORDER_QUANTITY),
+});
+
+// Business logic merges lines of one product into one order_items row, so the bound applies to the sum.
+function isEachProductWithinMaxQuantity(lines: readonly z.infer<typeof CreateOrderLine>[]): boolean {
+  const totals = new Map<number, number>();
+  for (const { productId, quantity } of lines) {
+    totals.set(productId, (totals.get(productId) ?? 0) + quantity);
+  }
+  return [...totals.values()].every((total) => total <= MAX_ORDER_QUANTITY);
+}
 
 export const CreateOrderRequest = z.object({
   items: z
-    .array(
-      z.object({
-        productId: PositiveInt4,
-        quantity: z.int().min(1).max(MAX_ITEM_QUANTITY),
-      }),
-    )
+    .array(CreateOrderLine)
     .min(1)
-    .max(MAX_ORDER_ITEMS),
+    .max(MAX_ORDER_ITEMS)
+    .refine(isEachProductWithinMaxQuantity, {
+      message: `quantity summed per productId must not exceed ${String(MAX_ORDER_QUANTITY)}`,
+      // A failed line or array check already explains the rejection; one issue per cause.
+      when: (payload) => payload.issues.length === 0,
+    }),
 });
 export type CreateOrderRequest = z.infer<typeof CreateOrderRequest>;
 

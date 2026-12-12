@@ -394,6 +394,32 @@ describe('POST /orders: body validation', () => {
     expect(OrderDto.parse(bodyOf(response)).totalMinor).toBe(150000 * quantity);
   });
 
+  it('accepts 5000 + 5000 of one product (summed quantity 10000, boundary) as one merged item of 10000', async () => {
+    const response = await postOrder([
+      { productId: ticketA, quantity: 5000 },
+      { productId: ticketA, quantity: 5000 },
+    ]);
+
+    expect(response.statusCode).toBe(201);
+    const order = OrderDto.parse(bodyOf(response));
+    expect(order.items).toEqual([{ productId: ticketA, quantity: 10000, unitPriceMinor: 150000 }]);
+    expect(order.totalMinor).toBe(150000 * 10000);
+    expect(await prisma.orderItem.findMany({ select: { productId: true, quantity: true } })).toEqual([
+      { productId: ticketA, quantity: 10000 },
+    ]);
+  });
+
+  it.each([
+    { name: '5000 + 5001 of one product (sum 10001)', items: [{ quantity: 5000 }, { quantity: 5001 }] },
+    { name: '50 lines x 10000 of one product (sum 500000)', items: Array.from({ length: 50 }, () => ({ quantity: 10000 })) },
+  ])('rejects $name with 400 VALIDATION_FAILED at ["items"] and writes nothing', async ({ items }) => {
+    const response = await postOrder(items.map(({ quantity }) => ({ productId: ticketA, quantity })));
+
+    const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(issuePaths(problem)).toEqual([['items']]);
+    expect(await snapshot()).toEqual(NOTHING);
+  });
+
   it('accepts the largest productId (int4 max) as valid input and answers 422 UNKNOWN_PRODUCTS', async () => {
     const response = await postOrder([{ productId: 2147483647, quantity: 1 }]);
 

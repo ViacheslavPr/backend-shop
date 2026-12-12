@@ -14,6 +14,7 @@ export {
   OrderDto,
   OrderStatusHistoryEntryDto,
   ChangeOrderStatusRequest,
+  MAX_ORDER_QUANTITY,
 } from './orders/order/index.ts';
 export { IdempotencyKey, PageQuery, page } from './shared/pagination/index.ts';
 export { IdParam } from './shared/params/index.ts';

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ChangeOrderStatusRequest,
   CreateOrderRequest,
+  MAX_ORDER_QUANTITY,
   OrderDto,
   OrderItemDto,
   OrderStatusHistoryEntryDto,
@@ -112,6 +113,80 @@ describe('CreateOrderRequest', () => {
     const input = { items: items(50, INT4_MAX - 49, 10_000) };
 
     expect(parseOk(CreateOrderRequest, input)).toEqual(input);
+  });
+});
+
+describe('CreateOrderRequest: summed quantity per productId', () => {
+  // Business logic merges lines of one product into one order_items row, so the per-line bound alone
+  // lets 50 x 10000 of one product through as quantity 500000. The bound applies to the merged sum.
+
+  /** `count` lines of the same `productId`, each of `quantity`. */
+  function sameProduct(count: number, quantity: number, productId = 1): { productId: number; quantity: number }[] {
+    return Array.from({ length: count }, () => ({ productId, quantity }));
+  }
+
+  it('limits the sum with the exported MAX_ORDER_QUANTITY: MAX accepted, MAX + 1 rejected at ["items"]', () => {
+    const atMax = { items: [{ productId: 1, quantity: MAX_ORDER_QUANTITY - 1 }, { productId: 1, quantity: 1 }] };
+    const overMax = { items: [{ productId: 1, quantity: MAX_ORDER_QUANTITY }, { productId: 1, quantity: 1 }] };
+
+    expect(parseOk(CreateOrderRequest, atMax)).toEqual(atMax);
+    expect(issuesOf(CreateOrderRequest, overMax)).toEqual([{ code: 'custom', path: ['items'] }]);
+  });
+
+  it.each([
+    ['5000 + 5000 of one product (sum 10000, max)', [{ productId: 1, quantity: 5000 }, { productId: 1, quantity: 5000 }]],
+    ['50 lines x 200 of one product (sum 10000, max)', sameProduct(50, 200)],
+    ['10000 + 10000 of two different products', [{ productId: 1, quantity: 10_000 }, { productId: 2, quantity: 10_000 }]],
+    [
+      '10000 of product 1 next to 4999 + 5001 of product 2, lines interleaved',
+      [{ productId: 2, quantity: 4999 }, { productId: 1, quantity: 10_000 }, { productId: 2, quantity: 5001 }],
+    ],
+  ])('accepts %s unchanged (merging is business logic)', (_case, lines) => {
+    const input = { items: lines };
+
+    expect(parseOk(CreateOrderRequest, input)).toEqual(input);
+  });
+
+  it.each([
+    ['5000 + 5001 of one product (sum 10001)', [{ productId: 1, quantity: 5000 }, { productId: 1, quantity: 5001 }]],
+    ['50 lines x 201 of one product (sum 10050)', sameProduct(50, 201)],
+    ['50 lines x 10000 of one product (sum 500000)', sameProduct(50, 10_000)],
+    [
+      'product 2 at 5000 + 5001 while product 1 at 10000 is fine',
+      [{ productId: 1, quantity: 10_000 }, { productId: 2, quantity: 5000 }, { productId: 2, quantity: 5001 }],
+    ],
+    [
+      'product int4 max at 1 + 10000',
+      [{ productId: INT4_MAX, quantity: 1 }, { productId: INT4_MAX, quantity: 10_000 }],
+    ],
+  ])('rejects %s with one custom issue at ["items"]', (_case, lines) => {
+    expect(issuesOf(CreateOrderRequest, { items: lines })).toEqual([{ code: 'custom', path: ['items'] }]);
+  });
+
+  it.each([
+    [
+      'a line of 10001 next to 5000 of the same product',
+      [{ productId: 1, quantity: 10_001 }, { productId: 1, quantity: 5000 }],
+      [{ code: 'too_big', path: ['items', 0, 'quantity'] }],
+    ],
+    [
+      'a single line of 10001',
+      [{ productId: 1, quantity: 10_001 }],
+      [{ code: 'too_big', path: ['items', 0, 'quantity'] }],
+    ],
+    [
+      'an invalid productId 0 next to 6000 + 6000 of product 1',
+      [{ productId: 1, quantity: 6000 }, { productId: 1, quantity: 6000 }, { productId: 0, quantity: 1 }],
+      [{ code: 'too_small', path: ['items', 2, 'productId'] }],
+    ],
+    [
+      'a float quantity next to 6000 + 6000 of product 1',
+      [{ productId: 1, quantity: 6000 }, { productId: 1, quantity: 6000 }, { productId: 1, quantity: 1.5 }],
+      [{ code: 'invalid_type', path: ['items', 2, 'quantity'] }],
+    ],
+    ['51 lines x 200 of one product (sum 10200)', sameProduct(51, 200), [{ code: 'too_big', path: ['items'] }]],
+  ])('reports only the per-line/per-array issue for %s, no summed-quantity issue on top', (_case, lines, expected) => {
+    expect(issuesOf(CreateOrderRequest, { items: lines })).toEqual(expected);
   });
 });
 

@@ -56,6 +56,7 @@ model Order {
   @@map("orders")
 }
 
+/// CHECKs quantity > 0, quantity <= 10000 (MAX_ORDER_QUANTITY in @orders/contracts) and unit_price_minor >= 0 are hand-written in the migration SQL.
 model OrderItem {
   orderId        Int     @map("order_id")
   productId      Int     @map("product_id")

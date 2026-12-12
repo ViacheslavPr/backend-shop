@@ -3,7 +3,12 @@ import { captureRejection, testPrisma, truncateAll } from '@orders/core/testing'
 import { DomainError, getOrderById, getOrderStatusHistoryById } from '../../../../../index.ts';
 import type { Order, StatusHistoryEntry } from '../../../../../index.ts';
 import { INT4_MAX, seedProducts } from '../../../../../testing/domain-helpers/index.ts';
-import { expectOrderNotFound, insertOrder, insertUser } from '../../../../../testing/order-helpers/index.ts';
+import {
+  expectOrderNotFound,
+  insertOrder,
+  insertUser,
+  seedSafeIntegerBoundaryItems,
+} from '../../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -73,28 +78,19 @@ describe('getOrderById', () => {
   });
 
   it('a total of exactly Number.MAX_SAFE_INTEGER is returned as a number', async () => {
-    const orderId = await insertOrder({
-      userId: anna,
-      idempotencyKey: 'k',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
-      items: [{ productId: KEYBOARD.id, quantity: 441_650_591, unitPriceMinor: 20_394_401 }],
-    });
+    // 421 lines, each within quantity 10000, summing to 2^53 − 1 (see seedSafeIntegerBoundaryItems)
+    const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 0);
+    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
 
     const order = await getOrderById(deps, { orderId });
 
     expect(order.totalMinor).toBe(Number.MAX_SAFE_INTEGER);
+    expect(order.items).toEqual(items);
   });
 
   it('a total of Number.MAX_SAFE_INTEGER + 1 is a RangeError naming totalMinor, not a DomainError', async () => {
-    const orderId = await insertOrder({
-      userId: anna,
-      idempotencyKey: 'k',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
-      items: [
-        { productId: KEYBOARD.id, quantity: 441_650_591, unitPriceMinor: 20_394_401 },
-        { productId: MOUSE.id, quantity: 1, unitPriceMinor: 1 },
-      ],
-    });
+    const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 1);
+    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
 
     const error = await captureRejection(getOrderById(deps, { orderId }));
 

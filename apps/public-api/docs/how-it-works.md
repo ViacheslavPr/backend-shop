@@ -512,10 +512,14 @@ later shows up on the next request.
 | body | `items` | array of 1..50 lines |
 | body | `items[].productId` | integer 1..2147483647 |
 | body | `items[].quantity` | integer 1..10000 |
+| body | `items` (summed) | quantities of one `productId` summed over its lines: at most 10000 (`MAX_ORDER_QUANTITY`) |
 
 Checks run in order: token and user (in the hook, before body parsing), then the header, then
 the body. If both the header and the body are
 wrong, only the header issue is reported. Prices, totals and `userId` in the body are ignored.
+The summed-quantity check runs only when every line and the array size are valid, so it adds one
+`custom` issue at `["items"]` and never stacks on a per-line issue. The database repeats the bound
+on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)`.
 
 **Flow**
 
@@ -560,7 +564,7 @@ wrong, only the header issue is reported. Prices, totals and `userId` in the bod
 | 201 | - | new order created |
 | 200 | - | same key, same items (after merging): the stored order, no new rows |
 | 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token; or the token's user no longer exists |
-| 400 | `VALIDATION_FAILED` | key missing, empty, > 200, with a space or non-ASCII; items empty or > 50; quantity 0, negative, fractional or > 10000; productId 0 or > int4; no body |
+| 400 | `VALIDATION_FAILED` | key missing, empty, > 200, with a space or non-ASCII; items empty or > 50; quantity 0, negative, fractional or > 10000; quantities of one productId summing to > 10000 (one issue at `["items"]`); productId 0 or > int4; no body |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
 | 422 | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending |
 | 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
@@ -849,8 +853,6 @@ Cross-cutting:
 
 These are observations, not decisions. Nothing here has been changed.
 
-- **Merged quantity is not re-checked.** The 10000 limit applies per line. Fifty lines of the same
-  product at 10000 each pass validation and merge into one line of 500000. Pinned by a test: no.
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family (by design). Pinned by a test: yes.
 - **No readiness check.** `/health` does not touch Postgres or Redis, and `server.ts` makes no

@@ -14,6 +14,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'IdempotencyKey',
   'LoginRequest',
   'LogoutRequest',
+  'MAX_ORDER_QUANTITY',
   'OrderCreatedPayload',
   'OrderDto',
   'OrderItemDto',
@@ -39,6 +40,10 @@ describe('@orders/contracts public API', () => {
 
   it('INT4_MAX is the PostgreSQL int4 maximum, the one bound every app and core share', () => {
     expect(contracts.INT4_MAX).toBe(2147483647);
+  });
+
+  it('MAX_ORDER_QUANTITY is 10000, the most of one product an order may hold (per line and summed per productId)', () => {
+    expect(contracts.MAX_ORDER_QUANTITY).toBe(10000);
   });
 
   it('package.json exposes only ./src/index.ts and depends at runtime on zod alone', async () => {

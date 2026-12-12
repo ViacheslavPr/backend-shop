@@ -1,8 +1,10 @@
 import { expect } from 'vitest';
+import { MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { testPrisma } from '../db/truncate/index.ts';
 import { NotFoundError } from '../../index.ts';
-import { outboxRows, productRows } from '../domain-helpers/index.ts';
+import { INT4_MAX, outboxRows, productRows, seedProducts } from '../domain-helpers/index.ts';
 import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderKeys, OrderRow, OutboxRow, ProductRow } from '../types.ts';
+import type { OrderItem } from '../../modules/orders/index.ts';
 
 /** Users need some password_hash; hashing is auth's concern, not the orders tests'. */
 const FIXTURE_PASSWORD_HASH = 'fixture-password-hash';
@@ -84,4 +86,24 @@ let orderKeySequence = 0;
 export function newOrderKeys(): OrderKeys {
   orderKeySequence += 1;
   return { idempotencyKey: `fixture-key-${orderKeySequence}`, requestHash: 'fixture-request-hash' };
+}
+
+/**
+ * Seeds 421 products (ids `firstProductId` .. `firstProductId + 420`) and returns order lines for them whose
+ * snapshot total is exactly Number.MAX_SAFE_INTEGER + `extraMinor`, every line within MAX_ORDER_QUANTITY (10000):
+ *   419 × 10000 × 2147483647 = 8997956480930000
+ *   + 1 × 10000 × 924277381   =    9242773810000
+ *   + 1 × 1 × (991 + extra)   →  9007199254740991 + extra  (2^53 − 1 + extra)
+ */
+export async function seedSafeIntegerBoundaryItems(firstProductId: number, extraMinor: 0 | 1): Promise<OrderItem[]> {
+  const productIds = Array.from({ length: 421 }, (_unused, index) => firstProductId + index);
+  await seedProducts(productIds.map((id) => ({ id, name: `Bulk ${String(id)}`, priceMinor: INT4_MAX })));
+  const fullLines = productIds
+    .slice(0, 419)
+    .map((productId) => ({ productId, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: INT4_MAX }));
+  return [
+    ...fullLines,
+    { productId: firstProductId + 419, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 924_277_381 },
+    { productId: firstProductId + 420, quantity: 1, unitPriceMinor: 991 + extraMinor },
+  ];
 }
