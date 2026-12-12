@@ -45,6 +45,79 @@
 - Объекты path, query и header разворачиваются в отдельные `parameters`.
 - `z.int()` даёт границы ±2^53, а каждый `IsoDateTime` повторяет regex длиной около 300 символов. Через `override` regex убирается, если задан `format: date-time`.
 
+## Схемы
+
+### 1. Один источник: одни и те же Zod-схемы валидируют запрос и описывают документ
+```
+              @orders/contracts            core request-schemas         apps request-schemas
+              CreateOrderRequest, DTO      StrictIdParam, PageQuery     IdempotencyKeyHeader
+                      │                            │                            │
+                      └──────────────┬─────────────┴──────────────┬─────────────┘
+                                     │  тот же экземпляр          │
+                     ┌───────────────▼──────────┐   ┌─────────────▼───────────────┐
+                     │ routes/orders/index.ts   │   │ routes/operations/index.ts  │
+                     │ parseRequest(Schema, …)  │   │ { path, params: Schema, … } │
+                     │   = валидация (как было) │   │   = описание (новое)        │
+                     └──────────────────────────┘   └─────────────┬───────────────┘
+                                                                  │
+                                              buildOpenApiDocument(info, operations)
+                                                                  │
+                                                       OpenAPI 3.1 документ
+```
+
+### 2. Как строится документ (O1, `platform/http/openapi/build-document`)
+```
+ OperationSpec ─┬─ params / query / headers ── z.toJSONSchema(io:'input') ── разложить на parameters[]
+                ├─ body ───────────────────── z.toJSONSchema(io:'input') ── requestBody
+                └─ responses[status].schema ── z.toJSONSchema(io:'output') ─ responses['200'].content
+                                    │
+                  схема с .meta({id}) ──► components.schemas[id]  +  { $ref: '#/components/schemas/id' }
+                                    │
+                  чистка: убрать $schema, $id, $defs │ проверки: id → одна форма JSON,
+                                                     │ operationId уникален, {param} в пути = ключи params
+```
+
+### 3. Что видит клиент
+```
+  public-api                                   private-api
+  ┌────────────────────────────┐               ┌──────────────────────────────────┐
+  │ GET /docs         Swagger UI│               │ GET /openapi.json  ← x-api-key   │
+  │ GET /openapi.json  открыт   │               │ (UI нет: браузер не шлёт ключ)   │
+  └────────────────────────────┘               └──────────────────────────────────┘
+  apps/public-api/openapi.json  ←─ pnpm openapi:update ─→  apps/private-api/openapi.json
+                (закоммичены: любое изменение API видно в diff PR)
+```
+
+### 4. Почему документ не может соврать: проверки в тестах
+```
+                      ┌──────────── существующие ~490 тестов роутов ────────────┐
+  app.inject(...)  ──►│ роут ── onSend guard ──► статус есть в документе?        │
+                      │                          тело проходит JSON Schema       │
+                      │                          из документа (лишнее поле = ✗)? │
+                      │                          content-type совпадает?         │
+                      │                          2xx → запрос прошёл документ?   │
+                      └───────── нарушения копятся → afterEach: список пуст ─────┘
+
+  onRoute: все роуты приложения  ══  operations      (новый роут без описания = ✗)
+  @readme/openapi-parser: документ валиден OpenAPI 3.1
+  openapi.json в git  ══  сгенерированный  ══  отдаваемый /openapi.json
+  examples из .meta проходят свою схему
+```
+
+### 5. Где что лежит
+```
+packages/core/src/platform/http/
+├── types.ts                         OperationSpec, ResponseSpec, ApiDocumentInfo
+└── openapi/
+    ├── build-document/              index.ts + index.test.ts + tests/{components,guards}.test.ts
+    ├── problem-responses/           problem+json ответы по статусам и кодам
+    └── docs-routes/                 /openapi.json (+ Swagger UI по опции)
+apps/<api>/src/
+├── routes/operations/               описание операций этого API
+└── testing/openapi-guard/           attachOpenApiGuard(app, document)
+apps/<api>/openapi.json              закоммиченный документ
+```
+
 ## Зависимости (версии проверены `npm view`, ставятся только с согласия)
 | Пакет | Версия | Тип модуля | Зачем |
 |---|---|---|---|
