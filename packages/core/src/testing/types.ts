@@ -178,3 +178,10 @@ export interface Timed<T> {
   readonly result: T;
   readonly elapsedMs: number;
 }
+
+/** A promise the test settles by hand: a gate that holds an operation in flight until the test opens it. */
+export interface Deferred<T> {
+  readonly promise: Promise<T>;
+  readonly resolve: (value: T) => void;
+  readonly reject: (reason: unknown) => void;
+}

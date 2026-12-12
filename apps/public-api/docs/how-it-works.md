@@ -104,7 +104,11 @@ checks neither Postgres nor Redis and always answers `{ "status": "ok" }`.
 `packages/core/src/platform/cache/ping-cache`). Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`,
 `CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe. The connection
 a timed-out database ping leaves behind is dropped by the client's connect timeout (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s,
-`packages/core/src/platform/db/create-prisma-client`), so repeated probes against such a host never fill the pool. The
+`packages/core/src/platform/db/create-prisma-client`), so repeated probes against such a host never fill the pool.
+Concurrent probes share one check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives
+while a check is in flight awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many
+probes come in, and a flood of unauthenticated `/ready` requests against a slow database takes one pool connection per
+check, not one per request. Nothing is cached: the first probe after a check settles starts a fresh one. The
 same 3 s also bound the wait for a free pool slot: in production, when all 10 connections are busy, a plain query fails
 after 3 s instead of queueing, and the API answers 500 INTERNAL, like any other unavailable-database error today (503
 is planned as F22).

@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { testPrisma } from '../db/truncate/index.ts';
 import type { Tx } from '../../index.ts';
 import type { GateEnding, GateOrder, LockGate, OutboxRow, ProductRow } from '../types.ts';
+import { deferred } from '../deferred/index.ts';
 import { GateRollback } from '../gate-rollback/index.ts';
 import { lockGateOf, waitForLockWaiters } from '../lock-gate/index.ts';
 import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
@@ -108,15 +109,6 @@ export const PRICE_INT4_OVERFLOW = {
   constraint: undefined,
   pgMessage: `value "${INT4_MAX + 1}" is out of range for type integer`,
 } as const;
-
-/** A promise plus its resolver (Promise.withResolvers is not in the ES2023 lib of tsconfig.base). */
-function deferred<T = void>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { promise, resolve };
-}
 
 const GATE_ENDINGS: Readonly<Record<GateEnding, () => void>> = {
   commit: () => undefined,
