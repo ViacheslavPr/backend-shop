@@ -27,6 +27,7 @@ export {
   invalidateProduct,
   invalidateProductOrThrow,
   invalidateProductList,
+  invalidateProductListOrThrow,
 } from './modules/catalog/cache/catalog/index.ts';
 export { CATALOG_GENERATION_KEY, productKey, productListKey } from './modules/catalog/cache/catalog-keys/index.ts';
 

@@ -12,7 +12,8 @@ function cacheDeps(deps: AppDeps, request: FastifyRequest): CacheDeps {
 }
 
 // Invalidation runs only after the business call has returned, i.e. after the DB commit.
-// If invalidation fails (Redis down), the change stays stale in the cache for up to CATALOG_TTL_SECONDS; the plan accepts this.
+// If it fails (Redis down), the worker drops the same keys when it handles the outbox event written in that commit
+// (product.created / product.price_changed); until then the stale entry lives at most CATALOG_TTL_SECONDS.
 async function create(deps: AppDeps, request: FastifyRequest, reply: FastifyReply): Promise<ProductDto> {
   const input = parseRequest(CreateProductRequest, request.body);
   const product = await createProduct(deps, input);

@@ -49,7 +49,7 @@ describe('decodeEvent of real scenario rows', () => {
     expect(decodeEvent(inMemoryRow({ version: EVENT_VERSION })).version).toBe(EVENT_VERSION);
   });
 
-  it('decodes order.created, order.status_changed and product.price_changed written by the use cases', async () => {
+  it('decodes product.created, order.created, order.status_changed and product.price_changed written by the use cases', async () => {
     // Arrange
     const user = await registerUser(deps, { email: 'decode@example.com', name: 'Decode', password: 'password-1234' });
     const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 1000 });
@@ -66,8 +66,14 @@ describe('decodeEvent of real scenario rows', () => {
     const envelopes = rows.map(decodeEvent);
 
     // Assert
-    expect(envelopes.map((envelope) => envelope.type)).toEqual(['order.created', 'order.status_changed', 'product.price_changed']);
+    expect(envelopes.map((envelope) => envelope.type)).toEqual([
+      'product.created',
+      'order.created',
+      'order.status_changed',
+      'product.price_changed',
+    ]);
     expect(envelopes.map((envelope) => envelope.payload)).toEqual([
+      { productId: product.id },
       {
         orderId: order.id,
         userId: user.id,
@@ -152,6 +158,12 @@ describe('decodeEvent rejections', () => {
       type: 'product.price_changed',
       payload: { productId: 1, oldPriceMinor: 1, newPriceMinor: INT4_MAX + 1 },
       paths: ['payload.newPriceMinor'],
+    },
+    {
+      label: 'fractional productId for product.created',
+      type: 'product.created',
+      payload: { productId: 1.5 },
+      paths: ['payload.productId'],
     },
     {
       label: 'array payload',

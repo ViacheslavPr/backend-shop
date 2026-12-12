@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { EVENT_VERSION, EventEnvelope } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
-import { changeOrderStatus, createOrder, updateProductPrice } from '../../index.ts';
+import { changeOrderStatus, createOrder, createProduct, updateProductPrice } from '../../index.ts';
 import { UUID_PATTERN, seedProducts } from '../../testing/domain-helpers/index.ts';
 import { insertUser } from '../../testing/order-helpers/index.ts';
 
@@ -131,6 +131,25 @@ describe('outbox row → contracts EventEnvelope', () => {
       occurredAt: envelope.occurredAt,
       payload: { productId: MOUSE.id, oldPriceMinor: 199_000, newPriceMinor: 0 },
     });
+  });
+
+  it('createProduct: the product.created row parses as an EventEnvelope with exactly its data', async () => {
+    // Arrange: the seeded products took ids 1 and 2 explicitly
+    await testPrisma.$executeRaw`SELECT setval('products_id_seq', ${MOUSE.id})`;
+
+    // Act
+    const product = await createProduct(deps, { name: 'Monitor', priceMinor: 2_499_000 });
+
+    // Assert
+    const envelope = await onlyEnvelope();
+    expectParsesExactly(envelope, {
+      id: expect.stringMatching(UUID_PATTERN),
+      type: 'product.created',
+      version: EVENT_VERSION,
+      occurredAt: envelope.occurredAt,
+      payload: { productId: product.id },
+    });
+    expect(product.id).toBe(MOUSE.id + 1);
   });
 
   it('occurredAt is the ISO form of the stored occurred_at (UTC, millisecond, Z suffix)', async () => {

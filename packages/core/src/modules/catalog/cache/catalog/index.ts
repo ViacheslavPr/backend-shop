@@ -26,6 +26,10 @@ export async function invalidateProductList(deps: CacheDeps): Promise<void> {
   await invalidate(deps, [productListKey()]);
 }
 
+export async function invalidateProductListOrThrow(redis: Redis): Promise<void> {
+  await invalidateOrThrow(redis, [productListKey()]);
+}
+
 /** A product change also changes the list it appears in. */
 function productCacheKeys(productId: number): string[] {
   return [productKey(productId), productListKey()];

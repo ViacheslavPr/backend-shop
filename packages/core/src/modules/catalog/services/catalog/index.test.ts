@@ -20,7 +20,9 @@ import {
   raceBehindRowLock,
   seedProducts,
   withFailingOutboxInsert,
+  withOutboxEventTypeBlocked,
 } from '../../../../testing/domain-helpers/index.ts';
+import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -119,7 +121,7 @@ describe('getProduct', () => {
 });
 
 describe('createProduct', () => {
-  it('inserts the product and returns exactly the stored row; writes no event', async () => {
+  it('inserts the product and returns exactly the stored row', async () => {
     // Act
     const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
 
@@ -129,10 +131,56 @@ describe('createProduct', () => {
       { id: 1, name: 'Keyboard', priceMinor: 7_990, createdAt: expect.any(Date), updatedAt: expect.any(Date) },
     ]);
     expect(product).toEqual(rows[0]);
+  });
+
+  it('writes exactly one pending product.created event {productId} for the new product', async () => {
+    // Act
+    const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
+
+    // Assert
+    expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: product.id })]);
+  });
+
+  it('writes the product and its event in one transaction: another connection sees neither before the commit', async () => {
+    // Arrange: the product.created INSERT waits on a gate while its transaction is still open
+    const { seenWhileOpen, created } = await withOutboxEventTypeBlocked('product.created', async (gate) => {
+      const creating = createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
+      const settled = Promise.allSettled([creating]);
+      await waitForLockWaiters(gate, 1, [creating]);
+
+      // Act: read from another connection after the product INSERT, before the commit
+      const seen = { products: await productRows(), events: await outboxRows() };
+      return { seenWhileOpen: seen, created: settled };
+    });
+    const [outcome] = await created;
+
+    // Assert
+    expect(seenWhileOpen).toEqual({ products: [], events: [] });
+    const rows = await productRows();
+    expect(rows).toEqual([
+      { id: 1, name: 'Keyboard', priceMinor: 7_990, createdAt: expect.any(Date), updatedAt: expect.any(Date) },
+    ]);
+    expect(outcome).toEqual({ status: 'fulfilled', value: rows[0] });
+    expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: 1 })]);
+  });
+
+  it('outbox INSERT failure rolls back the product (atomicity): no product, no event', async () => {
+    // Arrange
+    await seedProducts([LAPTOP, MOUSE]);
+    await testPrisma.$executeRaw`SELECT setval('products_id_seq', 2)`;
+
+    await withFailingOutboxInsert(async () => {
+      // Act
+      const error = await captureRejection(createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 }));
+
+      // Assert
+      expect(toDbErrorInfo(error)).toEqual(OUTBOX_TRIGGER_FAILURE);
+    });
+    expect(await productRows()).toEqual([seeded(LAPTOP), seeded(MOUSE)]);
     expect(await outboxRows()).toEqual([]);
   });
 
-  it('leaves existing products untouched', async () => {
+  it('leaves existing products untouched; the event names only the new product', async () => {
     // Arrange
     await seedProducts([LAPTOP, MOUSE]);
     await testPrisma.$executeRaw`SELECT setval('products_id_seq', 2)`;
@@ -143,6 +191,7 @@ describe('createProduct', () => {
     // Assert
     expect(await productRows()).toEqual([seeded(LAPTOP), seeded(MOUSE), product]);
     expect(product).toMatchObject({ id: 3, name: 'Keyboard', priceMinor: 7_990 });
+    expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: 3 })]);
   });
 
   it.each([
@@ -161,6 +210,7 @@ describe('createProduct', () => {
       updatedAt: expect.any(Date),
     });
     expect(await productRows()).toEqual([product]);
+    expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: 1 })]);
   });
 
   it('price -1 (first invalid) is rejected by products_price_minor_check; nothing is stored', async () => {

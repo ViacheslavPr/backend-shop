@@ -35,6 +35,7 @@ export {
   OrderCreatedPayload,
   OrderStatusChangedPayload,
   ProductPriceChangedPayload,
+  ProductCreatedPayload,
   EVENT_TYPES,
   EVENT_VERSION,
   eventPayloadSchemas,

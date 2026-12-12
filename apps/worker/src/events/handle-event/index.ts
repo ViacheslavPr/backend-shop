@@ -1,4 +1,4 @@
-import { invalidateProductOrThrow } from '@orders/core';
+import { invalidateProductListOrThrow, invalidateProductOrThrow } from '@orders/core';
 import type { EventEnvelope, EventType } from '@orders/contracts';
 import type { EventByType, Handlers, WorkerDeps } from '../../types.ts';
 
@@ -7,6 +7,10 @@ import type { EventByType, Handlers, WorkerDeps } from '../../types.ts';
 const handlers = {
   'product.price_changed': async ({ redis }, event) => {
     await invalidateProductOrThrow(redis, event.payload.productId);
+  },
+  // A new product changes only the list: a missing product is never cached, so there is no product key to drop.
+  'product.created': async ({ redis }) => {
+    await invalidateProductListOrThrow(redis);
   },
   'order.created': async ({ logger }, event) => {
     const { orderId, userId, totalMinor, items } = event.payload;

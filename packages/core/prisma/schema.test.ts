@@ -1121,6 +1121,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'invalidate',
       'invalidateProduct',
       'invalidateProductList',
+      'invalidateProductListOrThrow',
       'invalidateProductOrThrow',
       'isForeignKeyViolation',
       'issueRefreshToken',

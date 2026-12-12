@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { EVENT_VERSION, INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
+import { EVENT_TYPES, EVENT_VERSION, INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { OrderStatus } from '../src/index.ts';
 import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
@@ -20,9 +20,6 @@ import type { ColumnRow } from '../src/testing/types.ts';
 // orders.idempotency_key/request_hash + UNIQUE (user_id, idempotency_key), and the
 // `@orders/core/testing` export. Stage-1 tables are covered in schema.test.ts.
 // ---------------------------------------------------------------------------
-
-/** The three event types allowed by outbox_events_type_check (spec §5, verbatim). */
-const EVENT_TYPES = ['order.created', 'order.status_changed', 'product.price_changed'] as const;
 
 /** gen_random_uuid() produces RFC 4122 version 4 UUIDs (lowercase as returned by PostgreSQL). */
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -304,10 +301,22 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
         table: 'outbox_events',
         name: 'outbox_events_type_check',
         definition:
-          "CHECK ((type = ANY (ARRAY['order.created'::text, 'order.status_changed'::text, 'product.price_changed'::text])))",
+          "CHECK ((type = ANY (ARRAY['order.created'::text, 'order.status_changed'::text, 'product.price_changed'::text, 'product.created'::text])))",
       },
       { table: 'outbox_events', name: 'outbox_events_version_check', definition: 'CHECK ((version >= 1))' },
     ]);
+  });
+
+  it('outbox_events_type_check is validated: the NOT VALID add was followed by VALIDATE CONSTRAINT', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<{ name: string; isValidated: boolean }[]>`
+      SELECT c.conname::text AS name, c.convalidated AS "isValidated"
+      FROM pg_constraint c
+      JOIN pg_namespace n ON n.oid = c.connamespace
+      WHERE n.nspname = 'public' AND c.contype = 'c' AND c.conname = 'outbox_events_type_check'`;
+
+    // Assert
+    expect(rows).toEqual([{ name: 'outbox_events_type_check', isValidated: true }]);
   });
 
   it('indexes: partial unprocessed index on outbox, UNIQUE token_hash, (user_id) and (family_id) on refresh_tokens', async () => {
@@ -421,7 +430,7 @@ describe('outbox_events: CHECK constraints', () => {
     expect(await readEvents()).toEqual([event({ type })]);
   });
 
-  it.each(['order.cancelled', 'ORDER.CREATED', 'order.created ', 'order_created', ''])(
+  it.each(['order.cancelled', 'ORDER.CREATED', 'order.created ', 'order_created', 'product.deleted', 'product.created ', ''])(
     'rejects type %j with outbox_events_type_check; table stays empty',
     async (type) => {
       // Act

@@ -9,7 +9,7 @@ import type { LogLine } from '@orders/core/testing';
 import { decodeEvent } from '../decode-event/index.ts';
 import { handleEvent } from './index.ts';
 import { buildTestWorker } from '../../testing/build-test-worker/index.ts';
-import { claimAll } from '../../testing/claimed-events/index.ts';
+import { claimOfType } from '../../testing/claimed-events/index.ts';
 import { flushRedis } from '../../testing/redis/index.ts';
 import { LEVEL_INFO } from '@orders/core/testing';
 import { EVENT_VERSION } from '@orders/contracts';
@@ -30,6 +30,10 @@ function priceChanged(productId: number): EventEnvelope {
     occurredAt: OCCURRED_AT,
     payload: { productId, oldPriceMinor: 100, newPriceMinor: 200 },
   };
+}
+
+function productCreated(productId: number): EventEnvelope {
+  return { id: EVENT_ID, type: 'product.created', version: EVENT_VERSION, occurredAt: OCCURRED_AT, payload: { productId } };
 }
 
 // Log lines without the volatile fields.
@@ -143,11 +147,7 @@ describe('handleEvent notifications', () => {
       idempotencyKey: '22222222-2222-4222-8222-222222222222',
       items: [{ productId: product.id, quantity: 3 }],
     });
-    const [row] = await claimAll();
-    if (row === undefined) {
-      throw new Error('expected the order.created row');
-    }
-    return { envelope: decodeEvent(row), orderId: order.id, userId: user.id };
+    return { envelope: decodeEvent(await claimOfType('order.created')), orderId: order.id, userId: user.id };
   }
 
   it('logs order.created with exactly the notification fields', async () => {
@@ -186,10 +186,7 @@ describe('handleEvent notifications', () => {
         { productId: second.id, quantity: 1 },
       ],
     });
-    const [row] = await claimAll();
-    if (row === undefined) {
-      throw new Error('expected the order.created row');
-    }
+    const row = await claimOfType('order.created');
 
     // Act
     await handleEvent(worker.deps, decodeEvent(row));
@@ -202,12 +199,7 @@ describe('handleEvent notifications', () => {
     // Arrange
     const { orderId, userId } = await createdEvent();
     await changeOrderStatus(businessDeps, { orderId, toStatus: 'CONFIRMED' });
-    const rows = await claimAll();
-    const changedRow = rows[1];
-    if (changedRow === undefined) {
-      throw new Error('expected the order.status_changed row');
-    }
-    const envelope = decodeEvent(changedRow);
+    const envelope = decodeEvent(await claimOfType('order.status_changed'));
 
     // Act
     await handleEvent(worker.deps, envelope);
@@ -232,10 +224,7 @@ describe('handleEvent notifications', () => {
     // Arrange
     const { envelope, orderId } = await createdEvent();
     await changeOrderStatus(businessDeps, { orderId, toStatus: 'CONFIRMED' });
-    const [, changedRow] = await claimAll();
-    if (changedRow === undefined) {
-      throw new Error('expected the order.status_changed row');
-    }
+    const changedRow = await claimOfType('order.status_changed');
 
     // Act
     await handleEvent(worker.deps, envelope);
@@ -285,15 +274,92 @@ describe('handleEvent with a real price change', () => {
     const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     await updateProductPrice(businessDeps, { productId: product.id, priceMinor: 1200 });
     await worker.redis.set(productKey(product.id), 'stale');
-    const [row] = await claimAll();
-    if (row === undefined) {
-      throw new Error('expected the product.price_changed row');
-    }
+    const row = await claimOfType('product.price_changed');
 
     // Act
     await handleEvent(worker.deps, decodeEvent(row));
 
     // Assert
     expect(await worker.redis.get(productKey(product.id))).toBeNull();
+  });
+});
+
+describe('handleEvent product.created', () => {
+  async function seedCache(): Promise<void> {
+    await worker.redis.set(productListKey(), 'list');
+    await worker.redis.set(productKey(7), 'product-7');
+    await worker.redis.set(productKey(8), 'product-8');
+    await worker.redis.set(CATALOG_GENERATION_KEY, 'generation-before');
+  }
+
+  it('deletes only the list key, keeps every product key and renews the generation token', async () => {
+    // Arrange
+    await seedCache();
+
+    // Act
+    await handleEvent(worker.deps, productCreated(7));
+
+    // Assert
+    expect(await worker.redis.get(productListKey())).toBeNull();
+    expect(await worker.redis.mget(productKey(7), productKey(8))).toEqual(['product-7', 'product-8']);
+    const generation = await worker.redis.get(CATALOG_GENERATION_KEY);
+    expect(generation).not.toBeNull();
+    expect(generation).not.toBe('generation-before');
+  });
+
+  it('is idempotent: handling the same event again drops a re-cached list and renews the generation again', async () => {
+    // Arrange
+    await seedCache();
+    await handleEvent(worker.deps, productCreated(7));
+    await worker.redis.set(productListKey(), 'list-again');
+    const firstGeneration = await worker.redis.get(CATALOG_GENERATION_KEY);
+
+    // Act
+    await handleEvent(worker.deps, productCreated(7));
+
+    // Assert
+    expect(await worker.redis.get(productListKey())).toBeNull();
+    expect(await worker.redis.mget(productKey(7), productKey(8))).toEqual(['product-7', 'product-8']);
+    expect(await worker.redis.get(CATALOG_GENERATION_KEY)).not.toBe(firstGeneration);
+  });
+
+  it('writes no log line at all', async () => {
+    // Act
+    await handleEvent(worker.deps, productCreated(7));
+
+    // Assert
+    expect(worker.logLines()).toEqual([]);
+  });
+
+  it('rejects with the ioredis error when Redis is unavailable and leaves the cache untouched', async () => {
+    // Arrange
+    await seedCache();
+    const down = buildTestWorker({ redisUrl: `redis://127.0.0.1:${await freePort()}/15` });
+
+    try {
+      // Act
+      const error = await rejectionOf(handleEvent(down.deps, productCreated(7)));
+
+      // Assert
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toHaveProperty('message', "Stream isn't writeable and enableOfflineQueue options is false");
+      expect(await worker.redis.mget(productListKey(), CATALOG_GENERATION_KEY)).toEqual(['list', 'generation-before']);
+    } finally {
+      await down.close();
+    }
+  });
+
+  it('invalidates the list for the event written by a real createProduct', async () => {
+    // Arrange
+    await worker.redis.set(productListKey(), 'stale-list');
+    const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    const envelope = decodeEvent(await claimOfType('product.created'));
+
+    // Act
+    await handleEvent(worker.deps, envelope);
+
+    // Assert
+    expect(envelope.payload).toEqual({ productId: product.id });
+    expect(await worker.redis.get(productListKey())).toBeNull();
   });
 });

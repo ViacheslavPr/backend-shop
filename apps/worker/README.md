@@ -4,7 +4,8 @@
 
 - `order.created` — пишет лог-уведомление о заказе.
 - `order.status_changed` — пишет лог-уведомление о смене статуса.
-- `product.price_changed` — сбрасывает кеш каталога в Redis.
+- `product.price_changed` — сбрасывает кеш товара и списка товаров в Redis.
+- `product.created` — сбрасывает кеш списка товаров в Redis (страховка, если private-api не достучался до Redis после `POST /products`).
 
 События берутся пачками (`FOR UPDATE SKIP LOCKED`), поэтому можно запускать несколько worker'ов. Доставка at-least-once:
 после сбоя событие обработается повторно. Неудачная попытка увеличивает `attempts` и пишет `last_error`; когда
