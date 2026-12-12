@@ -5,6 +5,7 @@ import { createRedisClient } from '../../../index.ts';
 import { testRedisUrl } from '../../../testing/redis/index.ts';
 import { recordingLog, redisTracker, waitReady } from '../../../testing/redis/redis/index.ts';
 import { rejectionOf } from '../../../testing/rejection-of/index.ts';
+import { REDIS_COMMAND_TIMEOUT_MS, REDIS_CONNECT_TIMEOUT_MS, REDIS_RECONNECT_MAX_DELAY_MS, REDIS_RECONNECT_STEP_MS } from './index.ts';
 
 const clients = redisTracker();
 const { track } = clients;
@@ -29,17 +30,17 @@ describe('createRedisClient options', () => {
     expect(redis.options).toMatchObject({
       enableOfflineQueue: false,
       maxRetriesPerRequest: 0,
-      commandTimeout: 200,
-      connectTimeout: 1000,
+      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
+      connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
     });
   });
 
   it.each([
-    { attempt: 1, delay: 200 },
-    { attempt: 5, delay: 1000 },
-    { attempt: 10, delay: 2000 },
-    { attempt: 11, delay: 2000 },
-    { attempt: 100, delay: 2000 },
+    { attempt: 1, delay: REDIS_RECONNECT_STEP_MS },
+    { attempt: 5, delay: 5 * REDIS_RECONNECT_STEP_MS },
+    { attempt: 10, delay: REDIS_RECONNECT_MAX_DELAY_MS },
+    { attempt: 11, delay: REDIS_RECONNECT_MAX_DELAY_MS },
+    { attempt: 100, delay: REDIS_RECONNECT_MAX_DELAY_MS },
   ])('retries after $delay ms on attempt $attempt (linear, capped at 2000)', ({ attempt, delay }) => {
     // Arrange
     const redis = track(createRedisClient(testRedisUrl, recordingLog()));

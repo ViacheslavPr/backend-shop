@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SECONDS_PER_HOUR, TEST_RACE_MS, testPrisma, truncateAll } from '@orders/core/testing';
+import { SECONDS_PER_HOUR, TEST_RACE_MS, fixedUuid, testPrisma, truncateAll } from '@orders/core/testing';
 import { CLEANUP_BATCH_SIZE, deleteProcessedBatch } from './index.ts';
 import { MAX_OUTBOX_RETENTION_HOURS } from '../../../config/index.ts';
 import { countOutbox, insertProcessedEvents, insertRawEvent, readOutbox, setProcessedAgo } from '../../../testing/outbox-rows/index.ts';
@@ -10,12 +10,8 @@ const MAX_RETENTION_SECONDS = MAX_OUTBOX_RETENTION_HOURS * SECONDS_PER_HOUR;
 
 const T1 = new Date('2025-01-01T10:00:00.000Z');
 
-function eventId(n: number): string {
-  return `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-}
-
 async function seed(n: number, attempts = 0): Promise<string> {
-  const row = await insertRawEvent({ id: eventId(n), type: 'order.created', payload: { n }, occurredAt: T1, attempts });
+  const row = await insertRawEvent({ id: fixedUuid(n), type: 'order.created', payload: { n }, occurredAt: T1, attempts });
   return row.id;
 }
 

@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
 import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
-import { truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, truncateAll } from '@orders/core/testing';
 import { registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { expectProblem } from '@orders/core/testing';
@@ -71,8 +71,8 @@ beforeEach(async () => {
   await testApp.flushRedis();
   rawLines.length = 0;
   keySeq = 0;
-  user = await registerUser(app, prisma, 'anna@example.com');
-  other = await registerUser(app, prisma, 'boris@example.com');
+  user = await registerUser(app, prisma, ANNA.email);
+  other = await registerUser(app, prisma, BORIS.email);
   ticket = (await prisma.product.create({ data: { name: 'Ticket', priceMinor: 1000 } })).id;
 });
 

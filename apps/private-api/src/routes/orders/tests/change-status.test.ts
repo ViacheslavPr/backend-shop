@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { API_KEY_HEADER, INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
-import { issuePaths, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, issuePaths, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -98,8 +98,8 @@ beforeEach(async () => {
   await truncateAll();
   await testApp.flushRedis();
   keySeq = 0;
-  anna = (await prisma.user.create({ data: { email: 'anna@example.com', name: 'Anna', passwordHash: 'fixture' } })).id;
-  boris = (await prisma.user.create({ data: { email: 'boris@example.com', name: 'Boris', passwordHash: 'fixture' } })).id;
+  anna = (await prisma.user.create({ data: { email: ANNA.email, name: ANNA.name, passwordHash: 'fixture' } })).id;
+  boris = (await prisma.user.create({ data: { email: BORIS.email, name: BORIS.name, passwordHash: 'fixture' } })).id;
   ticket = (await prisma.product.create({ data: { name: 'Ticket', priceMinor: 1500 } })).id;
 });
 

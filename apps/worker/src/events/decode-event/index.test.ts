@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import type { Prisma } from '@orders/core';
 import { EVENT_VERSION, EventEnvelope, INT4_MAX } from '@orders/contracts';
-import { testPrisma, truncateAll } from '@orders/core/testing';
+import { ANNA, testPrisma, truncateAll } from '@orders/core/testing';
 import { InvalidEventError, decodeEvent } from './index.ts';
 import type { OutboxRow } from '../../types.ts';
 import { claimAll } from '../../testing/claimed-events/index.ts';
@@ -51,7 +51,7 @@ describe('decodeEvent of real scenario rows', () => {
 
   it('decodes product.created, order.created, order.status_changed and product.price_changed written by the use cases', async () => {
     // Arrange
-    const user = await registerUser(deps, { email: 'decode@example.com', name: 'Decode', password: 'password-1234' });
+    const user = await registerUser(deps, { email: 'decode@example.com', name: 'Decode', password: ANNA.password });
     const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 1000 });
     const { order } = await createOrder(deps, {
       userId: user.id,

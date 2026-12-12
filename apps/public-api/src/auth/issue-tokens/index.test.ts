@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { InvalidCredentialsError, REFRESH_TOKEN_TTL_MS } from '@orders/core';
 import { INT4_MAX, TOKEN_TYPE_BEARER, TokenResponse } from '@orders/contracts';
 import { Prisma } from '@orders/core';
-import { rejectionOf, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { ANNA, rejectionOf, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../access-token/index.ts';
 import { issueTokens } from './index.ts';
 import type { AppDeps } from '../../app.ts';
@@ -19,7 +19,7 @@ const deps: AppDeps = {
 
 async function createUser(): Promise<number> {
   const user = await testApp.prisma.user.create({
-    data: { email: 'anna@example.com', name: 'Anna', passwordHash: 'not-a-real-hash' },
+    data: { email: ANNA.email, name: ANNA.name, passwordHash: 'not-a-real-hash' },
     select: { id: true },
   });
   return user.id;

@@ -10,8 +10,9 @@ import {
   withOutboxEventTypeBlocked,
 } from '../../../../../testing/domain-helpers/index.ts';
 import { waitForLockWaiters } from '../../../../../testing/lock-gate/index.ts';
-import { insertUser, itemRows } from '../../../../../testing/order-helpers/index.ts';
+import { IDEMPOTENCY_KEY, insertUser, itemRows } from '../../../../../testing/order-helpers/index.ts';
 import { TEST_RACE_MS } from '../../../../../testing/timeouts/index.ts';
+import { ANNA } from '../../../../../testing/users/index.ts';
 
 // ---------------------------------------------------------------------------
 // FW6: updateProductPrice serializes price changes with a row lock that must not conflict with the
@@ -36,7 +37,7 @@ describe('updateProductPrice ↔ createOrder on the same product', () => {
   it('createOrder completes at the committed price while a price change of that product holds its lock', async () => {
     // Arrange
     await seedProducts([KEYBOARD]);
-    const anna = await insertUser('anna@example.com', 'Anna');
+    const anna = await insertUser(ANNA.email, 'Anna');
 
     // Act: the price change locks and updates the product, then stays open (its outbox insert is held);
     // meanwhile an order for the same product is placed.
@@ -46,7 +47,7 @@ describe('updateProductPrice ↔ createOrder on the same product', () => {
       await waitForLockWaiters(gate, 1, [changing]);
       const placing = createOrder(deps, {
         userId: anna,
-        idempotencyKey: 'key-1',
+        idempotencyKey: IDEMPOTENCY_KEY,
         items: [{ productId: KEYBOARD.id, quantity: 2 }],
       });
       const outcome = await settlesWithin(placing, TEST_RACE_MS);

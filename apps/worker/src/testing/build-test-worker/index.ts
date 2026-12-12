@@ -2,19 +2,22 @@ import { createRedisClient } from '@orders/core';
 import { testRedisUrl } from '@orders/core/testing';
 import { createPrismaClient } from '@orders/core';
 import type { PrismaClient } from '@orders/core';
-import { TEST_WAIT_MS, testDatabaseUrl } from '@orders/core/testing';
+import { TEST_POLL_MS, TEST_WAIT_MS, testDatabaseUrl } from '@orders/core/testing';
 import { createLogSink } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import type { Logger } from '@orders/core';
-import { DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS, DEFAULT_OUTBOX_RETENTION_HOURS } from '../../config/index.ts';
+import { DEFAULT_BATCH_SIZE, DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS, DEFAULT_OUTBOX_RETENTION_HOURS } from '../../config/index.ts';
 import type { WorkerSettings } from '../../types.ts';
+
+/** Below DEFAULT_MAX_ATTEMPTS, so a test that exhausts an event's attempts takes fewer rounds. */
+export const TEST_MAX_ATTEMPTS = 5;
 
 // Cleanup keeps the production interval, so it never runs inside a test that does not ask for it.
 const DEFAULT_SETTINGS: WorkerSettings = {
-  pollIntervalMs: 20,
-  batchSize: 50,
-  maxAttempts: 5,
+  pollIntervalMs: TEST_POLL_MS,
+  batchSize: DEFAULT_BATCH_SIZE,
+  maxAttempts: TEST_MAX_ATTEMPTS,
   outboxRetentionHours: DEFAULT_OUTBOX_RETENTION_HOURS,
   outboxCleanupIntervalMs: DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
 };

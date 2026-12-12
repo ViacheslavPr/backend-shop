@@ -14,6 +14,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'Email',
   'EventEnvelope',
   'INT4_MAX',
+  'INT4_MIN',
   'IdParam',
   'IdempotencyKey',
   'LoginRequest',
@@ -56,6 +57,7 @@ describe('@orders/contracts public API', () => {
 
   it('INT4_MAX is the PostgreSQL int4 maximum, the one bound every app and core share', () => {
     expect(contracts.INT4_MAX).toBe(2147483647);
+    expect(contracts.INT4_MIN).toBe(-2147483648);
   });
 
   it('MAX_ORDER_QUANTITY is 10000, the most of one product an order may hold (per line and summed per productId)', () => {

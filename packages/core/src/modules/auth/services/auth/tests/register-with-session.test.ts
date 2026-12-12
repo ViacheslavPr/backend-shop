@@ -11,6 +11,7 @@ import {
   verifyCredentials,
 } from '../../../../../index.ts';
 import { raceBehindUncommittedUser, rejectionReason } from '../../../../../testing/domain-helpers/index.ts';
+import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -21,9 +22,6 @@ beforeEach(async () => {
 afterAll(async () => {
   await testPrisma.$disconnect();
 });
-
-const ANNA = { email: 'anna@example.com', name: 'Anna', password: 'anna-secret-password-1' } as const;
-const BORIS = { email: 'boris@example.com', name: 'Boris', password: 'boris-secret-password-2' } as const;
 
 const T0 = new Date('2026-03-01T12:00:00.000Z');
 const T0_EXPIRES_AT = new Date(T0.getTime() + REFRESH_TOKEN_TTL_MS);

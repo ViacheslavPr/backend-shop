@@ -2,13 +2,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS } from '@orders/core';
 import { MAX_USER_NAME_LENGTH, TOKEN_TYPE_BEARER, ProblemDetails, TokenResponse } from '@orders/contracts';
-import { expectedSha256Hex, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, expectedSha256Hex, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../../auth/access-token/index.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
+import { TEST_PASSWORD } from '../../testing/auth/index.ts';
 
-const PASSWORD = 'correct horse battery';
-const EMAIL = 'anna@example.com';
+const EMAIL = ANNA.email;
 const REJECTED_PASSWORD = 'secret-1234';
 const FAMILY_EXPIRES_AT = new Date(TEST_NOW.getTime() + REFRESH_TOKEN_TTL_MS);
 
@@ -22,13 +22,13 @@ interface Credentials {
   readonly password: string;
 }
 
-const ANNA: Credentials = { email: EMAIL, name: 'Anna', password: PASSWORD };
+const ANNA_CREDENTIALS: Credentials = { email: EMAIL, name: ANNA.name, password: TEST_PASSWORD };
 
 async function postJson(url: string, payload: unknown): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'POST', url, payload: JSON.stringify(payload), headers: { 'content-type': 'application/json' } });
 }
 
-async function register(credentials: Credentials = ANNA): Promise<LightMyRequestResponse> {
+async function register(credentials: Credentials = ANNA_CREDENTIALS): Promise<LightMyRequestResponse> {
   return postJson('/auth/register', credentials);
 }
 
@@ -110,7 +110,7 @@ afterAll(async () => {
 
 describe('POST /auth/register', () => {
   it('answers 201 with a TokenResponse whose access token belongs to the new user', async () => {
-    const response = await register({ email: '  Anna@Example.COM ', name: 'Anna', password: PASSWORD });
+    const response = await register({ email: '  Anna@Example.COM ', name: ANNA.name, password: TEST_PASSWORD });
 
     expect(response.statusCode).toBe(201);
     const tokens = TokenResponse.parse(bodyOf(response));
@@ -122,7 +122,7 @@ describe('POST /auth/register', () => {
     const [user] = users;
     expect(user?.email).toBe(EMAIL);
     expect(user?.name).toBe('Anna');
-    expect(user?.passwordHash).not.toBe(PASSWORD);
+    expect(user?.passwordHash).not.toBe(TEST_PASSWORD);
     expect(user?.passwordHash.startsWith('$argon2id$')).toBe(true);
     await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user?.id);
   });
@@ -148,7 +148,7 @@ describe('POST /auth/register', () => {
   });
 
   it('stores the name trimmed', async () => {
-    await register({ ...ANNA, name: '  Anna  ' });
+    await register({ ...ANNA_CREDENTIALS, name: '  Anna  ' });
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { name: true } });
     expect(user.name).toBe('Anna');
@@ -158,26 +158,26 @@ describe('POST /auth/register', () => {
     { length: 12, label: 'minimum password length (12)' },
     { length: 128, label: 'maximum password length (128)' },
   ])('accepts the $label', async ({ length }) => {
-    const response = await register({ ...ANNA, password: 'p'.repeat(length) });
+    const response = await register({ ...ANNA_CREDENTIALS, password: 'p'.repeat(length) });
 
     expect(response.statusCode).toBe(201);
     expect((await counts()).users).toBe(1);
   });
 
   it('accepts a name of 200 characters', async () => {
-    const response = await register({ ...ANNA, name: 'n'.repeat(MAX_USER_NAME_LENGTH) });
+    const response = await register({ ...ANNA_CREDENTIALS, name: 'n'.repeat(MAX_USER_NAME_LENGTH) });
 
     expect(response.statusCode).toBe(201);
     expect((await counts()).users).toBe(1);
   });
 
   it.each([
-    { name: 'password of 11 characters', body: { ...ANNA, password: 'p'.repeat(11) }, path: 'password' },
-    { name: 'password of 129 characters', body: { ...ANNA, password: 'p'.repeat(129) }, path: 'password' },
-    { name: 'whitespace-only name', body: { ...ANNA, name: '   ' }, path: 'name' },
-    { name: 'name of 201 characters', body: { ...ANNA, name: 'n'.repeat(MAX_USER_NAME_LENGTH + 1) }, path: 'name' },
-    { name: 'invalid email', body: { ...ANNA, email: 'not-an-email' }, path: 'email' },
-    { name: 'missing password', body: { email: EMAIL, name: 'Anna' }, path: 'password' },
+    { name: 'password of 11 characters', body: { ...ANNA_CREDENTIALS, password: 'p'.repeat(11) }, path: 'password' },
+    { name: 'password of 129 characters', body: { ...ANNA_CREDENTIALS, password: 'p'.repeat(129) }, path: 'password' },
+    { name: 'whitespace-only name', body: { ...ANNA_CREDENTIALS, name: '   ' }, path: 'name' },
+    { name: 'name of 201 characters', body: { ...ANNA_CREDENTIALS, name: 'n'.repeat(MAX_USER_NAME_LENGTH + 1) }, path: 'name' },
+    { name: 'invalid email', body: { ...ANNA_CREDENTIALS, email: 'not-an-email' }, path: 'email' },
+    { name: 'missing password', body: { email: EMAIL, name: ANNA.name }, path: 'password' },
   ])('rejects $name with 400 VALIDATION_FAILED and creates nothing', async ({ body, path }) => {
     const response = await postJson('/auth/register', body);
 
@@ -197,7 +197,7 @@ describe('POST /auth/register', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/auth/register',
-      payload: JSON.stringify(ANNA),
+      payload: JSON.stringify(ANNA_CREDENTIALS),
       headers: { 'content-type': 'text/plain' },
     });
 
@@ -208,16 +208,16 @@ describe('POST /auth/register', () => {
   it('answers 409 EMAIL_TAKEN for the same email in another case and keeps one user', async () => {
     await registerAnna();
 
-    const response = await register({ ...ANNA, email: 'ANNA@EXAMPLE.COM', name: 'Other' });
+    const response = await register({ ...ANNA_CREDENTIALS, email: 'ANNA@EXAMPLE.COM', name: 'Other' });
 
     expectProblem(response, 409, 'EMAIL_TAKEN');
     const users = await prisma.user.findMany({ select: { email: true, name: true } });
-    expect(users).toEqual([{ email: EMAIL, name: 'Anna' }]);
+    expect(users).toEqual([{ email: EMAIL, name: ANNA.name }]);
     expect((await counts()).refreshTokens).toBe(1);
   });
 
   it('answers [201, 409] for two concurrent registrations of one email and keeps one user', async () => {
-    const responses = await Promise.all([register(), register({ ...ANNA, email: 'ANNA@example.com' })]);
+    const responses = await Promise.all([register(), register({ ...ANNA_CREDENTIALS, email: 'ANNA@example.com' })]);
 
     expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409]);
     const conflict = responses.find((response) => response.statusCode === 409);
@@ -260,7 +260,7 @@ describe('POST /auth/register: user and refresh token are written together', () 
     const tokens = TokenResponse.parse(bodyOf(response));
     expect(tokens.refreshExpiresAt).toBe(FAMILY_EXPIRES_AT.toISOString());
     const users = await prisma.user.findMany({ select: { id: true, email: true, name: true } });
-    expect(users).toEqual([{ id: expect.any(Number), email: EMAIL, name: 'Anna' }]);
+    expect(users).toEqual([{ id: expect.any(Number), email: EMAIL, name: ANNA.name }]);
     const [user] = users;
     expect(await prisma.refreshToken.findMany({ select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true } })).toEqual([
       { userId: user?.id, tokenHash: expectedSha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
@@ -276,7 +276,7 @@ describe('POST /auth/register: user and refresh token are written together', () 
     tokensOf(await register());
 
     // Act
-    const response = await login(EMAIL, PASSWORD);
+    const response = await login(EMAIL, TEST_PASSWORD);
 
     // Assert
     expect(response.statusCode).toBe(200);
@@ -291,7 +291,7 @@ describe('POST /auth/register: user and refresh token are written together', () 
     currentNow = UNSTORABLE_NOW;
 
     // Act
-    const response = await register({ email: 'boris@example.com', name: 'Boris', password: PASSWORD });
+    const response = await register({ email: BORIS.email, name: BORIS.name, password: TEST_PASSWORD });
 
     // Assert
     expectProblem(response, 500, 'INTERNAL');
@@ -312,7 +312,7 @@ describe('auth routes: password length is counted after NFC normalisation', () =
     { registered: 'NFC (12 units)', registerWith: `${'p'.repeat(11)}${ACUTE_NFC}`, login: 'NFD (13 units)', loginWith: `${'p'.repeat(11)}${ACUTE_NFD}` },
   ])('registers with the $registered spelling and logs in with the $login spelling', async ({ registerWith, loginWith }) => {
     // Arrange
-    const registered = await register({ ...ANNA, password: registerWith });
+    const registered = await register({ ...ANNA_CREDENTIALS, password: registerWith });
     expect(registered.statusCode).toBe(201);
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
 
@@ -330,7 +330,7 @@ describe('auth routes: password length is counted after NFC normalisation', () =
     { name: '11 units in NFC (12 as sent, NFD)', password: `${'p'.repeat(10)}${ACUTE_NFD}` },
     { name: '129 units in NFC (130 as sent, NFD)', password: `${'p'.repeat(128)}${ACUTE_NFD}` },
   ])('rejects registration with a password of $name with 400 VALIDATION_FAILED and creates nothing', async ({ password }) => {
-    const response = await register({ ...ANNA, password });
+    const response = await register({ ...ANNA_CREDENTIALS, password });
 
     const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
     expect(JSON.stringify(problem.details)).toContain('"password"');
@@ -353,7 +353,7 @@ describe('POST /auth/login', () => {
     await registerAnna();
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
 
-    const response = await login(EMAIL, PASSWORD);
+    const response = await login(EMAIL, TEST_PASSWORD);
 
     expect(response.statusCode).toBe(200);
     const tokens = TokenResponse.parse(bodyOf(response));
@@ -364,7 +364,7 @@ describe('POST /auth/login', () => {
   it('normalizes the email before checking credentials', async () => {
     await registerAnna();
 
-    const response = await login('  ANNA@Example.com ', PASSWORD);
+    const response = await login('  ANNA@Example.com ', TEST_PASSWORD);
 
     expect(response.statusCode).toBe(200);
     TokenResponse.parse(bodyOf(response));
@@ -375,7 +375,7 @@ describe('POST /auth/login', () => {
     const before = await counts();
 
     const wrongPassword = await login(EMAIL, 'wrong password!!');
-    const unknownEmail = await login('nobody@example.com', PASSWORD);
+    const unknownEmail = await login('nobody@example.com', TEST_PASSWORD);
 
     expectProblem(wrongPassword, 401, 'INVALID_CREDENTIALS');
     expectProblem(unknownEmail, 401, 'INVALID_CREDENTIALS');
@@ -518,7 +518,7 @@ describe('POST /auth/refresh', () => {
 
   it('leaves another login family untouched when a replayed token revokes its own family', async () => {
     const familyA = await registerAnna();
-    const familyB = tokensOf(await login(EMAIL, PASSWORD));
+    const familyB = tokensOf(await login(EMAIL, TEST_PASSWORD));
     tokensOf(await refresh(familyA.refreshToken));
 
     expectProblem(await refresh(familyA.refreshToken), 401, 'REFRESH_TOKEN_REUSED');
@@ -567,7 +567,7 @@ describe('POST /auth/logout', () => {
 
   it('leaves another login family untouched when one family logs out', async () => {
     const familyA = await registerAnna();
-    const familyB = tokensOf(await login(EMAIL, PASSWORD));
+    const familyB = tokensOf(await login(EMAIL, TEST_PASSWORD));
 
     expect((await logout(familyA.refreshToken)).statusCode).toBe(204);
 
@@ -608,13 +608,13 @@ describe('POST /auth/logout', () => {
 describe('auth routes: log redaction', () => {
   it('never writes the password, refresh tokens or access tokens to the log', async () => {
     const registered = await registerAnna();
-    const loggedIn = tokensOf(await login(EMAIL, PASSWORD));
+    const loggedIn = tokensOf(await login(EMAIL, TEST_PASSWORD));
     const refreshed = tokensOf(await refresh(registered.refreshToken));
     await logout(loggedIn.refreshToken);
-    const rejectedRegistration = await register({ ...ANNA, email: 'bob@example.com', password: REJECTED_PASSWORD });
+    const rejectedRegistration = await register({ ...ANNA_CREDENTIALS, email: 'bob@example.com', password: REJECTED_PASSWORD });
     expectProblem(rejectedRegistration, 400, 'VALIDATION_FAILED');
     const secrets = [
-      PASSWORD,
+      TEST_PASSWORD,
       REJECTED_PASSWORD,
       ...[registered, loggedIn, refreshed].flatMap((tokens) => [tokens.accessToken, tokens.refreshToken]),
     ];

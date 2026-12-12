@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '../src/testing/db/index.ts';
+import { ANNA } from '../src/testing/users/index.ts';
+import { IDEMPOTENCY_KEY } from '../src/testing/order-helpers/index.ts';
 
 // ---------------------------------------------------------------------------
 // Migration №3 (final fix wave FW4): the ordering-relevant timestamps come from the DB
@@ -35,11 +37,11 @@ describe('migration №3: timestamp defaults are the statement-time DB clock (cl
     const result = await testPrisma.$transaction(async (tx): Promise<DefaultedTimestamps> => {
       await tx.$executeRaw`SELECT pg_sleep(0.005)`;
       const [user] = await tx.$queryRaw<{ id: number }[]>`
-        INSERT INTO users (email, name, password_hash) VALUES ('anna@example.com', 'Anna', 'h') RETURNING id`;
+        INSERT INTO users (email, name, password_hash) VALUES (${ANNA.email}, 'Anna', 'h') RETURNING id`;
       const userId = user?.id ?? 0;
       const [order] = await tx.$queryRaw<{ id: number; after: boolean; equals: boolean }[]>`
         INSERT INTO orders (user_id, updated_at, idempotency_key, request_hash)
-        VALUES (${userId}, now(), 'key-1', 'hash-1')
+        VALUES (${userId}, now(), ${IDEMPOTENCY_KEY}, 'hash-1')
         RETURNING id, created_at > now() AS after, created_at = now() AS equals`;
       const orderId = order?.id ?? 0;
       const [history] = await tx.$queryRaw<{ after: boolean }[]>`

@@ -1,10 +1,9 @@
-import { INT4_MAX } from '@orders/contracts';
+import { INT4_MAX, INT4_MIN } from '@orders/contracts';
 import { INITIAL_ORDER_STATUS } from '../../entities/order-status/index.ts';
 import type { OrderItem } from '../../entities/order/index.ts';
 import type { CanonicalOrderRequest, CurrentOrderStatus, OrderStatusChange } from '../../types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
 
-const INT4_MIN = -INT4_MAX - 1;
 
 /** Writes and small lookups on the orders table. Reads of whole orders live in repositories/order-read/. */
 export const orderRepository = {

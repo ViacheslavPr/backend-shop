@@ -29,6 +29,7 @@ describe('@orders/core/process entry', () => {
       'EXIT_FAILURE',
       'EXIT_SUCCESS',
       'FORCED_EXIT_MESSAGE',
+      'HTTP_SHUTDOWN_TIMEOUT_MS',
       'INVALID_ENV_HEADER',
       'SHUTTING_DOWN_MESSAGE',
       'boundedIntegerSchema',

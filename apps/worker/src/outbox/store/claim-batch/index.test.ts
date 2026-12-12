@@ -1,19 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { TEST_RACE_MS, testPrisma, truncateAll } from '@orders/core/testing';
+import { TEST_RACE_MS, fixedUuid, testPrisma, truncateAll } from '@orders/core/testing';
 import { claimBatch } from './index.ts';
 import { markFailed, markProcessed } from '../mark-event/index.ts';
 import type { OutboxRow } from '../../../types.ts';
 import { insertRawEvent, makeRetriesDue, readOutbox, setNextAttemptIn } from '../../../testing/outbox-rows/index.ts';
 import { EVENT_VERSION } from '@orders/contracts';
+import { DEFAULT_BATCH_SIZE } from '../../../config/index.ts';
+import { TEST_MAX_ATTEMPTS } from '../../../testing/build-test-worker/index.ts';
 
 const T1 = new Date('2026-01-01T10:00:00.000Z');
 const T2 = new Date('2026-01-01T10:00:01.000Z');
 const T3 = new Date('2026-01-01T10:00:02.000Z');
-const ID_1 = '00000000-0000-4000-8000-000000000001';
-const ID_2 = '00000000-0000-4000-8000-000000000002';
-const ID_3 = '00000000-0000-4000-8000-000000000003';
-const ID_4 = '00000000-0000-4000-8000-000000000004';
-const LIMITS = { batchSize: 50, maxAttempts: 5 };
+const ID_1 = fixedUuid(1);
+const ID_2 = fixedUuid(2);
+const ID_3 = fixedUuid(3);
+const ID_4 = fixedUuid(4);
+const LIMITS = { batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS };
 
 class RollbackSignal extends Error {}
 
@@ -70,7 +72,7 @@ describe('claimBatch filters', () => {
     await seed(ID_4, T3, 4, 0);
 
     // Act
-    const rows = await claim({ batchSize: 50, maxAttempts: 5 });
+    const rows = await claim({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS });
 
     // Assert
     expect(rows).toEqual([row(ID_1, T1, 1, 4), row(ID_4, T3, 4, 0)]);
@@ -81,8 +83,8 @@ describe('claimBatch filters', () => {
     await seed(ID_1, T1, 1, 2);
 
     // Act
-    const under = await claim({ batchSize: 50, maxAttempts: 3 });
-    const at = await claim({ batchSize: 50, maxAttempts: 2 });
+    const under = await claim({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: 3 });
+    const at = await claim({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: 2 });
 
     // Assert
     expect(under).toEqual([row(ID_1, T1, 1, 2)]);
@@ -102,7 +104,7 @@ describe('claimBatch filters', () => {
     await seed(ID_4, T3, 4);
 
     // Act
-    const rows = await claim({ batchSize, maxAttempts: 5 });
+    const rows = await claim({ batchSize, maxAttempts: TEST_MAX_ATTEMPTS });
 
     // Assert
     expect(rows.map((r) => r.id)).toEqual(expected);
@@ -181,7 +183,7 @@ describe('claimBatch row locking (SKIP LOCKED)', () => {
       markClaimed = resolve;
     });
     const txA = testPrisma.$transaction(async (tx) => {
-      markClaimed(await claimBatch(tx, { batchSize: 2, maxAttempts: 5 }));
+      markClaimed(await claimBatch(tx, { batchSize: 2, maxAttempts: TEST_MAX_ATTEMPTS }));
       await gate;
       throw new RollbackSignal('rollback A');
     });
@@ -196,12 +198,12 @@ describe('claimBatch row locking (SKIP LOCKED)', () => {
     const timeout = new Promise<'blocked'>((resolve) => {
       timer = setTimeout(() => resolve('blocked'), TEST_RACE_MS);
     });
-    const rowsB = await Promise.race([claim({ batchSize: 50, maxAttempts: 5 }), timeout]).finally(() => {
+    const rowsB = await Promise.race([claim({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS }), timeout]).finally(() => {
       clearTimeout(timer);
     });
     release();
     const resultA = await outcomeA;
-    const rowsC = await claim({ batchSize: 2, maxAttempts: 5 });
+    const rowsC = await claim({ batchSize: 2, maxAttempts: TEST_MAX_ATTEMPTS });
 
     // Assert
     expect(rowsA).toEqual([row(ID_1, T1, 1), row(ID_2, T1, 2)]);

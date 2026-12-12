@@ -6,8 +6,7 @@ import { openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
-
-const LIST_KEY = 'orders:v1:products:list';
+const LIST_KEY = productListKey();
 
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
@@ -55,7 +54,7 @@ afterAll(async () => {
 
 describe('the cache key layout is the one the contract names', () => {
   it('uses orders:v1:products keys', () => {
-    expect(productListKey()).toBe(LIST_KEY);
+    expect(LIST_KEY).toBe('orders:v1:products:list');
     expect(CATALOG_GENERATION_KEY).toBe('orders:v1:products:generation');
   });
 });
@@ -118,11 +117,11 @@ describe('GET /products through the cache', () => {
 describe('GET /products/:id through the cache', () => {
   it('stores the product under orders:v1:products:<id> with a TTL of 1..60 seconds and nothing else', async () => {
     const [first] = await seedProducts();
-    const key = `orders:v1:products:${first?.id}`;
+    const key = productKey(first?.id ?? 0);
 
     const response = await app.inject({ method: 'GET', url: `/products/${first?.id}` });
 
-    expect(key).toBe(productKey(first?.id ?? 0));
+    expect(key).toBe(`orders:v1:products:${String(first?.id)}`);
     expect(response.statusCode).toBe(200);
     expect(bodyOf(response)).toEqual(first);
     expect(await storedJson(key)).toEqual(first);

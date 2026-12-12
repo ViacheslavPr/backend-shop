@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { OrderDto } from '@orders/contracts';
-import { expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -59,8 +59,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await truncateAll();
   await testApp.flushRedis();
-  anna = await registerUser(app, prisma, 'anna@example.com');
-  boris = await registerUser(app, prisma, 'boris@example.com');
+  anna = await registerUser(app, prisma, ANNA.email);
+  boris = await registerUser(app, prisma, BORIS.email);
   ticket = (await prisma.product.create({ data: { name: 'Ticket', priceMinor: 1000 } })).id;
   expect((await postOrder(boris, 'boris-key', false)).statusCode).toBe(201);
 });

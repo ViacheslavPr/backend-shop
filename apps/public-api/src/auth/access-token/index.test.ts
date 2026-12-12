@@ -5,10 +5,10 @@ import { UnauthorizedError } from '@orders/core/http';
 import { INT4_MAX } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
 import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '@orders/core/testing';
+import { OTHER_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 
 const SECRET = 'access-token-secret-access-token-secret';
-const OTHER_SECRET = 'another-secret-another-secret-another!';
-const NOW = new Date('2026-12-09T10:00:00.000Z');
+const NOW = TEST_NOW;
 const IAT = Math.floor(NOW.getTime() / MS_PER_SECOND);
 const encoder = new TextEncoder();
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
-import { expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
 import { registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
@@ -87,7 +87,7 @@ beforeEach(async () => {
   await truncateAll();
   await testApp.flushRedis();
   rawLines.length = 0;
-  user = await registerUser(app, prisma, 'anna@example.com');
+  user = await registerUser(app, prisma, ANNA.email);
   ticketA = await createProduct('Ticket A', 150000);
   ticketB = await createProduct('Ticket B', 2500);
 });
@@ -210,7 +210,7 @@ describe('POST /orders: idempotency', () => {
   });
 
   it('scopes the key per user: another user with the same key gets a new order with 201', async () => {
-    const other = await registerUser(app, prisma, 'boris@example.com');
+    const other = await registerUser(app, prisma, BORIS.email);
     const items = [{ productId: ticketA, quantity: 1 }];
     const first = await postOrder(items);
 

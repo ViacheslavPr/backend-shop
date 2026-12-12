@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
+import { INT4_MAX, INT4_MIN, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed } from '../src/index.ts';
 import type { SeedResult } from '../src/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers/index.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { rejectionOf } from '../src/testing/rejection-of/index.ts';
+import { FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';
+import { fixedUuid } from '../src/testing/fixed-uuid/index.ts';
 
 // ---------------------------------------------------------------------------
 // Expected seed data — copied verbatim from task-2-brief.md (data table) and spec §6.
@@ -80,7 +82,6 @@ const DEV_PASSWORDS = [
 const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/;
 
 /** Fixture rows need a password hash; the database stores any text, hashing is business-logic's job. */
-const FIXTURE_PASSWORD_HASH = 'fixture-password-hash';
 
 const EXPECTED_ITEMS = [
   { orderId: 1, productId: KEYBOARD, quantity: 1, unitPriceMinor: 499000 },
@@ -121,7 +122,6 @@ const EXPECTED_TOTALS = [
   { orderId: 3, total: 5197000n },
 ] as const;
 
-const INT4_MIN = -2147483648;
 
 // ---------------------------------------------------------------------------
 // Readers (real rows from the test DB)
@@ -386,9 +386,9 @@ async function insertForeignData(): Promise<void> {
   });
 }
 
-const FOREIGN_TOKEN_ID = '00000000-0000-4000-8000-000000000001';
-const FOREIGN_FAMILY_ID = '00000000-0000-4000-8000-000000000002';
-const FOREIGN_EVENT_ID = '00000000-0000-4000-8000-000000000003';
+const FOREIGN_TOKEN_ID = fixedUuid(1);
+const FOREIGN_FAMILY_ID = fixedUuid(2);
+const FOREIGN_EVENT_ID = fixedUuid(3);
 
 // ---------------------------------------------------------------------------
 

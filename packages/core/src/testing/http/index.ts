@@ -1,6 +1,7 @@
 export { BODY_LIMIT_BYTES } from './body-limit/index.ts';
 export { createLogSink, isLogLine, parseLogLines, stableLogLine } from './log-sink/index.ts';
 export {
+  JSON_CONTENT,
   PROBLEM_JSON,
   ProblemIssues,
   UNAUTHORIZED_PROBLEM,

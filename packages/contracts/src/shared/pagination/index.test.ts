@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { IdempotencyKey, PageQuery, ProductDto, page } from '../../index.ts';
 import { issuesOf, parseOk, str } from '../../testing/issues/index.ts';
+import { ISO_TIMESTAMP } from '../../testing/iso-timestamp/index.ts';
+
 
 describe('IdempotencyKey', () => {
   it.each([
@@ -96,8 +98,8 @@ describe('page(itemSchema)', () => {
     id: 1,
     name: 'Coffee',
     priceMinor: 100,
-    createdAt: '2026-12-09T10:00:00.000Z',
-    updatedAt: '2026-12-09T10:00:00.000Z',
+    createdAt: ISO_TIMESTAMP,
+    updatedAt: ISO_TIMESTAMP,
   } as const;
 
   it.each([

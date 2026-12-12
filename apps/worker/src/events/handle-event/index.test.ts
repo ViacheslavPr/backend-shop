@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { rejectionOf, stableLogLine, waitForRedisReady } from '@orders/core/testing';
+import { ANNA, rejectionOf, stableLogLine, waitForRedisReady } from '@orders/core/testing';
 import type { EventEnvelope } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { freePort } from '@orders/core/testing';
@@ -125,7 +125,7 @@ describe('handleEvent product.price_changed', () => {
 
 describe('handleEvent notifications', () => {
   async function createdEvent(): Promise<{ envelope: EventEnvelope; orderId: number; userId: number }> {
-    const user = await registerUser(businessDeps, { email: EMAIL, name: USER_NAME, password: 'password-1234' });
+    const user = await registerUser(businessDeps, { email: EMAIL, name: USER_NAME, password: ANNA.password });
     const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     const { order } = await createOrder(businessDeps, {
       userId: user.id,
@@ -160,7 +160,7 @@ describe('handleEvent notifications', () => {
 
   it('counts itemCount as the number of order lines, not units', async () => {
     // Arrange
-    const user = await registerUser(businessDeps, { email: EMAIL, name: USER_NAME, password: 'password-1234' });
+    const user = await registerUser(businessDeps, { email: EMAIL, name: USER_NAME, password: ANNA.password });
     const first = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     const second = await createProduct(businessDeps, { name: 'Mouse', priceMinor: 500 });
     await createOrder(businessDeps, {

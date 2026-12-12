@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MS_PER_SECOND, changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { rejectionOf, stableLogLine, waitForRedisReady } from '@orders/core/testing';
+import { ANNA, fixedUuid, rejectionOf, stableLogLine, waitForRedisReady } from '@orders/core/testing';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { freePort } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
@@ -24,10 +24,6 @@ const UNSUPPORTED_VERSION = EVENT_VERSION + 1;
 const UNSUPPORTED_VERSION_ERROR = `InvalidEventError: unsupported event version ${String(UNSUPPORTED_VERSION)} for order.created`;
 const REDIS_DOWN_ERROR = "Error: Stream isn't writeable and enableOfflineQueue options is false";
 
-function eventId(n: number): string {
-  return `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-}
-
 function at(n: number): Date {
   return new Date(T0 + n * MS_PER_SECOND);
 }
@@ -35,7 +31,7 @@ function at(n: number): Date {
 // A valid order.created event; `n` fixes id and occurred_at, so ordering is by n.
 async function seedValid(n: number): Promise<OutboxRowSnapshot> {
   return insertRawEvent({
-    id: eventId(n),
+    id: fixedUuid(n),
     type: 'order.created',
     payload: { orderId: n, userId: 1, totalMinor: 100, items: [{ productId: 1, quantity: 1, unitPriceMinor: 100 }] },
     occurredAt: at(n),
@@ -44,7 +40,7 @@ async function seedValid(n: number): Promise<OutboxRowSnapshot> {
 
 async function seedUnsupportedVersion(n: number): Promise<OutboxRowSnapshot> {
   return insertRawEvent({
-    id: eventId(n),
+    id: fixedUuid(n),
     type: 'order.created',
     version: UNSUPPORTED_VERSION,
     payload: { orderId: n, userId: 1, totalMinor: 100, items: [] },
@@ -53,12 +49,12 @@ async function seedUnsupportedVersion(n: number): Promise<OutboxRowSnapshot> {
 }
 
 async function seedProductCreated(n: number, productId: number): Promise<OutboxRowSnapshot> {
-  return insertRawEvent({ id: eventId(n), type: 'product.created', payload: { productId }, occurredAt: at(n) });
+  return insertRawEvent({ id: fixedUuid(n), type: 'product.created', payload: { productId }, occurredAt: at(n) });
 }
 
 async function seedPriceChanged(n: number, productId: number): Promise<OutboxRowSnapshot> {
   return insertRawEvent({
-    id: eventId(n),
+    id: fixedUuid(n),
     type: 'product.price_changed',
     payload: { productId, oldPriceMinor: 100, newPriceMinor: 200 },
     occurredAt: at(n),
@@ -118,7 +114,7 @@ beforeEach(async () => {
 describe('processBatch success', () => {
   it('processes product.created, order.created, order.status_changed and product.price_changed from real business operations in one batch', async () => {
     // Arrange
-    const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: 'password-1234' });
+    const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: ANNA.password });
     const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     const { order } = await createOrder(businessDeps, {
       userId: user.id,
@@ -184,7 +180,7 @@ describe('processBatch success', () => {
   it('does not touch rows that are already processed', async () => {
     // Arrange
     const done = await insertRawEvent({
-      id: eventId(1),
+      id: fixedUuid(1),
       type: 'order.created',
       payload: { orderId: 1, userId: 1, totalMinor: 100, items: [] },
       occurredAt: at(1),

@@ -12,7 +12,7 @@ export {
   unreachableDatabaseUrl,
 } from './db/index.ts';
 export type { DbErrorInfo } from './db/index.ts';
-export { configErrorMessage, readEnvExample } from './env/index.ts';
+export { FAKE_DATABASE_URL, FAKE_REDIS_URL, LOCAL_REDIS_URL, configErrorMessage, readEnvExample } from './env/index.ts';
 export {
   flushTestRedis,
   prepareTestRedis,
@@ -23,6 +23,7 @@ export {
 } from './redis/index.ts';
 export {
   BODY_LIMIT_BYTES,
+  JSON_CONTENT,
   PROBLEM_JSON,
   ProblemIssues,
   UNAUTHORIZED_PROBLEM,
@@ -59,9 +60,12 @@ export {
 export { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../shared/time/index.ts';
 export { createTracker } from './tracker/index.ts';
 export { deferred } from './deferred/index.ts';
+export { fixedUuid } from './fixed-uuid/index.ts';
 export { expectedSha256Hex } from './sha256-hex-oracle/index.ts';
 export { RAW_REFRESH_TOKEN } from './raw-refresh-token/index.ts';
 export { rejectionOf } from './rejection-of/index.ts';
+export { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from './users/index.ts';
+export { TEST_NOW } from './test-now/index.ts';
 export { pollFor, waitUntil } from './wait-until/index.ts';
 export { withTimeout } from './with-timeout/index.ts';
 export type { Deferred, TestEnv, Tracker, WaitUntilOptions } from './types.ts';

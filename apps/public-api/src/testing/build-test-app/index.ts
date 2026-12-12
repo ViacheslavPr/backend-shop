@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { createRedisClient } from '@orders/core';
-import { flushTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
+import { TEST_NOW, flushTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { createPrismaClient } from '@orders/core';
 import type { PrismaClient } from '@orders/core';
 import { TEST_WAIT_MS, testDatabaseUrl } from '@orders/core/testing';
@@ -11,7 +11,10 @@ import { buildApp } from '../../app.ts';
 import type { AppDeps } from '../../app.ts';
 
 export const TEST_JWT_SECRET = 'test-secret-test-secret-test-secret-0123456789';
-export const TEST_NOW = new Date('2026-12-09T10:00:00.000Z');
+/** A valid secret that is not TEST_JWT_SECRET: a token signed with it must be refused. */
+export const OTHER_SECRET = 'another-secret-another-secret-another-0123456789';
+// Re-exported so the app's tests keep one import for the test clock.
+export { TEST_NOW };
 
 export interface TestApp {
   readonly app: FastifyInstance;

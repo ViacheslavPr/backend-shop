@@ -11,14 +11,15 @@ export interface AuthedUser {
 /** A valid user id no test ever inserts: a signed token for it names a user that does not exist. */
 export const NEVER_EXISTED_USER_ID = 2_000_000_000;
 
-const PASSWORD = 'correct horse battery';
+/** The password every user registered through the test helper has. */
+export const TEST_PASSWORD = 'correct horse battery';
 
 // Registers a user through POST /auth/register and resolves the id from the database.
 export async function registerUser(app: FastifyInstance, prisma: PrismaClient, email: string): Promise<AuthedUser> {
   const response = await app.inject({
     method: 'POST',
     url: '/auth/register',
-    payload: JSON.stringify({ email, name: 'Test User', password: PASSWORD }),
+    payload: JSON.stringify({ email, name: 'Test User', password: TEST_PASSWORD }),
     headers: { 'content-type': 'application/json' },
   });
   if (response.statusCode !== 201) {

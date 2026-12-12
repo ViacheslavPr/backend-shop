@@ -4,12 +4,11 @@ import { InvalidCredentialsError, MS_PER_SECOND } from '@orders/core';
 import { ProblemDetails } from '@orders/contracts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../access-token/index.ts';
 import { BEARER_CHALLENGE, authenticate } from './index.ts';
-import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
+import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 import { LEVEL_INFO, PROBLEM_JSON, UNAUTHORIZED_PROBLEM, UUID_V4 } from '@orders/core/testing';
 import { NEVER_EXISTED_USER_ID } from '../../testing/auth/index.ts';
 
 const USER_ID = 42;
-const OTHER_SECRET = 'another-secret-another-secret-another-0123456789';
 
 const testApp = buildTestApp();
 const { app, rawLines, logLines } = testApp;

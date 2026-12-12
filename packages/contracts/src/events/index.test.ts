@@ -13,6 +13,7 @@ import {
 import type { EventType } from '../index.ts';
 import { INT4_MAX } from '../shared/limits/index.ts';
 import { issuesOf, parseOk } from '../testing/issues/index.ts';
+import { ISO_TIMESTAMP } from '../testing/iso-timestamp/index.ts';
 
 const ORDER_CREATED = {
   orderId: 10,
@@ -28,7 +29,7 @@ const PRICE_CHANGED = { productId: 1, oldPriceMinor: 129_900, newPriceMinor: 119
 const PRODUCT_CREATED = { productId: 1 } as const;
 
 const EVENT_ID = '0b8f6b52-3c1e-4d7a-9f00-1a2b3c4d5e6f';
-const OCCURRED_AT = '2026-12-09T10:00:00.000Z';
+const OCCURRED_AT = ISO_TIMESTAMP;
 
 function envelope(type: string, payload: unknown, version: unknown = 1): Record<string, unknown> {
   return { id: EVENT_ID, type, version, occurredAt: OCCURRED_AT, payload };

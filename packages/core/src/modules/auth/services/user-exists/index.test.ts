@@ -3,11 +3,9 @@ import { INT4_MAX } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { registerUser, userExists } from '../../../../index.ts';
 import type { Deps } from '../../../../index.ts';
+import { ANNA, BORIS } from '../../../../testing/users/index.ts';
 
 const deps: Deps = { prisma: testPrisma };
-
-const ANNA = { email: 'anna@example.com', name: 'Anna', password: 'anna-secret-password-1' } as const;
-const BORIS = { email: 'boris@example.com', name: 'Boris', password: 'boris-secret-password-2' } as const;
 
 interface UserSnapshot {
   readonly id: number;

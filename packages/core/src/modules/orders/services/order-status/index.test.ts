@@ -27,7 +27,8 @@ import {
 } from '../../../../testing/domain-helpers/index.ts';
 import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 import { CLOCK_SLACK_MS } from '../../../../testing/timeouts/index.ts';
-import { dbState, expectOrderNotFound, historyRows, insertOrder, insertUser, orderRows } from '../../../../testing/order-helpers/index.ts';
+import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, historyRows, insertOrder, insertUser, orderRows } from '../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS } from '../../../../testing/users/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -48,7 +49,7 @@ const ITEMS = [
 ] as const;
 const TOTAL_MINOR = 897_000;
 
-const ORDER_CREATED_AT = new Date('2026-12-01T10:00:00.000Z');
+const ORDER_CREATED_AT = new Date(ORDER_CREATED_AT_ISO);
 
 interface HistoryStep {
   readonly fromStatus: OrderStatus;
@@ -71,8 +72,8 @@ let boris = 0;
 
 async function arrangeUsersAndProducts(): Promise<void> {
   await seedProducts([KEYBOARD, MOUSE]);
-  anna = await insertUser('anna@example.com', 'Anna');
-  boris = await insertUser('boris@example.com', 'Boris');
+  anna = await insertUser(ANNA.email, 'Anna');
+  boris = await insertUser(BORIS.email, 'Boris');
 }
 
 /**

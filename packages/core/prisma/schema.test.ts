@@ -9,6 +9,10 @@ import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation,
 import type { ColumnRow } from '../src/testing/types.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
+import { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';
+
+// The product name most cases insert (Cyrillic on purpose).
+const MOUSE = 'Мышь';
 
 /** Long enough for now() to move past the timestamp the row was created with. */
 const TIMESTAMP_STEP_MS = 50;
@@ -44,11 +48,10 @@ async function readOrderStatusEnumLabels(): Promise<string[]> {
 }
 
 /** users.password_hash is plain text to the database; hashing is business-logic's job. */
-const PASSWORD_HASH = 'stored-password-hash';
 
-async function createUser(email = 'anna@example.com', name = 'Анна'): Promise<SchemaUserRow> {
+async function createUser(email: string = ANNA.email, name = 'Анна'): Promise<SchemaUserRow> {
   return testPrisma.user.create({
-    data: { email, name, passwordHash: PASSWORD_HASH },
+    data: { email, name, passwordHash: FIXTURE_PASSWORD_HASH },
     select: { id: true, email: true, name: true },
   });
 }
@@ -124,7 +127,7 @@ describe('order_items composite key', () => {
   it('allows the same product in different orders', async () => {
     // Arrange
     const user = await createUser();
-    const product = await createProduct('Мышь', 199000);
+    const product = await createProduct(MOUSE, 199000);
     const firstOrderId = await createOrderId(user.id);
     const secondOrderId = await createOrderId(user.id);
 
@@ -147,7 +150,7 @@ describe('order_items composite key', () => {
     // Arrange
     const user = await createUser();
     const keyboard = await createProduct('Клавиатура', 499000);
-    const mouse = await createProduct('Мышь', 199000);
+    const mouse = await createProduct(MOUSE, 199000);
     const orderId = await createOrderId(user.id);
 
     // Act
@@ -218,7 +221,7 @@ describe('CHECK constraints', () => {
     ])('rejects update to $change and keeps the original row', async ({ change, constraint }) => {
       // Arrange
       const user = await createUser();
-      const product = await createProduct('Мышь', 199000);
+      const product = await createProduct(MOUSE, 199000);
       const orderId = await createOrderId(user.id);
       await testPrisma.orderItem.create({ data: { orderId, productId: product.id, quantity: 3, unitPriceMinor: 500 } });
 
@@ -242,7 +245,7 @@ describe('CHECK constraints', () => {
     ])('accepts boundary update to $change', async ({ change, expected }) => {
       // Arrange
       const user = await createUser();
-      const product = await createProduct('Мышь', 199000);
+      const product = await createProduct(MOUSE, 199000);
       const orderId = await createOrderId(user.id);
       await testPrisma.orderItem.create({ data: { orderId, productId: product.id, quantity: 3, unitPriceMinor: 500 } });
 
@@ -260,7 +263,7 @@ describe('CHECK constraints', () => {
   describe('products.price_minor', () => {
     it('rejects price -1 on insert with products_price_minor_check', async () => {
       // Act
-      const error = await captureDbError(testPrisma.product.create({ data: { name: 'Мышь', priceMinor: -1 } }));
+      const error = await captureDbError(testPrisma.product.create({ data: { name: MOUSE, priceMinor: -1 } }));
 
       // Assert
       expect(error).toEqual(checkViolation('products', 'products_price_minor_check'));
@@ -269,15 +272,15 @@ describe('CHECK constraints', () => {
 
     it.each([0, INT4_MAX])('accepts boundary price %i on insert', async (priceMinor) => {
       // Act
-      const created = await createProduct('Мышь', priceMinor);
+      const created = await createProduct(MOUSE, priceMinor);
 
       // Assert
-      expect(await readProducts()).toEqual([{ id: created.id, name: 'Мышь', priceMinor }]);
+      expect(await readProducts()).toEqual([{ id: created.id, name: MOUSE, priceMinor }]);
     });
 
     it('rejects update to price -1 and keeps the original price', async () => {
       // Arrange
-      const product = await createProduct('Мышь', 100);
+      const product = await createProduct(MOUSE, 100);
 
       // Act
       const error = await captureDbError(
@@ -286,18 +289,18 @@ describe('CHECK constraints', () => {
 
       // Assert
       expect(error).toEqual(checkViolation('products', 'products_price_minor_check'));
-      expect(await readProducts()).toEqual([{ id: product.id, name: 'Мышь', priceMinor: 100 }]);
+      expect(await readProducts()).toEqual([{ id: product.id, name: MOUSE, priceMinor: 100 }]);
     });
 
     it('accepts update to boundary price 0', async () => {
       // Arrange
-      const product = await createProduct('Мышь', 100);
+      const product = await createProduct(MOUSE, 100);
 
       // Act
       await testPrisma.product.update({ where: { id: product.id }, data: { priceMinor: 0 } });
 
       // Assert
-      expect(await readProducts()).toEqual([{ id: product.id, name: 'Мышь', priceMinor: 0 }]);
+      expect(await readProducts()).toEqual([{ id: product.id, name: MOUSE, priceMinor: 0 }]);
     });
 
     it('PostgreSQL accepts int4 max 2147483647 via raw SQL', async () => {
@@ -379,7 +382,7 @@ describe('foreign keys', () => {
   it('rejects item for non-existent product; order_items stay empty', async () => {
     // Arrange
     const user = await createUser();
-    const product = await createProduct('Мышь', 199000);
+    const product = await createProduct(MOUSE, 199000);
     const orderId = await createOrderId(user.id);
 
     // Act
@@ -396,7 +399,7 @@ describe('foreign keys', () => {
   it('rejects item for non-existent order; order_items stay empty', async () => {
     // Arrange
     const user = await createUser();
-    const product = await createProduct('Мышь', 199000);
+    const product = await createProduct(MOUSE, 199000);
     const orderId = await createOrderId(user.id);
 
     // Act
@@ -428,7 +431,7 @@ describe('foreign keys', () => {
   it('refuses to delete a product used in an order', async () => {
     // Arrange
     const user = await createUser();
-    const product = await createProduct('Мышь', 199000);
+    const product = await createProduct(MOUSE, 199000);
     const orderId = await createOrderId(user.id);
     await testPrisma.orderItem.create({ data: { orderId, productId: product.id, quantity: 2, unitPriceMinor: 199000 } });
 
@@ -443,8 +446,8 @@ describe('foreign keys', () => {
 
   it('refuses to delete a product referenced by two orders and leaves both intact', async () => {
     // Arrange
-    const anna = await createUser('anna@example.com', 'Анна');
-    const boris = await createUser('boris@example.com', 'Борис');
+    const anna = await createUser(ANNA.email, 'Анна');
+    const boris = await createUser(BORIS.email, 'Борис');
     const product = await createProduct('Монитор', 2499000);
     const annaOrderId = await createOrderId(anna.id);
     const borisOrderId = await createOrderId(boris.id);
@@ -492,7 +495,7 @@ describe('foreign keys', () => {
   it('allows deleting a product never ordered', async () => {
     // Arrange
     const user = await createUser();
-    const ordered = await createProduct('Мышь', 199000);
+    const ordered = await createProduct(MOUSE, 199000);
     const neverOrdered = await createProduct('Коврик', 49000);
     const orderId = await createOrderId(user.id);
     await testPrisma.orderItem.create({ data: { orderId, productId: ordered.id, quantity: 1, unitPriceMinor: 199000 } });
@@ -507,8 +510,8 @@ describe('foreign keys', () => {
 
   it('allows deleting a user without orders', async () => {
     // Arrange
-    const withOrders = await createUser('anna@example.com', 'Анна');
-    const withoutOrders = await createUser('boris@example.com', 'Борис');
+    const withOrders = await createUser(ANNA.email, 'Анна');
+    const withoutOrders = await createUser(BORIS.email, 'Борис');
     const orderId = await createOrderId(withOrders.id);
 
     // Act
@@ -523,7 +526,7 @@ describe('foreign keys', () => {
     // Arrange
     const user = await createUser();
     const keyboard = await createProduct('Клавиатура', 499000);
-    const mouse = await createProduct('Мышь', 199000);
+    const mouse = await createProduct(MOUSE, 199000);
     const deletedOrderId = await createOrderId(user.id);
     const keptOrderId = await createOrderId(user.id);
     await testPrisma.orderItem.createMany({
@@ -560,7 +563,7 @@ describe('transactions (no partial writes)', () => {
     // Arrange
     const user = await createUser();
     const keyboard = await createProduct('Клавиатура', 499000);
-    const mouse = await createProduct('Мышь', 199000);
+    const mouse = await createProduct(MOUSE, 199000);
 
     // Act
     const error = await captureDbError(
@@ -585,7 +588,7 @@ describe('transactions (no partial writes)', () => {
     // Arrange
     const user = await createUser();
     const keyboard = await createProduct('Клавиатура', 499000);
-    const mouse = await createProduct('Мышь', 199000);
+    const mouse = await createProduct(MOUSE, 199000);
 
     // Act
     const orderId = await testPrisma.$transaction(async (tx) => {
@@ -609,7 +612,7 @@ describe('transactions (no partial writes)', () => {
     // Arrange
     const user = await createUser();
     const keyboard = await createProduct('Клавиатура', 499000);
-    const mouse = await createProduct('Мышь', 199000);
+    const mouse = await createProduct(MOUSE, 199000);
 
     // Act
     const error = await captureDbError(
@@ -658,7 +661,7 @@ describe('defaults and uniqueness', () => {
 
     // Act
     const user = await createUser();
-    const product = await createProduct('Мышь', 199000);
+    const product = await createProduct(MOUSE, 199000);
     const orderId = await createOrderId(user.id);
     const history = await testPrisma.orderStatusHistory.create({ data: { orderId, toStatus: OrderStatus.CREATED } });
 
@@ -691,7 +694,7 @@ describe('defaults and uniqueness', () => {
 
   it('product updatedAt changes on update, createdAt does not', async () => {
     // Arrange
-    const created = await testPrisma.product.create({ data: { name: 'Мышь', priceMinor: 199000 } });
+    const created = await testPrisma.product.create({ data: { name: MOUSE, priceMinor: 199000 } });
     await sleep(TIMESTAMP_STEP_MS);
 
     // Act
@@ -706,11 +709,11 @@ describe('defaults and uniqueness', () => {
 
   it('rejects duplicate user email with users_email_key; one user remains', async () => {
     // Arrange
-    const original = await createUser('anna@example.com', 'Анна');
+    const original = await createUser(ANNA.email, 'Анна');
 
     // Act
     const error = await captureDbError(
-      testPrisma.user.create({ data: { email: 'anna@example.com', name: 'Другая', passwordHash: PASSWORD_HASH } }),
+      testPrisma.user.create({ data: { email: ANNA.email, name: 'Другая', passwordHash: FIXTURE_PASSWORD_HASH } }),
     );
 
     // Assert
@@ -720,12 +723,12 @@ describe('defaults and uniqueness', () => {
 
   it('email uniqueness is case-sensitive (plain text unique): Anna@ and anna@ are distinct', async () => {
     // Act
-    const lower = await createUser('anna@example.com', 'Анна');
+    const lower = await createUser(ANNA.email, 'Анна');
     const mixed = await createUser('Anna@Example.com', 'Анна 2');
 
     // Assert
     expect(await readUsers()).toEqual([
-      { id: lower.id, email: 'anna@example.com', name: 'Анна' },
+      { id: lower.id, email: ANNA.email, name: 'Анна' },
       { id: mixed.id, email: 'Anna@Example.com', name: 'Анна 2' },
     ]);
   });

@@ -5,16 +5,16 @@ import type { WorkerConfig } from '../types.ts';
 
 export type { WorkerConfig, WorkerSettings } from '../types.ts';
 
-const DEFAULT_POLL_INTERVAL_MS = 1000;
+export const DEFAULT_POLL_INTERVAL_MS = 1000;
 const MIN_POLL_INTERVAL_MS = 10;
 export const MAX_POLL_INTERVAL_MS = 60_000;
-const DEFAULT_BATCH_SIZE = 50;
+export const DEFAULT_BATCH_SIZE = 50;
 const MIN_BATCH_SIZE = 1;
 // MAX_BATCH_SIZE events x the Redis command timeout must stay under BATCH_TRANSACTION_TIMEOUT_MS.
 export const MAX_BATCH_SIZE = 100;
 // Nine pauses of 2, 4, ... 512 s (mark-event): a failing event stays alive about 17 minutes, so a short Redis
 // outage no longer kills it.
-const DEFAULT_MAX_ATTEMPTS = 10;
+export const DEFAULT_MAX_ATTEMPTS = 10;
 // Longer than BATCH_TRANSACTION_TIMEOUT_MS, so a graceful stop lets the batch in flight finish.
 export const DEFAULT_SHUTDOWN_TIMEOUT_MS = 35_000;
 const MIN_MAX_ATTEMPTS = 1;

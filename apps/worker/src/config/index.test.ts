@@ -2,33 +2,42 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { REDIS_COMMAND_TIMEOUT_MS } from '@orders/core';
-import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
+import { FAKE_REDIS_URL, LOCAL_REDIS_URL, configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
 import { BATCH_TRANSACTION_TIMEOUT_MS } from '../outbox/processing/process-batch/index.ts';
 import { MAX_RETRY_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS } from '../outbox/store/mark-event/index.ts';
-import { DEFAULT_SHUTDOWN_TIMEOUT_MS, MAX_BATCH_SIZE, loadConfig } from './index.ts';
+import { DEFAULT_BATCH_SIZE, DEFAULT_MAX_ATTEMPTS, DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS, DEFAULT_OUTBOX_RETENTION_HOURS, DEFAULT_POLL_INTERVAL_MS, DEFAULT_SHUTDOWN_TIMEOUT_MS, MAX_BATCH_SIZE, loadConfig } from './index.ts';
 import { INVALID_ENV_HEADER } from '@orders/core/process';
 
 const DB_URL = 'postgresql://u:secret-pass@127.0.0.1:5433/orders_test';
-const REDIS = 'redis://127.0.0.1:6380/0';
-const BASE = { DATABASE_URL: DB_URL, REDIS_URL: REDIS };
+const BASE = { DATABASE_URL: DB_URL, REDIS_URL: FAKE_REDIS_URL };
 
 function configErrorMessage(env: TestEnv): string {
   return configErrorMessageOf(() => loadConfig(env));
 }
 
 describe('loadConfig defaults', () => {
+  it('the defaults are a 1 s poll, batches of 50, 10 attempts, a week of retention and an hourly cleanup', () => {
+    expect([
+      DEFAULT_POLL_INTERVAL_MS,
+      DEFAULT_BATCH_SIZE,
+      DEFAULT_MAX_ATTEMPTS,
+      DEFAULT_OUTBOX_RETENTION_HOURS,
+      DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
+    ]).toEqual([1000, 50, 10, 168, 3_600_000]);
+  });
+
   it('applies defaults when only DATABASE_URL and REDIS_URL are set', () => {
     expect(loadConfig(BASE)).toEqual({
       databaseUrl: DB_URL,
-      redisUrl: REDIS,
+      redisUrl: FAKE_REDIS_URL,
       logLevel: undefined,
       shutdownTimeoutMs: DEFAULT_SHUTDOWN_TIMEOUT_MS,
-      pollIntervalMs: 1000,
-      batchSize: 50,
-      maxAttempts: 10,
-      outboxRetentionHours: 168,
-      outboxCleanupIntervalMs: 3_600_000,
+      pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
+      batchSize: DEFAULT_BATCH_SIZE,
+      maxAttempts: DEFAULT_MAX_ATTEMPTS,
+      outboxRetentionHours: DEFAULT_OUTBOX_RETENTION_HOURS,
+      outboxCleanupIntervalMs: DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
     });
   });
 
@@ -46,7 +55,7 @@ describe('loadConfig defaults', () => {
       }),
     ).toEqual({
       databaseUrl: DB_URL,
-      redisUrl: REDIS,
+      redisUrl: FAKE_REDIS_URL,
       logLevel: 'debug',
       shutdownTimeoutMs: 5000,
       pollIntervalMs: 250,
@@ -177,12 +186,12 @@ describe('required connection variables', () => {
     expect(configErrorMessage({ ...BASE, REDIS_URL: 'http://x' })).toContain('REDIS_URL');
   });
 
-  it.each(['redis://localhost:6380/0', 'rediss://cache.internal:6379/2'])('accepts %s as redisUrl', (value) => {
+  it.each([LOCAL_REDIS_URL, 'rediss://cache.internal:6379/2'])('accepts %s as redisUrl', (value) => {
     expect(loadConfig({ ...BASE, REDIS_URL: value }).redisUrl).toBe(value);
   });
 
   it('rejects a missing DATABASE_URL naming it only', () => {
-    const message = configErrorMessage({ REDIS_URL: REDIS });
+    const message = configErrorMessage({ REDIS_URL: FAKE_REDIS_URL });
 
     expect(message).toContain('DATABASE_URL');
     expect(message).not.toContain('REDIS_URL');
@@ -208,7 +217,7 @@ describe('.env.example seam', () => {
 
     expect(env).toEqual({
       DATABASE_URL: 'postgresql://orders:orders@localhost:5433/orders',
-      REDIS_URL: 'redis://localhost:6380/0',
+      REDIS_URL: LOCAL_REDIS_URL,
       LOG_LEVEL: 'info',
       POLL_INTERVAL_MS: '1000',
       BATCH_SIZE: '50',
@@ -219,14 +228,14 @@ describe('.env.example seam', () => {
     });
     expect(loadConfig(env)).toEqual({
       databaseUrl: 'postgresql://orders:orders@localhost:5433/orders',
-      redisUrl: 'redis://localhost:6380/0',
+      redisUrl: LOCAL_REDIS_URL,
       logLevel: 'info',
       shutdownTimeoutMs: DEFAULT_SHUTDOWN_TIMEOUT_MS,
-      pollIntervalMs: 1000,
-      batchSize: 50,
-      maxAttempts: 10,
-      outboxRetentionHours: 168,
-      outboxCleanupIntervalMs: 3_600_000,
+      pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
+      batchSize: DEFAULT_BATCH_SIZE,
+      maxAttempts: DEFAULT_MAX_ATTEMPTS,
+      outboxRetentionHours: DEFAULT_OUTBOX_RETENTION_HOURS,
+      outboxCleanupIntervalMs: DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
     });
   });
 

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MS_PER_SECOND } from '@orders/core';
-import { testPrisma, truncateAll } from '@orders/core/testing';
+import { fixedUuid, testPrisma, truncateAll } from '@orders/core/testing';
 import { MAX_RETRY_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS, markFailed, markProcessed } from './index.ts';
 import { databaseNow, insertRawEvent, readNextAttemptAt, readOutbox, setNextAttemptIn } from '../../../testing/outbox-rows/index.ts';
 
-const ID_1 = '00000000-0000-4000-8000-000000000001';
-const ID_2 = '00000000-0000-4000-8000-000000000002';
+const ID_1 = fixedUuid(1);
+const ID_2 = fixedUuid(2);
 const T1 = new Date('2026-01-01T10:00:00.000Z');
 const T2 = new Date('2026-01-01T10:00:01.000Z');
 

@@ -85,7 +85,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'OK', value: 200, path: STATUS, unit: HTTP_STATUS },
   { name: 'HEALTH_POLL_MS', value: 200, path: `${CORE}testing/http/wait-for-health/index.ts` },
   { name: 'REDIS_COMMAND_TIMEOUT_MS', value: 200, path: REDIS_CLIENT },
-  { name: 'RECONNECT_STEP_MS', value: 200, path: REDIS_CLIENT },
+  { name: 'REDIS_RECONNECT_STEP_MS', value: 200, path: REDIS_CLIENT },
   { name: 'CREATED', value: 201, path: STATUS, unit: HTTP_STATUS },
   { name: 'NO_CONTENT', value: 204, path: STATUS, unit: HTTP_STATUS },
   { name: 'BAD_REQUEST', value: 400, path: STATUS, unit: HTTP_STATUS },

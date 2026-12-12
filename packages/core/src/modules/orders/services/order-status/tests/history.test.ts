@@ -4,7 +4,8 @@ import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
 import { getOrderStatusHistory, getOrderStatusHistoryById } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
-import { expectOrderNotFound, insertOrder, insertUser } from '../../../../../testing/order-helpers/index.ts';
+import { ORDER_CREATED_AT_ISO, expectOrderNotFound, insertOrder, insertUser } from '../../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
 
 // Status history reads (services/order-status/): owner-checked and back-office.
 const deps = { prisma: testPrisma };
@@ -18,8 +19,8 @@ let boris = 0;
 beforeEach(async () => {
   await truncateAll();
   await seedProducts([KEYBOARD, MOUSE]);
-  anna = await insertUser('anna@example.com', 'Anna');
-  boris = await insertUser('boris@example.com', 'Boris');
+  anna = await insertUser(ANNA.email, 'Anna');
+  boris = await insertUser(BORIS.email, 'Boris');
 });
 
 afterAll(async () => {
@@ -39,7 +40,7 @@ async function insertKeyboardOrder(userId: number, createdAt: string, status?: O
 describe('getOrderStatusHistory', () => {
   it('returns entries sorted by (changed_at, id), only of this order', async () => {
     // Arrange: order fixture writes null → CREATED at T0; then rows inserted out of time order, two sharing T2
-    const orderId = await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z', 'SHIPPED');
+    const orderId = await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO, 'SHIPPED');
     const otherOrder = await insertKeyboardOrder(anna, '2026-12-01T09:00:00.000Z');
     await testPrisma.orderStatusHistory.createMany({
       data: [
@@ -55,7 +56,7 @@ describe('getOrderStatusHistory', () => {
 
     // Assert: the two 2026-12-02T09:00 rows keep id (insertion) order
     expect(history).toEqual([
-      { fromStatus: null, toStatus: 'CREATED', changedAt: new Date('2026-12-01T10:00:00.000Z') },
+      { fromStatus: null, toStatus: 'CREATED', changedAt: new Date(ORDER_CREATED_AT_ISO) },
       { fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T12:00:00.000Z') },
       { fromStatus: 'CONFIRMED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
       { fromStatus: 'SHIPPED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
@@ -64,7 +65,7 @@ describe('getOrderStatusHistory', () => {
 
   it("another user's order and a non-existent order fail identically with NotFoundError('order')", async () => {
     // Arrange
-    const borissOrder = await insertKeyboardOrder(boris, '2026-12-01T10:00:00.000Z');
+    const borissOrder = await insertKeyboardOrder(boris, ORDER_CREATED_AT_ISO);
 
     // Act
     const foreign = await rejectionOf(getOrderStatusHistory(deps, { userId: anna, orderId: borissOrder }));
@@ -75,7 +76,7 @@ describe('getOrderStatusHistory', () => {
     expectOrderNotFound(missing);
     expect(Object.entries(foreign ?? {})).toEqual(Object.entries(missing ?? {}));
     expect(await getOrderStatusHistory(deps, { userId: boris, orderId: borissOrder })).toEqual([
-      { fromStatus: null, toStatus: 'CREATED', changedAt: new Date('2026-12-01T10:00:00.000Z') },
+      { fromStatus: null, toStatus: 'CREATED', changedAt: new Date(ORDER_CREATED_AT_ISO) },
     ]);
   });
 });
@@ -85,7 +86,7 @@ describe('getOrderStatusHistoryById', () => {
     const orderId = await insertOrder({
       userId: boris,
       idempotencyKey: 'b',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
       status: 'SHIPPED',
       items: [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }],
     });
@@ -108,7 +109,7 @@ describe('getOrderStatusHistoryById', () => {
     const annas = await getOrderStatusHistoryById(deps, { orderId: annasOrder });
 
     expect(history).toEqual([
-      { fromStatus: null, toStatus: 'CREATED', changedAt: new Date('2026-12-01T10:00:00.000Z') },
+      { fromStatus: null, toStatus: 'CREATED', changedAt: new Date(ORDER_CREATED_AT_ISO) },
       { fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T12:00:00.000Z') },
       { fromStatus: 'CONFIRMED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
       { fromStatus: 'SHIPPED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
@@ -126,7 +127,7 @@ describe('getOrderStatusHistoryById', () => {
     const existing = await insertOrder({
       userId: anna,
       idempotencyKey: 'a',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
       items: [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }],
     });
 

@@ -3,8 +3,9 @@ import { EVENT_VERSION, EventEnvelope } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { changeOrderStatus, createOrder, createProduct, updateProductPrice } from '../../index.ts';
 import { seedProducts } from '../../testing/domain-helpers/index.ts';
-import { insertUser } from '../../testing/order-helpers/index.ts';
+import { IDEMPOTENCY_KEY, insertUser } from '../../testing/order-helpers/index.ts';
 import { UUID_V4 } from '../../testing/http/index.ts';
+import { ANNA } from '../../testing/users/index.ts';
 
 // ---------------------------------------------------------------------------
 // FW7 seam: business-logic writes outbox rows; the worker will publish them as contracts'
@@ -58,7 +59,7 @@ let anna = 0;
 beforeEach(async () => {
   await truncateAll();
   await seedProducts([KEYBOARD, MOUSE]);
-  anna = await insertUser('anna@example.com', 'Anna');
+  anna = await insertUser(ANNA.email, 'Anna');
 });
 
 afterAll(async () => {
@@ -70,7 +71,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     // Act
     await createOrder(deps, {
       userId: anna,
-      idempotencyKey: 'key-1',
+      idempotencyKey: IDEMPOTENCY_KEY,
       items: [
         { productId: MOUSE.id, quantity: 2 },
         { productId: KEYBOARD.id, quantity: 1 },
@@ -100,7 +101,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     // Arrange
     const { order } = await createOrder(deps, {
       userId: anna,
-      idempotencyKey: 'key-1',
+      idempotencyKey: IDEMPOTENCY_KEY,
       items: [{ productId: KEYBOARD.id, quantity: 1 }],
     });
     await testPrisma.outboxEvent.deleteMany();

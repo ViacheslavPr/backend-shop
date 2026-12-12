@@ -13,7 +13,7 @@ import {
 } from '../../../../../index.ts';
 import type { PrismaClient } from '../../../../../index.ts';
 import { databaseUrlOnPort, testPrisma, unreachableDatabaseUrl } from '../../../../../testing/db/index.ts';
-import { UUID_V4, expectProblem, startSilentServer } from '../../../../../testing/http/index.ts';
+import { JSON_CONTENT, UUID_V4, expectProblem, startSilentServer } from '../../../../../testing/http/index.ts';
 import { buildTestApp } from '../../../../../testing/http/test-app/index.ts';
 import { redisUrlOnPort, testRedisUrl, unreachableRedisUrl, waitForRedisReady } from '../../../../../testing/redis/index.ts';
 import { plainClient, recordingLog } from '../../../../../testing/redis/redis/index.ts';
@@ -23,7 +23,6 @@ import { TIMEOUT_SLACK_MS } from '../../../../../testing/timeouts/index.ts';
 import type { ReadinessChecks } from '../../../types.ts';
 import type { Deferred, SilentServer, TestApp } from '../../../../../testing/types.ts';
 
-const JSON_CONTENT = /^application\/json/;
 /** Enough probes at once to exhaust the 10-connection pool if each ran its own database ping. */
 const CONCURRENT_PROBES = 20;
 

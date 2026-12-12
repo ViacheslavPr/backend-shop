@@ -3,12 +3,12 @@ import { toLoggableError } from '../loggable-error/index.ts';
 import type { CacheLog } from '../types.ts';
 
 export const REDIS_COMMAND_TIMEOUT_MS = 200;
-const REDIS_CONNECT_TIMEOUT_MS = 1000;
-const RECONNECT_STEP_MS = 200;
-const RECONNECT_MAX_DELAY_MS = 2000;
+export const REDIS_CONNECT_TIMEOUT_MS = 1000;
+export const REDIS_RECONNECT_STEP_MS = 200;
+export const REDIS_RECONNECT_MAX_DELAY_MS = 2000;
 
 function reconnectDelayMs(attempt: number): number {
-  return Math.min(attempt * RECONNECT_STEP_MS, RECONNECT_MAX_DELAY_MS);
+  return Math.min(attempt * REDIS_RECONNECT_STEP_MS, REDIS_RECONNECT_MAX_DELAY_MS);
 }
 
 /**

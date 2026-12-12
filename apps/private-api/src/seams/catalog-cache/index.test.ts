@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createRedisClient, productKey, productListKey } from '@orders/core';
-import { openTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
+import { TEST_NOW, openTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { API_KEY_HEADER, ProductDto } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { bodyOf } from '@orders/core/testing';
@@ -11,7 +11,7 @@ import { TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 
 const SEAM_JWT_SECRET = 'seam-test-secret-seam-test-secret-0123456789';
-const FIXED_NOW = new Date('2026-12-09T10:00:00.000Z');
+const FIXED_NOW = TEST_NOW;
 const ProductList = z.array(ProductDto);
 
 // Both apps share one orders_test database and one Redis DB 15, like two processes in production.

@@ -14,14 +14,8 @@ import {
 import type { Order, Page, StatusHistoryEntry } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
-import {
-  dbState,
-  expectOrderNotFound,
-  insertOrder,
-  insertUser,
-  seedSafeIntegerBoundaryItems,
-  setCreatedAtExactly,
-} from '../../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
+import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, insertOrder, insertUser, seedSafeIntegerBoundaryItems, setCreatedAtExactly } from '../../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -41,8 +35,8 @@ let boris = 0;
 
 async function arrangeUsersAndProducts(): Promise<void> {
   await seedProducts([KEYBOARD, MOUSE]);
-  anna = await insertUser('anna@example.com', 'Anna');
-  boris = await insertUser('boris@example.com', 'Boris');
+  anna = await insertUser(ANNA.email, 'Anna');
+  boris = await insertUser(BORIS.email, 'Boris');
 }
 
 const ONE_KEYBOARD = [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }] as const;
@@ -85,7 +79,7 @@ function craftCursor(json: string): string {
 const INVALID_CURSORS = [
   { label: '"@@@"', cursor: '@@@' },
   { label: 'valid base64url of non-JSON', cursor: craftCursor('not json') },
-  { label: 'id = 2147483648', cursor: craftCursor(`{"createdAt":"2026-12-01T10:00:00.000Z","id":${INT4_MAX + 1}}`) },
+  { label: 'id = 2147483648', cursor: craftCursor(`{"createdAt":"${ORDER_CREATED_AT_ISO}","id":${INT4_MAX + 1}}`) },
 ] as const;
 
 function expectInvalidCursor(error: unknown): void {
@@ -116,7 +110,7 @@ describe('getOrder', () => {
     const orderId = await insertOrder({
       userId: anna,
       idempotencyKey: 'k',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
       items: [
         { productId: MOUSE.id, quantity: 3, unitPriceMinor: 150_000 },
         { productId: KEYBOARD.id, quantity: 2, unitPriceMinor: 499_000 },
@@ -131,7 +125,7 @@ describe('getOrder', () => {
       id: orderId,
       userId: anna,
       status: 'CREATED',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
       items: [
         { productId: KEYBOARD.id, quantity: 2, unitPriceMinor: 499_000 },
         { productId: MOUSE.id, quantity: 3, unitPriceMinor: 150_000 },
@@ -142,18 +136,18 @@ describe('getOrder', () => {
 
   it('returns the current status', async () => {
     // Arrange
-    const orderId = await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z', 'SHIPPED');
+    const orderId = await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO, 'SHIPPED');
 
     // Act
     const order = await getOrder(deps, { userId: anna, orderId });
 
     // Assert
-    expect(order).toEqual(keyboardOrder(orderId, anna, '2026-12-01T10:00:00.000Z', 'SHIPPED'));
+    expect(order).toEqual(keyboardOrder(orderId, anna, ORDER_CREATED_AT_ISO, 'SHIPPED'));
   });
 
   it("another user's order and a non-existent order fail identically with NotFoundError('order')", async () => {
     // Arrange
-    const borissOrder = await insertKeyboardOrder(boris, '2026-12-01T10:00:00.000Z');
+    const borissOrder = await insertKeyboardOrder(boris, ORDER_CREATED_AT_ISO);
 
     // Act
     const foreign = await rejectionOf(getOrder(deps, { userId: anna, orderId: borissOrder }));
@@ -164,14 +158,14 @@ describe('getOrder', () => {
     expectOrderNotFound(missing);
     expect(Object.entries(foreign ?? {})).toEqual(Object.entries(missing ?? {}));
     expect(await getOrder(deps, { userId: boris, orderId: borissOrder })).toEqual(
-      keyboardOrder(borissOrder, boris, '2026-12-01T10:00:00.000Z'),
+      keyboardOrder(borissOrder, boris, ORDER_CREATED_AT_ISO),
     );
   });
 
   it('a total of exactly Number.MAX_SAFE_INTEGER is returned as a number', async () => {
     // Arrange: lines each within MAX_ORDER_QUANTITY, summing to Number.MAX_SAFE_INTEGER (see seedSafeIntegerBoundaryItems)
     const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 0);
-    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
+    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date(ORDER_CREATED_AT_ISO), items });
 
     // Act
     const order = await getOrder(deps, { userId: anna, orderId });
@@ -184,7 +178,7 @@ describe('getOrder', () => {
   it('a total of Number.MAX_SAFE_INTEGER + 1 is an error, not a silently rounded number', async () => {
     // Arrange: the same lines with one more minor unit on the last line
     const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 1);
-    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
+    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date(ORDER_CREATED_AT_ISO), items });
 
     // Act
     const error = await rejectionOf(getOrder(deps, { userId: anna, orderId }));
@@ -201,7 +195,7 @@ describe('listUserOrders', () => {
 
   it('a user without orders gets an empty page with nextCursor null', async () => {
     // Arrange: only someone else has orders
-    await insertKeyboardOrder(boris, '2026-12-01T10:00:00.000Z');
+    await insertKeyboardOrder(boris, ORDER_CREATED_AT_ISO);
 
     // Act
     const page = await listUserOrders(deps, { userId: anna, limit: 20 });
@@ -215,7 +209,7 @@ describe('listUserOrders', () => {
     const newest = await insertKeyboardOrder(anna, '2026-12-03T10:00:00.000Z');
     const middle = await insertKeyboardOrder(anna, '2026-12-02T10:00:00.000Z');
     await insertKeyboardOrder(boris, '2026-12-02T12:00:00.000Z');
-    const oldest = await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z');
+    const oldest = await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO);
 
     // Act
     const first = await listUserOrders(deps, { userId: anna, limit: 2 });
@@ -226,14 +220,14 @@ describe('listUserOrders', () => {
       items: [keyboardOrder(newest, anna, '2026-12-03T10:00:00.000Z'), keyboardOrder(middle, anna, '2026-12-02T10:00:00.000Z')],
       nextCursor: expect.stringMatching(/^[A-Za-z0-9_-]+$/),
     });
-    expect(second).toEqual({ items: [keyboardOrder(oldest, anna, '2026-12-01T10:00:00.000Z')], nextCursor: null });
+    expect(second).toEqual({ items: [keyboardOrder(oldest, anna, ORDER_CREATED_AT_ISO)], nextCursor: null });
   });
 
   it('orders by created_at DESC first, not by id', async () => {
     // Arrange: ids ascend while created_at goes old → new → oldest
     const a = await insertKeyboardOrder(anna, '2026-12-02T10:00:00.000Z');
     const b = await insertKeyboardOrder(anna, '2026-12-03T10:00:00.000Z');
-    const c = await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z');
+    const c = await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO);
 
     // Act
     const page = await listUserOrders(deps, { userId: anna, limit: 20 });
@@ -267,7 +261,7 @@ describe('listUserOrders', () => {
     const b = await insertKeyboardOrder(anna, '2026-12-02T10:00:00.000Z');
     const c = await insertKeyboardOrder(anna, '2026-12-02T10:00:00.000Z');
     const d = await insertKeyboardOrder(anna, '2026-12-02T10:00:00.000Z');
-    const e = await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z');
+    const e = await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO);
 
     // Act
     const pages = await allPages(async (cursorPart) => listUserOrders(deps, { userId: anna, limit: 2, ...cursorPart }),
@@ -280,7 +274,7 @@ describe('listUserOrders', () => {
   it('5 orders with one identical created_at, limit 2 → pages by id DESC', async () => {
     // Arrange
     for (let index = 0; index < 5; index += 1) {
-      await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z');
+      await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO);
     }
 
     // Act
@@ -346,7 +340,7 @@ describe('listUserOrders', () => {
     { label: 'a position before everything (epoch, id 1) → empty last page', at: '1970-01-01T00:00:00.000000Z', id: 1, expected: [] },
   ])('a valid cursor not pointing at an existing order: $label', async ({ at, id, expected }) => {
     // Arrange
-    await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z');
+    await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO);
     await insertKeyboardOrder(anna, '2026-12-02T10:00:00.000Z');
 
     // Act
@@ -359,7 +353,7 @@ describe('listUserOrders', () => {
 
   it('a forged cursor at year 0000 → InvalidCursorError (not a raw PostgreSQL error), nothing changes', async () => {
     // Arrange
-    await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z');
+    await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO);
     const before = await dbState();
 
     // Act: inside the async call, so it does not matter whether encodeCursor or decodeCursor refuses the position
@@ -379,7 +373,7 @@ describe('listUserOrders', () => {
 
   it.each(INVALID_CURSORS)('a tampered cursor ($label) → InvalidCursorError', async ({ cursor }) => {
     // Arrange
-    await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z');
+    await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO);
 
     // Act
     const error = await rejectionOf(listUserOrders(deps, { userId: anna, limit: 20, cursor }));
@@ -422,7 +416,7 @@ describe('listOrdersByStatus', () => {
         id: 1,
         userId: 1,
         status: 'SHIPPED',
-        createdAt: new Date('2026-12-01T10:00:00.000Z'),
+        createdAt: new Date(ORDER_CREATED_AT_ISO),
         items: [
           { productId: 1, quantity: 1, unitPriceMinor: 499_000 },
           { productId: 2, quantity: 2, unitPriceMinor: 199_000 },
@@ -473,7 +467,7 @@ describe('listOrdersByStatus', () => {
   it('a status nobody has → empty page, nextCursor null', async () => {
     // Arrange
     await arrangeUsersAndProducts();
-    await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z', 'CREATED');
+    await insertKeyboardOrder(anna, ORDER_CREATED_AT_ISO, 'CREATED');
 
     // Act
     const page = await listOrdersByStatus(deps, { status: 'SHIPPED', limit: 20 });

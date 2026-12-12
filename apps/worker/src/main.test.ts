@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { productKey, productListKey } from '@orders/core';
-import { hasExited, waitForRedisReady, waitUntil } from '@orders/core/testing';
+import { ANNA, hasExited, waitForRedisReady, waitUntil } from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '@orders/core/process';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
@@ -24,6 +24,7 @@ import {
 } from './testing/worker-process/index.ts';
 import { BATCH_FAILED_MESSAGE } from './outbox/processing/worker-loop/index.ts';
 import { SERVICE_NAME, STARTED_MESSAGE } from './shared/service/index.ts';
+import { DEFAULT_BATCH_SIZE, DEFAULT_MAX_ATTEMPTS, DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS, DEFAULT_OUTBOX_RETENTION_HOURS } from './config/index.ts';
 
 const businessDeps = { prisma: testPrisma };
 const helper = buildTestWorker();
@@ -81,7 +82,7 @@ describe('worker process end to end', () => {
     // Arrange
     const running = startWorker();
     await waitForReady(running);
-    const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: 'password-1234' });
+    const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: ANNA.password });
     const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     await helper.redis.set(productKey(product.id), 'stale-product');
     await helper.redis.set(productListKey(), 'stale-list');
@@ -118,10 +119,10 @@ describe('worker process end to end', () => {
       expect.objectContaining({
         service: SERVICE_NAME,
         pollIntervalMs: 100,
-        batchSize: 50,
-        maxAttempts: 10,
-        outboxRetentionHours: 168,
-        outboxCleanupIntervalMs: 3_600_000,
+        batchSize: DEFAULT_BATCH_SIZE,
+        maxAttempts: DEFAULT_MAX_ATTEMPTS,
+        outboxRetentionHours: DEFAULT_OUTBOX_RETENTION_HOURS,
+        outboxCleanupIntervalMs: DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
       }),
     ]);
   });

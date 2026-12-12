@@ -1,9 +1,12 @@
 import { testPrisma } from '@orders/core/testing';
 import { claimBatch } from '../../outbox/store/claim-batch/index.ts';
+import { INT4_MAX } from '@orders/contracts';
 import type { EventType } from '@orders/contracts';
 import type { OutboxRow } from '../../types.ts';
+import { TEST_MAX_ATTEMPTS } from '../build-test-worker/index.ts';
 
-const ALL_ROWS = { batchSize: 1000, maxAttempts: 5 };
+// LIMIT INT4_MAX: every pending row, whatever a test inserted.
+const ALL_ROWS = { batchSize: INT4_MAX, maxAttempts: TEST_MAX_ATTEMPTS };
 
 // Reads the outbox the way the worker does: through claimBatch, in (occurred_at, id) order.
 export async function claimAll(): Promise<OutboxRow[]> {

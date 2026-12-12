@@ -4,12 +4,8 @@ import { DomainError, getOrderById, getOrderStatusHistoryById } from '../../../.
 import type { Order, StatusHistoryEntry } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
-import {
-  expectOrderNotFound,
-  insertOrder,
-  insertUser,
-  seedSafeIntegerBoundaryItems,
-} from '../../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
+import { ORDER_CREATED_AT_ISO, expectOrderNotFound, insertOrder, insertUser, seedSafeIntegerBoundaryItems } from '../../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -22,8 +18,8 @@ let boris = 0;
 beforeEach(async () => {
   await truncateAll();
   await seedProducts([KEYBOARD, MOUSE]);
-  anna = await insertUser('anna@example.com', 'Anna');
-  boris = await insertUser('boris@example.com', 'Boris');
+  anna = await insertUser(ANNA.email, 'Anna');
+  boris = await insertUser(BORIS.email, 'Boris');
 });
 
 afterAll(async () => {
@@ -40,7 +36,7 @@ describe('getOrderById', () => {
     const annasId = await insertOrder({
       userId: anna,
       idempotencyKey: 'a',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
       items: [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }],
     });
     const borissId = await insertOrder({
@@ -61,7 +57,7 @@ describe('getOrderById', () => {
       id: annasId,
       userId: anna,
       status: 'CREATED',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
       items: [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }],
       totalMinor: 499_000,
     });
@@ -81,7 +77,7 @@ describe('getOrderById', () => {
   it('a total of exactly Number.MAX_SAFE_INTEGER is returned as a number', async () => {
     // Lines each within MAX_ORDER_QUANTITY, summing to Number.MAX_SAFE_INTEGER (see seedSafeIntegerBoundaryItems)
     const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 0);
-    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
+    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date(ORDER_CREATED_AT_ISO), items });
 
     const order = await getOrderById(deps, { orderId });
 
@@ -91,7 +87,7 @@ describe('getOrderById', () => {
 
   it('a total of Number.MAX_SAFE_INTEGER + 1 is a RangeError naming totalMinor, not a DomainError', async () => {
     const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 1);
-    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
+    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date(ORDER_CREATED_AT_ISO), items });
 
     const error = await rejectionOf(getOrderById(deps, { orderId }));
 
@@ -107,7 +103,7 @@ describe('getOrderById', () => {
     const existing = await insertOrder({
       userId: anna,
       idempotencyKey: 'a',
-      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
       items: [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }],
     });
 

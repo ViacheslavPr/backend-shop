@@ -8,20 +8,19 @@ import {
   parseEnv,
   processEnvShape,
 } from '../../../../http.ts';
-import { BASE_DEFAULT_PORT, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
+import { BASE_DEFAULT_PORT, FAKE_DATABASE_URL, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
 import type { TestEnv } from '../../../../testing/types.ts';
 import { INVALID_ENV_HEADER } from '../parse-env/index.ts';
 
-const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
 
 describe('baseEnvShape defaults', () => {
   it('applies defaults when only DATABASE_URL is set', () => {
-    const env = parseBase({ DATABASE_URL: DB_URL });
+    const env = parseBase({ DATABASE_URL: FAKE_DATABASE_URL });
 
     expect(env).toEqual({
       PORT: BASE_DEFAULT_PORT,
       HOST: '0.0.0.0',
-      DATABASE_URL: DB_URL,
+      DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: undefined,
       SHUTDOWN_TIMEOUT_MS: HTTP_SHUTDOWN_TIMEOUT_MS,
     });
@@ -30,14 +29,14 @@ describe('baseEnvShape defaults', () => {
   it('uses the default port given by the service', () => {
     const schema = z.object(baseEnvShape(4010));
 
-    expect(parseEnv(schema, { DATABASE_URL: DB_URL }).PORT).toBe(4010);
+    expect(parseEnv(schema, { DATABASE_URL: FAKE_DATABASE_URL }).PORT).toBe(4010);
   });
 
   it('reads every variable when all are set', () => {
     const env = parseBase({
       PORT: '8080',
       HOST: '127.0.0.1',
-      DATABASE_URL: DB_URL,
+      DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: 'debug',
       SHUTDOWN_TIMEOUT_MS: '5000',
     });
@@ -45,30 +44,30 @@ describe('baseEnvShape defaults', () => {
     expect(env).toEqual({
       PORT: 8080,
       HOST: '127.0.0.1',
-      DATABASE_URL: DB_URL,
+      DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: 'debug',
       SHUTDOWN_TIMEOUT_MS: 5000,
     });
   });
 
   it('treats an empty LOG_LEVEL as unset', () => {
-    expect(parseBase({ DATABASE_URL: DB_URL, LOG_LEVEL: '' }).LOG_LEVEL).toBeUndefined();
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: '' }).LOG_LEVEL).toBeUndefined();
   });
 
   it('ignores variables outside the shape', () => {
-    expect(parseBase({ DATABASE_URL: DB_URL, UNRELATED: 'x' })).not.toHaveProperty('UNRELATED');
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, UNRELATED: 'x' })).not.toHaveProperty('UNRELATED');
   });
 });
 
 describe('PORT boundaries', () => {
   it.each(['1', '65535', '3000'])('accepts %j', (port) => {
-    expect(parseBase({ DATABASE_URL: DB_URL, PORT: port }).PORT).toBe(Number(port));
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, PORT: port }).PORT).toBe(Number(port));
   });
 
   it.each(['0', '65536', '-1', 'abc', '3000.5', '', ' 3000', '3000 ', '0x10', '1e3', '+80'])(
     'rejects %j naming PORT only',
     (port) => {
-      const message = baseErrorMessage({ DATABASE_URL: DB_URL, PORT: port });
+      const message = baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, PORT: port });
 
       expect(message).toContain('PORT');
       expect(message).not.toContain('DATABASE_URL');
@@ -78,7 +77,7 @@ describe('PORT boundaries', () => {
 
 describe('HOST', () => {
   it('rejects an empty HOST naming HOST only', () => {
-    const message = baseErrorMessage({ DATABASE_URL: DB_URL, HOST: '' });
+    const message = baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, HOST: '' });
 
     expect(message).toContain('HOST');
     expect(message).not.toContain('PORT');
@@ -87,13 +86,13 @@ describe('HOST', () => {
 
 describe('SHUTDOWN_TIMEOUT_MS', () => {
   it.each(['1', '600000', '10000'])('accepts %j', (value) => {
-    expect(parseBase({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: value }).SHUTDOWN_TIMEOUT_MS).toBe(Number(value));
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: value }).SHUTDOWN_TIMEOUT_MS).toBe(Number(value));
   });
 
   it.each(['0', '600001', '-1', 'abc', '1.5', '', ' 100', '0x10', '1e3'])(
     'rejects %j naming SHUTDOWN_TIMEOUT_MS only',
     (value) => {
-      const message = baseErrorMessage({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: value });
+      const message = baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: value });
 
       expect(message).toContain('SHUTDOWN_TIMEOUT_MS');
       expect(message).not.toContain('PORT');
@@ -112,11 +111,11 @@ describe('DATABASE_URL', () => {
 
 describe('LOG_LEVEL', () => {
   it.each(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])('accepts %s', (level) => {
-    expect(parseBase({ DATABASE_URL: DB_URL, LOG_LEVEL: level }).LOG_LEVEL).toBe(level);
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: level }).LOG_LEVEL).toBe(level);
   });
 
   it.each(['verbose', 'INFO', ' info'])('rejects %j naming LOG_LEVEL', (level) => {
-    expect(baseErrorMessage({ DATABASE_URL: DB_URL, LOG_LEVEL: level })).toContain('LOG_LEVEL');
+    expect(baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: level })).toContain('LOG_LEVEL');
   });
 });
 
@@ -214,9 +213,9 @@ describe('processEnvShape', () => {
   }
 
   it('applies the given SHUTDOWN_TIMEOUT_MS default when only DATABASE_URL is set, without PORT and HOST', () => {
-    const env = parseProcess({ DATABASE_URL: DB_URL });
+    const env = parseProcess({ DATABASE_URL: FAKE_DATABASE_URL });
 
-    expect(env).toEqual({ DATABASE_URL: DB_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS });
+    expect(env).toEqual({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS });
     expect(Object.keys(env)).not.toContain('PORT');
     expect(Object.keys(env)).not.toContain('HOST');
   });
@@ -224,17 +223,17 @@ describe('processEnvShape', () => {
   it.each([0, 600_001])('a default outside 1..600000 (%i) is refused like an env value, not used silently', (badDefault) => {
     const Schema = z.object(processEnvShape(badDefault));
 
-    expect(() => parseEnv(Schema, { DATABASE_URL: DB_URL })).toThrow(/SHUTDOWN_TIMEOUT_MS/);
+    expect(() => parseEnv(Schema, { DATABASE_URL: FAKE_DATABASE_URL })).toThrow(/SHUTDOWN_TIMEOUT_MS/);
   });
 
   it.each([1, 10_000, 35_000, 600_000])('uses %d as the default when the service passes it', (defaultMs) => {
     const schema = z.object(processEnvShape(defaultMs));
 
-    expect(parseEnv(schema, { DATABASE_URL: DB_URL }).SHUTDOWN_TIMEOUT_MS).toBe(defaultMs);
+    expect(parseEnv(schema, { DATABASE_URL: FAKE_DATABASE_URL }).SHUTDOWN_TIMEOUT_MS).toBe(defaultMs);
   });
 
   it('lets an explicit SHUTDOWN_TIMEOUT_MS win over the given default', () => {
-    expect(parseProcess({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: '10000' }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
+    expect(parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: '10000' }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
   });
 
   it('declares exactly the three process variables', () => {
@@ -242,23 +241,23 @@ describe('processEnvShape', () => {
   });
 
   it('does not validate variables it does not declare (PORT: abc is ignored)', () => {
-    const env = parseProcess({ DATABASE_URL: DB_URL, PORT: 'abc', HOST: '' });
+    const env = parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, PORT: 'abc', HOST: '' });
 
-    expect(env).toEqual({ DATABASE_URL: DB_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS });
+    expect(env).toEqual({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS });
   });
 
   it('reads every declared variable when all are set', () => {
-    const env = parseProcess({ DATABASE_URL: DB_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: '5000' });
+    const env = parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: '5000' });
 
-    expect(env).toEqual({ DATABASE_URL: DB_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: 5000 });
+    expect(env).toEqual({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: 5000 });
   });
 
   it.each([['1'], ['600000']])('accepts SHUTDOWN_TIMEOUT_MS %j whatever the default', (value) => {
-    expect(parseProcess({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: value }).SHUTDOWN_TIMEOUT_MS).toBe(Number(value));
+    expect(parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: value }).SHUTDOWN_TIMEOUT_MS).toBe(Number(value));
   });
 
   it.each([['0'], ['600001'], [''], ['1e3'], [' 5']])('rejects SHUTDOWN_TIMEOUT_MS %j naming it only, whatever the default', (value) => {
-    const message = configErrorMessage(() => parseProcess({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: value }));
+    const message = configErrorMessage(() => parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: value }));
 
     expect(message).toContain(`${INVALID_ENV_HEADER}\n  SHUTDOWN_TIMEOUT_MS: `);
     expect(message.split('\n')).toHaveLength(2);
@@ -270,8 +269,8 @@ describe('processEnvShape', () => {
   });
 
   it('rejects an unknown LOG_LEVEL and treats empty as unset', () => {
-    expect(configErrorMessage(() => parseProcess({ DATABASE_URL: DB_URL, LOG_LEVEL: 'loud' }))).toContain('LOG_LEVEL');
-    expect(parseProcess({ DATABASE_URL: DB_URL, LOG_LEVEL: '' }).LOG_LEVEL).toBeUndefined();
+    expect(configErrorMessage(() => parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: 'loud' }))).toContain('LOG_LEVEL');
+    expect(parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: '' }).LOG_LEVEL).toBeUndefined();
   });
 
   it('baseEnvShape is processEnvShape plus PORT and HOST, keeping the 10 000 ms HTTP default', () => {
@@ -279,7 +278,7 @@ describe('processEnvShape', () => {
     const process = processEnvShape(SERVICE_DEFAULT_MS);
 
     expect(Object.keys(base).sort()).toEqual(['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'SHUTDOWN_TIMEOUT_MS']);
-    expect(parseEnv(z.object(base), { DATABASE_URL: DB_URL }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
+    expect(parseEnv(z.object(base), { DATABASE_URL: FAKE_DATABASE_URL }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
     expect(process).not.toHaveProperty('PORT');
     expect(process).not.toHaveProperty('HOST');
   });

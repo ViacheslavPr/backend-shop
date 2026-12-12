@@ -6,6 +6,7 @@ import type { ExpectedUnauthorized } from '../../types.ts';
 
 /** The content type of every problem response (a charset parameter may follow). */
 export const PROBLEM_JSON = /^application\/problem\+json/;
+export const JSON_CONTENT = /^application\/json/;
 
 /** A version-4 UUID as randomUUID() and gen_random_uuid() write it: lower case. */
 export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

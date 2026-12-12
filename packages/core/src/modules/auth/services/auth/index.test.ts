@@ -12,6 +12,7 @@ import {
 } from '../../../../index.ts';
 import type { User } from '../../../../index.ts';
 import { raceBehindUncommittedUser, rejectionReason } from '../../../../testing/domain-helpers/index.ts';
+import { ANNA, BORIS } from '../../../../testing/users/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -22,9 +23,6 @@ beforeEach(async () => {
 afterAll(async () => {
   await testPrisma.$disconnect();
 });
-
-const ANNA = { email: 'anna@example.com', name: 'Anna', password: 'anna-secret-password-1' } as const;
-const BORIS = { email: 'boris@example.com', name: 'Boris', password: 'boris-secret-password-2' } as const;
 
 /** PHC string of argon2id: $argon2id$v=19$m=<mem>,t=<time>,p=<par>$<salt>$<hash> (base64 without padding). */
 const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/;
@@ -262,10 +260,10 @@ describe('verifyCredentials', () => {
 
   it.each([
     { case: 'the legacy marker, with the marker as password', passwordHash: LEGACY_PASSWORD_HASH, password: LEGACY_PASSWORD_HASH },
-    { case: 'the legacy marker, with an ordinary password', passwordHash: LEGACY_PASSWORD_HASH, password: 'anna-secret-password-1' },
+    { case: 'the legacy marker, with an ordinary password', passwordHash: LEGACY_PASSWORD_HASH, password: ANNA.password },
     { case: 'an empty string', passwordHash: '', password: '' },
-    { case: 'plaintext equal to the password', passwordHash: 'anna-secret-password-1', password: 'anna-secret-password-1' },
-    { case: 'a truncated argon2id PHC string', passwordHash: '$argon2id$v=19$m=19456,t=2,p=1$', password: 'anna-secret-password-1' },
+    { case: 'plaintext equal to the password', passwordHash: ANNA.password, password: ANNA.password },
+    { case: 'a truncated argon2id PHC string', passwordHash: '$argon2id$v=19$m=19456,t=2,p=1$', password: ANNA.password },
   ])('rejects login with InvalidCredentialsError when password_hash is $case (unparseable)', async ({ passwordHash, password }) => {
     // Arrange: such rows exist only from migration #2 backfill or manual inserts
     await testPrisma.user.create({ data: { email: ANNA.email, name: ANNA.name, passwordHash } });

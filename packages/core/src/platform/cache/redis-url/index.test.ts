@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { RedisUrl } from '../../../index.ts';
+import { LOCAL_REDIS_URL } from '../../../testing/env/index.ts';
 
 describe('RedisUrl schema', () => {
   it.each([
     { title: 'redis with port and db', value: 'redis://h:1/0' },
     { title: 'rediss without port', value: 'rediss://h' },
-    { title: 'the local dev URL', value: 'redis://localhost:6380/0' },
+    { title: 'the local dev URL', value: LOCAL_REDIS_URL },
   ])('accepts $title and returns the value unchanged', ({ value }) => {
     // Act
     const result = RedisUrl.safeParse(value);

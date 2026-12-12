@@ -6,6 +6,7 @@ import type { LogLevel } from '../../../index.ts';
 import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '../../../testing/http/log-levels/index.ts';
 
 const NOW = new Date('2026-01-02T03:04:05.678Z');
+const NOW_ISO = NOW.toISOString();
 
 interface Sink {
   readonly stream: Writable;
@@ -53,7 +54,7 @@ describe('log line format', () => {
 
     expect(sink.raw().endsWith('\n')).toBe(true);
     expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 'public-api', msg: 'hello' },
+      { level: LEVEL_INFO, time: NOW_ISO, service: 'public-api', msg: 'hello' },
     ]);
   });
 
@@ -64,7 +65,7 @@ describe('log line format', () => {
     logger.warn({ orderId: 42 }, 'stuck');
 
     expect(sink.lines()).toEqual([
-      { level: LEVEL_WARN, time: '2026-01-02T03:04:05.678Z', service: 'worker', orderId: 42, msg: 'stuck' },
+      { level: LEVEL_WARN, time: NOW_ISO, service: 'worker', orderId: 42, msg: 'stuck' },
     ]);
   });
 
@@ -76,8 +77,8 @@ describe('log line format', () => {
     logger.info('outside');
 
     expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 'private-api', requestId: 'r-1', msg: 'inside' },
-      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 'private-api', msg: 'outside' },
+      { level: LEVEL_INFO, time: NOW_ISO, service: 'private-api', requestId: 'r-1', msg: 'inside' },
+      { level: LEVEL_INFO, time: NOW_ISO, service: 'private-api', msg: 'outside' },
     ]);
   });
 });
@@ -92,7 +93,7 @@ describe('redaction', () => {
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         req: { method: 'GET', headers: { authorization: '[Redacted]', accept: 'json' } },
         msg: 'm',
@@ -110,7 +111,7 @@ describe('redaction', () => {
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         req: { headers: { [API_KEY_HEADER]: '[Redacted]', 'x-request-id': 'r-9' } },
         msg: 'm',
@@ -128,7 +129,7 @@ describe('redaction', () => {
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         user: { email: 'a@b.c', [field]: '[Redacted]' },
         msg: 'm',
@@ -146,7 +147,7 @@ describe('redaction', () => {
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         login: 'bob',
         [field]: '[Redacted]',
@@ -168,7 +169,7 @@ describe('redaction', () => {
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         [parent]: { userId: 7, [field]: '[Redacted]' },
         msg: 'm',
@@ -186,7 +187,7 @@ describe('redaction', () => {
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         userId: 7,
         [field]: '[Redacted]',
@@ -205,7 +206,7 @@ describe('redaction', () => {
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         tokens: { accessToken: '[Redacted]', refreshToken: '[Redacted]', tokenType: 'Bearer' },
         msg: 'm',
@@ -224,7 +225,7 @@ describe('redaction', () => {
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         requestId: 'r',
         body: { password: '[Redacted]', login: 'bob' },
@@ -246,7 +247,7 @@ describe('redaction', () => {
     expect(() => logger.info(payload, 'm')).not.toThrow();
 
     expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 's', ...payload, msg: 'm' },
+      { level: LEVEL_INFO, time: NOW_ISO, service: 's', ...payload, msg: 'm' },
     ]);
   });
 });
@@ -260,7 +261,7 @@ describe('level selection', () => {
     logger.info('shown');
 
     expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+      { level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'shown' },
     ]);
   });
 
@@ -273,7 +274,7 @@ describe('level selection', () => {
     logger.debug('shown');
 
     expect(sink.lines()).toEqual([
-      { level: 20, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+      { level: 20, time: NOW_ISO, service: 's', msg: 'shown' },
     ]);
   });
 
@@ -286,7 +287,7 @@ describe('level selection', () => {
     logger.error('shown');
 
     expect(sink.lines()).toEqual([
-      { level: LEVEL_ERROR, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+      { level: LEVEL_ERROR, time: NOW_ISO, service: 's', msg: 'shown' },
     ]);
   });
 
@@ -298,7 +299,7 @@ describe('level selection', () => {
     logger.trace('shown');
 
     expect(sink.lines()).toEqual([
-      { level: 10, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+      { level: 10, time: NOW_ISO, service: 's', msg: 'shown' },
     ]);
   });
 
@@ -325,7 +326,7 @@ describe('level selection', () => {
       expect(written).toHaveLength(expectedNames.length);
       expect(written[0]).toEqual({
         level: expectedNumber,
-        time: '2026-01-02T03:04:05.678Z',
+        time: NOW_ISO,
         service: 's',
         msg: level,
       });
@@ -351,7 +352,7 @@ describe('level selection', () => {
     logger.info('shown');
 
     expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'shown' },
+      { level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'shown' },
     ]);
   });
 
@@ -397,7 +398,7 @@ describe('invalid level', () => {
     logger.info('ok');
 
     expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: '2026-01-02T03:04:05.678Z', service: 's', msg: 'ok' },
+      { level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'ok' },
     ]);
   });
 });

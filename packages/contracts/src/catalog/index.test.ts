@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { CreateProductRequest, ProductDto, UpdateProductPriceRequest } from '../index.ts';
 import { INT4_MAX } from '../shared/limits/index.ts';
 import { issuesOf, parseOk, str } from '../testing/issues/index.ts';
+import { ISO_TIMESTAMP } from '../testing/iso-timestamp/index.ts';
+
 
 const VALID_PRODUCT = {
   id: 1,
   name: 'Coffee beans 1 kg',
   priceMinor: 129_900,
-  createdAt: '2026-12-09T10:00:00.000Z',
+  createdAt: ISO_TIMESTAMP,
   updatedAt: '2026-12-09T11:30:00.000Z',
 } as const;
 
@@ -34,7 +36,7 @@ describe('ProductDto', () => {
   });
 
   it.each([
-    ['createdAt', new Date('2026-12-09T10:00:00.000Z'), 'invalid_type'],
+    ['createdAt', new Date(ISO_TIMESTAMP), 'invalid_type'],
     ['createdAt', '2026-12-09', 'invalid_format'],
     ['updatedAt', 'yesterday', 'invalid_format'],
   ])('rejects %s given %j (DTO time is an ISO datetime string)', (field, value, code) => {

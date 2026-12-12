@@ -2,16 +2,14 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
+import { FAKE_DATABASE_URL, FAKE_REDIS_URL, LOCAL_REDIS_URL, configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { loadConfig } from './index.ts';
 import { INVALID_ENV_HEADER } from '@orders/core/process';
 
-const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
-const REDIS = 'redis://127.0.0.1:6380/0';
 const KEY = 'k'.repeat(32);
-const BASE = { DATABASE_URL: DB_URL, REDIS_URL: REDIS, PRIVATE_API_KEY: KEY };
+const BASE = { DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL, PRIVATE_API_KEY: KEY };
 
 function configErrorMessage(env: TestEnv): string {
   return configErrorMessageOf(() => loadConfig(env));
@@ -22,8 +20,8 @@ describe('loadConfig defaults', () => {
     expect(loadConfig(BASE)).toEqual({
       port: 3001,
       host: '0.0.0.0',
-      databaseUrl: DB_URL,
-      redisUrl: REDIS,
+      databaseUrl: FAKE_DATABASE_URL,
+      redisUrl: FAKE_REDIS_URL,
       apiKey: KEY,
       logLevel: undefined,
       shutdownTimeoutMs: HTTP_SHUTDOWN_TIMEOUT_MS,
@@ -36,8 +34,8 @@ describe('loadConfig defaults', () => {
     ).toEqual({
       port: 8081,
       host: '127.0.0.1',
-      databaseUrl: DB_URL,
-      redisUrl: REDIS,
+      databaseUrl: FAKE_DATABASE_URL,
+      redisUrl: FAKE_REDIS_URL,
       apiKey: KEY,
       logLevel: 'debug',
       shutdownTimeoutMs: 5000,
@@ -54,7 +52,7 @@ describe('loadConfig defaults', () => {
 
 describe('PRIVATE_API_KEY', () => {
   it('rejects a missing key naming it only', () => {
-    const message = configErrorMessage({ DATABASE_URL: DB_URL, REDIS_URL: REDIS });
+    const message = configErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL });
 
     expect(message).toContain('PRIVATE_API_KEY');
     expect(message).not.toContain('DATABASE_URL');
@@ -121,7 +119,7 @@ describe('PRIVATE_API_KEY', () => {
 });
 
 describe('REDIS_URL', () => {
-  const withoutRedis = { DATABASE_URL: DB_URL, PRIVATE_API_KEY: KEY };
+  const withoutRedis = { DATABASE_URL: FAKE_DATABASE_URL, PRIVATE_API_KEY: KEY };
 
   it('rejects a missing REDIS_URL naming it only', () => {
     const message = configErrorMessage(withoutRedis);
@@ -134,7 +132,7 @@ describe('REDIS_URL', () => {
     expect(configErrorMessage({ ...withoutRedis, REDIS_URL: value })).toContain('REDIS_URL');
   });
 
-  it.each(['redis://localhost:6380/0', 'rediss://cache.internal:6379/2'])('accepts %s as redisUrl', (value) => {
+  it.each([LOCAL_REDIS_URL, 'rediss://cache.internal:6379/2'])('accepts %s as redisUrl', (value) => {
     expect(loadConfig({ ...withoutRedis, REDIS_URL: value }).redisUrl).toBe(value);
   });
 });
@@ -149,7 +147,7 @@ describe('.env.example and scripts seam', () => {
       ['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'PRIVATE_API_KEY', 'REDIS_URL', 'SHUTDOWN_TIMEOUT_MS'],
     );
     expect(env['PORT']).toBe('3001');
-    expect(env['REDIS_URL']).toBe('redis://localhost:6380/0');
+    expect(env['REDIS_URL']).toBe(LOCAL_REDIS_URL);
     expect(() => loadConfig(env)).not.toThrow();
   });
 
