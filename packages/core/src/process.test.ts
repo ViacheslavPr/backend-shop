@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as full from './http.ts';
 import * as processEntry from './process.ts';
+import { runNode } from './testing/db/schema-helpers.ts';
 
 const SRC_DIR = fileURLToPath(new URL('./', import.meta.url));
 const PACKAGE_JSON = fileURLToPath(new URL('../package.json', import.meta.url));
@@ -48,5 +49,39 @@ describe('@orders/core/process entry', () => {
     expect(files.length).toBeGreaterThan(0);
     const offenders = files.filter((file) => NON_TYPE_FASTIFY_IMPORT.test(readFileSync(file, 'utf8')));
     expect(offenders).toEqual([]);
+  });
+});
+
+// A static scan cannot see a Fastify import reached through another folder, so a child process loads each entry
+// with a resolve hook that fails on any `fastify` import. The worker loads `@orders/core` and `/process` at runtime.
+describe('@orders/core entries without Fastify (runtime seam)', () => {
+  function loadUnderFastifyBan(specifier: string): unknown {
+    const script = `
+      import { registerHooks } from 'node:module';
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier === 'fastify' || specifier.startsWith('fastify/')) {
+            throw new Error('fastify imported by ' + context.parentURL);
+          }
+          return nextResolve(specifier, context);
+        },
+      });
+      try {
+        await import(${JSON.stringify(specifier)});
+        console.log(JSON.stringify({ loaded: true }));
+      } catch (error) {
+        console.log(JSON.stringify({ loaded: false, reason: String(error.message).split(' by ')[0] }));
+      }`;
+    const run = runNode(['--input-type=module', '--eval', script]);
+    expect(run.status, run.output).toBe(0);
+    return JSON.parse(run.output.trim().split('\n')[0] ?? '');
+  }
+
+  it.each(['@orders/core', '@orders/core/process'])('%s loads with every fastify import banned', (specifier) => {
+    expect(loadUnderFastifyBan(specifier)).toEqual({ loaded: true });
+  });
+
+  it('control: @orders/core/http trips the ban, so the hook really sees fastify imports', () => {
+    expect(loadUnderFastifyBan('@orders/core/http')).toEqual({ loaded: false, reason: 'fastify imported' });
   });
 });
