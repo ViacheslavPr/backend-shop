@@ -74,7 +74,8 @@ the same transaction as the business change. The worker polls those rows and act
  loadConfigOrExit(() => loadConfig(process.env))   bad env → print, exit 1
    │
    ├─ createLogger({ service: 'worker', level: LOG_LEVEL })
-   ├─ createPrismaClient(DATABASE_URL)               connects on first query
+   ├─ createPrismaClient(DATABASE_URL)               connects on first query;
+   │                                                 3 s connect timeout
    ├─ createRedisClient(REDIS_URL, logger)           fail-fast: no offline queue,
    │                                                 no retries, 200 ms command
    │                                                 timeout, 1 s connect timeout,
@@ -87,6 +88,8 @@ the same transaction as the business change. The worker polls those rows and act
 
 The worker does not check the DB or Redis at startup. If Postgres is down, every tick logs
 `outbox batch failed` and the process keeps running (covered by `main.test.ts`).
+The 3 s connect timeout also bounds the wait for a free pool slot: when all 10 connections are busy, a query fails
+after 3 s instead of queueing, so the batch fails and the loop backs off like on any other database error.
 
 ### How stop works
 

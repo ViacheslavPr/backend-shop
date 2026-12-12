@@ -88,7 +88,7 @@ value. Every invalid variable is reported in one `ConfigError`; `loadConfigOrExi
     │ loadConfigOrExit(() => loadConfig(process.env))   invalid → print, exit 1
     ▼
  createLogger({ service: 'private-api', level })    pino; redacts x-api-key, authorization
- createPrismaClient(databaseUrl)                    Postgres via @prisma/adapter-pg
+ createPrismaClient(databaseUrl)                    Postgres via @prisma/adapter-pg, 3 s connect timeout
  createRedisClient(redisUrl, logger)                fail-fast ioredis (see section 5)
     │
     ▼
@@ -110,7 +110,12 @@ exits 0 on SIGTERM. `GET /health` (liveness) is static: it touches neither the d
 `GET /ready` (readiness, also outside the key guard) asks both on every request, concurrently: PostgreSQL with
 `SELECT 1` (`pingDatabase`, `packages/core/src/platform/db/ping-database`) and Redis with `PING` (`pingCache`,
 `packages/core/src/platform/cache/ping-cache`). Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`,
-`CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe.
+`CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe. The connection
+a timed-out database ping leaves behind is dropped by the client's connect timeout (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s,
+`packages/core/src/platform/db/create-prisma-client`), so repeated probes against such a host never fill the pool. The
+same 3 s also bound the wait for a free pool slot: in production, when all 10 connections are busy, a plain query fails
+after 3 s instead of queueing, and the API answers 500 INTERNAL, like any other unavailable-database error today (503
+is planned as F22).
 The database is required, Redis only reported:
 
 ```

@@ -107,6 +107,8 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'REDIS_CONNECT_TIMEOUT_MS', value: 1_000, path: REDIS_CLIENT },
   { name: 'CACHE_PING_TIMEOUT_MS', value: 750, path: `${CORE}platform/cache/ping-cache/index.ts` },
   { name: 'DATABASE_PING_TIMEOUT_MS', value: 1_500, path: `${CORE}platform/db/ping-database/index.ts` },
+  { name: 'DATABASE_CONNECT_TIMEOUT_MS', value: 3_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
+  { name: 'CONNECT_TIMEOUT_PAST_MAX_WAIT_MS', value: 500, path: `${CORE}platform/db/create-prisma-client/index.ts` },
   { name: 'SECONDS_PER_HOUR', value: 3_600, path: TIME, isDistinctive: true },
   { name: 'SECONDS_PER_DAY', value: 86_400, path: TIME, isDistinctive: true },
   { name: 'MS_PER_DAY', value: 86_400_000, path: TIME, isDistinctive: true },

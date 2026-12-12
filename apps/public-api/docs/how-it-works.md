@@ -79,7 +79,9 @@ the variable but never echoes a secret value. `pnpm start` / `pnpm dev` run
    |                                                    accessToken (top level and one
    |                                                    level deep only)
    | 3. createPrismaClient(DATABASE_URL)               PrismaPg adapter; no query runs
-   |                                                    before listen
+   |                                                    before listen; connect timeout
+   |                                                    3000 ms (also bounds the wait
+   |                                                    for a free pool slot)
    | 4. createRedisClient(REDIS_URL, logger)    fail-fast ioredis:
    |                                             no offline queue, no retries,
    |                                             command timeout 200 ms,
@@ -100,7 +102,12 @@ checks neither Postgres nor Redis and always answers `{ "status": "ok" }`.
 `GET /ready` (readiness, no token) asks both on every request, concurrently: PostgreSQL with
 `SELECT 1` (`pingDatabase`, `packages/core/src/platform/db/ping-database`) and Redis with `PING` (`pingCache`,
 `packages/core/src/platform/cache/ping-cache`). Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`,
-`CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe.
+`CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe. The connection
+a timed-out database ping leaves behind is dropped by the client's connect timeout (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s,
+`packages/core/src/platform/db/create-prisma-client`), so repeated probes against such a host never fill the pool. The
+same 3 s also bound the wait for a free pool slot: in production, when all 10 connections are busy, a plain query fails
+after 3 s instead of queueing, and the API answers 500 INTERNAL, like any other unavailable-database error today (503
+is planned as F22).
 The database is required, Redis only reported:
 
 ```
