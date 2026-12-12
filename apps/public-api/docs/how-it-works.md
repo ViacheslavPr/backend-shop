@@ -117,7 +117,9 @@ with `Retry-After: 1`, like any other unavailable-database error (see "The error
 Concurrent probes share one check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives
 while a check is in flight awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many
 probes come in, and a flood of unauthenticated `/ready` requests against a slow database takes one pool connection per
-check, not one per request. Nothing is cached: the first probe after a check settles starts a fresh one.
+check, not one per request. A shared check may have started shortly before a request arrived, but a request never
+gets the result of a check that settled before it arrived: nothing is cached, and the first probe after a check
+settles starts a fresh one.
 The database is required, Redis only reported:
 
 ```

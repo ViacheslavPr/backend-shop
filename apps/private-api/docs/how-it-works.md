@@ -125,7 +125,9 @@ with `Retry-After: 1`, like any other unavailable-database error (see "Error han
 Concurrent probes share one check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives
 while a check is in flight awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many
 probes come in, and a flood of unauthenticated `/ready` requests against a slow database takes one pool connection per
-check, not one per request. Nothing is cached: the first probe after a check settles starts a fresh one.
+check, not one per request. A shared check may have started shortly before a request arrived, but a request never
+gets the result of a check that settled before it arrived: nothing is cached, and the first probe after a check
+settles starts a fresh one.
 The database is required, Redis only reported:
 
 ```
@@ -273,9 +275,10 @@ an undefined body: 400 `VALIDATION_FAILED`. Malformed JSON, or an empty body sen
 
 `productRoutes` registers only `POST /products` and `PATCH /products/:id/price`. A `GET` to either
 path finds no route and gets `404 ROUTE_NOT_FOUND` from the root not-found handler, with or
-without a key. No test sends `GET /products` to this app: the 404 for an unknown route is pinned with other paths
-(`app.test.ts`, `/no/such/route`; `auth/require-api-key/index.test.ts`, `/nope`), and the 503 invariant in
-`app.test.ts` compares the exact list of registered routes, so a `GET /products` added here would fail it. Product reads, and the read-through cache behind them, are
+without a key: the not-found handler is on the root app, outside the guarded scope, so the key is never checked and
+there is no `ApiKey` challenge. `apps/private-api/src/app.test.ts` pins it for `GET` and `HEAD` of `/products` and
+`/products/<id of an existing product>`, with a valid key and without one (full problem body: `detail` "Route not
+found", no `www-authenticate`). Product reads, and the read-through cache behind them, are
 in public-api.
 
 ---
@@ -657,11 +660,10 @@ Around the routes:
 ## Open points
 
 The gaps noted when this page was first written (a 401 without `WWW-Authenticate`, no readiness probe, no safety net
-for `POST /products`, 500 for an unavailable database, the untested `updated_at` move) were fixed in F1–F23. Left
-open or kept by decision:
+for `POST /products`, 500 for an unavailable database, the untested `updated_at` move) were fixed in F1–F23; the
+`GET /products` → 404 test was added after F18. Left open or kept by decision:
 
 - **`POST /products` has no idempotency key.** A retry after a 503 whose outcome is unknown can create the product
   twice (section 3).
-- **`GET /products` → 404 is not sent by any test** (section 4.1 says what pins it indirectly).
 - **No `GET /products` here, by decision.** Catalogue reads live in public-api; adding them here would be a feature.
 - **No `statement_timeout` on ordinary queries.** Only the `/ready` ping carries one.

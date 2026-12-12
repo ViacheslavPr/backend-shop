@@ -72,6 +72,51 @@ describe('buildApp on top of createHttpApp', () => {
   });
 });
 
+// Product reads live in public-api. The not-found handler sits on the root app, outside the guarded scope, so the
+// key does not change the answer: 404 ROUTE_NOT_FOUND, never 401 and never the domain 404 of a missing product.
+describe('GET /products and GET /products/:id are not routes of this app', () => {
+  const KEY_CASES = [
+    { name: 'with a valid key', headers: { 'x-api-key': TEST_API_KEY } },
+    { name: 'without a key', headers: {} },
+  ] as const;
+
+  async function seededProductId(): Promise<number> {
+    return (await prisma.product.create({ data: { name: 'Existing', priceMinor: 100 } })).id;
+  }
+
+  describe.each(KEY_CASES)('$name', ({ headers }) => {
+    it.each(['GET', 'HEAD'] as const)(
+      '%s /products and /products/<existing id> answer 404 ROUTE_NOT_FOUND without a challenge',
+      async (method) => {
+        // Arrange: the product exists, so a 404 can only mean "no such route"
+        const id = await seededProductId();
+
+        for (const url of ['/products', `/products/${id}`]) {
+          // Act
+          const response = await app.inject({ method, url, headers: { ...headers, 'x-request-id': 'req-no-route' } });
+
+          // Assert
+          expect(response.statusCode).toBe(404);
+          expect(response.headers['www-authenticate']).toBeUndefined();
+          if (method === 'GET') {
+            expectProblem(response, 404, 'ROUTE_NOT_FOUND');
+            expect(response.json()).toEqual({
+              type: 'about:blank',
+              title: 'Not Found',
+              status: 404,
+              code: 'ROUTE_NOT_FOUND',
+              detail: 'Route not found',
+              instance: url,
+              requestId: 'req-no-route',
+            });
+          }
+        }
+        expect(await prisma.product.count()).toBe(1);
+      },
+    );
+  });
+});
+
 describe('the API key guard on the real buildApp', () => {
   const NEW_PRODUCT = { name: 'Ticket Moscow - Kazan', priceMinor: 150000 };
 
