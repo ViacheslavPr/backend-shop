@@ -1,7 +1,7 @@
+import { INT4_MAX } from '@orders/contracts';
 import { InvalidCursorError } from '../../errors/domain-errors/index.ts';
 import type { CursorPosition } from '../types.ts';
 
-const INT4_MAX = 2_147_483_647;
 // Year 0000 is valid for JS Date but not for PostgreSQL timestamptz (1 BC), so it is excluded here.
 const UTC_MICROSECONDS_FORMAT = /^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 /** Length of `YYYY-MM-DDTHH:MM:SS.mmm`, the part a JS Date can represent. */

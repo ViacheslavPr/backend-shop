@@ -9,7 +9,7 @@ import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
-const MAX_INT4 = 2147483647;
+const INT4_MAX = 2147483647;
 const BASE_TIME = Date.parse('2026-01-01T00:00:00.000Z');
 
 const testApp = buildTestApp();
@@ -267,7 +267,7 @@ describe('GET /orders: cursor', () => {
     { name: 'valid base64url of non-JSON', cursor: Buffer.from('not json').toString('base64url') },
     { name: 'padded base64', cursor: `${Buffer.from('{"createdAt":"x","id":1}').toString('base64')}` },
     { name: 'id zero', cursor: encodeCursor({ createdAt: '2026-01-01T00:00:00.000000Z', id: 0 }) },
-    { name: 'id above int4', cursor: encodeCursor({ createdAt: '2026-01-01T00:00:00.000000Z', id: MAX_INT4 + 1 }) },
+    { name: 'id above int4', cursor: encodeCursor({ createdAt: '2026-01-01T00:00:00.000000Z', id: INT4_MAX + 1 }) },
     { name: 'createdAt without microseconds', cursor: encodeCursor({ createdAt: '2026-01-01T00:00:00Z', id: 1 }) },
     { name: 'impossible date', cursor: encodeCursor({ createdAt: '2026-02-30T00:00:00.000000Z', id: 1 }) },
   ])('rejects a tampered cursor ($name) with 400 INVALID_CURSOR and leaves data untouched', async ({ cursor }) => {
@@ -284,7 +284,7 @@ describe('GET /orders: cursor', () => {
     const id = await placeOrder(user, 1000);
 
     const result = await listPage(
-      `?cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:01.000000Z', id: MAX_INT4 })}`,
+      `?cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:01.000000Z', id: INT4_MAX })}`,
     );
 
     expect(result.items.map((order) => order.id)).toEqual([id]);
@@ -348,7 +348,7 @@ describe('GET /orders/:id', () => {
     { name: '01', id: '01' },
     { name: '-1', id: '-1' },
     { name: 'abc', id: 'abc' },
-    { name: 'int4 max + 1', id: String(MAX_INT4 + 1) },
+    { name: 'int4 max + 1', id: String(INT4_MAX + 1) },
   ])('rejects id $name with 400 VALIDATION_FAILED', async ({ id }) => {
     const response = await get(`/orders/${id}`);
 
@@ -356,7 +356,7 @@ describe('GET /orders/:id', () => {
   });
 
   it('accepts int4 max (last valid id) and answers 404 for it', async () => {
-    const response = await get(`/orders/${MAX_INT4}`);
+    const response = await get(`/orders/${INT4_MAX}`);
 
     expectProblem(response, 404, 'NOT_FOUND');
   });
@@ -404,7 +404,7 @@ describe('GET /orders/:id/history', () => {
     expect(withoutVolatile(foreignProblem)).toEqual(withoutVolatile(missingProblem));
   });
 
-  it.each([{ id: '0' }, { id: String(MAX_INT4 + 1) }])('rejects id $id with 400 VALIDATION_FAILED', async ({ id }) => {
+  it.each([{ id: '0' }, { id: String(INT4_MAX + 1) }])('rejects id $id with 400 VALIDATION_FAILED', async ({ id }) => {
     const response = await get(`/orders/${id}/history`);
 
     expectProblem(response, 400, 'VALIDATION_FAILED');

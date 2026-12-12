@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { PageQuery } from '@orders/contracts';
-import { CANONICAL_POSITIVE_INTEGER, MAX_INT4, StrictIdParam, StrictPageQuery } from '../../../../http.ts';
+import { CANONICAL_POSITIVE_INTEGER, StrictIdParam, StrictPageQuery } from '../../../../http.ts';
 
 const INT4_MAX = 2_147_483_647;
 
@@ -175,10 +175,9 @@ describe('validation issues never echo the input', () => {
   });
 });
 
-describe('MAX_INT4', () => {
+describe('INT4_MAX', () => {
   it('is the int4 maximum, the largest id StrictIdParam accepts', () => {
-    expect(MAX_INT4).toBe(INT4_MAX);
-    expect(StrictIdParam.safeParse({ id: String(MAX_INT4) }).success).toBe(true);
-    expect(StrictIdParam.safeParse({ id: String(MAX_INT4 + 1) }).success).toBe(false);
+    expect(StrictIdParam.safeParse({ id: String(INT4_MAX) }).success).toBe(true);
+    expect(StrictIdParam.safeParse({ id: String(INT4_MAX + 1) }).success).toBe(false);
   });
 });

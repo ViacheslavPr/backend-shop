@@ -8,7 +8,7 @@ import { issueTokens } from './index.ts';
 import type { AppDeps } from '../../app.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 
-const MAX_INT4 = 2_147_483_647;
+const INT4_MAX = 2_147_483_647;
 const ACCESS_TTL_SECONDS = 900;
 
 const testApp = buildTestApp();
@@ -84,14 +84,14 @@ describe('issueTokens: user deleted before issuing (P2003)', () => {
   });
 
   it('treats the largest int4 id the same way', async () => {
-    const error = await captureRejection(issueTokens(deps, MAX_INT4));
+    const error = await captureRejection(issueTokens(deps, INT4_MAX));
 
     expect(error).toBeInstanceOf(InvalidCredentialsError);
     expect(await testApp.prisma.refreshToken.count()).toBe(0);
   });
 
   it('does not convert other database errors (id above int4 is not a P2003)', async () => {
-    const error = await captureRejection(issueTokens(deps, MAX_INT4 + 1));
+    const error = await captureRejection(issueTokens(deps, INT4_MAX + 1));
 
     expect(error).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
     expect(error).not.toBeInstanceOf(InvalidCredentialsError);

@@ -7,7 +7,7 @@ const SECRET = 'access-token-secret-access-token-secret';
 const OTHER_SECRET = 'another-secret-another-secret-another!';
 const NOW = new Date('2026-12-09T10:00:00.000Z');
 const IAT = Math.floor(NOW.getTime() / 1000);
-const MAX_INT4 = 2_147_483_647;
+const INT4_MAX = 2_147_483_647;
 const encoder = new TextEncoder();
 
 function key(secret: string): Uint8Array {
@@ -78,9 +78,9 @@ describe('verifyAccessToken', () => {
   });
 
   it('accepts sub 2147483647 (int4 max boundary)', async () => {
-    const token = await signRaw(validPayload(String(MAX_INT4)));
+    const token = await signRaw(validPayload(String(INT4_MAX)));
 
-    expect(await verifyAccessToken(SECRET, { token, now: NOW })).toBe(MAX_INT4);
+    expect(await verifyAccessToken(SECRET, { token, now: NOW })).toBe(INT4_MAX);
   });
 
   it('accepts a token one second before exp (iat + 899 s)', async () => {

@@ -10,7 +10,7 @@ export { toStatusHistoryEntryDto } from './modules/orders/mappers/status-history
 export { UnauthorizedError } from './platform/http/errors/unauthorized-error/index.ts';
 export { problemResponses } from './platform/http/openapi/problem-responses/index.ts';
 export { parseRequest } from './platform/http/request/parse-request/index.ts';
-export { CANONICAL_POSITIVE_INTEGER, MAX_INT4, StrictIdParam, StrictPageQuery } from './platform/http/request/request-schemas/index.ts';
+export { CANONICAL_POSITIVE_INTEGER, StrictIdParam, StrictPageQuery } from './platform/http/request/request-schemas/index.ts';
 export { CREATED, NO_CONTENT, OK } from './platform/http/request/status/index.ts';
 export { buildShutdownDeps } from './platform/process/lifecycle/shutdown-deps/index.ts';
 export { createShutdownHandler } from './platform/process/lifecycle/shutdown/index.ts';

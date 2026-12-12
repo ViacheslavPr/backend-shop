@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import type { JWTPayload } from 'jose';
-import { CANONICAL_POSITIVE_INTEGER, MAX_INT4, UnauthorizedError } from '@orders/core/http';
+import { INT4_MAX } from '@orders/contracts';
+import { CANONICAL_POSITIVE_INTEGER, UnauthorizedError } from '@orders/core/http';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 900;
 
@@ -26,7 +27,7 @@ export async function signAccessToken(secret: string, input: { userId: number; n
 
 function parseUserId(subject: unknown): number {
   const userId = typeof subject === 'string' && CANONICAL_POSITIVE_INTEGER.test(subject) ? Number(subject) : 0;
-  if (userId < 1 || userId > MAX_INT4) {
+  if (userId < 1 || userId > INT4_MAX) {
     throw new UnauthorizedError();
   }
   return userId;

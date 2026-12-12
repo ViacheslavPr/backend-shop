@@ -9,6 +9,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'EVENT_TYPES',
   'Email',
   'EventEnvelope',
+  'INT4_MAX',
   'IdParam',
   'IdempotencyKey',
   'LoginRequest',
@@ -34,6 +35,10 @@ const EXPECTED_RUNTIME_EXPORTS = [
 describe('@orders/contracts public API', () => {
   it('the entry point exports exactly the schemas, constants and helpers of the plan', () => {
     expect(Object.keys(contracts).sort()).toEqual([...EXPECTED_RUNTIME_EXPORTS].sort());
+  });
+
+  it('INT4_MAX is the PostgreSQL int4 maximum, the one bound every app and core share', () => {
+    expect(contracts.INT4_MAX).toBe(2147483647);
   });
 
   it('package.json exposes only ./src/index.ts and depends at runtime on zod alone', async () => {

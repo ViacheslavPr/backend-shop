@@ -6,7 +6,7 @@ import { truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 
-const MAX_INT4 = 2147483647;
+const INT4_MAX = 2147483647;
 
 const testApp = buildTestApp();
 const { app, prisma, rawLines } = testApp;
@@ -17,7 +17,7 @@ async function seedProducts(): Promise<ProductDto[]> {
   const rows = [
     { name: 'Ticket Moscow - Kazan', priceMinor: 150000 },
     { name: 'Ticket Kazan - Perm', priceMinor: 0 },
-    { name: 'Ticket Perm - Omsk', priceMinor: MAX_INT4 },
+    { name: 'Ticket Perm - Omsk', priceMinor: INT4_MAX },
   ];
   const created: ProductDto[] = [];
   for (const data of rows) {
@@ -133,7 +133,7 @@ describe('GET /products/:id', () => {
   it('answers 404 NOT_FOUND with entity "product" for the largest valid id (int4 max)', async () => {
     await seedProducts();
 
-    const response = await app.inject({ method: 'GET', url: `/products/${MAX_INT4}` });
+    const response = await app.inject({ method: 'GET', url: `/products/${INT4_MAX}` });
 
     const problem = expectProblem(response, 404, 'NOT_FOUND');
     expect(problem.details).toEqual({ entity: 'product' });

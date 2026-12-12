@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { INT4_MAX } from '@orders/contracts';
 
 export const CANONICAL_POSITIVE_INTEGER = /^[1-9][0-9]*$/;
-export const MAX_INT4 = 2_147_483_647;
 
 const DEFAULT_PAGE_LIMIT = 20;
 const MAX_PAGE_LIMIT = 100;
@@ -16,4 +16,4 @@ export const StrictPageQuery = z.object({
   cursor: z.string().min(1).max(MAX_CURSOR_LENGTH).optional(),
 });
 
-export const StrictIdParam = z.object({ id: canonicalInteger(MAX_INT4) });
+export const StrictIdParam = z.object({ id: canonicalInteger(INT4_MAX) });

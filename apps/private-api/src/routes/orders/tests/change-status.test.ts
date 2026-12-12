@@ -7,7 +7,7 @@ import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
-const MAX_INT4 = 2147483647;
+const INT4_MAX = 2147483647;
 const CREATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const testApp = buildTestApp();
@@ -212,14 +212,14 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
   });
 
   it('accepts int4 max (last valid id) and answers 404 for it', async () => {
-    const response = await changeStatus(MAX_INT4, { toStatus: 'CONFIRMED' });
+    const response = await changeStatus(INT4_MAX, { toStatus: 'CONFIRMED' });
 
     expectProblem(response, 404, 'NOT_FOUND');
   });
 
   it.each([
     { name: '0', id: '0' },
-    { name: 'int4 max + 1', id: String(MAX_INT4 + 1) },
+    { name: 'int4 max + 1', id: String(INT4_MAX + 1) },
     { name: 'abc', id: 'abc' },
     { name: '-1', id: '-1' },
   ])('rejects id $name with 400 VALIDATION_FAILED at [id] and writes nothing', async ({ id }) => {

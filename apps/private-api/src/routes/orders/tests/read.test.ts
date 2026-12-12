@@ -8,7 +8,7 @@ import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
-const MAX_INT4 = 2147483647;
+const INT4_MAX = 2147483647;
 const BASE_TIME = Date.parse('2026-01-01T00:00:00.000Z');
 
 const testApp = buildTestApp();
@@ -216,7 +216,7 @@ describe('GET /orders: query validation', () => {
     const id = await insertOrder(anna, 'CREATED', 1000);
 
     const result = await listPage(
-      `?status=CREATED&cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:01.000000Z', id: MAX_INT4 })}`,
+      `?status=CREATED&cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:01.000000Z', id: INT4_MAX })}`,
     );
 
     expect(result.items.map((order) => order.id)).toEqual([id]);
@@ -224,7 +224,7 @@ describe('GET /orders: query validation', () => {
 
   it('rejects a cursor with id int4 max + 1 with 400 INVALID_CURSOR', async () => {
     const response = await get(
-      `/orders?status=CREATED&cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:01.000000Z', id: MAX_INT4 + 1 })}`,
+      `/orders?status=CREATED&cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:01.000000Z', id: INT4_MAX + 1 })}`,
     );
 
     expectProblem(response, 400, 'INVALID_CURSOR');
@@ -271,14 +271,14 @@ describe('GET /orders/:id', () => {
   });
 
   it('accepts int4 max (last valid id) and answers 404 for it', async () => {
-    const response = await get(`/orders/${MAX_INT4}`);
+    const response = await get(`/orders/${INT4_MAX}`);
 
     expectProblem(response, 404, 'NOT_FOUND');
   });
 
   it.each([
     { name: '0', id: '0' },
-    { name: 'int4 max + 1', id: String(MAX_INT4 + 1) },
+    { name: 'int4 max + 1', id: String(INT4_MAX + 1) },
   ])('rejects id $name with 400 VALIDATION_FAILED', async ({ id }) => {
     const response = await get(`/orders/${id}`);
 
@@ -330,7 +330,7 @@ describe('GET /orders/:id/history', () => {
 
   it.each([
     { name: '0', id: '0' },
-    { name: 'int4 max + 1', id: String(MAX_INT4 + 1) },
+    { name: 'int4 max + 1', id: String(INT4_MAX + 1) },
   ])('rejects id $name with 400 VALIDATION_FAILED', async ({ id }) => {
     const response = await get(`/orders/${id}/history`);
 

@@ -9,7 +9,7 @@ import { TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { cacheDepsOf, openTestRedis } from '../../testing/test-redis/index.ts';
 
-const MAX_INT4 = 2147483647;
+const INT4_MAX = 2147483647;
 const LEVEL_WARN = 40;
 const SEED_UPDATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
@@ -95,7 +95,7 @@ describe('POST /products', () => {
     { name: 'a 1-character name', body: { name: 'a', priceMinor: 100 } },
     { name: 'a 200-character name', body: { name: 'n'.repeat(200), priceMinor: 100 } },
     { name: 'price 0', body: { name: 'Free', priceMinor: 0 } },
-    { name: 'price int4 max', body: { name: 'Max', priceMinor: MAX_INT4 } },
+    { name: 'price int4 max', body: { name: 'Max', priceMinor: INT4_MAX } },
   ])('accepts $name (last valid value)', async ({ body }) => {
     const response = await post(body);
 
@@ -109,7 +109,7 @@ describe('POST /products', () => {
     { name: 'an empty name', body: { name: '', priceMinor: 100 }, path: ['name'] },
     { name: 'a missing name', body: { priceMinor: 100 }, path: ['name'] },
     { name: 'price -1', body: { name: 'x', priceMinor: -1 }, path: ['priceMinor'] },
-    { name: 'price int4 max + 1', body: { name: 'x', priceMinor: MAX_INT4 + 1 }, path: ['priceMinor'] },
+    { name: 'price int4 max + 1', body: { name: 'x', priceMinor: INT4_MAX + 1 }, path: ['priceMinor'] },
     { name: 'price 1.5', body: { name: 'x', priceMinor: 1.5 }, path: ['priceMinor'] },
     { name: 'a string price "100"', body: { name: 'x', priceMinor: '100' }, path: ['priceMinor'] },
     { name: 'a missing price', body: { name: 'x' }, path: ['priceMinor'] },
@@ -173,7 +173,7 @@ describe('PATCH /products/:id/price', () => {
 
   it.each([
     { name: 'price 0', priceMinor: 0 },
-    { name: 'price int4 max', priceMinor: MAX_INT4 },
+    { name: 'price int4 max', priceMinor: INT4_MAX },
   ])('accepts $name (last valid value) and records it in the event', async ({ priceMinor }) => {
     const seeded = await seedProduct('Ticket', 100);
 
@@ -201,7 +201,7 @@ describe('PATCH /products/:id/price', () => {
   it('answers 404 NOT_FOUND {entity: "product"} for the largest valid id that does not exist', async () => {
     const seeded = await seedProduct('Ticket', 100);
 
-    const response = await patch(MAX_INT4, { priceMinor: 5 });
+    const response = await patch(INT4_MAX, { priceMinor: 5 });
 
     expect(expectProblem(response, 404, 'NOT_FOUND').details).toEqual({ entity: 'product' });
     expect(await dbProducts()).toEqual([seeded]);
@@ -221,7 +221,7 @@ describe('PATCH /products/:id/price', () => {
 
   it.each([
     { name: 'price -1', body: { priceMinor: -1 } },
-    { name: 'price int4 max + 1', body: { priceMinor: MAX_INT4 + 1 } },
+    { name: 'price int4 max + 1', body: { priceMinor: INT4_MAX + 1 } },
     { name: 'price 1.5', body: { priceMinor: 1.5 } },
     { name: 'a string price', body: { priceMinor: '100' } },
     { name: 'a missing price', body: {} },
@@ -348,7 +348,7 @@ describe('cache invalidation after a committed write', () => {
   it.each<{ name: string; status: number; code: string; run: Failure }>([
     { name: 'PATCH with an invalid price (400)', status: 400, code: 'VALIDATION_FAILED', run: async (p) => patch(p.a.id, { priceMinor: -1 }) },
     { name: 'PATCH with an invalid id (400)', status: 400, code: 'VALIDATION_FAILED', run: async () => patch('0', { priceMinor: 5 }) },
-    { name: 'PATCH of a missing product (404)', status: 404, code: 'NOT_FOUND', run: async () => patch(MAX_INT4, { priceMinor: 5 }) },
+    { name: 'PATCH of a missing product (404)', status: 404, code: 'NOT_FOUND', run: async () => patch(INT4_MAX, { priceMinor: 5 }) },
     { name: 'POST with an invalid body (400)', status: 400, code: 'VALIDATION_FAILED', run: async () => post({ name: '', priceMinor: 1 }) },
     {
       name: 'PATCH without a key (401)',
@@ -429,7 +429,7 @@ describe('with an unavailable Redis', () => {
 
     const response = await down.inject({
       method: 'PATCH',
-      url: `/products/${MAX_INT4}/price`,
+      url: `/products/${INT4_MAX}/price`,
       headers: KEY_HEADERS,
       payload: { priceMinor: 300 },
     });

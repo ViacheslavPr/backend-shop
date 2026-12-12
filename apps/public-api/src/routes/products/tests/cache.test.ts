@@ -7,7 +7,7 @@ import { bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { openTestRedis } from '../../../testing/test-redis/index.ts';
 
-const MAX_INT4 = 2147483647;
+const INT4_MAX = 2147483647;
 const LEVEL_WARN = 40;
 const MAX_TTL_SECONDS = 60;
 
@@ -175,7 +175,7 @@ describe('GET /products/:id through the cache', () => {
   });
 
   it('answers 404 for int4 max (the last valid id) and caches nothing', async () => {
-    const response = await app.inject({ method: 'GET', url: `/products/${MAX_INT4}` });
+    const response = await app.inject({ method: 'GET', url: `/products/${INT4_MAX}` });
 
     expectProblem(response, 404, 'NOT_FOUND');
     expect(await inspector.dbsize()).toBe(0);
