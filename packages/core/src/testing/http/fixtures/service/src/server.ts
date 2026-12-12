@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createLogger } from '@orders/core';
 import {
   baseEnvShape,
+  buildShutdownDeps,
   createHttpApp,
   createShutdownHandler,
   handleShutdownSignals,
@@ -11,7 +12,7 @@ import {
   minBytesSecretSchema,
   parseEnv,
 } from '../../../../../http.ts';
-import type { BaseConfig, ShutdownDeps } from '../../../../../http.ts';
+import type { BaseConfig, ShutdownClients } from '../../../../../http.ts';
 
 const FIXTURE_DEFAULT_PORT = 4321;
 const MIN_TOKEN_BYTES = 8;
@@ -32,17 +33,23 @@ function loadConfig(): BaseConfig {
 const config = loadConfigOrExit(loadConfig);
 const logger = createLogger({ service: 'fixture-service', level: config.logLevel });
 const app = createHttpApp({ logger });
-const deps: ShutdownDeps = {
-  closeApp: async () => {
-    await app.close();
+// Stand-ins for Redis and prisma that log what reached them; FIXTURE_CACHE_DISCONNECT_FAILS=1 makes the cache throw
+// the way a synchronous ioredis disconnect would.
+const cacheDisconnectFails = process.env['FIXTURE_CACHE_DISCONNECT_FAILS'] === '1';
+const clients: ShutdownClients = {
+  redis: {
+    disconnect: () => {
+      logger.info('fixture cache disconnected');
+      if (cacheDisconnectFails) throw new Error('fixture cache disconnect failed');
+    },
   },
-  disconnect: async () => {
-    logger.info('fixture disconnected');
+  prisma: {
+    $disconnect: async () => {
+      logger.info('fixture database disconnected');
+    },
   },
-  exit: (code) => process.exit(code),
-  log: app.log,
-  timeoutMs: config.shutdownTimeoutMs,
 };
+const deps = buildShutdownDeps(app, clients, config.shutdownTimeoutMs);
 
 handleShutdownSignals(createShutdownHandler(deps));
 await listenOrExit(app, deps, { port: config.port, host: config.host });

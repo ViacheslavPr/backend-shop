@@ -13,11 +13,13 @@ const MIN_BATCH_SIZE = 1;
 // 100 events x 200 ms Redis command timeout = 20 s must stay under the 30 s batch transaction timeout.
 const MAX_BATCH_SIZE = 100;
 const DEFAULT_MAX_ATTEMPTS = 5;
+// Longer than the 30 s batch transaction, so a graceful stop lets the batch in flight finish.
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 35_000;
 const MIN_MAX_ATTEMPTS = 1;
 const MAX_MAX_ATTEMPTS = 100;
 
 const EnvSchema = z.object({
-  ...processEnvShape(),
+  ...processEnvShape(DEFAULT_SHUTDOWN_TIMEOUT_MS),
   REDIS_URL: RedisUrl,
   POLL_INTERVAL_MS: boundedIntegerSchema(MIN_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS).default(DEFAULT_POLL_INTERVAL_MS),
   BATCH_SIZE: boundedIntegerSchema(MIN_BATCH_SIZE, MAX_BATCH_SIZE).default(DEFAULT_BATCH_SIZE),

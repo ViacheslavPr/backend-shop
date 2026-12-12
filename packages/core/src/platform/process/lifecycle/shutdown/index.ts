@@ -5,10 +5,11 @@ const EXIT_FAILURE = 1;
 const SHUTTING_DOWN_MESSAGE = 'shutting down';
 const FORCED_EXIT_MESSAGE = 'forcing exit before shutdown completed';
 const CLOSE_FAILED_MESSAGE = 'failed to close server';
-const DISCONNECT_FAILED_MESSAGE = 'failed to disconnect database';
+const CACHE_DISCONNECT_FAILED_MESSAGE = 'failed to disconnect cache';
+const DATABASE_DISCONNECT_FAILED_MESSAGE = 'failed to disconnect database';
 const TIMEOUT_REASON = 'shutdown timeout';
 
-/** Runs one shutdown step, logs its failure and reports whether it succeeded. */
+/** Runs one shutdown step, logs its failure (a synchronous throw included) and reports whether it succeeded. */
 async function runStep(step: () => Promise<void>, log: ShutdownLog, failureMessage: string): Promise<boolean> {
   try {
     await step();
@@ -19,12 +20,16 @@ async function runStep(step: () => Promise<void>, log: ShutdownLog, failureMessa
   }
 }
 
-/** Disconnects the database; a failure is logged, never thrown. */
-export async function disconnectSafely(deps: Pick<ShutdownDeps, 'disconnect' | 'log'>): Promise<boolean> {
-  return runStep(deps.disconnect, deps.log, DISCONNECT_FAILED_MESSAGE);
+/** Disconnects the cache, then the database, even if the cache failed; a failure is logged, never thrown. */
+export async function disconnectSafely(
+  deps: Pick<ShutdownDeps, 'disconnectCache' | 'disconnectDatabase' | 'log'>,
+): Promise<boolean> {
+  const isCacheDisconnected = await runStep(deps.disconnectCache, deps.log, CACHE_DISCONNECT_FAILED_MESSAGE);
+  const isDatabaseDisconnected = await runStep(deps.disconnectDatabase, deps.log, DATABASE_DISCONNECT_FAILED_MESSAGE);
+  return isCacheDisconnected && isDatabaseDisconnected;
 }
 
-/** Closes the app, always disconnects the database, and returns the process exit code. */
+/** Closes the app, always disconnects the cache and the database, and returns the process exit code. */
 async function closeResources(deps: ShutdownDeps): Promise<number> {
   const isClosed = await runStep(deps.closeApp, deps.log, CLOSE_FAILED_MESSAGE);
   const isDisconnected = await disconnectSafely(deps);

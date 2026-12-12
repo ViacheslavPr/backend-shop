@@ -60,7 +60,7 @@ the same transaction as the business change. The worker polls those rows and act
 | `POLL_INTERVAL_MS` | 10..60000 | 1000 | pause between the end of one tick and the start of the next |
 | `BATCH_SIZE` | 1..100 | 50 | rows claimed per transaction |
 | `MAX_ATTEMPTS` | 1..100 | 5 | failures before an event is dead |
-| `SHUTDOWN_TIMEOUT_MS` | 1..600000 | 10000 | how long a graceful stop may take |
+| `SHUTDOWN_TIMEOUT_MS` | 1..600000 | 35000 | how long a graceful stop may take |
 | `DATABASE_URL`, `REDIS_URL`, `LOG_LEVEL` | | | see the README |
 
 - Integers must be digits only (`boundedIntegerSchema` in core): `1e3` or ` 50` are rejected.
@@ -104,8 +104,8 @@ worker, "close the app" means `loop.stop()`.
    2. clearTimeout(next tick)   → an unfired tick never runs     │
    3. await the in-flight tick  → batch commits or rolls back    │
    ▼                                                             │
- redis.disconnect()  (sync, first)                               │
- prisma.$disconnect()                                            │
+ disconnectCache: redis.disconnect()   (sync, a throw is logged) │
+ disconnectDatabase: prisma.$disconnect()  (runs even so)        │
    ▼                                                             ▼
  exit 0, or exit 1 if a step threw        timer fires first → log "forcing exit before
                                           shutdown completed" {reason: "shutdown timeout"}
@@ -114,13 +114,17 @@ worker, "close the app" means `loop.stop()`.
    reason "second <signal>" (e.g. "second SIGTERM")
 ```
 
-- A step that throws is logged as `failed to close server` / `failed to disconnect database`
-  and makes the exit code 1; the database is disconnected even if the close step failed.
+- Each step runs on its own: a step that throws is logged with `{ err }` as `failed to close
+  server` / `failed to disconnect cache` / `failed to disconnect database` and makes the exit
+  code 1 (exactly one exit). The cache and the database are disconnected even if an earlier step
+  failed, including a synchronous throw from `redis.disconnect()`.
 - A forced exit drops the DB connection, so Postgres rolls the open batch back. Its rows stay
   unprocessed with `attempts` unchanged and are claimed again by the next run. `main.test.ts`
   checks the forced exit while the claim is still blocked: exit 1, row unprocessed, attempts 0.
-- Note the mismatch: a batch may legally run up to 30 s, the default shutdown timeout is 10 s.
-  A slow batch at shutdown is therefore cut off and redelivered, not finished.
+- The worker passes its own default to `processEnvShape`: 35 s, longer than the 30 s batch
+  transaction timeout, so a slow batch in flight at shutdown finishes instead of being cut off
+  (the HTTP services keep 10 s). The container grace period must be at least 35 s too (Docker
+  defaults to 10 s, Kubernetes to 30 s), or SIGKILL cuts the batch off first; see the README.
 
 ---
 

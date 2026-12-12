@@ -99,7 +99,8 @@ value. Every invalid variable is reported in one `ConfigError`; `loadConfigOrExi
     ▼
  listenOrExit(app, deps, { port, host })
     ├─ ok    → serving
-    └─ fails → log "failed to start server", disconnect Redis + Prisma, exit 1
+    └─ fails → log "failed to start server", disconnect Redis, then Prisma
+               (each failure logged on its own, Prisma even if Redis threw), exit 1
 ```
 
 `server.ts` does not ping Postgres or Redis before listening. An unreachable Redis does not stop
@@ -116,10 +117,11 @@ exits 0 on SIGTERM. `GET /health` itself touches neither the database nor Redis;
    ▼
  app.close()              stop accepting requests, let in-flight ones finish
    ▼
- redis.disconnect()       synchronous, first: a cache has nothing to flush
- prisma.$disconnect()
+ disconnectCache          redis.disconnect(), synchronous: a cache has nothing to flush
+ disconnectDatabase       prisma.$disconnect(), runs even if the cache step threw
    ▼
- exit 0 if both steps succeeded, else exit 1 (each failure is logged, never thrown)
+ exit 0 if all three steps succeeded, else exit 1 once (each failure is logged with { err },
+ never thrown: "failed to close server" / "failed to disconnect cache" / "failed to disconnect database")
 
  second signal while shutting down → log "forcing exit…", exit 1 at once
 ```

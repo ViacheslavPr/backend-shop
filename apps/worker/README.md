@@ -21,8 +21,13 @@
 | `POLL_INTERVAL_MS` | 10..60000 | 1000 | пауза между тиками |
 | `BATCH_SIZE` | 1..100 | 50 | событий за транзакцию |
 | `MAX_ATTEMPTS` | 1..100 | 5 | попыток до «мёртвого» события |
-| `SHUTDOWN_TIMEOUT_MS` | 1..600000 | 10000 | ожидание остановки по SIGTERM |
+| `SHUTDOWN_TIMEOUT_MS` | 1..600000 | 35000 | ожидание остановки по SIGTERM |
 | `LOG_LEVEL` | — | `info` | уровень логов |
+
+`SHUTDOWN_TIMEOUT_MS` по умолчанию 35 с — дольше 30-секундной транзакции батча, чтобы при остановке батч успел
+завершиться. Grace period контейнера (время между SIGTERM и SIGKILL) должен быть не меньше 35 с: по умолчанию
+у Docker он 10 с (`docker stop -t` / `stop_grace_period`), у Kubernetes 30 с (`terminationGracePeriodSeconds`).
+Иначе SIGKILL оборвёт батч раньше таймаута.
 
 ## Запуск
 

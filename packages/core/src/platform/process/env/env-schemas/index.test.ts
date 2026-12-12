@@ -197,28 +197,46 @@ describe('minBytesSecretSchema', () => {
 });
 
 describe('processEnvShape', () => {
-  const ProcessSchema = z.object(processEnvShape());
+  // Deliberately not the HTTP default (10 000): proves the parameter, not a constant, sets the default.
+  const SERVICE_DEFAULT_MS = 35_000;
+  const ProcessSchema = z.object(processEnvShape(SERVICE_DEFAULT_MS));
 
   function parseProcess(env: TestEnv): z.output<typeof ProcessSchema> {
     return parseEnv(ProcessSchema, env);
   }
 
-  it('applies defaults when only DATABASE_URL is set, without PORT and HOST', () => {
+  it('applies the given SHUTDOWN_TIMEOUT_MS default when only DATABASE_URL is set, without PORT and HOST', () => {
     const env = parseProcess({ DATABASE_URL: DB_URL });
 
-    expect(env).toEqual({ DATABASE_URL: DB_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: 10_000 });
+    expect(env).toEqual({ DATABASE_URL: DB_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS });
     expect(Object.keys(env)).not.toContain('PORT');
     expect(Object.keys(env)).not.toContain('HOST');
   });
 
+  it.each([0, 600_001])('a default outside 1..600000 (%i) is refused like an env value, not used silently', (badDefault) => {
+    const Schema = z.object(processEnvShape(badDefault));
+
+    expect(() => parseEnv(Schema, { DATABASE_URL: DB_URL })).toThrow(/SHUTDOWN_TIMEOUT_MS/);
+  });
+
+  it.each([1, 10_000, 35_000, 600_000])('uses %d as the default when the service passes it', (defaultMs) => {
+    const schema = z.object(processEnvShape(defaultMs));
+
+    expect(parseEnv(schema, { DATABASE_URL: DB_URL }).SHUTDOWN_TIMEOUT_MS).toBe(defaultMs);
+  });
+
+  it('lets an explicit SHUTDOWN_TIMEOUT_MS win over the given default', () => {
+    expect(parseProcess({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: '10000' }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
+  });
+
   it('declares exactly the three process variables', () => {
-    expect(Object.keys(processEnvShape()).sort()).toEqual(['DATABASE_URL', 'LOG_LEVEL', 'SHUTDOWN_TIMEOUT_MS']);
+    expect(Object.keys(processEnvShape(SERVICE_DEFAULT_MS)).sort()).toEqual(['DATABASE_URL', 'LOG_LEVEL', 'SHUTDOWN_TIMEOUT_MS']);
   });
 
   it('does not validate variables it does not declare (PORT: abc is ignored)', () => {
     const env = parseProcess({ DATABASE_URL: DB_URL, PORT: 'abc', HOST: '' });
 
-    expect(env).toEqual({ DATABASE_URL: DB_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: 10_000 });
+    expect(env).toEqual({ DATABASE_URL: DB_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS });
   });
 
   it('reads every declared variable when all are set', () => {
@@ -227,11 +245,11 @@ describe('processEnvShape', () => {
     expect(env).toEqual({ DATABASE_URL: DB_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: 5000 });
   });
 
-  it.each([['1'], ['600000']])('accepts SHUTDOWN_TIMEOUT_MS %j', (value) => {
+  it.each([['1'], ['600000']])('accepts SHUTDOWN_TIMEOUT_MS %j whatever the default', (value) => {
     expect(parseProcess({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: value }).SHUTDOWN_TIMEOUT_MS).toBe(Number(value));
   });
 
-  it.each([['0'], ['600001'], [''], ['1e3'], [' 5']])('rejects SHUTDOWN_TIMEOUT_MS %j naming it only', (value) => {
+  it.each([['0'], ['600001'], [''], ['1e3'], [' 5']])('rejects SHUTDOWN_TIMEOUT_MS %j naming it only, whatever the default', (value) => {
     const message = configErrorMessage(() => parseProcess({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: value }));
 
     expect(message).toContain('Invalid environment variables:\n  SHUTDOWN_TIMEOUT_MS: ');
@@ -248,12 +266,12 @@ describe('processEnvShape', () => {
     expect(parseProcess({ DATABASE_URL: DB_URL, LOG_LEVEL: '' }).LOG_LEVEL).toBeUndefined();
   });
 
-  it('baseEnvShape is processEnvShape plus PORT and HOST with the same schemas', () => {
+  it('baseEnvShape is processEnvShape plus PORT and HOST, keeping the 10 000 ms HTTP default', () => {
     const base = baseEnvShape(3000);
-    const process = processEnvShape();
+    const process = processEnvShape(SERVICE_DEFAULT_MS);
 
     expect(Object.keys(base).sort()).toEqual(['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'SHUTDOWN_TIMEOUT_MS']);
-    expect(base.DATABASE_URL).toBeDefined();
+    expect(parseEnv(z.object(base), { DATABASE_URL: DB_URL }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
     expect(process).not.toHaveProperty('PORT');
     expect(process).not.toHaveProperty('HOST');
   });

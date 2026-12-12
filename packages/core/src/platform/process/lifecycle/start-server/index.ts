@@ -27,7 +27,7 @@ export function handleShutdownSignals(handler: ShutdownHandler): void {
   for (const signal of SHUTDOWN_SIGNALS) process.on(signal, (received) => void handler(received));
 }
 
-/** Starts listening; on failure logs the error, disconnects the database and exits 1. */
+/** Starts listening; on failure logs the error, disconnects the cache, then the database (each failure logged), and exits 1. */
 export async function listenOrExit(app: FastifyInstance, deps: ShutdownDeps, address: ListenAddress): Promise<void> {
   try {
     await app.listen({ port: address.port, host: address.host });

@@ -9,6 +9,10 @@ const EXIT_TIMEOUT_MS = 10_000;
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/never_connected';
 const TOKEN = 'fixture-token-ok';
 const LEVEL_ERROR = 50;
+const CACHE_DISCONNECTED = 'fixture cache disconnected';
+const DATABASE_DISCONNECTED = 'fixture database disconnected';
+const CACHE_FAILED = 'failed to disconnect cache';
+const CACHE_FAILS = { FIXTURE_CACHE_DISCONNECT_FAILS: '1' };
 
 const started: ServiceProcess[] = [];
 
@@ -44,6 +48,24 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Pr
   }
 }
 
+async function takenPort<T>(use: (port: number) => Promise<T>): Promise<T> {
+  const blocker = createServer();
+  await new Promise<void>((resolve) => blocker.listen(0, '0.0.0.0', resolve));
+  try {
+    const address = blocker.address();
+    if (address === null || typeof address === 'string') throw new Error('no port assigned');
+    return await use(address.port);
+  } finally {
+    await new Promise<void>((resolve) => blocker.close(() => resolve()));
+  }
+}
+
+/** The disconnect-related messages, in the order they were logged. */
+function disconnectMessages(lines: readonly LogLine[]): unknown[] {
+  const wanted: unknown[] = [CACHE_DISCONNECTED, DATABASE_DISCONNECTED, CACHE_FAILED, 'failed to disconnect database'];
+  return lines.map((line) => line['msg']).filter((msg) => wanted.includes(msg));
+}
+
 function jsonLines(output: string): LogLine[] {
   const lines: LogLine[] = [];
   for (const raw of output.split('\n')) {
@@ -58,7 +80,7 @@ function jsonLines(output: string): LogLine[] {
 }
 
 describe('service started from http-kit pieces', () => {
-  it('serves /health, then exits 0 on SIGTERM, runs disconnect and frees the port', async () => {
+  it('serves /health, then exits 0 on SIGTERM, disconnects the cache and the database and frees the port', async () => {
     const port = await freePort();
     const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info' });
 
@@ -72,7 +94,24 @@ describe('service started from http-kit pieces', () => {
     const lines = jsonLines(running.output());
     expect(lines.some((line) => line['service'] === 'fixture-service')).toBe(true);
     expect(lines.some((line) => line['signal'] === 'SIGTERM')).toBe(true);
-    expect(lines.some((line) => line['msg'] === 'fixture disconnected')).toBe(true);
+    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, DATABASE_DISCONNECTED]);
+  });
+
+  it('exits 1 on SIGTERM when the cache disconnect throws, still disconnecting the database', async () => {
+    const port = await freePort();
+    const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info', ...CACHE_FAILS });
+
+    await waitForHealth(running, port);
+    running.child.kill('SIGTERM');
+    const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit after SIGTERM');
+
+    expect(exit).toEqual({ code: 1, signal: null });
+    const lines = jsonLines(running.output());
+    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_FAILED, DATABASE_DISCONNECTED]);
+    const failure = lines.find((line) => line['msg'] === CACHE_FAILED);
+    expect(failure?.['level']).toBe(LEVEL_ERROR);
+    expect(JSON.stringify(failure)).toContain('fixture cache disconnect failed');
+    expect(await canBind(port)).toBe(true);
   });
 
   it('exits 0 on SIGINT too', async () => {
@@ -86,30 +125,35 @@ describe('service started from http-kit pieces', () => {
     expect(exit).toEqual({ code: 0, signal: null });
   });
 
-  it('exits 1 with a structured error log and runs disconnect when the port is taken', async () => {
-    const blocker = createServer();
-    await new Promise<void>((resolve) => blocker.listen(0, '0.0.0.0', resolve));
-    try {
-      const address = blocker.address();
-      if (address === null || typeof address === 'string') throw new Error('no port assigned');
-      const running = startFixture({
-        DATABASE_URL: DB_URL,
-        FIXTURE_TOKEN: TOKEN,
-        PORT: String(address.port),
-        LOG_LEVEL: 'info',
-      });
+  it('exits 1 with a structured error log and disconnects the cache and the database when the port is taken', async () => {
+    const lines = await takenPort(async (port) => {
+      const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info' });
 
       const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on EADDRINUSE');
 
       expect(exit.code).toBe(1);
-      const lines = jsonLines(running.output());
-      const errors = lines.filter((line) => line['level'] === LEVEL_ERROR);
-      expect(errors.length).toBeGreaterThan(0);
-      expect(JSON.stringify(errors)).toContain('EADDRINUSE');
-      expect(lines.some((line) => line['msg'] === 'fixture disconnected')).toBe(true);
-    } finally {
-      await new Promise<void>((resolve) => blocker.close(() => resolve()));
-    }
+      return jsonLines(running.output());
+    });
+
+    const errors = lines.filter((line) => line['level'] === LEVEL_ERROR);
+    expect(errors.map((line) => line['msg'])).toEqual(['failed to start server']);
+    expect(JSON.stringify(errors)).toContain('EADDRINUSE');
+    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, DATABASE_DISCONNECTED]);
+  });
+
+  it('still disconnects the database when the cache throws after a failed listen, and exits 1', async () => {
+    const lines = await takenPort(async (port) => {
+      const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info', ...CACHE_FAILS });
+
+      const exit = await withTimeout(running.exited, EXIT_TIMEOUT_MS, 'exit on EADDRINUSE');
+
+      expect(exit.code).toBe(1);
+      return jsonLines(running.output());
+    });
+
+    const errors = lines.filter((line) => line['level'] === LEVEL_ERROR);
+    expect(errors.map((line) => line['msg'])).toEqual(['failed to start server', CACHE_FAILED]);
+    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_FAILED, DATABASE_DISCONNECTED]);
   });
 });
 

@@ -5,7 +5,8 @@ import type { BaseEnvShape, BoundedIntegerSchema, ProcessEnvShape } from '../../
 const DEFAULT_HOST = '0.0.0.0';
 const MIN_PORT = 1;
 const MAX_PORT = 65_535;
-const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10_000;
+// HTTP services finish a request well within 10 s; a service with longer work passes its own default.
+const HTTP_SHUTDOWN_TIMEOUT_MS = 10_000;
 const MIN_SHUTDOWN_TIMEOUT_MS = 1;
 const MAX_SHUTDOWN_TIMEOUT_MS = 600_000;
 // Digits only: Number() would also accept ' 3000', '0x10', '1e3', '+80'.
@@ -33,13 +34,17 @@ export const LogLevelSchema = z
   .optional()
   .transform((level) => (level === '' ? undefined : level));
 
-/** Variables every service process reads (no HTTP listener); spread into the service's own z.object. */
-export function processEnvShape(): ProcessEnvShape {
+/**
+ * Variables every service process reads (no HTTP listener); spread into the service's own z.object.
+ * The shutdown default depends on the longest unit of work the service lets finish on a graceful stop.
+ */
+export function processEnvShape(defaultShutdownTimeoutMs: number): ProcessEnvShape {
   return {
     DATABASE_URL: z.string().min(1),
     LOG_LEVEL: LogLevelSchema,
-    SHUTDOWN_TIMEOUT_MS: boundedIntegerSchema(MIN_SHUTDOWN_TIMEOUT_MS, MAX_SHUTDOWN_TIMEOUT_MS).default(
-      DEFAULT_SHUTDOWN_TIMEOUT_MS,
+    // prefault: the default goes through the same bounds as a value from the environment.
+    SHUTDOWN_TIMEOUT_MS: boundedIntegerSchema(MIN_SHUTDOWN_TIMEOUT_MS, MAX_SHUTDOWN_TIMEOUT_MS).prefault(
+      String(defaultShutdownTimeoutMs),
     ),
   };
 }
@@ -49,6 +54,6 @@ export function baseEnvShape(defaultPort: number): BaseEnvShape {
   return {
     PORT: boundedIntegerSchema(MIN_PORT, MAX_PORT).default(defaultPort),
     HOST: z.string().min(1).default(DEFAULT_HOST),
-    ...processEnvShape(),
+    ...processEnvShape(HTTP_SHUTDOWN_TIMEOUT_MS),
   };
 }

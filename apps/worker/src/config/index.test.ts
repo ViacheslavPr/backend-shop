@@ -3,11 +3,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
+import { BATCH_TRANSACTION_TIMEOUT_MS } from '../outbox/processing/process-batch/index.ts';
 import { loadConfig } from './index.ts';
 
 const DB_URL = 'postgresql://u:secret-pass@127.0.0.1:5433/orders_test';
 const REDIS = 'redis://127.0.0.1:6380/0';
 const BASE = { DATABASE_URL: DB_URL, REDIS_URL: REDIS };
+// Longer than the 30 s batch transaction, so a graceful stop lets the batch in flight finish.
+const WORKER_SHUTDOWN_TIMEOUT_MS = 35_000;
 
 function configErrorMessage(env: TestEnv): string {
   return configErrorMessageOf(() => loadConfig(env));
@@ -19,7 +22,7 @@ describe('loadConfig defaults', () => {
       databaseUrl: DB_URL,
       redisUrl: REDIS,
       logLevel: undefined,
-      shutdownTimeoutMs: 10_000,
+      shutdownTimeoutMs: WORKER_SHUTDOWN_TIMEOUT_MS,
       pollIntervalMs: 1000,
       batchSize: 50,
       maxAttempts: 5,
@@ -53,6 +56,30 @@ describe('loadConfig defaults', () => {
     expect(config).toEqual(loadConfig(BASE));
     expect(Object.keys(config)).not.toContain('port');
     expect(Object.keys(config)).not.toContain('host');
+  });
+});
+
+describe('SHUTDOWN_TIMEOUT_MS', () => {
+  it('defaults to 35 000 ms, longer than the batch transaction timeout', () => {
+    const { shutdownTimeoutMs } = loadConfig(BASE);
+
+    expect(shutdownTimeoutMs).toBe(WORKER_SHUTDOWN_TIMEOUT_MS);
+    expect(shutdownTimeoutMs).toBeGreaterThan(BATCH_TRANSACTION_TIMEOUT_MS);
+  });
+
+  it.each([
+    ['1', 1],
+    ['10000', 10_000],
+    ['600000', 600_000],
+  ])('an explicit %s wins over the default', (value, expected) => {
+    expect(loadConfig({ ...BASE, SHUTDOWN_TIMEOUT_MS: value }).shutdownTimeoutMs).toBe(expected);
+  });
+
+  it.each(['0', '600001'])('rejects %s naming only SHUTDOWN_TIMEOUT_MS', (value) => {
+    const lines = configErrorMessage({ ...BASE, SHUTDOWN_TIMEOUT_MS: value }).split('\n');
+
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^ {2}SHUTDOWN_TIMEOUT_MS: /);
   });
 });
 
@@ -141,7 +168,7 @@ describe('required connection variables', () => {
 describe('.env.example seam', () => {
   const packageDir = fileURLToPath(new URL('../..', import.meta.url));
 
-  it('has .env.example that loadConfig accepts as a whole, without PORT and HOST', async () => {
+  it('has .env.example that loadConfig accepts as a whole, without PORT and HOST, with the worker shutdown timeout', async () => {
     const env = await readEnvExample(packageDir);
 
     expect(env).toEqual({
@@ -151,13 +178,13 @@ describe('.env.example seam', () => {
       POLL_INTERVAL_MS: '1000',
       BATCH_SIZE: '50',
       MAX_ATTEMPTS: '5',
-      SHUTDOWN_TIMEOUT_MS: '10000',
+      SHUTDOWN_TIMEOUT_MS: '35000',
     });
     expect(loadConfig(env)).toEqual({
       databaseUrl: 'postgresql://orders:orders@localhost:5433/orders',
       redisUrl: 'redis://localhost:6380/0',
       logLevel: 'info',
-      shutdownTimeoutMs: 10_000,
+      shutdownTimeoutMs: WORKER_SHUTDOWN_TIMEOUT_MS,
       pollIntervalMs: 1000,
       batchSize: 50,
       maxAttempts: 5,

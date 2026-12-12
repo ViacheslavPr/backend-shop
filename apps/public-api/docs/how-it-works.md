@@ -107,12 +107,14 @@ checked by `GET /health`, which always answers `{ "status": "ok" }`.
    |                                                                 |
    | 1. app.close()          Fastify stops accepting, finishes       |
    |                          in-flight requests                     |
-   | 2. disconnect(), one function, runs even if step 1 failed:      |
-   |      redis.disconnect()      synchronous, first                 |
-   |      prisma.$disconnect()    skipped if the line above throws   |
+   | 2. disconnectCache       redis.disconnect(), synchronous        |
+   | 3. disconnectDatabase    prisma.$disconnect()                   |
+   |    each step runs even if an earlier one failed (a sync throw   |
+   |    included); a failure is logged with { err } on its own:      |
+   |    "failed to close server" / "failed to disconnect cache" /    |
+   |    "failed to disconnect database"                              |
    |                                                                 |
-   | exit 0 only if app.close and both disconnects succeeded,        |
-   | else exit 1                                                     |
+   | exit 0 only if all three steps succeeded, else exit 1 (once)    |
    v                                                                 v
  exit                              timer fires first -> log "forcing exit before
                                    shutdown completed", exit 1
@@ -843,6 +845,3 @@ These are observations, not decisions. Nothing here has been changed.
   database call before listening, so a wrong `DATABASE_URL` only shows on the first query. Pinned by a test: no.
 - **Password length is counted before NFC normalisation**, in UTF-16 code units, so the same
   visible password can be 12 units in one form and 11 in another. Pinned by a test: no.
-- **Shutdown can skip the database disconnect.** In `buildShutdownDeps`, `redis.disconnect()` and
-  `prisma.$disconnect()` run in one function; if `redis.disconnect()` throws, `prisma.$disconnect()`
-  is skipped (the failure is logged and the exit code is 1). Pinned by a test: no.

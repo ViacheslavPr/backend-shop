@@ -13,7 +13,7 @@ export type BoundedIntegerSchema = z.ZodPipe<z.ZodPipe<z.ZodString, z.ZodTransfo
 export interface ProcessEnvShape {
   readonly DATABASE_URL: z.ZodString;
   readonly LOG_LEVEL: typeof LogLevelSchema;
-  readonly SHUTDOWN_TIMEOUT_MS: z.ZodDefault<BoundedIntegerSchema>;
+  readonly SHUTDOWN_TIMEOUT_MS: z.ZodPrefault<BoundedIntegerSchema>;
 }
 
 export interface BaseEnvShape extends ProcessEnvShape {
@@ -38,7 +38,8 @@ export interface ShutdownLog {
 
 export interface ShutdownDeps {
   readonly closeApp: () => Promise<void>;
-  readonly disconnect: () => Promise<void>;
+  readonly disconnectCache: () => Promise<void>;
+  readonly disconnectDatabase: () => Promise<void>;
   readonly exit: (code: number) => void;
   readonly log: ShutdownLog;
   readonly timeoutMs: number;
