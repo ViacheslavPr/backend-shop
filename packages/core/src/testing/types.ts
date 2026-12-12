@@ -179,6 +179,12 @@ export interface Timed<T> {
   readonly elapsedMs: number;
 }
 
+/** A real error some database operation rejected with, named after how it was provoked. */
+export interface CapturedFailure {
+  readonly name: string;
+  readonly error: unknown;
+}
+
 /** A promise the test settles by hand: a gate that holds an operation in flight until the test opens it. */
 export interface Deferred<T> {
   readonly promise: Promise<T>;
@@ -206,4 +212,10 @@ export interface WaitUntilOptions {
 export interface ExpectedUnauthorized {
   readonly url: string;
   readonly challenge: string;
+}
+
+/** How a Postgres server refuses a new session: the SQLSTATE and message of its FATAL ErrorResponse. */
+export interface PostgresRefusal {
+  readonly sqlState: string;
+  readonly message: string;
 }

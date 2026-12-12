@@ -2,8 +2,8 @@ import { Prisma } from '@orders/core';
 import { describe, expect, it } from 'vitest';
 import { isForeignKeyViolation } from '../../../index.ts';
 
-function prismaError(code: string): Prisma.PrismaClientKnownRequestError {
-  return new Prisma.PrismaClientKnownRequestError('failure', { code, clientVersion: 'test' });
+function prismaError(code: string, message = 'failure'): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test' });
 }
 
 describe('isForeignKeyViolation', () => {

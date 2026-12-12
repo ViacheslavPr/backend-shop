@@ -18,9 +18,10 @@ async function checkReadiness(checks: ReadinessChecks): Promise<ReadinessRespons
 }
 
 /**
- * GET /ready: each request gets a check that started no earlier than it arrived, so an orchestrator sees a change at
- * once. Requests that arrive while a check is in flight share it: a flood of unauthenticated probes against a slow
- * database would otherwise take one pool connection per request. Nothing is cached past the check settling.
+ * GET /ready: requests that arrive while a check is in flight share that check (it may have started shortly before
+ * they arrived): a flood of unauthenticated probes against a slow database would otherwise take one pool connection
+ * per request. A request never gets the result of a check that settled before it arrived: nothing is cached past
+ * settling, so the next request starts a fresh check and an orchestrator sees a change at once.
  */
 export function readinessRoutes(checks: ReadinessChecks): FastifyPluginAsync {
   const checkShared = singleFlight(() => checkReadiness(checks));

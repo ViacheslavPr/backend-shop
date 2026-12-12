@@ -1,7 +1,8 @@
 # Orders Lab: how the system works
 
 A walkthrough in diagrams, to read together. Each diagram is followed by a few lines on what to look at.
-Every name in here is a real file or function. Paths are relative to the repo root.
+Every name in here is a real file or function, checked against the code after fixes F1–F23
+(`packages/core/docs/2026-12-12-fixes-plan.md`). Paths are relative to the repo root.
 
 ---
 
@@ -68,12 +69,17 @@ Every name in here is a real file or function. Paths are relative to the repo ro
                                         ApiKey header="x-api-key" in private-api)
                Fastify 4xx          ─► same status (bad JSON 400, text/plain 415, …)
                no route             ─► 404 ROUTE_NOT_FOUND
+               database unavailable ─► 503 SERVICE_UNAVAILABLE + Retry-After: 1 (P1001, P1017,
+                                        too many clients, terminated or starting-up server,
+                                        full pool, lost connection; logged, never leaked)
                anything else        ─► 500 INTERNAL (logged, never leaked)
                ▼
             application/problem+json  { type: "about:blank", title, status, code, detail?,
                                        instance, requestId, details? }
 ```
 
+- **An unavailable database is 503, not 500.** A failure that a retry may fix answers `SERVICE_UNAVAILABLE` with `Retry-After: 1` and the fixed detail "Database unavailable"; the driver message, which names the host, only goes to the log. The list is complete: Postgres unreachable (P1001), connection reset or lost (P1017, "Connection terminated unexpectedly"), socket or connect timeout (P1008, "Connection terminated due to connection timeout"), too many clients (P2037, 53300), a backend terminated or a server shutting down or starting up (SQLSTATE 57P01, 57P02, 57P03, as P2039 or P2010), and no pool slot or transaction start within the wait (P2028 "Unable to start a transaction in the given time", "timeout exceeded when trying to connect"). Constraint violations, missing rows, expired transactions and other SQLSTATEs stay 500. `Retry-After` is short on purpose: a closed port or a restart is often over within a second, and a full pool answers only after the client has already waited `DATABASE_CONNECT_TIMEOUT_MS` (3 s). A 503 can hide a committed write: a connection lost after `COMMIT` reached the server leaves the outcome unknown, so retrying a write that is not idempotent can apply it twice. `POST /orders` is protected by its `Idempotency-Key`; `POST /auth/register` answers 409 `EMAIL_TAKEN` on the retry; private-api's `POST /products` has no idempotency key and can create a duplicate. The worker has no HTTP answer to give: it fails the batch and pauses as before. Shapes and list: `isDatabaseUnavailable` in `platform/db/db-unavailable` (Prisma-free, so `@orders/core/http` never loads the Prisma runtime), pinned by `testing/db/db-failures`.
+- **Probes.** `GET /health` (liveness) is static and touches neither store. `GET /ready` (readiness, no auth in either API) runs `SELECT 1` and `PING` concurrently and answers 200 while Postgres is up (Redis is only reported) and 503 `not_ready` when it is down. Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`, `CACHE_PING_TIMEOUT_MS`); the `SELECT 1` also carries a server-side `statement_timeout` of the same length, set with `set_config(…, true)` in its own transaction (`platform/db/query-with-statement-timeout`), so PostgreSQL frees a stalled connection itself. Concurrent probes share one check (`singleFlight`, `shared/single-flight`), so a flood of unauthenticated `/ready` requests costs one connection per check, not per request. A shared check may have started shortly before a request arrived, but no request gets the result of a check that settled before it arrived: nothing is cached. Connections that cannot be opened are given up after `DATABASE_CONNECT_TIMEOUT_MS` (3 s, `platform/db/create-prisma-client`), which also bounds the wait for a free pool slot.
 - **Errors have one shape everywhere:** `ProblemDetails` in `packages/contracts/src/shared/problem`. Clients switch on `code`, not on the message text.
 - **The order of the steps matters.** Auth runs in an `onRequest` hook in both APIs, before Fastify parses the body and before `parseRequest`, so a caller without credentials gets 401 rather than 400 / 413 / 415 or a validation error. In public-api only `/orders*` is guarded; on the open routes Fastify still rejects a body that is not JSON (400 / 415) before the handler.
 
@@ -145,7 +151,8 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 
 ```
   createOrder, changeOrderStatus,             apps/worker: full batches back to back,
-  createProduct, updateProductPrice           then waits pollInterval
+  createProduct, updateProductPrice           then waits pollInterval (longer after a
+                                              failed tick: doubling, at most 30 s)
   (each in its own tx)
  ┌────────────────────────────┐             ┌──────────────────────────────────────────────┐
  │ business rows              │             │ BEGIN                                        │
@@ -172,7 +179,7 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 
 - **Why an outbox?** The event is saved in the same transaction as the change. If the change commits, the event is guaranteed to exist. There is no "saved the order but lost the message" case.
 - **Delivery is at least once.** An event can run twice, so handlers must be safe to repeat: they only write logs or delete cache keys.
-- **The loop.** While batches come back full and clean, the worker takes the next one at once; it waits `pollInterval` only after a short or failed batch. Each batch is its own transaction.
+- **The loop.** While batches come back full and clean, the worker takes the next one at once; it waits `pollInterval` after a short batch or a batch with a failed event. Each batch is its own transaction. A tick that fails as a whole (Postgres down) backs off: `max(poll, min(poll × 2^n, 30 s))` after `n` failed ticks in a row (`MAX_FAILURE_BACKOFF_MS`), back to `pollInterval` after the first success.
 - **Many workers can run side by side.** `SKIP LOCKED` keeps two workers from taking the same event.
 - **A failed event waits before its retry.** Each failure doubles the pause (2 s, 4 s, … capped at 600 s). With the default 10 attempts an event survives about 17 minutes of failures, so a short Redis outage no longer kills it.
 - **Old processed events are deleted.** Once an hour (`OUTBOX_CLEANUP_INTERVAL_MS`) the worker deletes events processed more than a week ago (`OUTBOX_RETENTION_HOURS`), 1000 rows per DELETE. Events that were never processed, pending or dead, are kept.

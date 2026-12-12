@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { ProblemDetails } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
+import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
 import { expectProblem, unreachableDatabaseUrl } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../../auth/access-token/index.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
@@ -86,13 +87,14 @@ afterAll(async () => {
 });
 
 describe('a bad token is refused without a database query (Postgres unreachable)', () => {
-  it('reaches the broken database with a well-signed token: GET /orders answers 500 INTERNAL (the setup is real)', async () => {
+  it('reaches the broken database with a well-signed token: GET /orders answers 503 SERVICE_UNAVAILABLE (the setup is real)', async () => {
     const token = await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW });
 
     const response = await send('GET', '/orders', `Bearer ${token}`);
 
-    const problem = expectProblem(response, 500, 'INTERNAL');
-    expect(problem.detail).toBeUndefined();
+    const problem = expectProblem(response, 503, 'SERVICE_UNAVAILABLE');
+    expect(problem.detail).toBe('Database unavailable');
+    expect(response.headers['retry-after']).toBe(String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS));
   });
 
   it.each(CASES)('answers 401 to $method $url with $credential', async ({ method, url, authorization, body }) => {

@@ -19,6 +19,9 @@
 
 Порядок деплоя: сначала миграция `20261212210000_outbox_retry_and_cleanup`, потом worker и API. Новый код читает
 `next_attempt_at`, а Prisma `create` в API возвращает его в `RETURNING`; до миграции колонки нет, и запросы падают с P2022.
+Для `product.created` (F10): сначала миграции `20261212200000_product_created_event` и
+`20261212200500_product_created_event_validate`, потом worker, потом private-api; иначе старый worker пометит новые
+события как неудачные (`InvalidEventError`), пока они не умрут. Откат — в обратном порядке.
 
 ## Переменные окружения
 
