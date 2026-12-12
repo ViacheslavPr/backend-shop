@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '@orders/core/testing';
-import { appendOutboxEvent, changeOrderStatus, createOrder, issueRefreshToken } from '../../../index.ts';
-import { seedProducts } from '../../../testing/domain-helpers.ts';
-import { insertOrder, insertUser } from '../../../testing/order-helpers.ts';
+import { appendOutboxEvent, changeOrderStatus, createOrder, issueRefreshToken } from '../src/index.ts';
+import { seedProducts } from '../src/testing/domain-helpers.ts';
+import { insertOrder, insertUser } from '../src/testing/order-helpers.ts';
 
 // ---------------------------------------------------------------------------
 // FW4: ordering-relevant timestamps written by business-logic come from the database clock at

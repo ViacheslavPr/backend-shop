@@ -9,9 +9,8 @@ import {
   getOrder,
   getOrderStatusHistory,
   listOrdersByStatus,
-  type Deps,
-  type Order,
 } from '../../../index.ts';
+import type { Deps, Order } from '../../../index.ts';
 import {
   INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,

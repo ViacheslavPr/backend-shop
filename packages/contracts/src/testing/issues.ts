@@ -1,10 +1,5 @@
 import type { z } from 'zod';
-
-/** The reason a schema rejected an input: Zod issue code + path to the offending value. */
-export interface IssueSummary {
-  readonly code: string;
-  readonly path: readonly PropertyKey[];
-}
+import type { IssueSummary } from './types.ts';
 
 /** Parses `input`; a rejection is a test failure carrying the issues. */
 export function parseOk<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {

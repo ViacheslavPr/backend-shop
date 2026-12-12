@@ -10,10 +10,8 @@ import {
   getOrderStatusHistory,
   listOrdersByStatus,
   listUserOrders,
-  type Order,
-  type Page,
-  type StatusHistoryEntry,
 } from '../../../index.ts';
+import type { Order, Page, StatusHistoryEntry } from '../../../index.ts';
 import { INT4_MAX, seedProducts } from '../../../testing/domain-helpers.ts';
 import {
   dbState,
@@ -203,52 +201,6 @@ describe('getOrder', () => {
     expect(error).toBeInstanceOf(RangeError);
     expect(error).not.toBeInstanceOf(DomainError);
     expect(error).toMatchObject({ message: expect.stringContaining('totalMinor') });
-  });
-});
-
-describe('getOrderStatusHistory', () => {
-  beforeEach(arrangeUsersAndProducts);
-
-  it('returns entries sorted by (changed_at, id), only of this order', async () => {
-    // Arrange: order fixture writes null → CREATED at T0; then rows inserted out of time order, two sharing T2
-    const orderId = await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z', 'SHIPPED');
-    const otherOrder = await insertKeyboardOrder(anna, '2026-12-01T09:00:00.000Z');
-    await testPrisma.orderStatusHistory.createMany({
-      data: [
-        { orderId, fromStatus: 'CONFIRMED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
-        { orderId, fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T12:00:00.000Z') },
-        { orderId: otherOrder, fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T12:00:00.000Z') },
-        { orderId, fromStatus: 'SHIPPED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
-      ],
-    });
-
-    // Act
-    const history = await getOrderStatusHistory(deps, { userId: anna, orderId });
-
-    // Assert: the two 2026-12-02T09:00 rows keep id (insertion) order
-    expect(history).toEqual([
-      { fromStatus: null, toStatus: 'CREATED', changedAt: new Date('2026-12-01T10:00:00.000Z') },
-      { fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T12:00:00.000Z') },
-      { fromStatus: 'CONFIRMED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
-      { fromStatus: 'SHIPPED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
-    ]);
-  });
-
-  it("another user's order and a non-existent order fail identically with NotFoundError('order')", async () => {
-    // Arrange
-    const borissOrder = await insertKeyboardOrder(boris, '2026-12-01T10:00:00.000Z');
-
-    // Act
-    const foreign = await captureRejection(getOrderStatusHistory(deps, { userId: anna, orderId: borissOrder }));
-    const missing = await captureRejection(getOrderStatusHistory(deps, { userId: anna, orderId: borissOrder + 1 }));
-
-    // Assert
-    expectOrderNotFound(foreign);
-    expectOrderNotFound(missing);
-    expect(Object.entries(foreign ?? {})).toEqual(Object.entries(missing ?? {}));
-    expect(await getOrderStatusHistory(deps, { userId: boris, orderId: borissOrder })).toEqual([
-      { fromStatus: null, toStatus: 'CREATED', changedAt: new Date('2026-12-01T10:00:00.000Z') },
-    ]);
   });
 });
 

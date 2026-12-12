@@ -1,8 +1,9 @@
 import { expect } from 'vitest';
-import type { OrderStatus } from '@orders/contracts';
 import { testPrisma } from './db/truncate.ts';
 import { NotFoundError } from '../index.ts';
-import { outboxRows, type OutboxRow, type ProductRow, productRows } from './domain-helpers.ts';
+import { outboxRows, productRows } from './domain-helpers.ts';
+import type { OutboxRow, ProductRow } from './types.ts';
+import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderRow } from './types.ts';
 
 /** Users need some password_hash; hashing is auth's concern, not the orders tests'. */
 const FIXTURE_PASSWORD_HASH = 'fixture-password-hash';
@@ -14,30 +15,6 @@ export async function insertUser(email: string, name: string): Promise<number> {
     select: { id: true },
   });
   return created.id;
-}
-
-export interface OrderRow {
-  readonly id: number;
-  readonly userId: number;
-  readonly status: OrderStatus;
-  readonly idempotencyKey: string;
-  readonly requestHash: string;
-  readonly createdAt: Date;
-}
-
-export interface ItemRow {
-  readonly orderId: number;
-  readonly productId: number;
-  readonly quantity: number;
-  readonly unitPriceMinor: number;
-}
-
-export interface HistoryRow {
-  readonly id: number;
-  readonly orderId: number;
-  readonly fromStatus: OrderStatus | null;
-  readonly toStatus: OrderStatus;
-  readonly changedAt: Date;
 }
 
 /** Every orders row (without updated_at), ordered by id. */
@@ -58,14 +35,6 @@ export async function historyRows(): Promise<HistoryRow[]> {
   return testPrisma.orderStatusHistory.findMany({ orderBy: { id: 'asc' } });
 }
 
-export interface DbState {
-  readonly orders: OrderRow[];
-  readonly items: ItemRow[];
-  readonly history: HistoryRow[];
-  readonly outbox: OutboxRow[];
-  readonly products: ProductRow[];
-}
-
 /** Every row createOrder could touch, for before/after comparisons. */
 export async function dbState(): Promise<DbState> {
   return {
@@ -75,14 +44,6 @@ export async function dbState(): Promise<DbState> {
     outbox: await outboxRows(),
     products: await productRows(),
   };
-}
-
-export interface FixtureOrder {
-  readonly userId: number;
-  readonly idempotencyKey: string;
-  readonly createdAt: Date;
-  readonly status?: OrderStatus;
-  readonly items: readonly { readonly productId: number; readonly quantity: number; readonly unitPriceMinor: number }[];
 }
 
 /**

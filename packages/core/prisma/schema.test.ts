@@ -1,7 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createPrismaClient, OrderStatus } from '../src/index.ts';
-import { testDatabaseUrl, testPrisma, truncateAll, type DbErrorInfo } from '../src/testing/db/index.ts';
+import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
+import type { DbErrorInfo } from '../src/testing/db/index.ts';
+import type { ItemRow } from '../src/testing/types.ts';
 import { captureDbError, runNode, runPrismaCli } from '../src/testing/db/schema-helpers.ts';
 
 // ---------------------------------------------------------------------------
@@ -17,12 +19,6 @@ interface ProductRow {
   readonly id: number;
   readonly name: string;
   readonly priceMinor: number;
-}
-interface ItemRow {
-  readonly orderId: number;
-  readonly productId: number;
-  readonly quantity: number;
-  readonly unitPriceMinor: number;
 }
 interface HistoryRow {
   readonly orderId: number;

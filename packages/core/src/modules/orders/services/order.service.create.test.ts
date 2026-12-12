@@ -9,8 +9,8 @@ import {
   createOrder,
   getOrder,
   updateProductPrice,
-  type Order,
 } from '../../../index.ts';
+import type { Order } from '../../../index.ts';
 import {
   INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,

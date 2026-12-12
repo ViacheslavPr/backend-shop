@@ -1,16 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { captureRejection, testDatabaseUrl, toDbErrorInfo, type DbErrorInfo } from './index.ts';
+import { captureRejection, testDatabaseUrl, toDbErrorInfo } from './index.ts';
+import type { DbErrorInfo } from './index.ts';
+import type { CliResult } from '../types.ts';
 
 /** Package-local helpers on top of the public `@orders/core/testing` entry. */
 
 export async function captureDbError(operation: Promise<unknown>): Promise<DbErrorInfo> {
   return toDbErrorInfo(await captureRejection(operation));
-}
-
-export interface CliResult {
-  readonly status: number | null;
-  readonly output: string;
 }
 
 const packageDir = fileURLToPath(new URL('../../..', import.meta.url));

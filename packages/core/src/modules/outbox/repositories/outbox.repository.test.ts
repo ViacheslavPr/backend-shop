@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Prisma } from '@orders/core';
+import type { Prisma, Tx } from '@orders/core';
 import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { appendOutboxEvent } from '../../../index.ts';
 import {
@@ -19,8 +19,6 @@ beforeEach(async () => {
 afterAll(async () => {
   await testPrisma.$disconnect();
 });
-
-type Tx = Prisma.TransactionClient;
 
 const ORDER_CREATED = {
   orderId: 10,

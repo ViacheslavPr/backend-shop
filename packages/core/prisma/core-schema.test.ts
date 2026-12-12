@@ -8,8 +8,8 @@ import {
   testPrisma,
   toDbErrorInfo,
   truncateAll,
-  type DbErrorInfo,
 } from '../src/testing/db/index.ts';
+import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import { captureDbError, runNode, runPrismaCli, runTsx, runTsxAsConsumer } from '../src/testing/db/schema-helpers.ts';
 
 // ---------------------------------------------------------------------------

@@ -1,15 +1,7 @@
 import { expect } from 'vitest';
 import { Redis } from 'ioredis';
 import type { CacheLog } from '../../platform/cache/types.ts';
-
-export interface WarnEntry {
-  readonly context: object;
-  readonly message: string;
-}
-
-export interface RecordingLog extends CacheLog {
-  readonly entries: readonly WarnEntry[];
-}
+import type { RecordingLog, WarnEntry } from '../types.ts';
 
 /** A CacheLog that records every warn call, so tests assert the exact context and message. */
 export function recordingLog(): RecordingLog {

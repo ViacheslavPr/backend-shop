@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed, type SeedResult } from '../src/index.ts';
+import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed } from '../src/index.ts';
+import type { SeedResult } from '../src/index.ts';
 import { captureRejection, testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers.ts';
 

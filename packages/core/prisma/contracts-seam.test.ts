@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
-import { EVENT_TYPES, OrderStatus } from '../../../../contracts/src/index.ts';
+import { EVENT_TYPES, OrderStatus } from '@orders/contracts';
 
 // Contracts are the single source of truth for statuses and event types; these tests pin them to
 // the physical schema of orders_test (pg_catalog), so a migration and the contracts cannot drift apart.

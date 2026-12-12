@@ -2,6 +2,7 @@ import { ZodError } from 'zod';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testPrisma } from './db/truncate.ts';
 import type { Tx } from '../index.ts';
+import type { GateOrder, OutboxRow, ProductRow } from './types.ts';
 
 export const INT4_MAX = 2147483647;
 
@@ -10,23 +11,6 @@ export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 
 /** Fixed timestamps for seeded rows, so "updated_at unchanged" / "updated_at moved" is observable. */
 export const SEEDED_AT = new Date('2026-01-15T10:00:00.000Z');
-
-export interface ProductRow {
-  readonly id: number;
-  readonly name: string;
-  readonly priceMinor: number;
-  readonly createdAt: Date;
-  readonly updatedAt: Date;
-}
-
-export interface OutboxRow {
-  readonly type: string;
-  readonly version: number;
-  readonly payload: unknown;
-  readonly processedAt: Date | null;
-  readonly attempts: number;
-  readonly lastError: string | null;
-}
 
 /** Inserts products with explicit ids and created_at = updated_at = SEEDED_AT. */
 export async function seedProducts(
@@ -312,12 +296,6 @@ function startInQueue<T>(contenders: readonly (() => Promise<T>)[]): readonly Pr
     }
     return start();
   });
-}
-
-export interface GateOrder {
-  readonly userId: number;
-  readonly idempotencyKey: string;
-  readonly requestHash: string;
 }
 
 /**

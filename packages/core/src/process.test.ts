@@ -43,7 +43,7 @@ describe('@orders/core/process entry', () => {
     expect(processEntry.createShutdownHandler).toBe(full.createShutdownHandler);
   });
 
-  it.each(['platform/process/env/', 'platform/process/lifecycle/', 'process.ts'])('has no runtime fastify import in %s', (part) => {
+  it.each(['platform/process/env/', 'platform/process/lifecycle/', 'platform/process/types.ts', 'process.ts'])('has no runtime fastify import in %s', (part) => {
     const files = sourceFiles(SRC_DIR).filter((file) => file.startsWith(`${SRC_DIR}${part}`));
 
     expect(files.length).toBeGreaterThan(0);

@@ -6,8 +6,8 @@ import {
   getProduct,
   listProducts,
   updateProductPrice,
-  type Product,
 } from '../../../index.ts';
+import type { Product } from '../../../index.ts';
 import {
   INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,

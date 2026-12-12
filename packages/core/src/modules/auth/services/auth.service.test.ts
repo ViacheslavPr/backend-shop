@@ -9,8 +9,8 @@ import {
   InvalidCredentialsError,
   registerUser,
   verifyCredentials,
-  type User,
 } from '../../../index.ts';
+import type { User } from '../../../index.ts';
 import { raceBehindUncommittedUser, rejectionReason } from '../../../testing/domain-helpers.ts';
 
 const deps = { prisma: testPrisma };

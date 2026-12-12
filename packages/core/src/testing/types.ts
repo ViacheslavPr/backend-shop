@@ -1,4 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
+import type { FastifyInstance } from 'fastify';
+import type { OrderStatus } from '@orders/contracts';
+import type { CacheLog } from '../platform/cache/types.ts';
 
 export type LogLine = Record<string, unknown>;
 
@@ -42,4 +45,89 @@ export interface DbErrorInfo {
   readonly pgCode: string | undefined;
   readonly constraint: string | undefined;
   readonly pgMessage: string | undefined;
+}
+
+export interface OrderRow {
+  readonly id: number;
+  readonly userId: number;
+  readonly status: OrderStatus;
+  readonly idempotencyKey: string;
+  readonly requestHash: string;
+  readonly createdAt: Date;
+}
+
+export interface ItemRow {
+  readonly orderId: number;
+  readonly productId: number;
+  readonly quantity: number;
+  readonly unitPriceMinor: number;
+}
+
+export interface HistoryRow {
+  readonly id: number;
+  readonly orderId: number;
+  readonly fromStatus: OrderStatus | null;
+  readonly toStatus: OrderStatus;
+  readonly changedAt: Date;
+}
+
+export interface DbState {
+  readonly orders: OrderRow[];
+  readonly items: ItemRow[];
+  readonly history: HistoryRow[];
+  readonly outbox: OutboxRow[];
+  readonly products: ProductRow[];
+}
+
+export interface FixtureOrder {
+  readonly userId: number;
+  readonly idempotencyKey: string;
+  readonly createdAt: Date;
+  readonly status?: OrderStatus;
+  readonly items: readonly { readonly productId: number; readonly quantity: number; readonly unitPriceMinor: number }[];
+}
+
+export interface ProductRow {
+  readonly id: number;
+  readonly name: string;
+  readonly priceMinor: number;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export interface OutboxRow {
+  readonly type: string;
+  readonly version: number;
+  readonly payload: unknown;
+  readonly processedAt: Date | null;
+  readonly attempts: number;
+  readonly lastError: string | null;
+}
+
+export interface GateOrder {
+  readonly userId: number;
+  readonly idempotencyKey: string;
+  readonly requestHash: string;
+}
+
+export interface WarnEntry {
+  readonly context: object;
+  readonly message: string;
+}
+
+export interface RecordingLog extends CacheLog {
+  readonly entries: readonly WarnEntry[];
+}
+
+export interface TestApp {
+  readonly app: FastifyInstance;
+  // Raw chunks written by the logger; tests clear it with `rawLines.length = 0`.
+  readonly rawLines: string[];
+  readonly logLines: () => LogLine[];
+  readonly close: () => Promise<void>;
+}
+
+export interface CliResult {
+  readonly status: number | null;
+  readonly output: string;
 }

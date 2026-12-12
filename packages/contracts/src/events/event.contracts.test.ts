@@ -6,8 +6,8 @@ import {
   OrderStatusChangedPayload,
   ProductPriceChangedPayload,
   eventPayloadSchemas,
-  type EventType,
 } from '../index.ts';
+import type { EventType } from '../index.ts';
 import { INT4_MAX, issuesOf, parseOk } from '../testing/issues.ts';
 
 const ORDER_CREATED = {
