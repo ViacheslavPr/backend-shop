@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { ConfigError } from '@orders/core/http';
+import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
+import type { TestEnv } from '@orders/core/testing';
 import { loadConfig } from './index.ts';
 
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
@@ -10,24 +11,8 @@ const REDIS = 'redis://127.0.0.1:6380/0';
 const KEY = 'k'.repeat(32);
 const BASE = { DATABASE_URL: DB_URL, REDIS_URL: REDIS, PRIVATE_API_KEY: KEY };
 
-function configErrorMessage(env: Readonly<Record<string, string | undefined>>): string {
-  try {
-    loadConfig(env);
-  } catch (error: unknown) {
-    expect(error).toBeInstanceOf(ConfigError);
-    return error instanceof Error ? error.message : '';
-  }
-  throw new Error('loadConfig did not throw');
-}
-
-async function readEnvExample(packageDir: string): Promise<Record<string, string>> {
-  const text = await readFile(`${packageDir}.env.example`, 'utf8');
-  const entries = text
-    .split('\n')
-    .map((line) => /^([A-Z_]+)=(.*)$/.exec(line.trim()))
-    .filter((match) => match !== null)
-    .map((match): [string, string] => [match[1] ?? '', match[2] ?? '']);
-  return Object.fromEntries(entries);
+function configErrorMessage(env: TestEnv): string {
+  return configErrorMessageOf(() => loadConfig(env));
 }
 
 describe('loadConfig defaults', () => {

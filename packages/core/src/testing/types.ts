@@ -152,3 +152,6 @@ export interface OrderKeys {
   readonly idempotencyKey: string;
   readonly requestHash: string;
 }
+
+/** An environment as a config parser receives it: unset variables are `undefined`. */
+export type TestEnv = Readonly<Record<string, string | undefined>>;

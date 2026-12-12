@@ -1,28 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { ConfigError, baseEnvShape, boundedIntegerSchema, minBytesSecretSchema, parseEnv, processEnvShape } from '../../../../http.ts';
+import { baseEnvShape, boundedIntegerSchema, minBytesSecretSchema, parseEnv, processEnvShape } from '../../../../http.ts';
+import { baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
+import type { TestEnv } from '../../../../testing/types.ts';
 
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
-const DEFAULT_PORT = 3000;
-const BaseSchema = z.object(baseEnvShape(DEFAULT_PORT));
-
-function parseBase(env: Readonly<Record<string, string | undefined>>): z.output<typeof BaseSchema> {
-  return parseEnv(BaseSchema, env);
-}
-
-function configErrorMessage(run: () => unknown): string {
-  try {
-    run();
-  } catch (error: unknown) {
-    expect(error).toBeInstanceOf(ConfigError);
-    return error instanceof Error ? error.message : '';
-  }
-  throw new Error('parseEnv did not throw');
-}
-
-function baseErrorMessage(env: Readonly<Record<string, string | undefined>>): string {
-  return configErrorMessage(() => parseBase(env));
-}
 
 describe('baseEnvShape defaults', () => {
   it('applies defaults when only DATABASE_URL is set', () => {
@@ -217,7 +199,7 @@ describe('minBytesSecretSchema', () => {
 describe('processEnvShape', () => {
   const ProcessSchema = z.object(processEnvShape());
 
-  function parseProcess(env: Readonly<Record<string, string | undefined>>): z.output<typeof ProcessSchema> {
+  function parseProcess(env: TestEnv): z.output<typeof ProcessSchema> {
     return parseEnv(ProcessSchema, env);
   }
 
