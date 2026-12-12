@@ -102,12 +102,20 @@ checks neither Postgres nor Redis and always answers `{ "status": "ok" }`.
 `GET /ready` (readiness, no token) asks both on every request, concurrently: PostgreSQL with
 `SELECT 1` (`pingDatabase`, `packages/core/src/platform/db/ping-database`) and Redis with `PING` (`pingCache`,
 `packages/core/src/platform/cache/ping-cache`). Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`,
-`CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe. The connection
-a timed-out database ping leaves behind is dropped by the client's connect timeout (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s,
-`packages/core/src/platform/db/create-prisma-client`), so repeated probes against such a host never fill the pool. The
-same 3 s also bound the wait for a free pool slot: in production, when all 10 connections are busy, a plain query fails
-after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`, like any other
-unavailable-database error (see "The error handler" in section 3).
+`CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe. The database
+ping also carries a server-side statement timeout of the same `DATABASE_PING_TIMEOUT_MS`
+(`set_config('statement_timeout', …, true)` in the ping's own transaction,
+`packages/core/src/platform/db/query-with-statement-timeout`), so even a stalled connection is released: PostgreSQL
+cancels the statement (57014) and the connection goes back to the pool without the setting, which ends with the
+transaction. A connection to an unreachable host is released by the client's connect timeout
+(`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
+such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
+connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
+with `Retry-After: 1`, like any other unavailable-database error (see "The error handler" in section 3).
+Concurrent probes share one check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives
+while a check is in flight awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many
+probes come in, and a flood of unauthenticated `/ready` requests against a slow database takes one pool connection per
+check, not one per request. Nothing is cached: the first probe after a check settles starts a fresh one.
 The database is required, Redis only reported:
 
 ```

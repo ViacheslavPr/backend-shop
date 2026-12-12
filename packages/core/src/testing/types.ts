@@ -184,3 +184,10 @@ export interface CapturedFailure {
   readonly name: string;
   readonly error: unknown;
 }
+
+/** A promise the test settles by hand: a gate that holds an operation in flight until the test opens it. */
+export interface Deferred<T> {
+  readonly promise: Promise<T>;
+  readonly resolve: (value: T) => void;
+  readonly reject: (reason: unknown) => void;
+}

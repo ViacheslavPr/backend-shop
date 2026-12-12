@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { ReadinessResponse } from '@orders/contracts';
+import { singleFlight } from '../../../../shared/single-flight/index.ts';
 import { OK, SERVICE_UNAVAILABLE } from '../../request/status/index.ts';
 import type { ReadinessChecks } from '../../types.ts';
 
@@ -16,11 +17,16 @@ async function checkReadiness(checks: ReadinessChecks): Promise<ReadinessRespons
   };
 }
 
-/** GET /ready: asks every dependency on each request, so an orchestrator sees a change at once. */
+/**
+ * GET /ready: each request gets a check that started no earlier than it arrived, so an orchestrator sees a change at
+ * once. Requests that arrive while a check is in flight share it: a flood of unauthenticated probes against a slow
+ * database would otherwise take one pool connection per request. Nothing is cached past the check settling.
+ */
 export function readinessRoutes(checks: ReadinessChecks): FastifyPluginAsync {
+  const checkShared = singleFlight(() => checkReadiness(checks));
   return async (app) => {
     app.get('/ready', async (_request, reply) => {
-      const body = await checkReadiness(checks);
+      const body = await checkShared();
       return reply.code(body.status === 'ready' ? OK : SERVICE_UNAVAILABLE).send(body);
     });
   };

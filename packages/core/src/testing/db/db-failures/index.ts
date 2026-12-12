@@ -3,6 +3,7 @@ import type { Socket } from 'node:net';
 import type { PrismaClient } from '../../../../generated/prisma/client.ts';
 import { createPrismaClient } from '../../../platform/db/create-prisma-client/index.ts';
 import { captureRejection } from '../db-error/index.ts';
+import { deferred } from '../../deferred/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../truncate/index.ts';
 import { databaseUrlOnPort, unreachableDatabaseUrl } from '../unreachable-url/index.ts';
 import { ANY_PORT, LOOPBACK } from '../../http/free-port/index.ts';
@@ -109,15 +110,6 @@ async function silentHostFailures(): Promise<CapturedFailure[]> {
   } finally {
     await server.close();
   }
-}
-
-/** A promise and the function that resolves it (the tsconfig lib predates Promise.withResolvers). */
-function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {
-  let resolve: () => void = () => undefined;
-  const promise = new Promise<void>((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
 }
 
 /** Holds every pooled connection in an open transaction until `released`; resolves once all of them are open. */
