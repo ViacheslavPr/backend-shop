@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LOG_LEVELS } from '../../logger/create-logger.ts';
-import type { BaseEnvShape, BoundedIntegerSchema, ProcessEnvShape } from '../../http/types.ts';
+import type { BaseEnvShape, BoundedIntegerSchema, ProcessEnvShape } from '../types.ts';
 
 const DEFAULT_HOST = '0.0.0.0';
 const MIN_PORT = 1;

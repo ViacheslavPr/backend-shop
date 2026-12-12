@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { Int4, IsoDateTime } from '../shared/limits.contracts.ts';
 import { OrderItemDto } from '../orders/order.contracts.ts';
 import { OrderStatus } from '../orders/order-status.contracts.ts';
-import type { EventType } from '../types.ts';
 
 export const EVENT_TYPES = ['order.created', 'order.status_changed', 'product.price_changed'] as const;
+
+export type EventType = (typeof EVENT_TYPES)[number];
 
 export const OrderCreatedPayload = z.object({
   orderId: z.int(),

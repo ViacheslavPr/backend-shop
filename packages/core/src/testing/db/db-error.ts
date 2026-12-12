@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma/client.ts';
-import type { DbErrorInfo } from '../../../prisma/types.ts';
+import type { DbErrorInfo } from '../types.ts';
 
 function field(source: unknown, key: string): unknown {
   if (typeof source !== 'object' || source === null) {

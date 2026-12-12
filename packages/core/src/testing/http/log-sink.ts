@@ -1,4 +1,4 @@
-import type { LogLine, LogSink } from '../../platform/http/types.ts';
+import type { LogLine, LogSink } from '../types.ts';
 
 export function isLogLine(value: unknown): value is LogLine {
   return typeof value === 'object' && value !== null;

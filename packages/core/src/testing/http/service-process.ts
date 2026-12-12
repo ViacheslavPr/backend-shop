@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import type { ServiceExit, ServiceProcess, ServiceProcessOptions } from '../../platform/http/types.ts';
+import type { ServiceExit, ServiceProcess, ServiceProcessOptions } from '../types.ts';
 
 const DEFAULT_ENTRY = 'src/server.ts';
 

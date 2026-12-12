@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client.ts';
 import { hashPassword } from '../src/modules/auth/services/password.ts';
 import { computeOrderRequestHash } from '../src/modules/orders/index.ts';
 import { createPrismaClient } from '../src/platform/db/create-prisma-client.ts';
+import type { Tx } from '../src/platform/db/types.ts';
 import {
   CONFIRMED_ORDER,
   CREATED_ORDER,
@@ -18,7 +19,6 @@ import type {
   SeedResult,
   StatusStep,
   StoredProduct,
-  Transaction,
   UserSeed,
 } from './types.ts';
 
@@ -41,11 +41,11 @@ export async function seed(prisma: PrismaClient): Promise<SeedResult> {
   });
 }
 
-async function clearAllTables(tx: Transaction): Promise<void> {
+async function clearAllTables(tx: Tx): Promise<void> {
   await tx.$executeRaw`TRUNCATE users, products, orders, order_items, order_status_history, outbox_events, refresh_tokens RESTART IDENTITY CASCADE`;
 }
 
-async function createUsersAndProducts(tx: Transaction): Promise<SeededRefs> {
+async function createUsersAndProducts(tx: Tx): Promise<SeededRefs> {
   const users = {
     anna: await createUser(tx, USERS.anna),
     boris: await createUser(tx, USERS.boris),
@@ -59,18 +59,18 @@ async function createUsersAndProducts(tx: Transaction): Promise<SeededRefs> {
 }
 
 /** Hashed exactly as registerUser hashes (argon2id, library defaults, NFC-normalized). */
-async function createUser(tx: Transaction, { email, name, password }: UserSeed): Promise<number> {
+async function createUser(tx: Tx, { email, name, password }: UserSeed): Promise<number> {
   const passwordHash = await hashPassword(password);
   const created = await tx.user.create({ data: { email, name, passwordHash }, select: { id: true } });
   return created.id;
 }
 
-async function createProduct(tx: Transaction, product: ProductSeed): Promise<StoredProduct> {
+async function createProduct(tx: Tx, product: ProductSeed): Promise<StoredProduct> {
   return tx.product.create({ data: product, select: { id: true, priceMinor: true } });
 }
 
 /** Item prices are snapshotted from the stored product row, not from the seed literals. */
-async function createOrder(tx: Transaction, refs: SeededRefs, order: OrderSeed): Promise<number> {
+async function createOrder(tx: Tx, refs: SeededRefs, order: OrderSeed): Promise<number> {
   const [firstStep, ...laterSteps] = order.statuses;
   const items = order.items.map(({ product, quantity }) => ({
     productId: refs.products[product].id,

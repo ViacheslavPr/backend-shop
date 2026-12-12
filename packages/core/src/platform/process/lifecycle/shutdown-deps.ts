@@ -1,4 +1,4 @@
-import type { ShutdownApp, ShutdownClients, ShutdownDeps } from '../../http/types.ts';
+import type { ShutdownApp, ShutdownClients, ShutdownDeps } from '../types.ts';
 
 
 /** Wires a service's app and clients into the dependencies of `createShutdownHandler`. */

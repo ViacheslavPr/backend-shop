@@ -13,5 +13,6 @@ export { CREATED, NO_CONTENT, OK } from './platform/http/request/status.ts';
 export { buildShutdownDeps } from './platform/process/lifecycle/shutdown-deps.ts';
 export { createShutdownHandler } from './platform/process/lifecycle/shutdown.ts';
 export { handleShutdownSignals, listenOrExit, loadConfigOrExit } from './platform/process/lifecycle/start-server.ts';
-export type { BaseConfig, ProcessConfig, ShutdownApp, ShutdownClients, ShutdownDeps } from './platform/http/types.ts';
+export type { BaseConfig } from './platform/http/types.ts';
+export type { ProcessConfig, ShutdownApp, ShutdownClients, ShutdownDeps } from './platform/process/types.ts';
 export type { PageDto } from './shared/pagination/types.ts';

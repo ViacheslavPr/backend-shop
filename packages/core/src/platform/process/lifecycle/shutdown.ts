@@ -1,4 +1,4 @@
-import type { ExitGuard, ShutdownDeps, ShutdownHandler, ShutdownLog } from '../../http/types.ts';
+import type { ExitGuard, ShutdownDeps, ShutdownHandler, ShutdownLog } from '../types.ts';
 
 const EXIT_SUCCESS = 0;
 const EXIT_FAILURE = 1;

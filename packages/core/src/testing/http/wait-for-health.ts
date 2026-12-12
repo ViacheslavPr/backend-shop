@@ -1,4 +1,4 @@
-import type { ServiceExit, ServiceProcess } from '../../platform/http/types.ts';
+import type { ServiceExit, ServiceProcess } from '../types.ts';
 
 
 const READY_TIMEOUT_MS = 15_000;

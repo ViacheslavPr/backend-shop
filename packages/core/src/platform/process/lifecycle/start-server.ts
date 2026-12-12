@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ConfigError } from '../env/config-error.ts';
 import { disconnectSafely } from './shutdown.ts';
-import type { ListenAddress, ShutdownDeps, ShutdownHandler } from '../../http/types.ts';
+import type { ListenAddress, ShutdownDeps, ShutdownHandler } from '../types.ts';
 
 const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
 const EXIT_FAILURE = 1;

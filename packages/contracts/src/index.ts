@@ -26,4 +26,4 @@ export {
   eventPayloadSchemas,
   EventEnvelope,
 } from './events/event.contracts.ts';
-export type { EventType } from './types.ts';
+export type { EventType } from './events/event.contracts.ts';

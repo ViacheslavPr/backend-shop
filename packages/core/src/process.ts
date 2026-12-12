@@ -5,4 +5,4 @@ export { parseEnv } from './platform/process/env/parse-env.ts';
 export { buildShutdownDeps } from './platform/process/lifecycle/shutdown-deps.ts';
 export { createShutdownHandler } from './platform/process/lifecycle/shutdown.ts';
 export { handleShutdownSignals, loadConfigOrExit } from './platform/process/lifecycle/start-server.ts';
-export type { ProcessConfig, ShutdownDeps } from './platform/http/types.ts';
+export type { ProcessConfig, ShutdownDeps } from './platform/process/types.ts';

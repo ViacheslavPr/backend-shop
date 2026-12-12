@@ -49,10 +49,12 @@ export const orderRepository = {
     });
     return id;
   },
+
   // A plain (non-locking) read: a forbidden transition is rejected without waiting on a row lock held by a writer.
   async findCurrentStatus(tx: Tx, orderId: number): Promise<CurrentOrderStatus | null> {
     return tx.order.findUnique({ where: { id: orderId }, select: { userId: true, status: true } });
   },
+
   // Optimistic check: the UPDATE matches only while the status is still the one read, so of two concurrent
   // identical changes exactly one applies. updateMany also sets @updatedAt. Returns the number of rows changed.
   async updateStatusIfUnchanged(tx: Tx, change: OrderStatusChange): Promise<number> {
