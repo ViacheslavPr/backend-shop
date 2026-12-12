@@ -55,3 +55,10 @@ export interface FamilyRevocation {
   readonly familyId: string;
   readonly now: Date;
 }
+
+/** A users row to insert: the password is already hashed. */
+export interface NewUser {
+  readonly email: string;
+  readonly name: string;
+  readonly passwordHash: string;
+}

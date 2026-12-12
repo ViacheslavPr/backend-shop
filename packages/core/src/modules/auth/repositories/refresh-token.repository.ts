@@ -25,9 +25,9 @@ async function lockAndReadToken(tx: Tx, tokenHash: string): Promise<StoredRefres
 /** The refresh_tokens table. Every method runs on the client it is given: `deps.prisma` or the service's `tx`. */
 export const refreshTokenRepository = {
   /** Inserts a token row and returns its id with the raw token, which exists nowhere else. */
-  async insert(tx: Tx, token: NewRefreshToken): Promise<{ id: string; refreshToken: string }> {
+  async insert(db: Tx, token: NewRefreshToken): Promise<{ id: string; refreshToken: string }> {
     const refreshToken = randomBytes(TOKEN_BYTES).toString('base64url');
-    const { id } = await tx.refreshToken.create({
+    const { id } = await db.refreshToken.create({
       data: { ...token, tokenHash: hashRefreshToken(refreshToken) },
       select: { id: true },
     });

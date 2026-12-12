@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 import { testPrisma } from './db/truncate.ts';
 import { NotFoundError } from '../index.ts';
 import { outboxRows, productRows } from './domain-helpers.ts';
-import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderRow, OutboxRow, ProductRow } from './types.ts';
+import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderKeys, OrderRow, OutboxRow, ProductRow } from './types.ts';
 
 /** Users need some password_hash; hashing is auth's concern, not the orders tests'. */
 const FIXTURE_PASSWORD_HASH = 'fixture-password-hash';
@@ -76,4 +76,12 @@ export async function setCreatedAtExactly(orderId: number, timestamptz: string):
 export function expectOrderNotFound(error: unknown): void {
   expect(error).toBeInstanceOf(NotFoundError);
   expect(error).toMatchObject({ code: 'NOT_FOUND', entity: 'order', message: 'order not found' });
+}
+
+let orderKeySequence = 0;
+
+/** orders.idempotency_key / request_hash are NOT NULL; every fixture order gets a fresh key. */
+export function newOrderKeys(): OrderKeys {
+  orderKeySequence += 1;
+  return { idempotencyKey: `fixture-key-${orderKeySequence}`, requestHash: 'fixture-request-hash' };
 }

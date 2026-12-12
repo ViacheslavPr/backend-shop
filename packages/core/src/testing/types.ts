@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import type { FastifyInstance } from 'fastify';
 import type { OrderStatus } from '@orders/contracts';
+import type { OrderItem } from '../modules/orders/index.ts';
 import type { CacheLog } from '../platform/cache/types.ts';
 
 export type LogLine = Record<string, unknown>;
@@ -84,7 +85,7 @@ export interface FixtureOrder {
   readonly idempotencyKey: string;
   readonly createdAt: Date;
   readonly status?: OrderStatus;
-  readonly items: readonly { readonly productId: number; readonly quantity: number; readonly unitPriceMinor: number }[];
+  readonly items: readonly OrderItem[];
 }
 
 export interface ProductRow {
@@ -130,4 +131,24 @@ export interface TestApp {
 export interface CliResult {
   readonly status: number | null;
   readonly output: string;
+}
+
+/** How the gate transaction ends once the contenders are blocked: its writes become visible, or vanish. */
+export type GateEnding = 'commit' | 'rollback';
+
+/** One column of information_schema.columns as the schema tests read it. */
+export interface ColumnRow {
+  readonly table: string;
+  readonly column: string;
+  readonly dataType: string;
+  readonly udtName: string;
+  readonly nullable: string;
+  readonly columnDefault: string | null;
+  readonly precision: number | null;
+}
+
+/** The NOT NULL idempotency columns every fixture order needs. */
+export interface OrderKeys {
+  readonly idempotencyKey: string;
+  readonly requestHash: string;
 }

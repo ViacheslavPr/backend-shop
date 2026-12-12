@@ -4,6 +4,7 @@ import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed } from '../sr
 import type { SeedResult } from '../src/index.ts';
 import { captureRejection, testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers.ts';
+import { newOrderKeys } from '../src/testing/order-helpers.ts';
 
 // ---------------------------------------------------------------------------
 // Expected seed data — copied verbatim from task-2-brief.md (data table) and spec §6.
@@ -79,13 +80,6 @@ const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Z
 /** Fixture rows need a password hash; the database stores any text, hashing is business-logic's job. */
 const FIXTURE_PASSWORD_HASH = 'fixture-password-hash';
 
-let fixtureOrderSequence = 0;
-
-/** orders.idempotency_key / request_hash are NOT NULL; every fixture order gets a fresh key. */
-function newOrderKeys(): { readonly idempotencyKey: string; readonly requestHash: string } {
-  fixtureOrderSequence += 1;
-  return { idempotencyKey: `fixture-key-${fixtureOrderSequence}`, requestHash: 'fixture-request-hash' };
-}
 
 const EXPECTED_ITEMS = [
   { orderId: 1, productId: KEYBOARD, quantity: 1, unitPriceMinor: 499000 },

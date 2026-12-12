@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { EventEnvelope } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
-import { changeOrderStatus, createOrder, updateProductPrice } from '../../../index.ts';
-import { UUID_PATTERN, seedProducts } from '../../../testing/domain-helpers.ts';
-import { insertUser } from '../../../testing/order-helpers.ts';
+import { changeOrderStatus, createOrder, updateProductPrice } from '../src/index.ts';
+import { UUID_PATTERN, seedProducts } from '../src/testing/domain-helpers.ts';
+import { insertUser } from '../src/testing/order-helpers.ts';
 
 // ---------------------------------------------------------------------------
 // FW7 seam: business-logic writes outbox rows; the worker will publish them as contracts'

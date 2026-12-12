@@ -5,6 +5,8 @@ import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/inde
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import type { ItemRow } from '../src/testing/types.ts';
 import { captureDbError, runNode, runPrismaCli } from '../src/testing/db/schema-helpers.ts';
+import type { ColumnRow } from '../src/testing/types.ts';
+import { newOrderKeys } from '../src/testing/order-helpers.ts';
 
 // ---------------------------------------------------------------------------
 // Arrange helpers (real rows through the real client, no mocks)
@@ -39,13 +41,6 @@ async function readOrderStatusEnumLabels(): Promise<string[]> {
 /** users.password_hash is plain text to the database; hashing is business-logic's job. */
 const PASSWORD_HASH = 'stored-password-hash';
 
-let orderKeySequence = 0;
-
-/** orders.idempotency_key / request_hash are NOT NULL; every fixture order gets a fresh key. */
-function newOrderKeys(): { readonly idempotencyKey: string; readonly requestHash: string } {
-  orderKeySequence += 1;
-  return { idempotencyKey: `fixture-key-${orderKeySequence}`, requestHash: 'fixture-request-hash' };
-}
 
 async function createUser(email = 'anna@example.com', name = 'Анна'): Promise<SchemaUserRow> {
   return testPrisma.user.create({
@@ -829,16 +824,6 @@ describe('defaults and uniqueness', () => {
 // ---------------------------------------------------------------------------
 
 describe('physical schema', () => {
-  interface ColumnRow {
-    readonly table: string;
-    readonly column: string;
-    readonly dataType: string;
-    readonly udtName: string;
-    readonly nullable: string;
-    readonly columnDefault: string | null;
-    readonly precision: number | null;
-  }
-
   const tstz = { dataType: 'timestamp with time zone', udtName: 'timestamptz', precision: 6 } as const;
   const int4 = { dataType: 'integer', udtName: 'int4', precision: null } as const;
   const text = { dataType: 'text', udtName: 'text', precision: null } as const;

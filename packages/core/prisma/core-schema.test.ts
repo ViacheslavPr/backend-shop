@@ -11,6 +11,7 @@ import {
 } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import { captureDbError, runNode, runPrismaCli, runTsx, runTsxAsConsumer } from '../src/testing/db/schema-helpers.ts';
+import type { ColumnRow } from '../src/testing/types.ts';
 
 // ---------------------------------------------------------------------------
 // Migration №2 (spec §5): outbox_events, refresh_tokens, users.password_hash,
@@ -183,16 +184,6 @@ async function readOrderKeys(): Promise<{ id: number; userId: number; idempotenc
 async function readUserIds(): Promise<number[]> {
   const users = await testPrisma.user.findMany({ select: { id: true }, orderBy: { id: 'asc' } });
   return users.map((user) => user.id);
-}
-
-interface ColumnRow {
-  readonly table: string;
-  readonly column: string;
-  readonly dataType: string;
-  readonly udtName: string;
-  readonly nullable: string;
-  readonly columnDefault: string | null;
-  readonly precision: number | null;
 }
 
 const tstz = { dataType: 'timestamp with time zone', udtName: 'timestamptz', precision: 6 } as const;

@@ -2,7 +2,9 @@ import { ZodError } from 'zod';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testPrisma } from './db/truncate.ts';
 import type { Tx } from '../index.ts';
-import type { GateOrder, OutboxRow, ProductRow } from './types.ts';
+import type { GateEnding, GateOrder, OutboxRow, ProductRow } from './types.ts';
+import { GateRollback } from './gate-rollback.ts';
+import type { NewUser } from '../modules/auth/types.ts';
 
 export const INT4_MAX = 2147483647;
 
@@ -136,12 +138,6 @@ function deferred(): { readonly promise: Promise<void>; readonly resolve: () => 
   return { promise, resolve };
 }
 
-/** How the gate transaction ends once the contenders are blocked: its writes become visible, or vanish. */
-type GateEnding = 'commit' | 'rollback';
-
-/** Thrown inside the gate transaction to roll it back on purpose. */
-class GateRollback extends Error {}
-
 const GATE_ENDINGS: Readonly<Record<GateEnding, () => void>> = {
   commit: () => undefined,
   rollback: () => {
@@ -244,7 +240,7 @@ export async function raceBehindRefreshTokenLock<T>(
  * existence check sees no such user, its own INSERT waits on the unique index and fails once the gate commits.
  */
 export async function raceBehindUncommittedUser<T>(
-  user: { readonly email: string; readonly name: string; readonly passwordHash: string },
+  user: NewUser,
   waiters: number,
   contenders: () => readonly Promise<T>[],
 ): Promise<PromiseSettledResult<T>[]> {
