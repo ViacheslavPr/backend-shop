@@ -1,17 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { testPrisma, truncateAll } from '@orders/core/testing';
+import { testDatabaseUrl, testPrisma, truncateAll } from '@orders/core/testing';
 import { LEVEL_ERROR, TEST_WAIT_MS, freePort } from '@orders/core/testing';
-import { createWorkerLoop } from './index.ts';
+import { MAX_FAILURE_BACKOFF_MS, createWorkerLoop } from './index.ts';
+import { MAX_POLL_INTERVAL_MS } from '../../../config/index.ts';
 import type { WorkerLoop } from '../../../types.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
 import type { TestWorker } from '../../../testing/build-test-worker/index.ts';
 import { blockedOutboxQueries, holdOutboxLock } from '../../../testing/outbox-lock/index.ts';
 import type { OutboxLock } from '../../../testing/outbox-lock/index.ts';
 import { insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
+import { createManualScheduler } from '../../../testing/manual-scheduler/index.ts';
 import { waitUntil } from '../../../testing/wait-until/index.ts';
 
 const POLL_INTERVAL_MS = 50;
 const SECRET_PASSWORD = 'pw-must-not-leak-9f3a';
+// Never waited out: the manual scheduler only records it, so it is chosen to make the doubling steps easy to read.
+const BACKOFF_POLL_MS = 2_000;
+// A worker connection gives up on a held table lock this fast, so a held lock turns every tick into a real DB error.
+const WORKER_LOCK_TIMEOUT_MS = 100;
 
 const cleanups: Array<() => Promise<void>> = [];
 
@@ -41,6 +47,21 @@ async function insertCreated(orderId: number): Promise<string> {
 async function isProcessed(id: string): Promise<boolean> {
   const row = await testPrisma.outboxEvent.findUnique({ where: { id } });
   return row !== null && row.processedAt !== null;
+}
+
+async function unreachableDatabaseUrl(password = 'pw'): Promise<string> {
+  return `postgresql://orders:${password}@127.0.0.1:${await freePort()}/orders`;
+}
+
+/** The test database, but a query waiting on a lock fails after WORKER_LOCK_TIMEOUT_MS instead of waiting. */
+function lockTimeoutDatabaseUrl(): string {
+  const url = new URL(testDatabaseUrl);
+  url.searchParams.set('options', `-c lock_timeout=${WORKER_LOCK_TIMEOUT_MS}`);
+  return url.toString();
+}
+
+function failedTicks(worker: TestWorker): Record<string, unknown>[] {
+  return worker.logLines().filter((line) => line['msg'] === 'outbox batch failed');
 }
 
 async function pause(ms: number): Promise<void> {
@@ -132,20 +153,17 @@ describe('worker loop start()', () => {
 describe('worker loop resilience', () => {
   it('logs "outbox batch failed" on every tick while Postgres is unreachable, never throws, and stops cleanly', async () => {
     // Arrange
-    const closedPort = await freePort();
-    const databaseUrl = `postgresql://orders:${SECRET_PASSWORD}@127.0.0.1:${closedPort}/orders`;
-    const worker = buildTestWorker({ databaseUrl });
+    const worker = buildTestWorker({ databaseUrl: await unreachableDatabaseUrl(SECRET_PASSWORD) });
     const loop = createWorkerLoop(worker.deps, { ...worker.settings, pollIntervalMs: POLL_INTERVAL_MS });
     track(worker, loop);
 
     // Act
     loop.start();
-    const failures = (): Record<string, unknown>[] => worker.logLines().filter((line) => line['msg'] === 'outbox batch failed');
-    await waitUntil(() => Promise.resolve(failures().length >= 2), { timeoutMs: TEST_WAIT_MS, what: 'two failed ticks' });
+    await waitUntil(() => Promise.resolve(failedTicks(worker).length >= 2), { timeoutMs: TEST_WAIT_MS, what: 'two failed ticks' });
     await loop.stop();
 
     // Assert
-    for (const line of failures()) {
+    for (const line of failedTicks(worker)) {
       expect(line['level']).toBe(LEVEL_ERROR);
       expect(line['error']).toEqual(expect.any(String));
     }
@@ -154,10 +172,9 @@ describe('worker loop resilience', () => {
 
   it('stops ticking after stop(): no further failure logs appear', async () => {
     // Arrange
-    const closedPort = await freePort();
-    const worker = buildTestWorker({ databaseUrl: `postgresql://orders:pw@127.0.0.1:${closedPort}/orders` });
+    const worker = buildTestWorker({ databaseUrl: await unreachableDatabaseUrl() });
     const loop = startLoop(worker);
-    await waitUntil(() => Promise.resolve(worker.logLines().some((line) => line['msg'] === 'outbox batch failed')), { timeoutMs: TEST_WAIT_MS, what: 'first failed tick' });
+    await waitUntil(() => Promise.resolve(failedTicks(worker).length >= 1), { timeoutMs: TEST_WAIT_MS, what: 'first failed tick' });
 
     // Act
     await loop.stop();
@@ -166,6 +183,112 @@ describe('worker loop resilience', () => {
 
     // Assert
     expect(worker.rawLines.length).toBe(logged);
+  });
+});
+
+describe('worker loop failure backoff', () => {
+  it('doubles the wait after each consecutive failed tick and holds it at MAX_FAILURE_BACKOFF_MS', async () => {
+    // Arrange
+    const worker = buildTestWorker({ databaseUrl: await unreachableDatabaseUrl() });
+    const clock = createManualScheduler();
+    const loop = createWorkerLoop(worker.deps, { ...worker.settings, pollIntervalMs: BACKOFF_POLL_MS }, clock.schedule);
+    track(worker, loop);
+
+    // Act
+    loop.start();
+    const delays = await clock.runTicks(6);
+
+    // Assert
+    expect(clock.scheduled[0]?.delayMs).toBe(0);
+    expect(delays).toEqual([
+      BACKOFF_POLL_MS * 2,
+      BACKOFF_POLL_MS * 4,
+      BACKOFF_POLL_MS * 8,
+      MAX_FAILURE_BACKOFF_MS,
+      MAX_FAILURE_BACKOFF_MS,
+      MAX_FAILURE_BACKOFF_MS,
+    ]);
+    expect(failedTicks(worker).map((line) => line['level'])).toEqual(Array.from({ length: 6 }, () => LEVEL_ERROR));
+  });
+
+  it('never waits less than the poll interval when the poll interval is above the cap (60000 ms)', async () => {
+    // Arrange
+    const worker = buildTestWorker({ databaseUrl: await unreachableDatabaseUrl() });
+    const clock = createManualScheduler();
+    const loop = createWorkerLoop(worker.deps, { ...worker.settings, pollIntervalMs: MAX_POLL_INTERVAL_MS }, clock.schedule);
+    track(worker, loop);
+
+    // Act
+    loop.start();
+    const delays = await clock.runTicks(3);
+
+    // Assert
+    expect(delays).toEqual([MAX_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS]);
+  });
+
+  it('goes back to the poll interval after a successful tick, and the next failure starts doubling from it again', async () => {
+    // Arrange: a held table lock makes the worker's claim fail on its lock timeout; releasing it lets the tick succeed.
+    const id = await insertCreated(1);
+    lock = await holdOutboxLock();
+    const worker = buildTestWorker({ databaseUrl: lockTimeoutDatabaseUrl() });
+    const clock = createManualScheduler();
+    const loop = createWorkerLoop(worker.deps, { ...worker.settings, pollIntervalMs: BACKOFF_POLL_MS }, clock.schedule);
+    track(worker, loop);
+    loop.start();
+
+    // Act
+    const whileLocked = await clock.runTicks(2);
+    await lock.release();
+    lock = undefined;
+    const afterSuccess = await clock.runTicks(1);
+    const processedBySuccess = await isProcessed(id);
+    lock = await holdOutboxLock();
+    const afterNextFailure = await clock.runTicks(1);
+
+    // Assert
+    expect(whileLocked).toEqual([BACKOFF_POLL_MS * 2, BACKOFF_POLL_MS * 4]);
+    expect(afterSuccess).toEqual([BACKOFF_POLL_MS]);
+    expect(processedBySuccess).toBe(true);
+    expect(afterNextFailure).toEqual([BACKOFF_POLL_MS * 2]);
+    expect(failedTicks(worker)).toHaveLength(3);
+  });
+
+  it('stop() during a backoff wait cancels the pending tick and schedules nothing more', async () => {
+    // Arrange
+    const worker = buildTestWorker({ databaseUrl: await unreachableDatabaseUrl() });
+    const clock = createManualScheduler();
+    const loop = createWorkerLoop(worker.deps, { ...worker.settings, pollIntervalMs: BACKOFF_POLL_MS }, clock.schedule);
+    track(worker, loop);
+    loop.start();
+    await clock.runTicks(1);
+    const waiting = clock.scheduled.at(-1);
+
+    // Act
+    await loop.stop();
+
+    // Assert
+    expect(waiting?.delayMs).toBe(BACKOFF_POLL_MS * 2);
+    expect(waiting?.isCancelled()).toBe(true);
+    expect(clock.scheduled).toHaveLength(2);
+    expect(failedTicks(worker)).toHaveLength(1);
+  });
+
+  it('stop() while a tick is failing schedules nothing after it', async () => {
+    // Arrange
+    const worker = buildTestWorker({ databaseUrl: await unreachableDatabaseUrl() });
+    const clock = createManualScheduler();
+    const loop = createWorkerLoop(worker.deps, { ...worker.settings, pollIntervalMs: BACKOFF_POLL_MS }, clock.schedule);
+    track(worker, loop);
+    loop.start();
+    const scheduledBefore = clock.scheduled.length;
+
+    // Act: the tick is started but not awaited, so stop() lands while its query is still failing.
+    clock.scheduled.at(-1)?.run();
+    await loop.stop();
+
+    // Assert
+    expect(clock.scheduled).toHaveLength(scheduledBefore);
+    expect(failedTicks(worker)).toHaveLength(1);
   });
 });
 
