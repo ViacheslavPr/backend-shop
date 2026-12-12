@@ -1,8 +1,9 @@
 # @orders/worker
 
-Фоновый процесс: читает таблицу `outbox_events` и обрабатывает события.
+Фоновый процесс: читает таблицу `outbox_events` и обрабатывает события. Как это устроено по шагам: [docs/how-it-works.md](docs/how-it-works.md).
 
 - `order.created` — пишет лог-уведомление о заказе.
+- `order.status_changed` — пишет лог-уведомление о смене статуса.
 - `product.price_changed` — сбрасывает кеш каталога в Redis.
 
 События берутся пачками (`FOR UPDATE SKIP LOCKED`), поэтому можно запускать несколько worker'ов. Доставка at-least-once:
@@ -20,7 +21,7 @@
 | `POLL_INTERVAL_MS` | 10..60000 | 1000 | пауза между тиками |
 | `BATCH_SIZE` | 1..100 | 50 | событий за транзакцию |
 | `MAX_ATTEMPTS` | 1..100 | 5 | попыток до «мёртвого» события |
-| `SHUTDOWN_TIMEOUT_MS` | см. http-kit | 10000 | ожидание остановки по SIGTERM |
+| `SHUTDOWN_TIMEOUT_MS` | 1..600000 | 10000 | ожидание остановки по SIGTERM |
 | `LOG_LEVEL` | — | `info` | уровень логов |
 
 ## Запуск
