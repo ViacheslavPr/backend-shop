@@ -2,20 +2,19 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Redis } from 'ioredis';
 import { createRedisClient } from '../../../index.ts';
 import { testRedisUrl, waitForRedisReady } from '../index.ts';
-import { rejectionOf } from '../redis/index.ts';
+import { rejectionOf } from '../../rejection-of/index.ts';
+import { redisTracker } from '../redis/index.ts';
 
 const CLOSED_PORT_URL = 'redis://127.0.0.1:1/15';
 const SHORT_TIMEOUT_MS = 150;
 
-const opened: Redis[] = [];
+const clients = redisTracker();
 function open(url: string): Redis {
-  const redis = createRedisClient(url, { warn: () => undefined });
-  opened.push(redis);
-  return redis;
+  return clients.track(createRedisClient(url, { warn: () => undefined }));
 }
 
 afterEach(() => {
-  for (const redis of opened.splice(0)) redis.disconnect();
+  clients.releaseAll();
 });
 
 describe('waitForRedisReady', () => {

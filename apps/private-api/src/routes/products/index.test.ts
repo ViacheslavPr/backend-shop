@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { z } from 'zod';
 import { CATALOG_GENERATION_KEY, cachedProduct, cachedProductList, invalidateProductList, productKey, productListKey } from '@orders/core';
-import { API_KEY_HEADER, EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProblemDetails, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
-import { truncateAll } from '@orders/core/testing';
+import { API_KEY_HEADER, EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
+import { issuePaths, openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
-import { cacheDepsOf, openTestRedis } from '../../testing/test-redis/index.ts';
+import { cacheDepsOf } from '../../testing/cache-deps/index.ts';
 
 const SEED_UPDATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
@@ -16,12 +15,6 @@ const { app, prisma } = testApp;
 let inspector: Awaited<ReturnType<typeof openTestRedis>>;
 
 const KEY_HEADERS = { [API_KEY_HEADER]: TEST_API_KEY };
-
-function issuePaths(response: LightMyRequestResponse): (string | number)[][] {
-  const problem = ProblemDetails.parse(bodyOf(response));
-  const details = z.object({ issues: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])) })) }).parse(problem.details);
-  return details.issues.map((issue) => issue.path);
-}
 
 async function post(payload: unknown): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'POST', url: '/products', headers: { ...KEY_HEADERS, 'content-type': 'application/json' },

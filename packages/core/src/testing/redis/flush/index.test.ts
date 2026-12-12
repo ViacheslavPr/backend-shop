@@ -2,17 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Redis } from 'ioredis';
 import { flushTestRedis, testRedisUrl } from '../index.ts';
 import { UnsafeTestRedisError } from '../redis-guard/index.ts';
-import { rejectionOf } from '../redis/index.ts';
+import { rejectionOf } from '../../rejection-of/index.ts';
+import { redisTracker } from '../redis/index.ts';
 
 const SENTINEL = 'cache-test:flush-sentinel';
 const DB14_URL = 'redis://localhost:6380/14';
 const DB0_URL = 'redis://localhost:6380/0';
 
-const opened: Redis[] = [];
+const clients = redisTracker();
 function open(url: string): Redis {
-  const redis = new Redis(url);
-  opened.push(redis);
-  return redis;
+  return clients.track(new Redis(url));
 }
 
 afterEach(async () => {
@@ -20,9 +19,7 @@ afterEach(async () => {
   await cleaner14.del(SENTINEL);
   const cleaner0 = open(DB0_URL);
   await cleaner0.del(SENTINEL);
-  for (const redis of opened.splice(0)) {
-    redis.disconnect();
-  }
+  clients.releaseAll();
 });
 
 describe('flushTestRedis', () => {

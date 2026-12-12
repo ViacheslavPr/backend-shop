@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { waitForRedisReady } from '@orders/core/testing';
+import { rejectionOf, stableLogLine, waitForRedisReady } from '@orders/core/testing';
 import type { EventEnvelope } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { freePort } from '@orders/core/testing';
@@ -34,21 +34,6 @@ function priceChanged(productId: number): EventEnvelope {
 
 function productCreated(productId: number): EventEnvelope {
   return { id: EVENT_ID, type: 'product.created', version: EVENT_VERSION, occurredAt: OCCURRED_AT, payload: { productId } };
-}
-
-// Log lines without the volatile fields.
-function stable(line: LogLine): LogLine {
-  const { time, pid, hostname, ...rest } = line;
-  return rest;
-}
-
-async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
-  try {
-    await promise;
-  } catch (error: unknown) {
-    return error;
-  }
-  throw new Error('expected the promise to reject');
 }
 
 beforeAll(async () => {
@@ -158,7 +143,7 @@ describe('handleEvent notifications', () => {
     await handleEvent(worker.deps, envelope);
 
     // Assert
-    expect(worker.logLines().map(stable)).toEqual([
+    expect(worker.logLines().map(stableLogLine)).toEqual([
       {
         level: LEVEL_INFO,
         service: 'worker-test',
@@ -205,7 +190,7 @@ describe('handleEvent notifications', () => {
     await handleEvent(worker.deps, envelope);
 
     // Assert
-    expect(worker.logLines().map(stable)).toEqual([
+    expect(worker.logLines().map(stableLogLine)).toEqual([
       {
         level: LEVEL_INFO,
         service: 'worker-test',
@@ -249,7 +234,7 @@ describe('handleEvent notifications', () => {
     await handleEvent(worker.deps, envelope);
 
     // Assert
-    const lines = worker.logLines().map(stable);
+    const lines = worker.logLines().map(stableLogLine);
     expect(lines).toHaveLength(2);
     expect(lines[0]).toEqual(lines[1]);
     expect(await testPrisma.outboxEvent.findMany({ orderBy: { id: 'asc' } })).toEqual(before);

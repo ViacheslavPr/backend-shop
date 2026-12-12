@@ -38,3 +38,9 @@ export function createLogSink(): LogSink {
     logLines: () => parseChunks(rawLines),
   };
 }
+
+/** A log line without the fields pino fills per run (time, pid, hostname), so whole lines can be compared. */
+export function stableLogLine(line: LogLine): LogLine {
+  const { time, pid, hostname, ...rest } = line;
+  return rest;
+}

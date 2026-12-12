@@ -1,13 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { InvalidCredentialsError, REFRESH_TOKEN_TTL_MS } from '@orders/core';
-import { INT4_MAX, TokenResponse } from '@orders/contracts';
+import { INT4_MAX, TOKEN_TYPE_BEARER, TokenResponse } from '@orders/contracts';
 import { Prisma } from '@orders/core';
-import { captureRejection, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { rejectionOf, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../access-token/index.ts';
 import { issueTokens } from './index.ts';
 import type { AppDeps } from '../../app.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
-
 
 const testApp = buildTestApp();
 const deps: AppDeps = {
@@ -42,7 +41,7 @@ describe('issueTokens: success', () => {
     const tokens = await issueTokens(deps, userId);
 
     expect(TokenResponse.parse(tokens)).toEqual(tokens);
-    expect(tokens.tokenType).toBe('Bearer');
+    expect(tokens.tokenType).toBe(TOKEN_TYPE_BEARER);
     expect(tokens.expiresIn).toBe(ACCESS_TOKEN_TTL_SECONDS);
     expect(tokens.refreshExpiresAt).toBe(new Date(TEST_NOW.getTime() + REFRESH_TOKEN_TTL_MS).toISOString());
     await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(userId);
@@ -75,21 +74,21 @@ describe('issueTokens: user deleted before issuing (P2003)', () => {
     const userId = await createUser();
     await testApp.prisma.user.delete({ where: { id: userId } });
 
-    const error = await captureRejection(issueTokens(deps, userId));
+    const error = await rejectionOf(issueTokens(deps, userId));
 
     expect(error).toBeInstanceOf(InvalidCredentialsError);
     expect(await testApp.prisma.refreshToken.count()).toBe(0);
   });
 
   it('treats the largest int4 id the same way', async () => {
-    const error = await captureRejection(issueTokens(deps, INT4_MAX));
+    const error = await rejectionOf(issueTokens(deps, INT4_MAX));
 
     expect(error).toBeInstanceOf(InvalidCredentialsError);
     expect(await testApp.prisma.refreshToken.count()).toBe(0);
   });
 
   it('does not convert other database errors (id above int4 is not a P2003)', async () => {
-    const error = await captureRejection(issueTokens(deps, INT4_MAX + 1));
+    const error = await rejectionOf(issueTokens(deps, INT4_MAX + 1));
 
     expect(error).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
     expect(error).not.toBeInstanceOf(InvalidCredentialsError);

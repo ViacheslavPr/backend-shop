@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { verify as argon2Verify } from '@node-rs/argon2';
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { RegisterRequest } from '@orders/contracts';
-import { captureRejection, testPrisma, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
 import {
   DomainError,
   EmailTakenError,
@@ -83,7 +83,7 @@ function median(values: readonly number[]): number {
 /** Duration of one verifyCredentials call that is expected to fail, in ms. */
 async function failedLoginMs(email: string, password: string): Promise<number> {
   const startedAt = performance.now();
-  const error = await captureRejection(verifyCredentials(deps, { email, password }));
+  const error = await rejectionOf(verifyCredentials(deps, { email, password }));
   const elapsed = performance.now() - startedAt;
   expect(failureIdentity(error)).toEqual(INVALID_CREDENTIALS);
   return elapsed;
@@ -160,7 +160,7 @@ describe('registerUser', () => {
     const before = await userRows();
 
     // Act
-    const error = await captureRejection(
+    const error = await rejectionOf(
       registerUser(deps, { email: ANNA.email, name: 'Impostor', password: 'impostor-password-1' }),
     );
 
@@ -181,7 +181,7 @@ describe('registerUser', () => {
     const input = RegisterRequest.parse({ email: raw, name: 'Impostor', password: 'impostor-password-1' });
 
     // Act
-    const error = await captureRejection(registerUser(deps, input));
+    const error = await rejectionOf(registerUser(deps, input));
 
     // Assert
     expect(input.email).toBe(ANNA.email);
@@ -221,8 +221,8 @@ describe('verifyCredentials', () => {
     const before = await userRows();
 
     // Act
-    const wrongPassword = await captureRejection(verifyCredentials(deps, { email: ANNA.email, password: 'not-the-password' }));
-    const unknownEmail = await captureRejection(verifyCredentials(deps, { email: 'nobody@example.com', password: ANNA.password }));
+    const wrongPassword = await rejectionOf(verifyCredentials(deps, { email: ANNA.email, password: 'not-the-password' }));
+    const unknownEmail = await rejectionOf(verifyCredentials(deps, { email: 'nobody@example.com', password: ANNA.password }));
 
     // Assert: same class, name, code and message — the response must not reveal whether the email exists
     expect(failureIdentity(wrongPassword)).toEqual(INVALID_CREDENTIALS);
@@ -242,7 +242,7 @@ describe('verifyCredentials', () => {
     await registerUser(deps, ANNA);
 
     // Act
-    const error = await captureRejection(verifyCredentials(deps, { email: ANNA.email, password }));
+    const error = await rejectionOf(verifyCredentials(deps, { email: ANNA.email, password }));
 
     // Assert
     expect(failureIdentity(error)).toEqual(INVALID_CREDENTIALS);
@@ -254,7 +254,7 @@ describe('verifyCredentials', () => {
     await registerUser(deps, BORIS);
 
     // Act
-    const error = await captureRejection(verifyCredentials(deps, { email: ANNA.email, password: BORIS.password }));
+    const error = await rejectionOf(verifyCredentials(deps, { email: ANNA.email, password: BORIS.password }));
 
     // Assert
     expect(failureIdentity(error)).toEqual(INVALID_CREDENTIALS);
@@ -272,7 +272,7 @@ describe('verifyCredentials', () => {
     const before = await userRows();
 
     // Act
-    const error = await captureRejection(verifyCredentials(deps, { email: ANNA.email, password }));
+    const error = await rejectionOf(verifyCredentials(deps, { email: ANNA.email, password }));
 
     // Assert: never a parser/library error, never a success
     expect(failureIdentity(error)).toEqual(INVALID_CREDENTIALS);
@@ -330,7 +330,7 @@ describe('password Unicode normalization (NFC)', () => {
     await registerUser(deps, { ...ANNA, password: NFC_PASSWORD });
 
     // Act
-    const error = await captureRejection(verifyCredentials(deps, { email: ANNA.email, password: 'cafe-password-1' }));
+    const error = await rejectionOf(verifyCredentials(deps, { email: ANNA.email, password: 'cafe-password-1' }));
 
     // Assert
     expect(failureIdentity(error)).toEqual(INVALID_CREDENTIALS);

@@ -1,17 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { waitForRedisReady } from '@orders/core/testing';
+import { rejectionOf, waitForRedisReady } from '@orders/core/testing';
 import { NON_ERROR_NAME } from '@orders/core';
 import { LAST_ERROR_MAX_LENGTH, describeFailure } from './index.ts';
 import { buildTestWorker } from '../../testing/build-test-worker/index.ts';
-
-async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
-  try {
-    await promise;
-  } catch (error: unknown) {
-    return error;
-  }
-  throw new Error('expected the promise to reject');
-}
 
 function prototypeless(): unknown {
   return Object.create(null);

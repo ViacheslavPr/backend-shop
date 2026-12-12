@@ -2,10 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { CACHE_UNAVAILABLE_MESSAGE, CATALOG_GENERATION_KEY, CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
 import { INT4_MAX, ProductDto } from '@orders/contracts';
-import { truncateAll } from '@orders/core/testing';
+import { openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
-import { openTestRedis } from '../../../testing/test-redis/index.ts';
 
 
 const LIST_KEY = 'orders:v1:products:list';

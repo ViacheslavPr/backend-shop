@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
-import { captureRejection, testPrisma, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
 import { getOrderStatusHistory, getOrderStatusHistoryById } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
@@ -67,8 +67,8 @@ describe('getOrderStatusHistory', () => {
     const borissOrder = await insertKeyboardOrder(boris, '2026-12-01T10:00:00.000Z');
 
     // Act
-    const foreign = await captureRejection(getOrderStatusHistory(deps, { userId: anna, orderId: borissOrder }));
-    const missing = await captureRejection(getOrderStatusHistory(deps, { userId: anna, orderId: borissOrder + 1 }));
+    const foreign = await rejectionOf(getOrderStatusHistory(deps, { userId: anna, orderId: borissOrder }));
+    const missing = await rejectionOf(getOrderStatusHistory(deps, { userId: anna, orderId: borissOrder + 1 }));
 
     // Assert
     expectOrderNotFound(foreign);
@@ -130,7 +130,7 @@ describe('getOrderStatusHistoryById', () => {
       items: [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }],
     });
 
-    const error = await captureRejection(getOrderStatusHistoryById(deps, { orderId: offset === null ? INT4_MAX : existing + offset }));
+    const error = await rejectionOf(getOrderStatusHistoryById(deps, { orderId: offset === null ? INT4_MAX : existing + offset }));
 
     expectOrderNotFound(error);
   });

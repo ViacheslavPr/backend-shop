@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LEVEL_INFO, TEST_POLL_MS, TEST_WAIT_MS, truncateAll } from '@orders/core/testing';
+import { LEVEL_INFO, TEST_POLL_MS, TEST_WAIT_MS, truncateAll, waitUntil } from '@orders/core/testing';
 import { createCleanupSchedule } from './index.ts';
 import type { Schedule } from '../../../types.ts';
 import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';
@@ -11,7 +11,6 @@ import { blockedOutboxQueries, holdOutboxLock } from '../../../testing/outbox-lo
 import type { OutboxLock } from '../../../testing/outbox-lock/index.ts';
 import { countOutbox, insertProcessedEvents } from '../../../testing/outbox-rows/index.ts';
 import { EXPIRED_AGE_SECONDS, TEST_RETENTION_HOURS } from '../../../testing/retention/index.ts';
-import { waitUntil } from '../../../testing/wait-until/index.ts';
 
 interface ScheduleUnderTest {
   readonly worker: TestWorker;

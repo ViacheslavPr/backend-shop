@@ -1,9 +1,8 @@
-import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS } from '@orders/core';
-import { MAX_USER_NAME_LENGTH, ProblemDetails, TokenResponse } from '@orders/contracts';
-import { truncateAll } from '@orders/core/testing';
+import { MAX_USER_NAME_LENGTH, TOKEN_TYPE_BEARER, ProblemDetails, TokenResponse } from '@orders/contracts';
+import { expectedSha256Hex, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../../auth/access-token/index.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
@@ -58,10 +57,6 @@ function withoutRequestId(response: LightMyRequestResponse): unknown {
   return { ...ProblemDetails.parse(bodyOf(response)), requestId: undefined };
 }
 
-function sha256Hex(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
-}
-
 async function counts(): Promise<{ users: number; refreshTokens: number }> {
   return { users: await prisma.user.count(), refreshTokens: await prisma.refreshToken.count() };
 }
@@ -82,7 +77,7 @@ async function expectRotatedFamilyRevoked(oldToken: string, newToken: string): P
     {
       id: oldRow?.id,
       familyId: oldRow?.familyId,
-      tokenHash: sha256Hex(oldToken),
+      tokenHash: expectedSha256Hex(oldToken),
       expiresAt: FAMILY_EXPIRES_AT,
       revokedAt: TEST_NOW,
       replacedById: newRow?.id,
@@ -90,7 +85,7 @@ async function expectRotatedFamilyRevoked(oldToken: string, newToken: string): P
     {
       id: newRow?.id,
       familyId: oldRow?.familyId,
-      tokenHash: sha256Hex(newToken),
+      tokenHash: expectedSha256Hex(newToken),
       expiresAt: FAMILY_EXPIRES_AT,
       revokedAt: TEST_NOW,
       replacedById: null,
@@ -119,7 +114,7 @@ describe('POST /auth/register', () => {
 
     expect(response.statusCode).toBe(201);
     const tokens = TokenResponse.parse(bodyOf(response));
-    expect(tokens.tokenType).toBe('Bearer');
+    expect(tokens.tokenType).toBe(TOKEN_TYPE_BEARER);
     expect(tokens.expiresIn).toBe(ACCESS_TOKEN_TTL_SECONDS);
     expect(tokens.refreshExpiresAt).toBe(FAMILY_EXPIRES_AT.toISOString());
     const users = await prisma.user.findMany({ select: { id: true, email: true, name: true, passwordHash: true } });
@@ -138,7 +133,7 @@ describe('POST /auth/register', () => {
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
     const rows = await prisma.refreshToken.findMany({ select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true } });
     expect(rows).toEqual([
-      { userId: user.id, tokenHash: sha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
+      { userId: user.id, tokenHash: expectedSha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
     ]);
     expect(rows[0]?.tokenHash).not.toBe(tokens.refreshToken);
   });
@@ -268,7 +263,7 @@ describe('POST /auth/register: user and refresh token are written together', () 
     expect(users).toEqual([{ id: expect.any(Number), email: EMAIL, name: 'Anna' }]);
     const [user] = users;
     expect(await prisma.refreshToken.findMany({ select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true } })).toEqual([
-      { userId: user?.id, tokenHash: sha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
+      { userId: user?.id, tokenHash: expectedSha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
     ]);
     await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user?.id);
   });
@@ -424,8 +419,8 @@ describe('POST /auth/refresh', () => {
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
     await expect(verifyAccessToken(TEST_JWT_SECRET, { token: second.accessToken, now: currentNow })).resolves.toBe(user.id);
     const [oldRow, newRow] = await refreshRows();
-    expect(oldRow?.tokenHash).toBe(sha256Hex(first.refreshToken));
-    expect(newRow?.tokenHash).toBe(sha256Hex(second.refreshToken));
+    expect(oldRow?.tokenHash).toBe(expectedSha256Hex(first.refreshToken));
+    expect(newRow?.tokenHash).toBe(expectedSha256Hex(second.refreshToken));
     expect(oldRow?.revokedAt).toEqual(currentNow);
     expect(oldRow?.replacedById).toBe(newRow?.id);
     expect(newRow?.familyId).toBe(oldRow?.familyId);

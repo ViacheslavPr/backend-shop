@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { OrderDto, ProblemDetails } from '@orders/contracts';
-import { truncateAll } from '@orders/core/testing';
+import { OrderDto } from '@orders/contracts';
+import { expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
+import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 
 // The requireUser hook (onRequest) has already passed when preHandler runs; a request carrying this header
 // has its user deleted right there, so createOrder meets a user who is gone between the hook and the insert.
@@ -74,18 +75,7 @@ describe('POST /orders: a user deleted between the auth hook and the insert', ()
 
     const response = await postOrder(anna, 'anna-key', true);
 
-    expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toBe('Bearer');
-    expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
-    expect(ProblemDetails.parse(response.json())).toEqual({
-      type: 'about:blank',
-      title: 'Unauthorized',
-      status: 401,
-      code: 'UNAUTHORIZED',
-      detail: 'Authentication required',
-      instance: '/orders',
-      requestId: response.headers['x-request-id'],
-    });
+    expectUnauthorizedProblem(response, { url: '/orders', challenge: BEARER_CHALLENGE });
     expect(before).toEqual({ orders: 1, items: 1, history: 1, events: 1 });
     expect(await writeSnapshot()).toEqual(before);
     expect(await prisma.user.findUnique({ where: { id: anna.id } })).toBeNull();

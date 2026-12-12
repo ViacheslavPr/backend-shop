@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { z } from 'zod';
-import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto, ProblemDetails } from '@orders/contracts';
-import { truncateAll } from '@orders/core/testing';
+import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
+import { expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
 import { registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
+import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 
 const KEY = 'order-key-1';
 
@@ -14,8 +14,6 @@ const testApp = buildTestApp();
 const { app, prisma, rawLines } = testApp;
 
 const HALF_MAX_QUANTITY = MAX_ORDER_QUANTITY / 2;
-
-const Issues = z.object({ issues: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])) })) });
 
 interface Item {
   readonly productId: number;
@@ -38,10 +36,6 @@ function present(response: LightMyRequestResponse | undefined): LightMyRequestRe
     throw new Error('expected two responses');
   }
   return response;
-}
-
-function issuePaths(problem: ProblemDetails): ReadonlyArray<ReadonlyArray<string | number>> {
-  return Issues.parse(problem.details).issues.map((issue) => issue.path);
 }
 
 interface PostOptions {
@@ -315,17 +309,7 @@ describe('POST /orders: domain failures', () => {
 
     const response = await postOrder([{ productId: ticketA, quantity: 1 }]);
 
-    const problem = expectProblem(response, 401, 'UNAUTHORIZED');
-    expect(response.headers['www-authenticate']).toBe('Bearer');
-    expect(problem).toEqual({
-      type: 'about:blank',
-      title: 'Unauthorized',
-      status: 401,
-      code: 'UNAUTHORIZED',
-      detail: 'Authentication required',
-      instance: '/orders',
-      requestId: response.headers['x-request-id'],
-    });
+    expectUnauthorizedProblem(response, { url: '/orders', challenge: BEARER_CHALLENGE });
     expect(await snapshot()).toEqual(NOTHING);
   });
 });
@@ -383,7 +367,7 @@ describe('POST /orders: body validation', () => {
     const response = await postOrder(items);
 
     const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
-    expect(issuePaths(problem)).toEqual([path]);
+    expect(issuePathsOf(problem)).toEqual([path]);
     expect(await snapshot()).toEqual(NOTHING);
   });
 
@@ -419,7 +403,7 @@ describe('POST /orders: body validation', () => {
     const response = await postOrder(items.map(({ quantity }) => ({ productId: ticketA, quantity })));
 
     const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
-    expect(issuePaths(problem)).toEqual([['items']]);
+    expect(issuePathsOf(problem)).toEqual([['items']]);
     expect(await snapshot()).toEqual(NOTHING);
   });
 
@@ -435,7 +419,7 @@ describe('POST /orders: body validation', () => {
     const response = await postRaw({});
 
     const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
-    expect(issuePaths(problem)).toEqual([[]]);
+    expect(issuePathsOf(problem)).toEqual([[]]);
     expect(await snapshot()).toEqual(NOTHING);
   });
 });
@@ -453,7 +437,7 @@ describe('POST /orders: Idempotency-Key header', () => {
     const response = await postOrder(items(), { key });
 
     const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
-    expect(issuePaths(problem)).toEqual([['idempotency-key']]);
+    expect(issuePathsOf(problem)).toEqual([['idempotency-key']]);
     expect(await snapshot()).toEqual(NOTHING);
   });
 
@@ -461,7 +445,7 @@ describe('POST /orders: Idempotency-Key header', () => {
     const response = await postRaw({ key: '', payload: JSON.stringify({ items: [] }) });
 
     const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
-    expect(issuePaths(problem)).toEqual([['idempotency-key']]);
+    expect(issuePathsOf(problem)).toEqual([['idempotency-key']]);
     expect(await snapshot()).toEqual(NOTHING);
   });
 

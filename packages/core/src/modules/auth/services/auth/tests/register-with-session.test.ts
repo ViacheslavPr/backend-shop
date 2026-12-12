@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
 import { verify as argon2Verify } from '@node-rs/argon2';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { RAW_REFRESH_TOKEN, UUID_V4, expectedSha256Hex, rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import {
   EmailTakenError,
   REFRESH_TOKEN_TTL_MS,
@@ -11,7 +10,7 @@ import {
   rotateRefreshToken,
   verifyCredentials,
 } from '../../../../../index.ts';
-import { UUID_PATTERN, raceBehindUncommittedUser, rejectionReason } from '../../../../../testing/domain-helpers/index.ts';
+import { raceBehindUncommittedUser, rejectionReason } from '../../../../../testing/domain-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -45,11 +44,8 @@ const UNSTORABLE_EXPIRY_REJECTED = {
 } as const;
 
 /** 32 random bytes as base64url without padding = 43 characters of [A-Za-z0-9_-]. */
-const RAW_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** PHC string of argon2id. */
 const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/;
-
-const sha256Hex = (raw: string): string => createHash('sha256').update(raw).digest('hex');
 
 interface UserRow {
   readonly id: number;
@@ -94,7 +90,7 @@ describe('registerUserWithSession: success', () => {
     const session = await registerUserWithSession(deps, ANNA, T0);
 
     // Assert: the result
-    expect(session).toEqual({ userId: expect.any(Number), refreshToken: expect.stringMatching(RAW_TOKEN), expiresAt: T0_EXPIRES_AT });
+    expect(session).toEqual({ userId: expect.any(Number), refreshToken: expect.stringMatching(RAW_REFRESH_TOKEN), expiresAt: T0_EXPIRES_AT });
     // Assert: the users row
     const users = await userRows();
     expect(users).toEqual([
@@ -104,10 +100,10 @@ describe('registerUserWithSession: success', () => {
     // Assert: the refresh_tokens row stores only the hash, belongs to the user, expires at now + 30 days
     expect(await tokenRows()).toEqual([
       {
-        id: expect.stringMatching(UUID_PATTERN),
+        id: expect.stringMatching(UUID_V4),
         userId: session.userId,
-        familyId: expect.stringMatching(UUID_PATTERN),
-        tokenHash: sha256Hex(session.refreshToken),
+        familyId: expect.stringMatching(UUID_V4),
+        tokenHash: expectedSha256Hex(session.refreshToken),
         expiresAt: T0_EXPIRES_AT,
         createdAt: expect.any(Date),
         revokedAt: null,
@@ -138,16 +134,16 @@ describe('registerUserWithSession: success', () => {
     const rotated = await rotateRefreshToken(deps, { refreshToken: session.refreshToken, now: later });
 
     // Assert
-    expect(rotated).toEqual({ userId: session.userId, refreshToken: expect.stringMatching(RAW_TOKEN), expiresAt: T0_EXPIRES_AT });
+    expect(rotated).toEqual({ userId: session.userId, refreshToken: expect.stringMatching(RAW_REFRESH_TOKEN), expiresAt: T0_EXPIRES_AT });
     const rows = await tokenRows();
-    const replacement = rows.find((row) => row.tokenHash === sha256Hex(rotated.refreshToken));
+    const replacement = rows.find((row) => row.tokenHash === expectedSha256Hex(rotated.refreshToken));
     expect(rows).toEqual([
       { ...registered, revokedAt: later, replacedById: replacement?.id },
       {
         id: replacement?.id,
         userId: session.userId,
         familyId: registered?.familyId,
-        tokenHash: sha256Hex(rotated.refreshToken),
+        tokenHash: expectedSha256Hex(rotated.refreshToken),
         expiresAt: T0_EXPIRES_AT,
         createdAt: expect.any(Date),
         revokedAt: null,
@@ -169,8 +165,8 @@ describe('registerUserWithSession: success', () => {
       { userId: session.userId, expiresAt: T0_EXPIRES_AT },
       { userId: session.userId, expiresAt: T0_EXPIRES_AT },
     ]);
-    expect(rows[0]?.familyId).toMatch(UUID_PATTERN);
-    expect(rows[1]?.familyId).toMatch(UUID_PATTERN);
+    expect(rows[0]?.familyId).toMatch(UUID_V4);
+    expect(rows[1]?.familyId).toMatch(UUID_V4);
     expect(rows[1]?.familyId).not.toBe(rows[0]?.familyId);
   });
 
@@ -188,8 +184,8 @@ describe('registerUserWithSession: success', () => {
     ]);
     const rows = await tokenRows();
     expect(rows.map(({ userId, tokenHash }) => ({ userId, tokenHash }))).toEqual([
-      { userId: anna.userId, tokenHash: sha256Hex(anna.refreshToken) },
-      { userId: boris.userId, tokenHash: sha256Hex(boris.refreshToken) },
+      { userId: anna.userId, tokenHash: expectedSha256Hex(anna.refreshToken) },
+      { userId: boris.userId, tokenHash: expectedSha256Hex(boris.refreshToken) },
     ]);
     expect(rows[0]?.familyId).not.toBe(rows[1]?.familyId);
   });
@@ -203,7 +199,7 @@ describe('registerUserWithSession: email taken', () => {
     const tokensBefore = await tokenRows();
 
     // Act
-    const error = await captureRejection(
+    const error = await rejectionOf(
       registerUserWithSession(deps, { email: ANNA.email, name: 'Impostor', password: 'impostor-password-1' }, T0),
     );
 
@@ -219,7 +215,7 @@ describe('registerUserWithSession: email taken', () => {
     const usersBefore = await userRows();
 
     // Act
-    const error = await captureRejection(registerUserWithSession(deps, ANNA, T0));
+    const error = await rejectionOf(registerUserWithSession(deps, ANNA, T0));
 
     // Assert
     expectEmailTaken(error);
@@ -244,7 +240,7 @@ describe('registerUserWithSession: email taken', () => {
 describe('registerUserWithSession: atomicity (user and refresh token in one transaction)', () => {
   it('leaves no user behind when PostgreSQL rejects the refresh-token row', async () => {
     // Act
-    const error = await captureRejection(registerUserWithSession(deps, ANNA, UNSTORABLE_NOW));
+    const error = await rejectionOf(registerUserWithSession(deps, ANNA, UNSTORABLE_NOW));
 
     // Assert: the failure is the token's expires_at (now + 30 days) and the user INSERT was rolled back with it
     expect(toDbErrorInfo(error)).toEqual(UNSTORABLE_EXPIRY_REJECTED);
@@ -260,7 +256,7 @@ describe('registerUserWithSession: atomicity (user and refresh token in one tran
     const tokensBefore = await tokenRows();
 
     // Act
-    const error = await captureRejection(registerUserWithSession(deps, ANNA, UNSTORABLE_NOW));
+    const error = await rejectionOf(registerUserWithSession(deps, ANNA, UNSTORABLE_NOW));
 
     // Assert
     expect(toDbErrorInfo(error)).toEqual(UNSTORABLE_EXPIRY_REJECTED);
@@ -270,7 +266,7 @@ describe('registerUserWithSession: atomicity (user and refresh token in one tran
 
   it('lets the same email register after a rolled-back attempt (no orphan account)', async () => {
     // Arrange
-    await captureRejection(registerUserWithSession(deps, ANNA, UNSTORABLE_NOW));
+    await rejectionOf(registerUserWithSession(deps, ANNA, UNSTORABLE_NOW));
 
     // Act
     const session = await registerUserWithSession(deps, ANNA, T0);
@@ -280,7 +276,7 @@ describe('registerUserWithSession: atomicity (user and refresh token in one tran
       { id: session.userId, email: ANNA.email, name: ANNA.name },
     ]);
     expect((await tokenRows()).map(({ userId, tokenHash, expiresAt }) => ({ userId, tokenHash, expiresAt }))).toEqual([
-      { userId: session.userId, tokenHash: sha256Hex(session.refreshToken), expiresAt: T0_EXPIRES_AT },
+      { userId: session.userId, tokenHash: expectedSha256Hex(session.refreshToken), expiresAt: T0_EXPIRES_AT },
     ]);
   });
 
@@ -289,7 +285,7 @@ describe('registerUserWithSession: atomicity (user and refresh token in one tran
   it('calibration: the two-step path (registerUser + issueRefreshToken) leaves an orphan user on the same failure', async () => {
     // Act: registerUser commits on its own, then issuing the token fails exactly as above
     const user = await registerUser(deps, ANNA);
-    const error = await captureRejection(issueRefreshToken(deps, { userId: user.id, now: UNSTORABLE_NOW }));
+    const error = await rejectionOf(issueRefreshToken(deps, { userId: user.id, now: UNSTORABLE_NOW }));
 
     // Assert: same DB rejection, but the user row stays — the failure mode registerUserWithSession must not have
     expect(toDbErrorInfo(error)).toEqual(UNSTORABLE_EXPIRY_REJECTED);

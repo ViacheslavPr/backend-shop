@@ -10,14 +10,12 @@ import {
   productListKey,
 } from '../../../../index.ts';
 import { flushTestRedis, testRedisUrl } from '../../../../testing/redis/index.ts';
-import { plainClient, recordingLog, rejectionOf, waitReady } from '../../../../testing/redis/redis/index.ts';
+import { plainClient, recordingLog, redisTracker, waitReady } from '../../../../testing/redis/redis/index.ts';
 import { productFixture } from '../../../../testing/redis/product/index.ts';
+import { rejectionOf } from '../../../../testing/rejection-of/index.ts';
 
-const opened: Redis[] = [];
-function track(redis: Redis): Redis {
-  opened.push(redis);
-  return redis;
-}
+const clients = redisTracker();
+const { track } = clients;
 
 let redis: Redis;
 let inspector: Redis;
@@ -30,9 +28,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  for (const client of opened.splice(0)) {
-    client.disconnect();
-  }
+  clients.releaseAll();
 });
 
 describe('catalog cache', () => {

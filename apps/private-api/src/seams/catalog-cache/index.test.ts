@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createRedisClient, productKey, productListKey } from '@orders/core';
-import { testRedisUrl, waitForRedisReady } from '@orders/core/testing';
+import { openTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { API_KEY_HEADER, ProductDto } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { bodyOf } from '@orders/core/testing';
@@ -9,7 +9,6 @@ import { createLogger } from '@orders/core';
 import { buildApp as buildPublicApp } from '@orders/public-api/app';
 import { TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
-import { openTestRedis } from '../../testing/test-redis/index.ts';
 
 const SEAM_JWT_SECRET = 'seam-test-secret-seam-test-secret-0123456789';
 const FIXED_NOW = new Date('2026-12-09T10:00:00.000Z');

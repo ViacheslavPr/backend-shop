@@ -1,7 +1,8 @@
 import { expect } from 'vitest';
 import { Redis } from 'ioredis';
 import type { CacheLog } from '../../../platform/cache/types.ts';
-import type { RecordingLog, WarnEntry } from '../../types.ts';
+import type { RecordingLog, Tracker, WarnEntry } from '../../types.ts';
+import { createTracker } from '../../tracker/index.ts';
 
 /** A CacheLog that records every warn call, so tests assert the exact context and message. */
 export function recordingLog(): RecordingLog {
@@ -30,15 +31,10 @@ export function plainClient(url: string): Redis {
   return new Redis(url);
 }
 
-/** Returns whatever the operation rejected with; fails if it resolved. */
-export async function rejectionOf(operation: Promise<unknown>): Promise<unknown> {
-  try {
-    await operation;
-  } catch (error: unknown) {
-    return error;
-  }
-  throw new Error('Expected the operation to be rejected, but it succeeded');
-}
-
 /** The only shape allowed in a logged error: no `command`/`args` (they would leak cached values). */
 export const SANITIZED_ERROR = { name: expect.any(String), message: expect.any(String) } as const;
+
+/** Tracks the Redis clients a test file opens; `releaseAll()` in afterEach disconnects them. */
+export function redisTracker(): Tracker<Redis> {
+  return createTracker((redis: Redis) => redis.disconnect());
+}

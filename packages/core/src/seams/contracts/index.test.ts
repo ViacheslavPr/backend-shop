@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { CreateOrderRequest, EVENT_TYPES, MAX_ORDER_QUANTITY, OrderStatus } from '@orders/contracts';
 
 // Contracts are the single source of truth for statuses, event types and the order quantity limit; these tests pin them to
@@ -65,7 +65,7 @@ describe('EVENT_TYPES <-> CHECK outbox_events_type_check', () => {
     const unknownType = 'order.deleted';
 
     // Act
-    const error = await captureRejection(testPrisma.outboxEvent.create({ data: { type: unknownType, payload: {} } }));
+    const error = await rejectionOf(testPrisma.outboxEvent.create({ data: { type: unknownType, payload: {} } }));
 
     // Assert
     expect(toDbErrorInfo(error)).toEqual({
@@ -129,7 +129,7 @@ describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
 
     // Act
     const parsed = CreateOrderRequest.safeParse({ items: [{ productId, quantity: MAX_ORDER_QUANTITY + 1 }] });
-    const error = await captureRejection(
+    const error = await rejectionOf(
       testPrisma.orderItem.create({ data: { orderId, productId, quantity: MAX_ORDER_QUANTITY + 1, unitPriceMinor: 100 } }),
     );
 

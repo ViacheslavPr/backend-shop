@@ -3,7 +3,8 @@ import { sha256Hex } from '../../../../shared/sha256-hex/index.ts';
 import type { FamilyRevocation, NewRefreshToken, StoredRefreshToken } from '../../types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
 
-const TOKEN_BYTES = 32;
+/** Random bytes in a refresh token (256 bits), sent as unpadded base64url. */
+export const REFRESH_TOKEN_BYTES = 32;
 
 /** Only the SHA-256 of a token is stored, so a database leak does not leak usable tokens. */
 function hashRefreshToken(refreshToken: string): string {
@@ -27,7 +28,7 @@ async function lockAndReadToken(tx: Tx, tokenHash: string): Promise<StoredRefres
 export const refreshTokenRepository = {
   /** Inserts a token row and returns its id with the raw token, which exists nowhere else. */
   async insert(db: Tx, token: NewRefreshToken): Promise<{ id: string; refreshToken: string }> {
-    const refreshToken = randomBytes(TOKEN_BYTES).toString('base64url');
+    const refreshToken = randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
     const { id } = await db.refreshToken.create({
       data: { ...token, tokenHash: hashRefreshToken(refreshToken) },
       select: { id: true },

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
-import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import {
   ALLOWED_TRANSITIONS,
   ConcurrentModificationError,
@@ -49,7 +49,6 @@ const ITEMS = [
 const TOTAL_MINOR = 897_000;
 
 const ORDER_CREATED_AT = new Date('2026-12-01T10:00:00.000Z');
-
 
 interface HistoryStep {
   readonly fromStatus: OrderStatus;
@@ -232,7 +231,7 @@ describe('changeOrderStatus: forbidden transitions', () => {
       const before = await dbState();
 
       // Act
-      const error = await captureRejection(changeOrderStatus(deps, { orderId: target, toStatus: to }));
+      const error = await rejectionOf(changeOrderStatus(deps, { orderId: target, toStatus: to }));
 
       // Assert
       expectInvalidTransition(error, from, to);
@@ -252,7 +251,7 @@ describe('changeOrderStatus: unknown order', () => {
       const before = await dbState();
 
       // Act
-      const error = await captureRejection(changeOrderStatus(deps, { orderId: target + 1, toStatus }));
+      const error = await rejectionOf(changeOrderStatus(deps, { orderId: target + 1, toStatus }));
 
       // Assert
       expectOrderNotFound(error);
@@ -266,7 +265,7 @@ describe('changeOrderStatus: unknown order', () => {
     const before = await dbState();
 
     // Act
-    const error = await captureRejection(changeOrderStatus(deps, { orderId: INT4_MAX, toStatus: 'CONFIRMED' }));
+    const error = await rejectionOf(changeOrderStatus(deps, { orderId: INT4_MAX, toStatus: 'CONFIRMED' }));
 
     // Assert
     expectOrderNotFound(error);
@@ -278,7 +277,7 @@ describe('changeOrderStatus: unknown order', () => {
     const before = await dbState();
 
     // Act
-    const error = await captureRejection(changeOrderStatus(deps, { orderId: 1, toStatus: 'CONFIRMED' }));
+    const error = await rejectionOf(changeOrderStatus(deps, { orderId: 1, toStatus: 'CONFIRMED' }));
 
     // Assert
     expectOrderNotFound(error);
@@ -295,7 +294,7 @@ describe('changeOrderStatus: atomicity', () => {
 
     // Act
     await withFailingOutboxInsert(async () => {
-      error = await captureRejection(changeOrderStatus(deps, { orderId: target, toStatus: 'CONFIRMED' }));
+      error = await rejectionOf(changeOrderStatus(deps, { orderId: target, toStatus: 'CONFIRMED' }));
     });
 
     // Assert
@@ -308,7 +307,7 @@ describe('changeOrderStatus: atomicity', () => {
     // Arrange
     const { target } = await arrangeOrders('CREATED');
     await withFailingOutboxInsert(async () => {
-      await captureRejection(changeOrderStatus(deps, { orderId: target, toStatus: 'CONFIRMED' }));
+      await rejectionOf(changeOrderStatus(deps, { orderId: target, toStatus: 'CONFIRMED' }));
     });
     const before = await dbState();
 
@@ -375,7 +374,7 @@ describe('changeOrderStatus: concurrency', () => {
         const changing = changeOrderStatus(deps, { orderId: target, toStatus: pendingTo });
         const inFlight = Promise.allSettled([changing]);
         await waitForLockWaiters(gate, 1, [changing]);
-        const rejected = await captureRejection(changeOrderStatus(deps, { orderId: target, toStatus: invalidTo }));
+        const rejected = await rejectionOf(changeOrderStatus(deps, { orderId: target, toStatus: invalidTo }));
         return { pending: inFlight, invalidError: rejected };
       });
       const pendingResults = await pending;
@@ -475,7 +474,7 @@ describe('changeOrderStatus: history chain', () => {
     const before = await dbState();
 
     // Act
-    const error = await captureRejection(changeOrderStatus(deps, { orderId: target, toStatus: 'CONFIRMED' }));
+    const error = await rejectionOf(changeOrderStatus(deps, { orderId: target, toStatus: 'CONFIRMED' }));
 
     // Assert
     expectInvalidTransition(error, 'SHIPPED', 'CONFIRMED');

@@ -3,9 +3,10 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed } from '../src/index.ts';
 import type { SeedResult } from '../src/index.ts';
-import { captureRejection, testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
+import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers/index.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
+import { rejectionOf } from '../src/testing/rejection-of/index.ts';
 
 // ---------------------------------------------------------------------------
 // Expected seed data — copied verbatim from task-2-brief.md (data table) and spec §6.
@@ -80,7 +81,6 @@ const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Z
 
 /** Fixture rows need a password hash; the database stores any text, hashing is business-logic's job. */
 const FIXTURE_PASSWORD_HASH = 'fixture-password-hash';
-
 
 const EXPECTED_ITEMS = [
   { orderId: 1, productId: KEYBOARD, quantity: 1, unitPriceMinor: 499000 },
@@ -970,7 +970,7 @@ describe('getOrderTotalMinor', () => {
     const before = await readFullSnapshot();
 
     // Act
-    const error = await captureRejection(getOrderTotalMinor(testPrisma, orderId));
+    const error = await rejectionOf(getOrderTotalMinor(testPrisma, orderId));
 
     // Assert
     expect(error).toBeInstanceOf(RangeError);

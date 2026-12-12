@@ -8,6 +8,7 @@ import { registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
+import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 
 const BASE_TIME = Date.parse('2026-01-01T00:00:00.000Z');
 
@@ -417,7 +418,7 @@ describe('read routes: authentication and logging', () => {
       const response = await get(url, null);
 
       expectProblem(response, 401, 'UNAUTHORIZED');
-      expect(response.headers['www-authenticate']).toBe('Bearer');
+      expect(response.headers['www-authenticate']).toBe(BEARER_CHALLENGE);
     },
   );
 

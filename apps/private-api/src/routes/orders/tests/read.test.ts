@@ -2,8 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
-import { API_KEY_HEADER, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
-import { truncateAll } from '@orders/core/testing';
+import { API_KEY_HEADER, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page } from '@orders/contracts';
+import { issuePaths, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -15,7 +15,6 @@ const { app, prisma } = testApp;
 
 const OrderPage = page(OrderDto);
 const HistoryList = z.array(OrderStatusHistoryEntryDto);
-const IssuePaths = z.object({ issues: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])) })) });
 
 let anna = 0;
 let boris = 0;
@@ -24,11 +23,6 @@ let keySeq = 0;
 
 async function get(url: string, headers: Record<string, string> = { [API_KEY_HEADER]: TEST_API_KEY }): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'GET', url, headers });
-}
-
-function issuePaths(response: LightMyRequestResponse): (string | number)[][] {
-  const problem = ProblemDetails.parse(bodyOf(response));
-  return IssuePaths.parse(problem.details).issues.map((issue) => issue.path);
 }
 
 async function insertOrder(userId: number, status: OrderStatus, createdAtOffsetMs: number, unitPriceMinor = 1000): Promise<number> {

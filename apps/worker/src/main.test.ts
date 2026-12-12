@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { productKey, productListKey } from '@orders/core';
-import { waitForRedisReady } from '@orders/core/testing';
+import { hasExited, waitForRedisReady, waitUntil } from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '@orders/core/process';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
@@ -22,7 +22,6 @@ import {
   waitForLines,
   waitForReady,
 } from './testing/worker-process/index.ts';
-import { waitUntil } from './testing/wait-until/index.ts';
 import { BATCH_FAILED_MESSAGE } from './outbox/processing/worker-loop/index.ts';
 import { SERVICE_NAME, STARTED_MESSAGE } from './shared/service/index.ts';
 
@@ -211,7 +210,7 @@ describe('worker process with unavailable dependencies', () => {
       (lines) => lines.filter((line) => line['msg'] === BATCH_FAILED_MESSAGE).length >= 2,
       'two failed batches',
     );
-    const stillRunning = running.child.exitCode === null && running.child.signalCode === null;
+    const stillRunning = !hasExited(running);
     const exit = await sigterm(running);
 
     // Assert

@@ -1,16 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
-import { INT4_MAX, ProblemDetails, ProductDto } from '@orders/contracts';
-import { truncateAll } from '@orders/core/testing';
+import { INT4_MAX, ProductDto } from '@orders/contracts';
+import { ProblemIssues, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 
-
 const testApp = buildTestApp();
 const { app, prisma, rawLines } = testApp;
-
-const Issues = z.object({ issues: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])) })) });
 
 async function seedProducts(): Promise<ProductDto[]> {
   const rows = [
@@ -158,7 +154,7 @@ describe('GET /products/:id', () => {
     const response = await app.inject({ method: 'GET', url: `/products/${id}` });
 
     const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
-    const { issues } = Issues.parse(problem.details);
+    const { issues } = ProblemIssues.parse(problem.details);
     expect(issues.map((issue) => issue.path)).toEqual([['id']]);
   });
 });

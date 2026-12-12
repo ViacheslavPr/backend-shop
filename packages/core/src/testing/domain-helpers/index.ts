@@ -3,6 +3,7 @@ import { EVENT_VERSION, INT4_MAX } from '@orders/contracts';
 import type { EventType } from '@orders/contracts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testPrisma } from '../db/truncate/index.ts';
+import { checkViolation } from '../db/schema-helpers/index.ts';
 import type { Tx } from '../../index.ts';
 import type { GateEnding, GateOrder, LockGate, OutboxRow, ProductRow } from '../types.ts';
 import { deferred } from '../deferred/index.ts';
@@ -11,8 +12,6 @@ import { lockGateOf, waitForLockWaiters } from '../lock-gate/index.ts';
 import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 import type { NewUser } from '../../modules/auth/types.ts';
 
-/** RFC 4122 UUID (any version), as produced by gen_random_uuid(). */
-export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Fixed timestamps for seeded rows, so "updated_at unchanged" / "updated_at moved" is observable. */
 export const SEEDED_AT = new Date('2026-01-15T10:00:00.000Z');
@@ -85,13 +84,7 @@ export const OUTBOX_TRIGGER_FAILURE = {
 } as const;
 
 /** DbErrorInfo of a products_price_minor_check violation (observed with Prisma 7.10 + adapter-pg). */
-export const PRICE_CHECK_VIOLATION = {
-  prismaCode: 'P2039',
-  kind: 'postgres',
-  pgCode: '23514',
-  constraint: undefined,
-  pgMessage: 'new row for relation "products" violates check constraint "products_price_minor_check"',
-} as const;
+export const PRICE_CHECK_VIOLATION = checkViolation('products', 'products_price_minor_check');
 
 /** Zod issue code + path of a ZodError; anything else is a test failure. */
 export function zodIssues(error: unknown): { readonly code: string; readonly path: readonly PropertyKey[] }[] {

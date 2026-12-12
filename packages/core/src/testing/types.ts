@@ -185,3 +185,25 @@ export interface Deferred<T> {
   readonly resolve: (value: T) => void;
   readonly reject: (reason: unknown) => void;
 }
+
+/** What a test opened and must release in afterEach (see createTracker). */
+export interface Tracker<T> {
+  /** Remembers `item` and returns it, so a call can wrap the expression that opens it. */
+  readonly track: (item: T) => T;
+  /** Releases every tracked item and forgets it. */
+  readonly releaseAll: () => void;
+}
+
+export interface WaitUntilOptions {
+  readonly timeoutMs: number;
+  /** Named in the default timeout message. */
+  readonly what: string;
+  /** The error thrown at the deadline instead of the default one (to report state, such as process output). */
+  readonly timeoutError?: () => Error;
+}
+
+/** The 401 problem an auth hook answers with: the request path and the `www-authenticate` challenge it must carry. */
+export interface ExpectedUnauthorized {
+  readonly url: string;
+  readonly challenge: string;
+}

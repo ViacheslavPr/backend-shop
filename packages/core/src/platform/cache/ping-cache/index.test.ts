@@ -4,22 +4,18 @@ import { CACHE_PING_TIMEOUT_MS, createRedisClient, pingCache } from '../../../in
 import { startSilentServer } from '../../../testing/http/index.ts';
 import type { SilentServer } from '../../../testing/types.ts';
 import { redisUrlOnPort, testRedisUrl, unreachableRedisUrl, waitForRedisReady } from '../../../testing/redis/index.ts';
-import { plainClient, recordingLog } from '../../../testing/redis/redis/index.ts';
+import { plainClient, recordingLog, redisTracker } from '../../../testing/redis/redis/index.ts';
 import { timed } from '../../../testing/timed/index.ts';
 import { TIMEOUT_SLACK_MS } from '../../../testing/timeouts/index.ts';
 
-const opened: Redis[] = [];
+const clients = redisTracker();
+const { track } = clients;
 const servers: SilentServer[] = [];
 
 afterEach(async () => {
-  for (const redis of opened.splice(0)) redis.disconnect();
+  clients.releaseAll();
   for (const server of servers.splice(0)) await server.close();
 });
-
-function track(redis: Redis): Redis {
-  opened.push(redis);
-  return redis;
-}
 
 // pingCache backs GET /ready: it must answer, true or false, and never hang or throw.
 describe('pingCache', () => {

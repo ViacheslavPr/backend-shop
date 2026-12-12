@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { testDatabaseUrl, testPrisma, truncateAll } from '@orders/core/testing';
+import { testDatabaseUrl, testPrisma, truncateAll, waitUntil } from '@orders/core/testing';
 import { LEVEL_ERROR, LEVEL_INFO, TEST_WAIT_MS, freePort } from '@orders/core/testing';
 import { BATCH_FAILED_MESSAGE, MAX_FAILURE_BACKOFF_MS, createWorkerLoop } from './index.ts';
 import { MAX_POLL_INTERVAL_MS } from '../../../config/index.ts';
@@ -11,7 +11,6 @@ import type { OutboxLock } from '../../../testing/outbox-lock/index.ts';
 import { countOutbox, insertProcessedEvents, insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
 import { createManualScheduler } from '../../../testing/manual-scheduler/index.ts';
 import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';
-import { waitUntil } from '../../../testing/wait-until/index.ts';
 import { EXPIRED_AGE_SECONDS, TEST_RETENTION_HOURS } from '../../../testing/retention/index.ts';
 
 const POLL_INTERVAL_MS = 50;

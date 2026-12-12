@@ -1,50 +1,26 @@
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { testRedisUrl } from '@orders/core/testing';
+import { canBind, createTracker, killIfRunning, openTestRedis, pollFor, testRedisUrl, withTimeout } from '@orders/core/testing';
 import { testDatabaseUrl, truncateAll } from '@orders/core/testing';
-import { createPrismaClient } from '@orders/core';
-import { TEST_POLL_MS, TEST_PROCESS_WAIT_MS, TEST_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
+import { createPrismaClient, productListKey } from '@orders/core';
+import { TEST_PROCESS_WAIT_MS, TEST_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
 import { TEST_JWT_SECRET } from './testing/build-test-app/index.ts';
-import { openTestRedis } from './testing/test-redis/index.ts';
 import { LEVEL_ERROR } from '@orders/core/testing';
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 
-const started: ServiceProcess[] = [];
+const processes = createTracker(killIfRunning);
 
 afterEach(() => {
-  for (const running of started.splice(0)) {
-    if (running.child.exitCode === null && running.child.signalCode === null) running.child.kill('SIGKILL');
-  }
+  processes.releaseAll();
 });
 
 function startServer(env: Readonly<Record<string, string>>): ServiceProcess {
   const running = startServiceProcess({ cwd: PACKAGE_DIR, env: { REDIS_URL: testRedisUrl, ...env } });
-  started.push(running);
-  return running;
-}
-
-async function canBind(port: number): Promise<boolean> {
-  const server = createServer();
-  return new Promise<boolean>((resolve) => {
-    server.once('error', () => resolve(false));
-    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
-  });
-}
-
-async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`timeout waiting for ${what}`)), ms);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return processes.track(running);
 }
 
 interface CachedAnswer {
@@ -55,18 +31,15 @@ interface CachedAnswer {
 
 // A request served before the Redis client is 'ready' is not cached, so repeat until the key appears.
 async function fetchUntilCached(redis: Awaited<ReturnType<typeof openTestRedis>>, url: string, key: string): Promise<CachedAnswer> {
-  const deadline = Date.now() + TEST_WAIT_MS;
-  while (Date.now() < deadline) {
-    const response = await fetch(url);
-    const body: unknown = await response.json();
-    const value = await redis.get(key);
-    if (value !== null) {
-      const stored: unknown = JSON.parse(value);
-      return { status: response.status, body, stored };
-    }
-    await new Promise<void>((resolve) => setTimeout(resolve, TEST_POLL_MS));
-  }
-  throw new Error(`key ${key} was not stored`);
+  return pollFor(
+    async () => {
+      const response = await fetch(url);
+      const body: unknown = await response.json();
+      const value = await redis.get(key);
+      return value === null ? undefined : { status: response.status, body, stored: JSON.parse(value) };
+    },
+    { timeoutMs: TEST_WAIT_MS, what: `key ${key}`, timeoutError: () => new Error(`key ${key} was not stored`) },
+  );
 }
 
 describe('server process', () => {
@@ -176,7 +149,7 @@ describe('server process', () => {
       cwd: PACKAGE_DIR,
       env: { DATABASE_URL: testDatabaseUrl, JWT_SECRET: TEST_JWT_SECRET, PORT: String(port) },
     });
-    started.push(running);
+    processes.track(running);
 
     const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on missing REDIS_URL');
 
@@ -217,9 +190,9 @@ describe('server process with a live Redis', () => {
         REDIS_URL: testRedisUrl,
       });
       await waitForHealth(running, port);
-      const keysBefore = await redis.keys('orders:v1:products:*');
+      const keysBefore = await redis.keys('*');
 
-      const answer = await fetchUntilCached(redis, `http://127.0.0.1:${port}/products`, 'orders:v1:products:list');
+      const answer = await fetchUntilCached(redis, `http://127.0.0.1:${port}/products`, productListKey());
       running.child.kill('SIGTERM');
       const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 

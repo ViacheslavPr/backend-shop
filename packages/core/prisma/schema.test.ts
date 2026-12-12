@@ -5,7 +5,7 @@ import { createPrismaClient, OrderStatus } from '../src/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import type { ItemRow } from '../src/testing/types.ts';
-import { captureDbError, runNode, runPrismaCli } from '../src/testing/db/schema-helpers/index.ts';
+import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
 import type { ColumnRow } from '../src/testing/types.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
@@ -45,7 +45,6 @@ async function readOrderStatusEnumLabels(): Promise<string[]> {
 
 /** users.password_hash is plain text to the database; hashing is business-logic's job. */
 const PASSWORD_HASH = 'stored-password-hash';
-
 
 async function createUser(email = 'anna@example.com', name = 'Анна'): Promise<SchemaUserRow> {
   return testPrisma.user.create({
@@ -90,46 +89,6 @@ async function readHistory(): Promise<SchemaHistoryRow[]> {
     select: { orderId: true, fromStatus: true, toStatus: true },
     orderBy: { id: 'asc' },
   });
-}
-
-function checkViolation(table: string, constraint: string): DbErrorInfo {
-  return {
-    prismaCode: 'P2039',
-    kind: 'postgres',
-    pgCode: '23514',
-    constraint: undefined,
-    pgMessage: `new row for relation "${table}" violates check constraint "${constraint}"`,
-  };
-}
-
-function foreignKeyViolation(table: string, constraint: string): DbErrorInfo {
-  return {
-    prismaCode: 'P2003',
-    kind: 'ForeignKeyConstraintViolation',
-    pgCode: '23503',
-    constraint,
-    pgMessage: `insert or update on table "${table}" violates foreign key constraint "${constraint}"`,
-  };
-}
-
-function restrictViolation(table: string, constraint: string, referencingTable: string): DbErrorInfo {
-  return {
-    prismaCode: 'P2003',
-    kind: 'RestrictViolation',
-    pgCode: '23001',
-    constraint,
-    pgMessage: `update or delete on table "${table}" violates RESTRICT setting of foreign key constraint "${constraint}" on table "${referencingTable}"`,
-  };
-}
-
-function uniqueViolation(constraint: string): DbErrorInfo {
-  return {
-    prismaCode: 'P2002',
-    kind: 'UniqueConstraintViolation',
-    pgCode: '23505',
-    constraint,
-    pgMessage: `duplicate key value violates unique constraint "${constraint}"`,
-  };
 }
 
 beforeEach(async () => {

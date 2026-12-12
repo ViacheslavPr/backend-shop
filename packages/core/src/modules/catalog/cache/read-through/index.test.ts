@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Redis } from 'ioredis';
 import { NotFoundError } from '@orders/core';
 import { ProductDto } from '@orders/contracts';
-import { freePort } from '@orders/core/testing';
+import { freePort, rejectionOf } from '@orders/core/testing';
 import { CATALOG_GENERATION_KEY, createRedisClient, invalidateProduct, productKey, readThrough } from '../../../../index.ts';
 import { flushTestRedis, testRedisUrl } from '../../../../testing/redis/index.ts';
-import { SANITIZED_ERROR, plainClient, recordingLog, rejectionOf, waitReady } from '../../../../testing/redis/redis/index.ts';
+import { SANITIZED_ERROR, plainClient, recordingLog, redisTracker, waitReady } from '../../../../testing/redis/redis/index.ts';
 import { productFixture } from '../../../../testing/redis/product/index.ts';
 import { CACHE_UNAVAILABLE_MESSAGE } from '../cache-unavailable/index.ts';
 
@@ -16,11 +16,8 @@ const REDIS_PAUSE_MS = 600;
 const STALE = productFixture(7, 1000);
 const FRESH = productFixture(7, 2000);
 
-const opened: Redis[] = [];
-function track(redis: Redis): Redis {
-  opened.push(redis);
-  return redis;
-}
+const clients = redisTracker();
+const { track } = clients;
 
 let redis: Redis;
 let inspector: Redis;
@@ -33,9 +30,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  for (const client of opened.splice(0)) {
-    client.disconnect();
-  }
+  clients.releaseAll();
 });
 
 function spec(load: () => Promise<ProductDto>): Parameters<typeof readThrough<ProductDto>>[1] {

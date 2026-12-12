@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MS_PER_SECOND, changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { waitForRedisReady } from '@orders/core/testing';
+import { rejectionOf, stableLogLine, waitForRedisReady } from '@orders/core/testing';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { freePort } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
@@ -73,27 +73,12 @@ function failedOnce(row: OutboxRowSnapshot, attempts: number, lastError: string)
   return { ...row, attempts, lastError };
 }
 
-// Log lines without the volatile fields.
-function stable(line: LogLine): LogLine {
-  const { time, pid, hostname, ...rest } = line;
-  return rest;
-}
-
 function linesWithMessage(source: TestWorker, msg: string): LogLine[] {
   return source.logLines().filter((line) => line.msg === msg);
 }
 
 function notificationEventIds(source: TestWorker): unknown[] {
   return source.logLines().filter((line) => 'notification' in line).map((line) => line.eventId);
-}
-
-async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
-  try {
-    await promise;
-  } catch (error: unknown) {
-    return error;
-  }
-  throw new Error('expected the promise to reject');
 }
 
 async function installFailingUpdateTrigger(id: string): Promise<void> {
@@ -156,7 +141,7 @@ describe('processBatch success', () => {
     expect(before.map((row) => row.type)).toEqual(['product.created', 'order.created', 'order.status_changed', 'product.price_changed']);
     expect(await readOutbox()).toEqual(before.map((row) => ({ ...row, processedAt: expect.any(Date) })));
     const [, created, changed] = before;
-    expect(worker.logLines().map(stable)).toEqual([
+    expect(worker.logLines().map(stableLogLine)).toEqual([
       {
         level: LEVEL_INFO,
         service: 'worker-test',

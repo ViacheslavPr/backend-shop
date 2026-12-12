@@ -1,20 +1,7 @@
-import { testPrisma } from '@orders/core/testing';
+import { deferred, testPrisma } from '@orders/core/testing';
 import type { Tx } from '../../types.ts';
 
 const LOCK_HOLD_LIMIT_MS = 60_000;
-
-interface Deferred {
-  readonly promise: Promise<void>;
-  readonly resolve: () => void;
-}
-
-function deferred(): Deferred {
-  let resolve: () => void = () => undefined;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 
 // ACCESS EXCLUSIVE blocks every query on the table. SHARE blocks writes (UPDATE, DELETE) but not SELECT ... FOR UPDATE,
 // so the claim still runs while a DELETE waits.

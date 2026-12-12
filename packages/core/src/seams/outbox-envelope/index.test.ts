@@ -2,8 +2,9 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { EVENT_VERSION, EventEnvelope } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { changeOrderStatus, createOrder, createProduct, updateProductPrice } from '../../index.ts';
-import { UUID_PATTERN, seedProducts } from '../../testing/domain-helpers/index.ts';
+import { seedProducts } from '../../testing/domain-helpers/index.ts';
 import { insertUser } from '../../testing/order-helpers/index.ts';
+import { UUID_V4 } from '../../testing/http/index.ts';
 
 // ---------------------------------------------------------------------------
 // FW7 seam: business-logic writes outbox rows; the worker will publish them as contracts'
@@ -79,7 +80,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     // Assert
     const envelope = await onlyEnvelope();
     expectParsesExactly(envelope, {
-      id: expect.stringMatching(UUID_PATTERN),
+      id: expect.stringMatching(UUID_V4),
       type: 'order.created',
       version: EVENT_VERSION,
       occurredAt: envelope.occurredAt,
@@ -110,7 +111,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     // Assert
     const envelope = await onlyEnvelope();
     expectParsesExactly(envelope, {
-      id: expect.stringMatching(UUID_PATTERN),
+      id: expect.stringMatching(UUID_V4),
       type: 'order.status_changed',
       version: EVENT_VERSION,
       occurredAt: envelope.occurredAt,
@@ -125,7 +126,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     // Assert
     const envelope = await onlyEnvelope();
     expectParsesExactly(envelope, {
-      id: expect.stringMatching(UUID_PATTERN),
+      id: expect.stringMatching(UUID_V4),
       type: 'product.price_changed',
       version: EVENT_VERSION,
       occurredAt: envelope.occurredAt,
@@ -143,7 +144,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     // Assert
     const envelope = await onlyEnvelope();
     expectParsesExactly(envelope, {
-      id: expect.stringMatching(UUID_PATTERN),
+      id: expect.stringMatching(UUID_V4),
       type: 'product.created',
       version: EVENT_VERSION,
       occurredAt: envelope.occurredAt,

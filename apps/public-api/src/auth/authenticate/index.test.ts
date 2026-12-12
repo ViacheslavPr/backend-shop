@@ -3,12 +3,11 @@ import type { LightMyRequestResponse } from 'fastify';
 import { InvalidCredentialsError, MS_PER_SECOND } from '@orders/core';
 import { ProblemDetails } from '@orders/contracts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../access-token/index.ts';
-import { authenticate } from './index.ts';
+import { BEARER_CHALLENGE, authenticate } from './index.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
-import { LEVEL_INFO, UUID_V4 } from '@orders/core/testing';
+import { LEVEL_INFO, PROBLEM_JSON, UNAUTHORIZED_PROBLEM, UUID_V4 } from '@orders/core/testing';
 import { NEVER_EXISTED_USER_ID } from '../../testing/auth/index.ts';
 
-const PROBLEM_JSON = /^application\/problem\+json/;
 const USER_ID = 42;
 const OTHER_SECRET = 'another-secret-another-secret-another-0123456789';
 
@@ -36,14 +35,7 @@ function bodyWithoutRequestId(body: unknown): Record<string, unknown> {
   return { ...ProblemDetails.parse(body), requestId: undefined };
 }
 
-const EXPECTED_UNAUTHORIZED = {
-  type: 'about:blank',
-  title: 'Unauthorized',
-  status: 401,
-  code: 'UNAUTHORIZED',
-  detail: 'Authentication required',
-  instance: '/__test/me',
-};
+const EXPECTED_UNAUTHORIZED = { ...UNAUTHORIZED_PROBLEM, instance: '/__test/me' };
 
 interface RejectedCase {
   readonly name: string;
@@ -128,7 +120,7 @@ describe('authenticate: rejected credentials', () => {
 
     expect(response.statusCode).toBe(401);
     expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
-    expect(response.headers['www-authenticate']).toBe('Bearer');
+    expect(response.headers['www-authenticate']).toBe(BEARER_CHALLENGE);
     expect(bodyWithoutRequestId(response.json())).toEqual(EXPECTED_UNAUTHORIZED);
     expect(response.json()).not.toHaveProperty('details');
     expect(ProblemDetails.parse(response.json()).requestId).toBe(response.headers['x-request-id']);

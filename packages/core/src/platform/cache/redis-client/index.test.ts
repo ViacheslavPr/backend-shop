@@ -3,19 +3,14 @@ import type { Redis } from 'ioredis';
 import { freePort } from '@orders/core/testing';
 import { createRedisClient } from '../../../index.ts';
 import { testRedisUrl } from '../../../testing/redis/index.ts';
-import { recordingLog, rejectionOf, waitReady } from '../../../testing/redis/redis/index.ts';
+import { recordingLog, redisTracker, waitReady } from '../../../testing/redis/redis/index.ts';
+import { rejectionOf } from '../../../testing/rejection-of/index.ts';
 
-const opened: Redis[] = [];
+const clients = redisTracker();
+const { track } = clients;
 afterEach(() => {
-  for (const redis of opened.splice(0)) {
-    redis.disconnect();
-  }
+  clients.releaseAll();
 });
-
-function track(redis: Redis): Redis {
-  opened.push(redis);
-  return redis;
-}
 
 function retryDelay(redis: Redis, attempt: number): unknown {
   const strategy = redis.options.retryStrategy;

@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
 import { seed } from '@orders/core';
-import { captureRejection, testPrisma, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
 import {
   DomainError,
   InvalidCursorError,
@@ -156,8 +156,8 @@ describe('getOrder', () => {
     const borissOrder = await insertKeyboardOrder(boris, '2026-12-01T10:00:00.000Z');
 
     // Act
-    const foreign = await captureRejection(getOrder(deps, { userId: anna, orderId: borissOrder }));
-    const missing = await captureRejection(getOrder(deps, { userId: anna, orderId: borissOrder + 1 }));
+    const foreign = await rejectionOf(getOrder(deps, { userId: anna, orderId: borissOrder }));
+    const missing = await rejectionOf(getOrder(deps, { userId: anna, orderId: borissOrder + 1 }));
 
     // Assert: nothing distinguishes "exists but not yours" from "does not exist"
     expectOrderNotFound(foreign);
@@ -187,7 +187,7 @@ describe('getOrder', () => {
     const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
 
     // Act
-    const error = await captureRejection(getOrder(deps, { userId: anna, orderId }));
+    const error = await rejectionOf(getOrder(deps, { userId: anna, orderId }));
 
     // Assert: a programming/data error (RangeError naming totalMinor), not a business DomainError
     expect(error).toBeInstanceOf(RangeError);
@@ -363,7 +363,7 @@ describe('listUserOrders', () => {
     const before = await dbState();
 
     // Act: inside the async call, so it does not matter whether encodeCursor or decodeCursor refuses the position
-    const error = await captureRejection(
+    const error = await rejectionOf(
       (async () =>
         listUserOrders(deps, {
           userId: anna,
@@ -382,7 +382,7 @@ describe('listUserOrders', () => {
     await insertKeyboardOrder(anna, '2026-12-01T10:00:00.000Z');
 
     // Act
-    const error = await captureRejection(listUserOrders(deps, { userId: anna, limit: 20, cursor }));
+    const error = await rejectionOf(listUserOrders(deps, { userId: anna, limit: 20, cursor }));
 
     // Assert
     expectInvalidCursor(error);
@@ -484,7 +484,7 @@ describe('listOrdersByStatus', () => {
 
   it.each(INVALID_CURSORS)('a tampered cursor ($label) → InvalidCursorError', async ({ cursor }) => {
     // Act
-    const error = await captureRejection(listOrdersByStatus(deps, { status: 'CREATED', limit: 20, cursor }));
+    const error = await rejectionOf(listOrdersByStatus(deps, { status: 'CREATED', limit: 20, cursor }));
 
     // Assert
     expectInvalidCursor(error);

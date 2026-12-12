@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import { testRedisUrl } from '@orders/core/testing';
+import { hasExited, testRedisUrl } from '@orders/core/testing';
 import { testDatabaseUrl } from '@orders/core/testing';
-import { TEST_POLL_MS, TEST_PROCESS_WAIT_MS, parseLogLines, startServiceProcess } from '@orders/core/testing';
+import { TEST_PROCESS_WAIT_MS, createTracker, killIfRunning, parseLogLines, startServiceProcess, waitUntil, withTimeout } from '@orders/core/testing';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
 import { STARTED_MESSAGE } from '../../shared/service/index.ts';
 
@@ -10,7 +10,7 @@ type ServiceExit = Awaited<ServiceProcess['exited']>;
 const PACKAGE_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 const ENTRY = 'src/main.ts';
 
-const started: ServiceProcess[] = [];
+const processes = createTracker(killIfRunning);
 
 /** Spawns src/main.ts against orders_test and Redis DB 15; `env` overrides or extends the defaults. */
 export function startWorker(env: Readonly<Record<string, string>> = {}): ServiceProcess {
@@ -19,8 +19,7 @@ export function startWorker(env: Readonly<Record<string, string>> = {}): Service
     entry: ENTRY,
     env: { DATABASE_URL: testDatabaseUrl, REDIS_URL: testRedisUrl, POLL_INTERVAL_MS: '100', LOG_LEVEL: 'info', ...env },
   });
-  started.push(running);
-  return running;
+  return processes.track(running);
 }
 
 /** Spawns the worker without DATABASE_URL (the child sees only the given env). */
@@ -30,14 +29,11 @@ export function startWorkerWithoutDatabaseUrl(): ServiceProcess {
     entry: ENTRY,
     env: { REDIS_URL: testRedisUrl, POLL_INTERVAL_MS: '100' },
   });
-  started.push(running);
-  return running;
+  return processes.track(running);
 }
 
 export function killStartedWorkers(): void {
-  for (const running of started.splice(0)) {
-    if (running.child.exitCode === null && running.child.signalCode === null) running.child.kill('SIGKILL');
-  }
+  processes.releaseAll();
 }
 
 export function outputLines(running: ServiceProcess): LogLine[] {
@@ -48,10 +44,6 @@ export function linesWithMessage(running: ServiceProcess, msg: string): LogLine[
   return outputLines(running).filter((line) => line['msg'] === msg);
 }
 
-function hasExited(running: ServiceProcess): boolean {
-  return running.child.exitCode !== null || running.child.signalCode !== null;
-}
-
 /** Polls the process output until `predicate` holds for its JSON log lines; fails early if the process exits first. */
 export async function waitForLines(
   running: ServiceProcess,
@@ -59,12 +51,14 @@ export async function waitForLines(
   what: string,
   timeoutMs: number = TEST_PROCESS_WAIT_MS,
 ): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate(outputLines(running))) {
-    if (hasExited(running)) throw new Error(`worker exited while waiting for ${what}; output:\n${running.output()}`);
-    if (Date.now() >= deadline) throw new Error(`timed out waiting for ${what}; output:\n${running.output()}`);
-    await new Promise<void>((resolve) => setTimeout(resolve, TEST_POLL_MS));
-  }
+  await waitUntil(
+    () => {
+      if (predicate(outputLines(running))) return true;
+      if (hasExited(running)) throw new Error(`worker exited while waiting for ${what}; output:\n${running.output()}`);
+      return false;
+    },
+    { timeoutMs, what, timeoutError: () => new Error(`timed out waiting for ${what}; output:\n${running.output()}`) },
+  );
 }
 
 export async function waitForReady(running: ServiceProcess): Promise<void> {
@@ -73,15 +67,7 @@ export async function waitForReady(running: ServiceProcess): Promise<void> {
 
 /** Resolves the exit, or fails with the output if the process is still alive after `timeoutMs`. */
 export async function exitWithin(running: ServiceProcess, timeoutMs: number, what: string): Promise<ServiceExit> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`worker did not exit: ${what}; output:\n${running.output()}`)), timeoutMs);
-  });
-  try {
-    return await Promise.race([running.exited, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return withTimeout(running.exited, timeoutMs, () => new Error(`worker did not exit: ${what}; output:\n${running.output()}`));
 }
 
 async function exitedState(running: ServiceProcess): Promise<'exited'> {

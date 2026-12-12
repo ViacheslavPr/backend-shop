@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Redis } from 'ioredis';
-import { freePort } from '@orders/core/testing';
+import { freePort, rejectionOf } from '@orders/core/testing';
 import {
   CATALOG_GENERATION_KEY,
   createRedisClient,
@@ -14,14 +14,11 @@ import {
 } from '../../../../index.ts';
 import { invalidateOrThrow } from './index.ts';
 import { flushTestRedis, testRedisUrl } from '../../../../testing/redis/index.ts';
-import { SANITIZED_ERROR, plainClient, recordingLog, rejectionOf, waitReady } from '../../../../testing/redis/redis/index.ts';
+import { SANITIZED_ERROR, plainClient, recordingLog, redisTracker, waitReady } from '../../../../testing/redis/redis/index.ts';
 import { CACHE_UNAVAILABLE_MESSAGE } from '../cache-unavailable/index.ts';
 
-const opened: Redis[] = [];
-function track(redis: Redis): Redis {
-  opened.push(redis);
-  return redis;
-}
+const clients = redisTracker();
+const { track } = clients;
 
 let redis: Redis;
 let inspector: Redis;
@@ -35,9 +32,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  for (const client of opened.splice(0)) {
-    client.disconnect();
-  }
+  clients.releaseAll();
 });
 
 describe('invalidate (generic)', () => {

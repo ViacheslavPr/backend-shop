@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Redis } from 'ioredis';
 import { assertConnectedToDb, resolveTestRedisDb, UnsafeTestRedisError } from './index.ts';
 import { testRedisUrl } from '../index.ts';
-import { rejectionOf } from '../redis/index.ts';
+import { rejectionOf } from '../../rejection-of/index.ts';
 
 function thrownBy(act: () => unknown): unknown {
   try {

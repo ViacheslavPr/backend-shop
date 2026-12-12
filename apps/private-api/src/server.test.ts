@@ -1,8 +1,7 @@
 import { API_KEY_HEADER } from '@orders/contracts';
-import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { testRedisUrl } from '@orders/core/testing';
+import { canBind, createTracker, killIfRunning, testRedisUrl, withTimeout } from '@orders/core/testing';
 import { testDatabaseUrl } from '@orders/core/testing';
 import { TEST_PROCESS_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
@@ -11,38 +10,15 @@ import { TEST_API_KEY } from './testing/api-key/index.ts';
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 
-const started: ServiceProcess[] = [];
+const processes = createTracker(killIfRunning);
 
 afterEach(() => {
-  for (const running of started.splice(0)) {
-    if (running.child.exitCode === null && running.child.signalCode === null) running.child.kill('SIGKILL');
-  }
+  processes.releaseAll();
 });
 
 function startServer(env: Readonly<Record<string, string>>): ServiceProcess {
   const running = startServiceProcess({ cwd: PACKAGE_DIR, env });
-  started.push(running);
-  return running;
-}
-
-async function canBind(port: number): Promise<boolean> {
-  const server = createServer();
-  return new Promise<boolean>((resolve) => {
-    server.once('error', () => resolve(false));
-    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
-  });
-}
-
-async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`timeout waiting for ${what}`)), ms);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return processes.track(running);
 }
 
 function without(env: Readonly<Record<string, string>>, key: string): Record<string, string> {

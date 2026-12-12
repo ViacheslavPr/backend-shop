@@ -1,6 +1,5 @@
-import { TEST_WAIT_MS } from '@orders/core/testing';
+import { TEST_WAIT_MS, waitUntil } from '@orders/core/testing';
 import type { TickScheduler } from '../../types.ts';
-import { waitUntil } from '../wait-until/index.ts';
 
 export interface ScheduledTick {
   readonly delayMs: number;

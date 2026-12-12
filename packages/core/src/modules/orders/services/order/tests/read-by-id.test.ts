@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
-import { captureRejection, testPrisma, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
 import { DomainError, getOrderById, getOrderStatusHistoryById } from '../../../../../index.ts';
 import type { Order, StatusHistoryEntry } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
@@ -93,7 +93,7 @@ describe('getOrderById', () => {
     const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 1);
     const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date('2026-12-01T10:00:00.000Z'), items });
 
-    const error = await captureRejection(getOrderById(deps, { orderId }));
+    const error = await rejectionOf(getOrderById(deps, { orderId }));
 
     expect(error).toBeInstanceOf(RangeError);
     expect(error).not.toBeInstanceOf(DomainError);
@@ -111,7 +111,7 @@ describe('getOrderById', () => {
       items: [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }],
     });
 
-    const error = await captureRejection(getOrderById(deps, { orderId: offset === null ? INT4_MAX : existing + offset }));
+    const error = await rejectionOf(getOrderById(deps, { orderId: offset === null ? INT4_MAX : existing + offset }));
 
     expectOrderNotFound(error);
   });

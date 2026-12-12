@@ -1,11 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Prisma, Tx } from '@orders/core';
-import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { UUID_V4, rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { appendOutboxEvent } from '../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import {
   OUTBOX_TRIGGER_FAILURE,
-  UUID_PATTERN,
   outboxRows,
   pendingEvent,
   withFailingOutboxInsert,
@@ -72,7 +71,7 @@ describe('appendOutboxEvent: valid events', () => {
 
     // Assert
     const rows = await testPrisma.outboxEvent.findMany({ select: { id: true, occurredAt: true } });
-    expect(rows).toEqual([{ id: expect.stringMatching(UUID_PATTERN), occurredAt: expect.any(Date) }]);
+    expect(rows).toEqual([{ id: expect.stringMatching(UUID_V4), occurredAt: expect.any(Date) }]);
     const occurredAt = rows[0]?.occurredAt.getTime();
     expect(window.before?.getTime()).toBeGreaterThan(window.txNow?.getTime() ?? Number.POSITIVE_INFINITY);
     expect(occurredAt).toBeGreaterThanOrEqual(window.before?.getTime() ?? Number.POSITIVE_INFINITY);
@@ -92,7 +91,7 @@ describe('appendOutboxEvent: valid events', () => {
 
   it('appends inside the caller transaction: a rollback of that transaction leaves no row', async () => {
     // Act
-    const rejection = await captureRejection(
+    const rejection = await rejectionOf(
       testPrisma.$transaction(async (tx) => {
         await appendOutboxEvent(tx, 'product.price_changed', PRICE_CHANGED);
         throw new Error('caller aborts after appending');
@@ -144,7 +143,7 @@ describe('appendOutboxEvent: invalid payloads are rejected before INSERT', () =>
     },
   ])('$name -> ZodError with the exact issue, no row written', async ({ issues, append }) => {
     // Act
-    const error = await captureRejection(testPrisma.$transaction(async (tx) => append(tx)));
+    const error = await rejectionOf(testPrisma.$transaction(async (tx) => append(tx)));
 
     // Assert
     expect(zodIssues(error)).toEqual(issues);
@@ -154,7 +153,7 @@ describe('appendOutboxEvent: invalid payloads are rejected before INSERT', () =>
   it('does not reach the database: the failing-insert trigger is not hit by an invalid payload', async () => {
     await withFailingOutboxInsert(async () => {
       // Act
-      const error = await captureRejection(
+      const error = await rejectionOf(
         testPrisma.$transaction(async (tx) =>
           appendOutboxEvent(tx, 'product.price_changed', { ...PRICE_CHANGED, oldPriceMinor: -1 }),
         ),
@@ -171,7 +170,7 @@ describe('appendOutboxEvent: database failure', () => {
   it('propagates the INSERT failure unchanged and writes nothing', async () => {
     await withFailingOutboxInsert(async () => {
       // Act
-      const error = await captureRejection(
+      const error = await rejectionOf(
         testPrisma.$transaction(async (tx) => appendOutboxEvent(tx, 'product.price_changed', PRICE_CHANGED)),
       );
 

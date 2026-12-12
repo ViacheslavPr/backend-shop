@@ -22,3 +22,13 @@ export function startServiceProcess(options: ServiceProcessOptions): ServiceProc
   });
   return { child, output: () => output, exited };
 }
+
+/** Whether the spawned process has exited or was killed by a signal. */
+export function hasExited(running: ServiceProcess): boolean {
+  return running.child.exitCode !== null || running.child.signalCode !== null;
+}
+
+/** SIGKILLs a spawned process that is still running; one that already exited is left alone. */
+export function killIfRunning(running: ServiceProcess): void {
+  if (!hasExited(running)) running.child.kill('SIGKILL');
+}

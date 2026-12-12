@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
 import { computeOrderRequestHash, seed } from '@orders/core';
-import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import {
   IdempotencyConflictError,
   NotFoundError,
@@ -45,7 +45,6 @@ const MONITOR = { id: 3, name: 'Monitor', priceMinor: 2_499_000 } as const;
  */
 const HASH_K1_M2 = '72c55504314a2749d182df3b68e21ab2b9bdb9a144e3a68deb780c259e59f1d5'; // [{1,1},{2,2}] = seed order 1
 const HASH_K3_M1 = '4b7c70a8c7c7f30956d7a6a4c5e9825659b45174ce2efcfc745a6219c4daa7fd'; // [{1,3},{2,1}]
-
 
 let anna = 0;
 let boris = 0;
@@ -306,7 +305,7 @@ describe('createOrder: rejected requests write nothing', () => {
     const before = await dbState();
 
     // Act
-    const error = await captureRejection(
+    const error = await rejectionOf(
       createOrder(deps, { userId: 999, idempotencyKey: 'key-1', items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
     );
 
@@ -322,7 +321,7 @@ describe('createOrder: rejected requests write nothing', () => {
     const before = await dbState();
 
     // Act: one known product between them, 999 requested twice
-    const error = await captureRejection(
+    const error = await rejectionOf(
       createOrder(deps, {
         userId: anna,
         idempotencyKey: 'key-1',
@@ -346,7 +345,7 @@ describe('createOrder: rejected requests write nothing', () => {
     const before = await dbState();
 
     // Act
-    const error = await captureRejection(
+    const error = await rejectionOf(
       createOrder(deps, {
         userId: anna,
         idempotencyKey: 'key-1',
@@ -367,7 +366,7 @@ describe('createOrder: rejected requests write nothing', () => {
     const before = await dbState();
 
     // Act
-    const error = await captureRejection(
+    const error = await rejectionOf(
       createOrder(deps, { userId: 999, idempotencyKey: 'key-1', items: [{ productId: 999, quantity: 1 }] }),
     );
 
@@ -384,7 +383,7 @@ describe('createOrder: rejected requests write nothing', () => {
 
     // Act
     await withFailingOutboxInsert(async () => {
-      error = await captureRejection(
+      error = await rejectionOf(
         createOrder(deps, { userId: anna, idempotencyKey: 'key-1', items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
       );
     });
@@ -397,7 +396,7 @@ describe('createOrder: rejected requests write nothing', () => {
   it('a rolled-back attempt does not burn the idempotency key: the retry creates the order', async () => {
     // Arrange
     await withFailingOutboxInsert(async () => {
-      await captureRejection(
+      await rejectionOf(
         createOrder(deps, { userId: anna, idempotencyKey: 'key-1', items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
       );
     });
@@ -514,7 +513,7 @@ describe('createOrder: idempotency', () => {
     const before = await dbState();
 
     // Act
-    const error = await captureRejection(createOrder(deps, { userId: anna, idempotencyKey: 'key-1', items }));
+    const error = await rejectionOf(createOrder(deps, { userId: anna, idempotencyKey: 'key-1', items }));
 
     // Assert
     expectIdempotencyConflict(error);

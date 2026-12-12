@@ -2,9 +2,10 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PrismaClient } from '../../../../generated/prisma/client.ts';
 import { MS_PER_SECOND } from '../../../shared/time/index.ts';
-import { captureRejection, testDatabaseUrl, toDbErrorInfo } from '../../../testing/db/index.ts';
+import { testDatabaseUrl, toDbErrorInfo } from '../../../testing/db/index.ts';
 import { timed } from '../../../testing/timed/index.ts';
 import { queryWithStatementTimeout } from './index.ts';
+import { rejectionOf } from '../../../testing/rejection-of/index.ts';
 
 const STATEMENT_TIMEOUT_MS = 100;
 // Far past the timeout, so only the server-side cancel can end the statement within the assertion below.
@@ -45,7 +46,7 @@ describe('queryWithStatementTimeout', () => {
 
     // Act
     const { result: error, elapsedMs } = await timed(() =>
-      captureRejection(
+      rejectionOf(
         queryWithStatementTimeout(
           singleConnectionPrisma,
           singleConnectionPrisma.$queryRaw`SELECT pg_sleep(${SLEEP_MS / MS_PER_SECOND})`,

@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, OrderDto, ProblemDetails } from '@orders/contracts';
-import { BODY_LIMIT_BYTES, expectProblem, truncateAll } from '@orders/core/testing';
+import { BODY_LIMIT_BYTES, UNAUTHORIZED_PROBLEM, expectProblem, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { signAccessToken } from '../../../auth/access-token/index.ts';
 import { NEVER_EXISTED_USER_ID, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
+import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 
 // Fastify's default bodyLimit is 1 MiB; this JSON body is one byte over it.
 const OVERSIZED_JSON = `{"items":"${'a'.repeat(BODY_LIMIT_BYTES - '{"items":""}'.length + 1)}"}`;
@@ -86,30 +87,15 @@ async function writeSnapshot(): Promise<WriteSnapshot> {
   };
 }
 
-function pathOf(url: string): string {
-  return url.split('?')[0] ?? url;
-}
-
 /** Asserts the one 401 every credential failure of /orders* produces, body and headers in full. */
 function expectBearer401(response: LightMyRequestResponse, url: string): void {
-  expect(response.statusCode).toBe(401);
-  expect(response.headers['www-authenticate']).toBe('Bearer');
-  expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
-  expect(ProblemDetails.parse(response.json())).toEqual({
-    type: 'about:blank',
-    title: 'Unauthorized',
-    status: 401,
-    code: 'UNAUTHORIZED',
-    detail: 'Authentication required',
-    instance: pathOf(url),
-    requestId: response.headers['x-request-id'],
-  });
+  expectUnauthorizedProblem(response, { url, challenge: BEARER_CHALLENGE });
 }
 
 /** HEAD carries no body: status and the challenge header are what the client sees. */
 function expectHead401(response: LightMyRequestResponse): void {
   expect(response.statusCode).toBe(401);
-  expect(response.headers['www-authenticate']).toBe('Bearer');
+  expect(response.headers['www-authenticate']).toBe(BEARER_CHALLENGE);
   expect(response.body).toBe('');
 }
 
@@ -219,7 +205,7 @@ describe('HEAD on the read routes requires the token (F4)', () => {
       statuses.push({ url, status: response.statusCode, challenge: response.headers['www-authenticate'] });
     }
 
-    expect(statuses).toEqual(urls().map((url) => ({ url, status: 401, challenge: 'Bearer' })));
+    expect(statuses).toEqual(urls().map((url) => ({ url, status: 401, challenge: BEARER_CHALLENGE })));
   });
 
   it('answers 401 to HEAD of every read route with the valid token of a deleted user', async () => {
@@ -318,14 +304,10 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
       pairs.push({ deleted: strip(deleted), malformed: strip(malformed), deletedChallenge: deleted.headers['www-authenticate'] });
     }
 
-    expect(pairs).toEqual(pairs.map(({ malformed }) => ({ deleted: malformed, malformed, deletedChallenge: 'Bearer' })));
+    expect(pairs).toEqual(pairs.map(({ malformed }) => ({ deleted: malformed, malformed, deletedChallenge: BEARER_CHALLENGE })));
     expect(pairs.map(({ malformed }) => malformed)).toEqual(
       readUrls().map((url) => ({
-        type: 'about:blank',
-        title: 'Unauthorized',
-        status: 401,
-        code: 'UNAUTHORIZED',
-        detail: 'Authentication required',
+        ...UNAUTHORIZED_PROBLEM,
         instance: url,
         requestId: undefined,
       })),

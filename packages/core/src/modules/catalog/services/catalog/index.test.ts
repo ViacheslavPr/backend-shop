@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
-import { captureRejection, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import {
   NotFoundError,
   createProduct,
@@ -104,7 +104,7 @@ describe('getProduct', () => {
     await seedProducts([LAPTOP, MOUSE]);
 
     // Act
-    const error = await captureRejection(getProduct(deps, { productId: 3 }));
+    const error = await rejectionOf(getProduct(deps, { productId: 3 }));
 
     // Assert
     expectProductNotFound(error);
@@ -113,7 +113,7 @@ describe('getProduct', () => {
 
   it('rejects any id on an empty catalog with NotFoundError(product)', async () => {
     // Act
-    const error = await captureRejection(getProduct(deps, { productId: 1 }));
+    const error = await rejectionOf(getProduct(deps, { productId: 1 }));
 
     // Assert
     expectProductNotFound(error);
@@ -171,7 +171,7 @@ describe('createProduct', () => {
 
     await withFailingOutboxInsert(async () => {
       // Act
-      const error = await captureRejection(createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 }));
+      const error = await rejectionOf(createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 }));
 
       // Assert
       expect(toDbErrorInfo(error)).toEqual(OUTBOX_TRIGGER_FAILURE);
@@ -215,7 +215,7 @@ describe('createProduct', () => {
 
   it('price -1 (first invalid) is rejected by products_price_minor_check; nothing is stored', async () => {
     // Act
-    const error = await captureRejection(createProduct(deps, { name: 'Negative', priceMinor: -1 }));
+    const error = await rejectionOf(createProduct(deps, { name: 'Negative', priceMinor: -1 }));
 
     // Assert
     expect(toDbErrorInfo(error)).toEqual(PRICE_CHECK_VIOLATION);
@@ -310,7 +310,7 @@ describe('updateProductPrice', () => {
     await seedProducts([LAPTOP, MOUSE]);
 
     // Act
-    const error = await captureRejection(updateProductPrice(deps, { productId: 3, priceMinor: 1_000 }));
+    const error = await rejectionOf(updateProductPrice(deps, { productId: 3, priceMinor: 1_000 }));
 
     // Assert
     expectProductNotFound(error);
@@ -323,7 +323,7 @@ describe('updateProductPrice', () => {
     await seedProducts([LAPTOP, MOUSE]);
 
     // Act
-    const error = await captureRejection(updateProductPrice(deps, { productId: 1, priceMinor: -1 }));
+    const error = await rejectionOf(updateProductPrice(deps, { productId: 1, priceMinor: -1 }));
 
     // Assert
     expect(toDbErrorInfo(error)).toEqual(PRICE_CHECK_VIOLATION);
@@ -336,7 +336,7 @@ describe('updateProductPrice', () => {
     await seedProducts([LAPTOP, MOUSE]);
 
     // Act
-    const error = await captureRejection(updateProductPrice(deps, { productId: 1, priceMinor: INT4_MAX + 1 }));
+    const error = await rejectionOf(updateProductPrice(deps, { productId: 1, priceMinor: INT4_MAX + 1 }));
 
     // Assert
     expect(toDbErrorInfo(error)).toEqual(PRICE_INT4_OVERFLOW);
@@ -350,7 +350,7 @@ describe('updateProductPrice', () => {
 
     await withFailingOutboxInsert(async () => {
       // Act
-      const error = await captureRejection(updateProductPrice(deps, { productId: 1, priceMinor: 119_900 }));
+      const error = await rejectionOf(updateProductPrice(deps, { productId: 1, priceMinor: 119_900 }));
 
       // Assert
       expect(toDbErrorInfo(error)).toEqual(OUTBOX_TRIGGER_FAILURE);

@@ -3,17 +3,12 @@ import { EVENT_TYPES, EVENT_VERSION, INT4_MAX, MAX_ORDER_QUANTITY } from '@order
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { OrderStatus } from '../src/index.ts';
 import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
-import {
-  captureRejection,
-  prepareTestDatabase,
-  testDatabaseUrl,
-  testPrisma,
-  toDbErrorInfo,
-  truncateAll,
-} from '../src/testing/db/index.ts';
+import { captureRejection, prepareTestDatabase, testDatabaseUrl, testPrisma, toDbErrorInfo, truncateAll } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
-import { captureDbError, runNode, runPrismaCli, runTsx, runTsxAsConsumer } from '../src/testing/db/schema-helpers/index.ts';
+import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, runTsx, runTsxAsConsumer, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
 import type { ColumnRow } from '../src/testing/types.ts';
+import { rejectionOf } from '../src/testing/rejection-of/index.ts';
+import { UUID_V4 } from '../src/testing/http/index.ts';
 
 // ---------------------------------------------------------------------------
 // Migration №2 (spec §5): outbox_events, refresh_tokens, users.password_hash,
@@ -22,7 +17,6 @@ import type { ColumnRow } from '../src/testing/types.ts';
 // ---------------------------------------------------------------------------
 
 /** gen_random_uuid() produces RFC 4122 version 4 UUIDs (lowercase as returned by PostgreSQL). */
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const FAMILY_A = '11111111-1111-4111-8111-111111111111';
 const FAMILY_B = '22222222-2222-4222-8222-222222222222';
@@ -39,46 +33,6 @@ const PASSWORD_HASH = 'stored-password-hash';
 // ---------------------------------------------------------------------------
 // Expected errors (Prisma 7.10.1 + adapter-pg shapes, see stage-1 test report)
 // ---------------------------------------------------------------------------
-
-function checkViolation(table: string, constraint: string): DbErrorInfo {
-  return {
-    prismaCode: 'P2039',
-    kind: 'postgres',
-    pgCode: '23514',
-    constraint: undefined,
-    pgMessage: `new row for relation "${table}" violates check constraint "${constraint}"`,
-  };
-}
-
-function uniqueViolation(constraint: string): DbErrorInfo {
-  return {
-    prismaCode: 'P2002',
-    kind: 'UniqueConstraintViolation',
-    pgCode: '23505',
-    constraint,
-    pgMessage: `duplicate key value violates unique constraint "${constraint}"`,
-  };
-}
-
-function foreignKeyViolation(table: string, constraint: string): DbErrorInfo {
-  return {
-    prismaCode: 'P2003',
-    kind: 'ForeignKeyConstraintViolation',
-    pgCode: '23503',
-    constraint,
-    pgMessage: `insert or update on table "${table}" violates foreign key constraint "${constraint}"`,
-  };
-}
-
-function restrictViolation(table: string, constraint: string, referencingTable: string): DbErrorInfo {
-  return {
-    prismaCode: 'P2003',
-    kind: 'RestrictViolation',
-    pgCode: '23001',
-    constraint,
-    pgMessage: `update or delete on table "${table}" violates RESTRICT setting of foreign key constraint "${constraint}" on table "${referencingTable}"`,
-  };
-}
 
 /** NOT NULL violations are provoked through raw SQL (Prisma's own validation would stop them earlier). */
 function rawNotNullViolation(table: string, column: string): DbErrorInfo {
@@ -1012,6 +966,9 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'LEVEL_ERROR',
         'LEVEL_INFO',
         'LEVEL_WARN',
+        'PROBLEM_JSON',
+        'ProblemIssues',
+        'RAW_REFRESH_TOKEN',
         'SECONDS_PER_DAY',
         'SECONDS_PER_HOUR',
         'TEST_CLI_TIMEOUT_MS',
@@ -1020,19 +977,33 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'TEST_RACE_MS',
         'TEST_TX_TIMEOUT_MS',
         'TEST_WAIT_MS',
+        'UNAUTHORIZED_PROBLEM',
         'UUID_V4',
         'bodyOf',
+        'canBind',
         'captureRejection',
         'configErrorMessage',
         'createLogSink',
+        'createTracker',
+        'deferred',
         'expectProblem',
+        'expectUnauthorizedProblem',
+        'expectedSha256Hex',
         'flushTestRedis',
         'freePort',
+        'hasExited',
         'isLogLine',
+        'issuePaths',
+        'issuePathsOf',
+        'killIfRunning',
+        'openTestRedis',
         'parseLogLines',
+        'pollFor',
         'prepareTestDatabase',
         'prepareTestRedis',
         'readEnvExample',
+        'rejectionOf',
+        'stableLogLine',
         'startServiceProcess',
         'testDatabaseUrl',
         'testPrisma',
@@ -1043,6 +1014,8 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'unreachableRedisUrl',
         'waitForHealth',
         'waitForRedisReady',
+        'waitUntil',
+        'withTimeout',
       ],
       rows: [{ db: 'orders_test' }],
       databaseUrlIsTestUrl: true,
@@ -1128,7 +1101,7 @@ describe('@orders/core/testing: prepareTestDatabase', () => {
 
     try {
       // Act
-      const error = await captureRejection(prepareTestDatabase());
+      const error = await rejectionOf(prepareTestDatabase());
 
       // Assert
       expect(error).toBeInstanceOf(UnsafeTestDatabaseError);
@@ -1147,7 +1120,7 @@ describe('@orders/core/testing: prepareTestDatabase', () => {
 
     try {
       // Act
-      const error = await captureRejection(prepareTestDatabase());
+      const error = await rejectionOf(prepareTestDatabase());
 
       // Assert
       expect(error).toEqual(new Error('TEST_DATABASE_URL is not set (expected in packages/core/.env)'));

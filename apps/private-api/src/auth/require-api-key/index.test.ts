@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { API_KEY_HEADER, ProblemDetails } from '@orders/contracts';
 import { createHttpApp } from '@orders/core/http';
-import { LEVEL_INFO, createLogSink, expectProblem } from '@orders/core/testing';
+import { LEVEL_INFO, createLogSink, expectProblem, expectUnauthorizedProblem } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
 import { digestApiKey } from '../api-key/index.ts';
@@ -70,18 +70,8 @@ describe('requireApiKey rejects with the exact 401', () => {
   ])('%s', async (_name, headers) => {
     const response = await app.inject({ method: 'GET', url: '/guarded', headers: { ...headers, 'x-request-id': 'req-401' } });
 
-    expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toBe(EXPECTED_API_KEY_CHALLENGE);
-    expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
-    expect(response.json()).toEqual({
-      type: 'about:blank',
-      title: 'Unauthorized',
-      status: 401,
-      code: 'UNAUTHORIZED',
-      detail: 'Authentication required',
-      instance: '/guarded',
-      requestId: 'req-401',
-    });
+    expectUnauthorizedProblem(response, { url: '/guarded', challenge: EXPECTED_API_KEY_CHALLENGE });
+    expect(response.headers['x-request-id']).toBe('req-401');
     expect(ProblemDetails.safeParse(response.json()).success).toBe(true);
   });
 

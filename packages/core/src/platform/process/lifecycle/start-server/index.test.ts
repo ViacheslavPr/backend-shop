@@ -1,8 +1,10 @@
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LEVEL_ERROR, UUID_V4, freePort, isLogLine, startServiceProcess, waitForHealth } from '../../../../testing/http/index.ts';
+import { LEVEL_ERROR, UUID_V4, canBind, freePort, isLogLine, killIfRunning, startServiceProcess, waitForHealth } from '../../../../testing/http/index.ts';
 import { TEST_PROCESS_WAIT_MS } from '../../../../testing/timeouts/index.ts';
+import { createTracker } from '../../../../testing/tracker/index.ts';
+import { withTimeout } from '../../../../testing/with-timeout/index.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 import { CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECT_FAILED_MESSAGE } from '../shutdown/index.ts';
 import { START_FAILED_MESSAGE } from './index.ts';
@@ -16,38 +18,15 @@ const CACHE_DISCONNECTED = 'fixture cache disconnected';
 const DATABASE_DISCONNECTED = 'fixture database disconnected';
 const CACHE_FAILS = { FIXTURE_CACHE_DISCONNECT_FAILS: '1' };
 
-const started: ServiceProcess[] = [];
+const processes = createTracker(killIfRunning);
 
 afterEach(() => {
-  for (const running of started.splice(0)) {
-    if (running.child.exitCode === null && running.child.signalCode === null) running.child.kill('SIGKILL');
-  }
+  processes.releaseAll();
 });
 
 function startFixture(env: Readonly<Record<string, string>>): ServiceProcess {
   const running = startServiceProcess({ cwd: FIXTURE_DIR, env });
-  started.push(running);
-  return running;
-}
-
-async function canBind(port: number): Promise<boolean> {
-  const server = createServer();
-  return new Promise<boolean>((resolve) => {
-    server.once('error', () => resolve(false));
-    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
-  });
-}
-
-async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`timeout waiting for ${what}`)), ms);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return processes.track(running);
 }
 
 async function takenPort<T>(use: (port: number) => Promise<T>): Promise<T> {

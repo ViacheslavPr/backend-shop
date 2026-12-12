@@ -10,6 +10,7 @@ describe('UUID_V4', () => {
     expect(UUID_V4.test('0b8f3c0e-6a43-1f6e-9a77-3f3c1d2f9a11')).toBe(false);
     expect(UUID_V4.test('0b8f3c0e-6a43-4f6e-7a77-3f3c1d2f9a11')).toBe(false);
     expect(UUID_V4.test('not-a-uuid')).toBe(false);
+    expect(UUID_V4.test('0B8F3C0E-6A43-4F6E-9A77-3F3C1D2F9A11')).toBe(false);
   });
 });
 

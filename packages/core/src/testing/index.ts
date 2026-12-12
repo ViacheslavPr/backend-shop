@@ -18,20 +18,31 @@ export {
   prepareTestRedis,
   testRedisUrl,
   unreachableRedisUrl,
+  openTestRedis,
   waitForRedisReady,
 } from './redis/index.ts';
 export {
   BODY_LIMIT_BYTES,
+  PROBLEM_JSON,
+  ProblemIssues,
+  UNAUTHORIZED_PROBLEM,
   LEVEL_ERROR,
   LEVEL_INFO,
   LEVEL_WARN,
   UUID_V4,
   bodyOf,
+  canBind,
   createLogSink,
   expectProblem,
+  expectUnauthorizedProblem,
   freePort,
+  hasExited,
+  issuePaths,
+  issuePathsOf,
   isLogLine,
+  killIfRunning,
   parseLogLines,
+  stableLogLine,
   startServiceProcess,
   waitForHealth,
 } from './http/index.ts';
@@ -46,4 +57,11 @@ export {
 } from './timeouts/index.ts';
 // Only tests convert hours and days to seconds; production code needs just the units in @orders/core.
 export { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../shared/time/index.ts';
-export type { TestEnv } from './types.ts';
+export { createTracker } from './tracker/index.ts';
+export { deferred } from './deferred/index.ts';
+export { expectedSha256Hex } from './sha256-hex-oracle/index.ts';
+export { RAW_REFRESH_TOKEN } from './raw-refresh-token/index.ts';
+export { rejectionOf } from './rejection-of/index.ts';
+export { pollFor, waitUntil } from './wait-until/index.ts';
+export { withTimeout } from './with-timeout/index.ts';
+export type { Deferred, TestEnv, Tracker, WaitUntilOptions } from './types.ts';
