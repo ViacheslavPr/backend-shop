@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MS_PER_SECOND } from '../../../shared/time/index.ts';
 import { captureRejection } from '../db-error/index.ts';
@@ -9,9 +10,17 @@ import type { CapturedFailure } from '../../types.ts';
 
 /** Outlasts the poll deadline, so the sleep only ever ends by the backend being terminated. */
 const SLEEP_SECONDS = TEST_TX_TIMEOUT_MS / MS_PER_SECOND;
-/** application_name of each victim client: how the poll finds its backend in pg_stat_activity. */
-const SLEEPING_VICTIM = 'orders-test-terminated-sleep';
-const LOCK_WAITING_VICTIM = 'orders-test-terminated-lock-wait';
+/** What Postgres tells a backend that pg_terminate_backend ended. */
+export const TERMINATED_BY_ADMIN = 'terminating connection due to administrator command';
+
+/**
+ * application_name of each victim client: how the poll finds its backend in pg_stat_activity. The per-run suffix keeps
+ * a concurrent run (another worker or worktree on the same server) from matching, and terminating, our victim's twin.
+ * Postgres truncates the name to 63 bytes, so prefix plus UUID must stay within that or the poll never matches.
+ */
+const RUN_ID = randomUUID();
+const SLEEPING_VICTIM = `orders-test-sleep-${RUN_ID}`;
+const LOCK_WAITING_VICTIM = `orders-test-lock-wait-${RUN_ID}`;
 
 function urlWithApplicationName(applicationName: string): string {
   const url = new URL(testDatabaseUrl);
@@ -22,7 +31,8 @@ function urlWithApplicationName(applicationName: string): string {
 async function waitingBackendPid(applicationName: string): Promise<number | undefined> {
   const rows = await testPrisma.$queryRaw<{ pid: number }[]>`
     SELECT pid FROM pg_stat_activity
-    WHERE application_name = ${applicationName} AND (wait_event = 'PgSleep' OR wait_event_type = 'Lock')`;
+    WHERE application_name = ${applicationName} AND (wait_event = 'PgSleep' OR wait_event_type = 'Lock')
+      AND datname = current_database() AND pid <> pg_backend_pid()`;
   return rows[0]?.pid;
 }
 
@@ -45,11 +55,27 @@ async function terminateOnceWaiting(applicationName: string): Promise<void> {
   await testPrisma.$queryRaw`SELECT pg_terminate_backend(${pid}::int)`;
 }
 
+/**
+ * Runs `operation` on the victim's backend, terminates that backend and returns what the operation rejected with. When
+ * the termination fails, `release` lets the operation end (frees the lock it waits on) and the victim is settled before
+ * the termination error propagates: nothing rejects unobserved, and the victim client disconnects without waiting.
+ */
+async function terminatedRejection(applicationName: string, operation: Promise<unknown>, release?: () => void): Promise<unknown> {
+  const victim = captureRejection(operation);
+  try {
+    await terminateOnceWaiting(applicationName);
+  } catch (error: unknown) {
+    release?.();
+    await Promise.allSettled([victim]);
+    throw error;
+  }
+  return victim;
+}
+
 async function terminatedSleepFailure(): Promise<CapturedFailure> {
   return withClient(urlWithApplicationName(SLEEPING_VICTIM), async (prisma) => {
-    const victim = captureRejection(prisma.$queryRaw`SELECT pg_sleep(${SLEEP_SECONDS})`);
-    await terminateOnceWaiting(SLEEPING_VICTIM);
-    return { name: 'backend terminated, raw query', error: await victim };
+    const error = await terminatedRejection(SLEEPING_VICTIM, prisma.$queryRaw`SELECT pg_sleep(${SLEEP_SECONDS})`);
+    return { name: 'backend terminated, raw query', error };
   });
 }
 
@@ -69,9 +95,8 @@ async function terminatedLockWaitFailure(): Promise<CapturedFailure> {
     // The holder only settles before `locked` if it failed: racing it surfaces that failure instead of hanging.
     await Promise.race([locked.promise, holder]);
     return await withClient(urlWithApplicationName(LOCK_WAITING_VICTIM), async (prisma) => {
-      const victim = captureRejection(prisma.user.findMany());
-      await terminateOnceWaiting(LOCK_WAITING_VICTIM);
-      return { name: 'backend terminated, model query', error: await victim };
+      const error = await terminatedRejection(LOCK_WAITING_VICTIM, prisma.user.findMany(), release.resolve);
+      return { name: 'backend terminated, model query', error };
     });
   } finally {
     release.resolve();

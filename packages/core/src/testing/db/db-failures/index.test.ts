@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ADMIN_SHUTDOWN } from '../../../platform/db/db-unavailable/index.ts';
 import { readField } from '../../../shared/read-field/index.ts';
 import { STARTING_UP, TOO_MANY_CLIENTS } from '../fake-postgres/index.ts';
+import { TERMINATED_BY_ADMIN } from '../terminated-backend/index.ts';
 import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from './index.ts';
 import type { CapturedFailure } from '../../types.ts';
 
@@ -32,8 +33,6 @@ function shapeOf({ name, error }: CapturedFailure): FailureShape {
 }
 
 const KNOWN = 'PrismaClientKnownRequestError';
-/** What Postgres tells a backend that pg_terminate_backend ended. */
-const TERMINATED_BY_ADMIN = 'terminating connection due to administrator command';
 const REFUSED_REASON = expect.stringMatching(/^Can't reach database server at 127\.0\.0\.1:\d+$/);
 
 describe('captureUnavailableDatabaseFailures', () => {

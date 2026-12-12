@@ -1,5 +1,5 @@
 import { createServer } from 'node:net';
-import type { Socket } from 'node:net';
+import type { Server, Socket } from 'node:net';
 import { CANNOT_CONNECT_NOW } from '../../../platform/db/db-unavailable/index.ts';
 import { ANY_PORT, LOOPBACK } from '../../http/free-port/index.ts';
 import type { PostgresRefusal } from '../../types.ts';
@@ -23,6 +23,25 @@ const TERMINATOR = Buffer.from([0]);
 // A client reset when the server closes is expected; without a listener it would crash the run.
 function ignoreClientReset(): void {}
 
+/** Resolves once `server` listens on a free loopback port; rejects with the error if it cannot. */
+async function listenOnFreePort(server: Server): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(ANY_PORT, LOOPBACK, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+}
+
+function portOf(server: Server): number {
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    throw new Error('no port assigned');
+  }
+  return address.port;
+}
+
 /**
  * A loopback TCP server that stands in for a Postgres host and hands every accepted socket to `onConnection`, for as
  * long as `use` runs.
@@ -34,13 +53,9 @@ export async function withFakePostgres<T>(onConnection: (socket: Socket) => void
     socket.on('error', ignoreClientReset);
     onConnection(socket);
   });
-  await new Promise<void>((resolve) => server.listen(ANY_PORT, LOOPBACK, resolve));
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    throw new Error('no port assigned');
-  }
+  await listenOnFreePort(server);
   try {
-    return await use(address.port);
+    return await use(portOf(server));
   } finally {
     // A half-closed socket would keep server.close waiting forever.
     for (const socket of sockets) socket.destroy();

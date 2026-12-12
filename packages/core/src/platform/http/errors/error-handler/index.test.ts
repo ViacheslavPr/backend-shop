@@ -19,6 +19,8 @@ import { BODY_LIMIT_BYTES, LEVEL_ERROR, LEVEL_INFO, UUID_V4 } from '../../../../
 import type { LogLine } from '../../../../testing/http/index.ts';
 import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
 import { captureUnavailableDatabaseFailures } from '../../../../testing/db/db-failures/index.ts';
+import { STARTING_UP, TOO_MANY_CLIENTS } from '../../../../testing/db/fake-postgres/index.ts';
+import { TERMINATED_BY_ADMIN } from '../../../../testing/db/terminated-backend/index.ts';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '../classify-error/index.ts';
 
 const PROBLEM_JSON = /^application\/problem\+json/;
@@ -104,9 +106,9 @@ const DRIVER_DETAILS: readonly string[] = [
   'Transaction API error',
   'Database error',
   'Too many database connections',
-  'too many clients',
-  'administrator command',
-  'starting up',
+  TOO_MANY_CLIENTS.message,
+  TERMINATED_BY_ADMIN,
+  STARTING_UP.message,
 ];
 
 function messageOf(error: unknown): string {
