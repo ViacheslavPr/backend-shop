@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   Email,
   LoginRequest,
+  PASSWORD_NORMAL_FORM,
   LogoutRequest,
   RefreshRequest,
   RegisterRequest,
@@ -182,8 +183,8 @@ const QA_NFC = 'क़';
 
 describe('password Unicode normalisation (NFC before the length check)', () => {
   it('uses spellings whose raw and NFC lengths differ as the tests assume', () => {
-    expect([ACUTE_NFD.length, ACUTE_NFD.normalize('NFC')]).toEqual([2, ACUTE_NFC]);
-    expect([QA.length, QA.normalize('NFC')]).toEqual([1, QA_NFC]);
+    expect([ACUTE_NFD.length, ACUTE_NFD.normalize(PASSWORD_NORMAL_FORM)]).toEqual([2, ACUTE_NFC]);
+    expect([QA.length, QA.normalize(PASSWORD_NORMAL_FORM)]).toEqual([1, QA_NFC]);
     expect(QA_NFC.length).toBe(2);
   });
 
@@ -202,7 +203,7 @@ describe('password Unicode normalisation (NFC before the length check)', () => {
       expect(expected.length).toBeGreaterThanOrEqual(12);
       expect(expected.length).toBeLessThanOrEqual(128);
       expect(request).toEqual({ ...VALID_REGISTER, password: expected });
-      expect(request.password).toBe(request.password.normalize('NFC'));
+      expect(request.password).toBe(request.password.normalize(PASSWORD_NORMAL_FORM));
     });
 
     it.each([
@@ -234,7 +235,7 @@ describe('password Unicode normalisation (NFC before the length check)', () => {
 
       // Assert
       expect(request).toEqual({ ...VALID_LOGIN, password: expected });
-      expect(request.password).toBe(request.password.normalize('NFC'));
+      expect(request.password).toBe(request.password.normalize(PASSWORD_NORMAL_FORM));
     });
 
     it.each([

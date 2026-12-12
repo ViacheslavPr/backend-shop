@@ -3,10 +3,11 @@ import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
 import { API_KEY_HEADER, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page } from '@orders/contracts';
-import { ANNA, BORIS, issuePaths, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
+import { insertOrder as insertOrderRow } from '../../../testing/insert-order/index.ts';
 
 const BASE_TIME = Date.parse('2026-01-01T00:00:00.000Z');
 
@@ -19,28 +20,22 @@ const HistoryList = z.array(OrderStatusHistoryEntryDto);
 let anna = 0;
 let boris = 0;
 let ticket = 0;
-let keySeq = 0;
 
 async function get(url: string, headers: Record<string, string> = { [API_KEY_HEADER]: TEST_API_KEY }): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'GET', url, headers });
 }
 
 async function insertOrder(userId: number, status: OrderStatus, createdAtOffsetMs: number, unitPriceMinor = 1000): Promise<number> {
-  keySeq += 1;
   const createdAt = new Date(BASE_TIME + createdAtOffsetMs);
-  const created = await prisma.order.create({
-    data: {
-      userId,
-      idempotencyKey: `private-read-${keySeq}`,
-      requestHash: `hash-${keySeq}`,
-      status,
-      createdAt,
-      items: { create: [{ productId: ticket, quantity: 1, unitPriceMinor }] },
-      statusHistory: { create: [{ fromStatus: null, toStatus: 'CREATED', changedAt: createdAt }] },
-    },
-    select: { id: true },
+  return insertOrderRow(prisma, {
+    userId,
+    productId: ticket,
+    status,
+    createdAt,
+    quantity: 1,
+    unitPriceMinor,
+    history: [{ fromStatus: null, toStatus: 'CREATED', changedAt: createdAt }],
   });
-  return created.id;
 }
 
 async function listPage(query: string): Promise<z.infer<typeof OrderPage>> {
@@ -56,9 +51,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await truncateAll();
   await testApp.flushRedis();
-  keySeq = 0;
-  anna = (await prisma.user.create({ data: { email: ANNA.email, name: ANNA.name, passwordHash: 'fixture' } })).id;
-  boris = (await prisma.user.create({ data: { email: BORIS.email, name: BORIS.name, passwordHash: 'fixture' } })).id;
+  anna = await insertUser(ANNA.email, ANNA.name);
+  boris = await insertUser(BORIS.email, BORIS.name);
   ticket = (await prisma.product.create({ data: { name: 'Ticket', priceMinor: 1000 } })).id;
 });
 

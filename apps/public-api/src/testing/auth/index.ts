@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@orders/core';
-import { TokenResponse } from '@orders/contracts';
+import { TOKEN_TYPE_BEARER, TokenResponse } from '@orders/contracts';
 
 export interface AuthedUser {
   readonly id: number;
@@ -28,4 +28,9 @@ export async function registerUser(app: FastifyInstance, prisma: PrismaClient, e
   const tokens = TokenResponse.parse(response.json());
   const row = await prisma.user.findUniqueOrThrow({ where: { email } });
   return { id: row.id, email, accessToken: tokens.accessToken };
+}
+
+/** The Authorization header value for an access token. */
+export function bearerAuthorization(token: string): string {
+  return `${TOKEN_TYPE_BEARER} ${token}`;
 }

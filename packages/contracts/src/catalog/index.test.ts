@@ -4,7 +4,6 @@ import { INT4_MAX } from '../shared/limits/index.ts';
 import { issuesOf, parseOk, str } from '../testing/issues/index.ts';
 import { ISO_TIMESTAMP } from '../testing/iso-timestamp/index.ts';
 
-
 const VALID_PRODUCT = {
   id: 1,
   name: 'Coffee beans 1 kg',

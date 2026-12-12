@@ -1,4 +1,4 @@
-import { API_KEY_HEADER } from '@orders/contracts';
+import { API_KEY_HEADER, TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../../../index.ts';
@@ -7,6 +7,7 @@ import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '../../../testing/http/log-l
 
 const NOW = new Date('2026-01-02T03:04:05.678Z');
 const NOW_ISO = NOW.toISOString();
+const SECRET_AUTHORIZATION = `${TOKEN_TYPE_BEARER} secret`;
 
 interface Sink {
   readonly stream: Writable;
@@ -88,7 +89,7 @@ describe('redaction', () => {
     const sink = createSink();
     const logger = createLogger({ service: 's', destination: sink.stream });
 
-    logger.info({ req: { method: 'GET', headers: { authorization: 'Bearer secret', accept: 'json' } } }, 'm');
+    logger.info({ req: { method: 'GET', headers: { authorization: SECRET_AUTHORIZATION, accept: 'json' } } }, 'm');
 
     expect(sink.lines()).toEqual([
       {
@@ -99,7 +100,7 @@ describe('redaction', () => {
         msg: 'm',
       },
     ]);
-    expect(sink.raw()).not.toContain('Bearer secret');
+    expect(sink.raw()).not.toContain(SECRET_AUTHORIZATION);
   });
 
   it('redacts req.headers["x-api-key"] and keeps sibling headers', () => {

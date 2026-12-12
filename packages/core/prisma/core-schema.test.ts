@@ -9,7 +9,7 @@ import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation,
 import type { ColumnRow } from '../src/testing/types.ts';
 import { rejectionOf } from '../src/testing/rejection-of/index.ts';
 import { UUID_V4 } from '../src/testing/http/index.ts';
-import { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';
+import { ANNA, BORIS, insertUser } from '../src/testing/users/index.ts';
 import { TEST_NOW } from '../src/testing/test-now/index.ts';
 import { IDEMPOTENCY_KEY } from '../src/testing/order-helpers/index.ts';
 
@@ -53,11 +53,6 @@ function rawNotNullViolation(table: string, column: string): DbErrorInfo {
 // ---------------------------------------------------------------------------
 // Arrange helpers and readers (real rows, real client)
 // ---------------------------------------------------------------------------
-
-async function createUser(email: string): Promise<number> {
-  const user = await testPrisma.user.create({ data: { email, name: email, passwordHash: FIXTURE_PASSWORD_HASH } });
-  return user.id;
-}
 
 async function createToken(
   id: string,
@@ -516,7 +511,7 @@ describe('outbox_events: CHECK constraints', () => {
 describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
   it('a token gets a v4 uuid, created_at now(), not revoked and not replaced by default', async () => {
     // Arrange
-    const userId = await createUser(ANNA.email);
+    const userId = await insertUser(ANNA.email, ANNA.email);
     const before = Date.now();
 
     // Act
@@ -542,8 +537,8 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it('rejects a duplicate token_hash with refresh_tokens_token_hash_key, even for another user and family', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
-    const boris = await createUser(BORIS.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
+    const boris = await insertUser(BORIS.email, BORIS.email);
     await createToken(TOKEN_A, anna, 'same-hash');
 
     // Act
@@ -556,7 +551,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it('accepts different token hashes in one family of one user', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
 
     // Act
     await createToken(TOKEN_A, anna, HASH_A);
@@ -568,7 +563,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it('token_hash uniqueness is exact text: hashes differing only in case are distinct', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
 
     // Act
     await createToken(TOKEN_A, anna, 'abcdef');
@@ -580,7 +575,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it.each([0, -1, 2, INT4_MAX])('rejects a token for non-existent user id %i; tokens stay empty', async (userId) => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
 
     // Act
     const error = await captureDbError(createToken(TOKEN_A, userId, HASH_A));
@@ -593,7 +588,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it('rejects replaced_by_id pointing at a non-existent token', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
 
     // Act
     const error = await captureDbError(createToken(TOKEN_A, anna, HASH_A, FAMILY_A, MISSING_UUID));
@@ -605,7 +600,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it('rotation link: replaced_by_id may point at the next token of the family', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
     const revokedAt = new Date('2026-12-10T10:00:00.000Z');
     await createToken(TOKEN_B, anna, 'hash-b');
 
@@ -623,7 +618,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it('deleting the replacement token sets replaced_by_id of its predecessor to NULL (ON DELETE SET NULL)', async () => {
     // Arrange: A → B in family A, C is unrelated.
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
     await createToken(TOKEN_B, anna, 'hash-b');
     await createToken(TOKEN_A, anna, HASH_A, FAMILY_A, TOKEN_B);
     await createToken(TOKEN_C, anna, 'hash-c', FAMILY_B);
@@ -640,8 +635,8 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it('deleting a user cascades to all of their tokens (incl. a rotation chain), not to other users', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
-    const boris = await createUser(BORIS.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
+    const boris = await insertUser(BORIS.email, BORIS.email);
     await createToken(TOKEN_B, anna, 'hash-b');
     await createToken(TOKEN_A, anna, HASH_A, FAMILY_A, TOKEN_B);
     await createToken(TOKEN_C, boris, 'hash-c', FAMILY_B);
@@ -656,7 +651,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
   it('a user with orders still cannot be deleted; their tokens survive the rolled-back cascade', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
     await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash' } });
     await createToken(TOKEN_A, anna, HASH_A);
 
@@ -692,7 +687,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
     },
   ])('rejects a token without $column (NOT NULL); tokens stay empty', async ({ column, insert }) => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
 
     // Act
     const error = await captureDbError(insert(anna));
@@ -708,7 +703,7 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
   it('rejects the same key twice for one user (whatever the request hash) with orders_user_id_idempotency_key_key', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
     const original = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' } });
 
     // Act
@@ -723,8 +718,8 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
 
   it('accepts the same key for another user', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
-    const boris = await createUser(BORIS.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
+    const boris = await insertUser(BORIS.email, BORIS.email);
     const first = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' } });
 
     // Act
@@ -739,7 +734,7 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
 
   it('accepts different keys for one user, including keys differing only in case', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
 
     // Act
     const lower = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'h' } });
@@ -756,7 +751,7 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
 
   it('rejects an update that makes two orders of one user share a key; both orders keep their keys', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
     const first = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'h1' } });
     const second = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-2', requestHash: 'h2' } });
 
@@ -773,8 +768,8 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
 
   it('the composite key is reachable through Prisma as findUnique({ userId_idempotencyKey })', async () => {
     // Arrange
-    const anna = await createUser(ANNA.email);
-    const boris = await createUser(BORIS.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
+    const boris = await insertUser(BORIS.email, BORIS.email);
     await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'anna-hash' } });
     const borisOrder = await testPrisma.order.create({ data: { userId: boris, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'boris-hash' } });
 
@@ -808,7 +803,7 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
     },
   ])('rejects a row without $column in $table (NOT NULL); nothing is written', async ({ table, column, insert }) => {
     // Arrange
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
 
     // Act
     const error = await captureDbError(insert(anna));
@@ -825,8 +820,8 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
 describe('@orders/core/testing: truncateAll', () => {
   it('empties all 7 tables and restarts identities at 1', async () => {
     // Arrange: one row in every table, sequences advanced.
-    const anna = await createUser(ANNA.email);
-    await createUser(BORIS.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
+    await insertUser(BORIS.email, BORIS.email);
     const product = await testPrisma.product.create({ data: { name: 'Мышь', priceMinor: 199000 } });
     await testPrisma.order.create({
       data: {
@@ -861,12 +856,12 @@ describe('@orders/core/testing: truncateAll', () => {
       { table: 'outbox_events', rows: 0n },
       { table: 'refresh_tokens', rows: 0n },
     ]);
-    expect(await createUser('again@example.com')).toBe(1);
+    expect(await insertUser('again@example.com', 'again@example.com')).toBe(1);
   });
 
   it('covers every table of the live schema, so a table added later cannot be forgotten', async () => {
     // Arrange: rows in the tables without a serial id too (their rows would survive a stale TRUNCATE list).
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
     await createToken(TOKEN_A, anna, HASH_A);
     await testPrisma.outboxEvent.create({ data: { type: 'order.created', payload: {} } });
 
@@ -969,9 +964,12 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'ANNA',
         'BODY_LIMIT_BYTES',
         'BORIS',
+        'CACHE_UNAVAILABLE_MESSAGE',
         'FAKE_DATABASE_URL',
         'FAKE_REDIS_URL',
         'FIXTURE_PASSWORD_HASH',
+        'FORCED_EXIT_MESSAGE',
+        'INVALID_ENV_HEADER',
         'JSON_CONTENT',
         'LEVEL_ERROR',
         'LEVEL_INFO',
@@ -982,6 +980,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'RAW_REFRESH_TOKEN',
         'SECONDS_PER_DAY',
         'SECONDS_PER_HOUR',
+        'SHUTTING_DOWN_MESSAGE',
         'TEST_CLI_TIMEOUT_MS',
         'TEST_NOW',
         'TEST_POLL_MS',
@@ -1007,6 +1006,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'flushTestRedis',
         'freePort',
         'hasExited',
+        'insertUser',
         'isLogLine',
         'issuePaths',
         'issuePathsOf',
@@ -1095,7 +1095,7 @@ describe('@orders/core/testing: prepareTestDatabase', () => {
   it('works after the testing entry redirected DATABASE_URL, applies nothing destructive and leaves data intact', async () => {
     // Arrange: this worker already imported the entry, so process.env.DATABASE_URL === TEST_DATABASE_URL here.
     expect(process.env['DATABASE_URL']).toBe(testDatabaseUrl);
-    const anna = await createUser(ANNA.email);
+    const anna = await insertUser(ANNA.email, ANNA.email);
     await createToken(TOKEN_A, anna, HASH_A);
 
     // Act

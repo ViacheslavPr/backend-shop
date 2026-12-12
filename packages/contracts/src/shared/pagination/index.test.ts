@@ -4,7 +4,6 @@ import { IdempotencyKey, PageQuery, ProductDto, page } from '../../index.ts';
 import { issuesOf, parseOk, str } from '../../testing/issues/index.ts';
 import { ISO_TIMESTAMP } from '../../testing/iso-timestamp/index.ts';
 
-
 describe('IdempotencyKey', () => {
   it.each([
     ['1 char (min)', 'k'],

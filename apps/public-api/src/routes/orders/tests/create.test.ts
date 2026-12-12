@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
 import { ANNA, BORIS, expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
-import { registerUser } from '../../../testing/auth/index.ts';
+import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -56,7 +56,7 @@ async function postRaw(options: PostOptions): Promise<LightMyRequestResponse> {
     headers['content-type'] = 'application/json';
   }
   if (token !== null) {
-    headers.authorization = `Bearer ${token}`;
+    headers.authorization = bearerAuthorization(token);
   }
   if (key !== null) {
     headers['idempotency-key'] = key;

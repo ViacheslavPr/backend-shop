@@ -4,7 +4,6 @@ import type { OrderItem } from '../../entities/order/index.ts';
 import type { CanonicalOrderRequest, CurrentOrderStatus, OrderStatusChange } from '../../types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
 
-
 /** Writes and small lookups on the orders table. Reads of whole orders live in repositories/order-read/. */
 export const orderRepository = {
   /** The order stored under (userId, idempotencyKey) with the hash of the request that created it. */

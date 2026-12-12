@@ -2,11 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { FAKE_DATABASE_URL, FAKE_REDIS_URL, LOCAL_REDIS_URL, configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
+import { FAKE_DATABASE_URL, FAKE_REDIS_URL, INVALID_ENV_HEADER, LOCAL_REDIS_URL, configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { loadConfig } from './index.ts';
-import { INVALID_ENV_HEADER } from '@orders/core/process';
 
 const KEY = 'k'.repeat(32);
 const BASE = { DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL, PRIVATE_API_KEY: KEY };

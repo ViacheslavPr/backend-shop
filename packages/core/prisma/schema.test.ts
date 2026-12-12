@@ -1039,7 +1039,6 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
     expect(Object.keys(entry).toSorted()).toEqual([
       'ALLOWED_TRANSITIONS',
       'CACHE_PING_TIMEOUT_MS',
-      'CACHE_UNAVAILABLE_MESSAGE',
       'CATALOG_GENERATION_KEY',
       'CATALOG_TTL_SECONDS',
       'ConcurrentModificationError',

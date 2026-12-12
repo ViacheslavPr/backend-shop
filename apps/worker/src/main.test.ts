@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { productKey, productListKey } from '@orders/core';
-import { ANNA, hasExited, waitForRedisReady, waitUntil } from '@orders/core/testing';
-import { EXIT_FAILURE, EXIT_SUCCESS, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '@orders/core/process';
+import { ANNA, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE, hasExited, waitForRedisReady, waitUntil } from '@orders/core/testing';
+import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
 import type { ServiceProcess } from '@orders/core/testing';

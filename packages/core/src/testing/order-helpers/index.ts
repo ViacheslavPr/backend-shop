@@ -5,7 +5,6 @@ import { NotFoundError } from '../../index.ts';
 import { outboxRows, productRows, seedProducts } from '../domain-helpers/index.ts';
 import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderKeys, OrderRow, OutboxRow, ProductRow } from '../types.ts';
 import type { OrderItem } from '../../modules/orders/index.ts';
-import { FIXTURE_PASSWORD_HASH } from '../users/index.ts';
 
 /** The idempotency key a test creates its one order under. */
 export const IDEMPOTENCY_KEY = 'key-1';
@@ -13,14 +12,8 @@ export const IDEMPOTENCY_KEY = 'key-1';
 /** The created_at order fixtures default to: before TEST_NOW, so "older than now" holds. */
 export const ORDER_CREATED_AT_ISO = '2026-12-01T10:00:00.000Z';
 
-/** Inserts a user directly (no argon2 work; FIXTURE_PASSWORD_HASH) and returns its id. */
-export async function insertUser(email: string, name: string): Promise<number> {
-  const created = await testPrisma.user.create({
-    data: { email, name, passwordHash: FIXTURE_PASSWORD_HASH },
-    select: { id: true },
-  });
-  return created.id;
-}
+// insertUser lives with the user fixtures; order tests keep importing it from here.
+export { insertUser } from '../users/index.ts';
 
 /** Every orders row (without updated_at), ordered by id. */
 export async function orderRows(): Promise<OrderRow[]> {

@@ -1,4 +1,4 @@
-import { REFRESH_TOKEN_BYTES } from '../../modules/auth/repositories/refresh-token/index.ts';
+import { REFRESH_TOKEN_BYTES } from '../../modules/auth/index.ts';
 
 const BASE64_BITS_PER_CHAR = 6;
 const BITS_PER_BYTE = 8;

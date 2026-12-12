@@ -12,7 +12,6 @@ import { BASE_DEFAULT_PORT, FAKE_DATABASE_URL, baseErrorMessage, configErrorMess
 import type { TestEnv } from '../../../../testing/types.ts';
 import { INVALID_ENV_HEADER } from '../parse-env/index.ts';
 
-
 describe('baseEnvShape defaults', () => {
   it('applies defaults when only DATABASE_URL is set', () => {
     const env = parseBase({ DATABASE_URL: FAKE_DATABASE_URL });

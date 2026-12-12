@@ -41,7 +41,6 @@ const UNSTORABLE_EXPIRY_REJECTED = {
   pgMessage: 'time zone displacement out of range: "-5000-01-31 00:00:00"',
 } as const;
 
-/** 32 random bytes as base64url without padding = 43 characters of [A-Za-z0-9_-]. */
 /** PHC string of argon2id. */
 const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/;
 

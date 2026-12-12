@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
-import { TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
 import { expectProblem, expectUnauthorizedProblem, unreachableDatabaseUrl } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../../auth/access-token/index.ts';
 import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
+import { bearerAuthorization } from '../../../testing/auth/index.ts';
 
 // The app's Prisma client points at a closed port: any database query fails at once with a connection error.
 // A request that still answers 401 therefore never asked the database (F5: JWT first, then the user lookup).
@@ -22,15 +22,15 @@ interface Credential {
 
 const BAD_CREDENTIALS: readonly Credential[] = [
   { name: 'no Authorization header', authorization: async () => undefined },
-  { name: 'a malformed token', authorization: async () => `${TOKEN_TYPE_BEARER} not-a-jwt` },
+  { name: 'a malformed token', authorization: async () => bearerAuthorization('not-a-jwt') },
   {
     name: 'a token signed with another secret',
-    authorization: async () => `${TOKEN_TYPE_BEARER} ${await signAccessToken(OTHER_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW })}`,
+    authorization: async () => bearerAuthorization(await signAccessToken(OTHER_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW })),
   },
   {
     name: 'an expired token',
     authorization: async () =>
-      `${TOKEN_TYPE_BEARER} ${await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: new Date(TEST_NOW.getTime() - ACCESS_TOKEN_TTL_SECONDS * MS_PER_SECOND) })}`,
+      bearerAuthorization(await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: new Date(TEST_NOW.getTime() - ACCESS_TOKEN_TTL_SECONDS * MS_PER_SECOND) })),
   },
 ];
 
@@ -80,7 +80,7 @@ describe('a bad token is refused without a database query (Postgres unreachable)
   it('reaches the broken database with a well-signed token: GET /orders answers 503 SERVICE_UNAVAILABLE (the setup is real)', async () => {
     const token = await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW });
 
-    const response = await send('GET', '/orders', `${TOKEN_TYPE_BEARER} ${token}`);
+    const response = await send('GET', '/orders', bearerAuthorization(token));
 
     const problem = expectProblem(response, 503, 'SERVICE_UNAVAILABLE');
     expect(problem.detail).toBe('Database unavailable');

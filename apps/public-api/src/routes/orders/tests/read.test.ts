@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
 import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
 import { ANNA, BORIS, truncateAll } from '@orders/core/testing';
-import { registerUser } from '../../../testing/auth/index.ts';
+import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -29,7 +29,7 @@ function withoutVolatile(problem: ProblemDetails): Omit<ProblemDetails, 'request
 }
 
 async function get(url: string, token: string | null = user.accessToken): Promise<LightMyRequestResponse> {
-  return app.inject({ method: 'GET', url, headers: token === null ? {} : { authorization: `Bearer ${token}` } });
+  return app.inject({ method: 'GET', url, headers: token === null ? {} : { authorization: bearerAuthorization(token) } });
 }
 
 // Creates an order through the API; created_at keeps the database's microsecond timestamp.
@@ -39,7 +39,7 @@ async function postOrder(owner: AuthedUser): Promise<number> {
     method: 'POST',
     url: '/orders',
     headers: {
-      authorization: `Bearer ${owner.accessToken}`,
+      authorization: bearerAuthorization(owner.accessToken),
       'idempotency-key': `read-key-${keySeq}`,
       'content-type': 'application/json',
     },

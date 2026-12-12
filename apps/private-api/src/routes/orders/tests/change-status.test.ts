@@ -3,10 +3,11 @@ import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { API_KEY_HEADER, INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
-import { ANNA, BORIS, issuePaths, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
+import { insertOrder as insertOrderRow } from '../../../testing/insert-order/index.ts';
 
 const CREATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
@@ -38,25 +39,17 @@ const PRIOR_STEPS: Readonly<Record<OrderStatus, readonly Step[]>> = {
 let anna = 0;
 let boris = 0;
 let ticket = 0;
-let keySeq = 0;
 
 async function insertOrder(userId: number, status: OrderStatus): Promise<number> {
-  keySeq += 1;
-  const created = await prisma.order.create({
-    data: {
-      userId,
-      idempotencyKey: `change-status-${keySeq}`,
-      requestHash: `hash-${keySeq}`,
-      status,
-      createdAt: CREATED_AT,
-      items: { create: [{ productId: ticket, quantity: 2, unitPriceMinor: 1500 }] },
-      statusHistory: {
-        create: PRIOR_STEPS[status].map((step, index) => ({ ...step, changedAt: new Date(CREATED_AT.getTime() + index * MS_PER_SECOND) })),
-      },
-    },
-    select: { id: true },
+  return insertOrderRow(prisma, {
+    userId,
+    productId: ticket,
+    status,
+    createdAt: CREATED_AT,
+    quantity: 2,
+    unitPriceMinor: 1500,
+    history: PRIOR_STEPS[status].map((step, index) => ({ ...step, changedAt: new Date(CREATED_AT.getTime() + index * MS_PER_SECOND) })),
   });
-  return created.id;
 }
 
 async function changeStatus(id: string | number, payload: unknown): Promise<LightMyRequestResponse> {
@@ -97,9 +90,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await truncateAll();
   await testApp.flushRedis();
-  keySeq = 0;
-  anna = (await prisma.user.create({ data: { email: ANNA.email, name: ANNA.name, passwordHash: 'fixture' } })).id;
-  boris = (await prisma.user.create({ data: { email: BORIS.email, name: BORIS.name, passwordHash: 'fixture' } })).id;
+  anna = await insertUser(ANNA.email, ANNA.name);
+  boris = await insertUser(BORIS.email, BORIS.name);
   ticket = (await prisma.product.create({ data: { name: 'Ticket', priceMinor: 1500 } })).id;
 });
 

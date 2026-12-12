@@ -12,7 +12,6 @@ import { lockGateOf, waitForLockWaiters } from '../lock-gate/index.ts';
 import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 import type { NewUser } from '../../modules/auth/types.ts';
 
-
 /** Fixed timestamps for seeded rows, so "updated_at unchanged" / "updated_at moved" is observable. */
 export const SEEDED_AT = new Date('2026-01-15T10:00:00.000Z');
 

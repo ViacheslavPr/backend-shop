@@ -67,8 +67,12 @@ export { fixedUuid } from './fixed-uuid/index.ts';
 export { expectedSha256Hex } from './sha256-hex-oracle/index.ts';
 export { RAW_REFRESH_TOKEN } from './raw-refresh-token/index.ts';
 export { rejectionOf } from './rejection-of/index.ts';
-export { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from './users/index.ts';
+export { ANNA, BORIS, FIXTURE_PASSWORD_HASH, insertUser } from './users/index.ts';
 export { TEST_NOW } from './test-now/index.ts';
 export { pollFor, waitUntil } from './wait-until/index.ts';
 export { withTimeout } from './with-timeout/index.ts';
 export type { Deferred, TestEnv, Tracker, WaitUntilOptions } from './types.ts';
+// Messages the code logs or prints, for the apps' tests to assert on: test-only, so not on the production entries.
+export { CACHE_UNAVAILABLE_MESSAGE } from '../modules/catalog/cache/cache-unavailable/index.ts';
+export { INVALID_ENV_HEADER } from '../platform/process/env/parse-env/index.ts';
+export { FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '../platform/process/lifecycle/shutdown/index.ts';

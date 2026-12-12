@@ -50,6 +50,15 @@ beforeEach(async () => {
   worker.rawLines.length = 0;
 });
 
+describe('NOTIFICATION_MESSAGE', () => {
+  it('names each notification the worker logs (operators grep for these)', () => {
+    expect(NOTIFICATION_MESSAGE).toEqual({
+      orderCreated: 'notification: order created',
+      orderStatusChanged: 'notification: order status changed',
+    });
+  });
+});
+
 describe('handleEvent product.price_changed', () => {
   async function seedCache(): Promise<void> {
     await worker.redis.set(productKey(7), 'product-7');

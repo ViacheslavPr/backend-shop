@@ -8,15 +8,41 @@ import { describe, expect, it } from 'vitest';
 // name; (c) vitest configs take their numbers from the shared options instead of writing them inline.
 // F21 adds the same for text and the config objects of tests: (d) a string or regex const with the same name and value
 // in two files is a copy; (e) a known text concept (TEXT_CONCEPTS) is declared only in its owner, and its value under
-// no other name; (f) a test writes no config option (CONFIG_KEY_CONCEPTS) as the literal value of a known concept.
+// no other name; (f) test code gives the config options of CONFIG_KEYS a name, never a number literal, unless the
+// file and option are in ALLOWED_CONFIG_LITERALS; (g) test code writes no wire name of WIRE_LITERALS (the API key
+// header, the Bearer scheme) as a literal outside the files of ALLOWED_WIRE_LITERALS.
 
 /** Exceptions to rule (a); each entry must say why the copy is unavoidable. */
 const ALLOWED_DUPLICATES: readonly string[] = [];
 
-/** Exceptions to rule (d), by name, each with the reason the copy is unavoidable. */
+/** Exceptions to rule (d), by `NAME = literal`, each with the reason the copy is unavoidable. */
 const ALLOWED_TEXT_DUPLICATES: Readonly<Record<string, string>> = {
-  ACUTE_NFC: 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
-  ACUTE_NFD: 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
+  "ACUTE_NFC = '\u00E9'": 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
+  "ACUTE_NFD = 'e\u0301'": 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
+};
+
+/** Exceptions to rule (f), by `path: option`: a number the case itself is about, not a copy of a setting. */
+const ALLOWED_CONFIG_LITERALS: Readonly<Record<string, string>> = {
+  'apps/public-api/src/config/index.test.ts: shutdownTimeoutMs': 'the parsed value of the SHUTDOWN_TIMEOUT_MS string the case sets',
+  'apps/private-api/src/config/index.test.ts: shutdownTimeoutMs': 'the parsed value of the SHUTDOWN_TIMEOUT_MS string the case sets',
+  'apps/worker/src/config/index.test.ts: shutdownTimeoutMs': 'the parsed value of the env string the case sets',
+  'apps/worker/src/config/index.test.ts: pollIntervalMs': 'the parsed value of the env string the case sets',
+  'apps/worker/src/config/index.test.ts: batchSize': 'the parsed value of the env string the case sets',
+  'apps/worker/src/config/index.test.ts: maxAttempts': 'the parsed value of the env string the case sets',
+  'apps/worker/src/main.test.ts: pollIntervalMs': 'the POLL_INTERVAL_MS the spawned worker is started with',
+  'apps/worker/src/outbox/store/claim-batch/index.test.ts: batchSize': 'the batch size each claim case is about',
+  'apps/worker/src/outbox/store/claim-batch/index.test.ts: maxAttempts': 'the attempt limit each claim case is about',
+  'apps/worker/src/outbox/processing/process-batch/index.test.ts: batchSize': 'the batch size each case drains with',
+  'apps/worker/src/outbox/processing/process-batch/index.test.ts: maxAttempts': 'the attempt limit each case exhausts',
+};
+
+/** Exceptions to rule (g), by file: where the wire name itself is the subject. */
+const ALLOWED_WIRE_LITERALS: Readonly<Record<string, string>> = {
+  'packages/contracts/src/index.test.ts': 'the owner pin of API_KEY_HEADER and TOKEN_TYPE_BEARER',
+  'apps/public-api/src/auth/authenticate/index.test.ts': 'malformed Authorization values (empty token, two spaces, inner space) are the case inputs',
+  'apps/private-api/src/testing/api-key/index.ts': 'EXPECTED_API_KEY_CHALLENGE is the spec oracle of the challenge text',
+  'packages/core/src/platform/logger/create-logger/index.test.ts': 'a test title names the redacted header path',
+  'packages/core/src/platform/http/openapi/build-document/index.test.ts': "'Bearer challenge' is an OpenAPI description text",
 };
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
@@ -214,21 +240,25 @@ const TEXT_CONCEPTS: readonly TextDeclaration[] = [
   { name: 'TEST_PASSWORD', value: "'correct horse battery'", path: 'apps/public-api/src/testing/auth/index.ts' },
 ];
 
-/** Config options a test sets, and the concepts (CONCEPTS names) whose value it must import rather than write. */
-const CONFIG_KEY_CONCEPTS: Readonly<Record<string, readonly string[]>> = {
-  commandTimeout: ['REDIS_COMMAND_TIMEOUT_MS'],
-  connectTimeout: ['REDIS_CONNECT_TIMEOUT_MS', 'DATABASE_CONNECT_TIMEOUT_MS'],
-  batchSize: ['DEFAULT_BATCH_SIZE', 'CLEANUP_BATCH_SIZE'],
-  maxAttempts: ['DEFAULT_MAX_ATTEMPTS', 'TEST_MAX_ATTEMPTS'],
-  pollIntervalMs: ['DEFAULT_POLL_INTERVAL_MS', 'TEST_POLL_MS'],
-  timeout: ['TEST_TX_TIMEOUT_MS', 'TEST_RACE_MS', 'TEST_WAIT_MS', 'BATCH_TRANSACTION_TIMEOUT_MS'],
-  transactionMaxWaitMs: ['TEST_TX_TIMEOUT_MS', 'BATCH_TRANSACTION_TIMEOUT_MS'],
-  shutdownTimeoutMs: ['HTTP_SHUTDOWN_TIMEOUT_MS', 'DEFAULT_SHUTDOWN_TIMEOUT_MS'],
-};
-const INLINE_CONFIG_NUMBER = new RegExp(
-  String.raw`\b(${Object.keys(CONFIG_KEY_CONCEPTS).join('|')})\s*:\s*(${NUMERIC_EXPRESSION})\s*(?=[,}\n])`,
-  'g',
-);
+/** Config options a test sets: their values come from a named source (rule f). */
+const CONFIG_KEYS = [
+  'commandTimeout',
+  'connectTimeout',
+  'batchSize',
+  'maxAttempts',
+  'pollIntervalMs',
+  'timeout',
+  'transactionMaxWaitMs',
+  'shutdownTimeoutMs',
+] as const;
+/** `option: <number literal>` not followed by an operator: `5 * STEP_MS` names its unit and passes. */
+const INLINE_CONFIG_NUMBER = new RegExp(String.raw`\b(${CONFIG_KEYS.join('|')})\s*:\s*(${NUMERIC_EXPRESSION})\s*(?=[,}\n])`, 'g');
+
+/** Wire names a test takes from contracts, never writes (rule g). */
+const WIRE_LITERALS: readonly { readonly concept: string; readonly pattern: RegExp }[] = [
+  { concept: 'API_KEY_HEADER', pattern: /(['"`])x-api-key\1/g },
+  { concept: 'TOKEN_TYPE_BEARER', pattern: /['"`]Bearer /g },
+];
 
 function tsFilesUnder(dir: string): string[] {
   return readdirSync(`${REPO_ROOT}${dir}`, { withFileTypes: true }).flatMap((entry) => {
@@ -352,7 +382,7 @@ function textDeclarationsIn(files: readonly SourceFile[]): TextDeclaration[] {
     [...file.text.matchAll(TEXT_CONST)].map(([, name, literal]) => ({
       path: file.path,
       name: String(name),
-      value: String(literal).replace(/^"(.*)"$/, "'$1'"),
+      value: String(literal).replace(/^(["`])(.*)\1$/, "'$2'"),
     })),
   );
 }
@@ -361,8 +391,8 @@ function textDeclarationsIn(files: readonly SourceFile[]): TextDeclaration[] {
 function duplicateTextDeclarations(files: readonly SourceFile[]): Record<string, string[]> {
   const filesByDeclaration = new Map<string, Set<string>>();
   for (const { path, name, value } of textDeclarationsIn(files)) {
-    if (!(name in ALLOWED_TEXT_DUPLICATES)) {
-      const key = `${name} = ${value}`;
+    const key = `${name} = ${value}`;
+    if (!(key in ALLOWED_TEXT_DUPLICATES)) {
       filesByDeclaration.set(key, (filesByDeclaration.get(key) ?? new Set()).add(path));
     }
   }
@@ -389,17 +419,33 @@ function textRegistryViolations(files: readonly SourceFile[], concepts: readonly
   ];
 }
 
-/** Rule (f): `path: option: value (copies CONCEPT)` for a config number in test code equal to a concept of the option. */
-function inlineConfigCopies(files: readonly SourceFile[], concepts: readonly Concept[]): string[] {
+function isTestCode(file: SourceFile): boolean {
+  return TEST_CODE.test(file.path) && file.path !== GUARD_FILE;
+}
+
+/** Every `path: option` of test code that writes a CONFIG_KEYS option as a number literal, once per pair. */
+function configLiteralSites(files: readonly SourceFile[]): string[] {
+  const sites = files
+    .filter(isTestCode)
+    .flatMap((file) => [...file.text.matchAll(INLINE_CONFIG_NUMBER)].map(([, option = '']) => `${file.path}: ${option}`));
+  return [...new Set(sites)];
+}
+
+/** Rule (f): config literal sites the allow-list does not name, then allow-list entries no literal needs any more. */
+function inlineConfigLiterals(files: readonly SourceFile[], allowed: Readonly<Record<string, string>>): string[] {
+  const sites = configLiteralSites(files);
+  const stale = Object.keys(allowed).filter((site) => !sites.includes(site));
+  return [...sites.filter((site) => !(site in allowed)), ...stale.map((site) => `${site} (allowed, no literal left)`)];
+}
+
+/** Rule (g): `path: literal (use CONCEPT)` for each wire name written as a literal in test code outside `allowed`. */
+function wireLiterals(files: readonly SourceFile[], allowed: Readonly<Record<string, string>>): string[] {
   return files
-    .filter((file) => TEST_CODE.test(file.path) && file.path !== GUARD_FILE)
+    .filter((file) => isTestCode(file) && !(file.path in allowed))
     .flatMap((file) =>
-      [...file.text.matchAll(INLINE_CONFIG_NUMBER)].flatMap(([, option = '', expression = '']) => {
-        const value = evaluate(expression);
-        const names = CONFIG_KEY_CONCEPTS[option] ?? [];
-        const copied = concepts.find((concept) => names.includes(concept.name) && concept.value === value);
-        return copied === undefined ? [] : [`${file.path}: ${option}: ${String(value)} (copies ${copied.name})`];
-      }),
+      WIRE_LITERALS.flatMap(({ concept, pattern }) =>
+        [...file.text.matchAll(pattern)].map(([literal]) => `${file.path}: ${literal} (use ${concept})`),
+      ),
     );
 }
 
@@ -577,7 +623,7 @@ describe('one named source per number (vitest configs)', () => {
 });
 
 describe('one named source per text (scanner)', () => {
-  it('reads string and regex consts, either quote, `as const`, a missing semicolon and a trailing comment', () => {
+  it('reads string and regex consts, any quote (read as \'), `as const`, a missing semicolon and a trailing comment', () => {
     const text = [
       "export const A: string = 'a';",
       'const B = "b" as const;',
@@ -591,7 +637,7 @@ describe('one named source per text (scanner)', () => {
     expect(textDeclarationsIn([{ path: 'a.ts', text }])).toEqual([
       { path: 'a.ts', name: 'A', value: "'a'" },
       { path: 'a.ts', name: 'B', value: "'b'" },
-      { path: 'a.ts', name: 'C', value: '`c`' },
+      { path: 'a.ts', name: 'C', value: "'c'" },
       { path: 'a.ts', name: 'D', value: '/^d\\/e$/i' },
     ]);
   });
@@ -627,34 +673,59 @@ describe('one named source per text (scanner)', () => {
 });
 
 describe('one named source per number (config options in tests)', () => {
-  const concepts: readonly Concept[] = [
-    { name: 'DEFAULT_BATCH_SIZE', value: 50, path: 'config.ts' },
-    { name: 'REDIS_COMMAND_TIMEOUT_MS', value: 200, path: 'redis.ts' },
-  ];
+  it('reports every config option of test code written as a number literal, once per file and option', () => {
+    const text = 'run({ batchSize: 50, maxAttempts: 2 });\nrun({ batchSize: 3 });\nexpect(options).toMatchObject({\n  commandTimeout: 2_00,\n});';
 
-  it('reports a config option in test code written as the literal value of one of its concepts', () => {
-    const text = 'run({ batchSize: 50, maxAttempts: 2 });\nexpect(options).toMatchObject({\n  commandTimeout: 2_00,\n});';
-
-    expect(inlineConfigCopies([{ path: 'apps/w/src/a.test.ts', text }], concepts)).toEqual([
-      'apps/w/src/a.test.ts: batchSize: 50 (copies DEFAULT_BATCH_SIZE)',
-      'apps/w/src/a.test.ts: commandTimeout: 200 (copies REDIS_COMMAND_TIMEOUT_MS)',
+    expect(inlineConfigLiterals([{ path: 'apps/w/src/a.test.ts', text }], {})).toEqual([
+      'apps/w/src/a.test.ts: batchSize',
+      'apps/w/src/a.test.ts: maxAttempts',
+      'apps/w/src/a.test.ts: commandTimeout',
     ]);
   });
 
-  it('accepts imported values, other values, other options and production code', () => {
+  it('accepts names and expressions of names, other options, production code and allowed sites', () => {
     const files = [
-      { path: 'apps/w/src/a.test.ts', text: 'run({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: 2 });\nrun({ batchSize: 3, limit: 50 });' },
-      { path: 'apps/w/src/testing/helper/index.ts', text: 'const settings = { batchSize: 7 };' },
+      { path: 'apps/w/src/a.test.ts', text: 'run({ batchSize: DEFAULT_BATCH_SIZE, delay: 5 * STEP_MS, limit: 50 });\nrun({ maxAttempts: 2 });' },
       { path: 'apps/w/src/config/index.ts', text: 'const settings = { batchSize: 50 };' },
     ];
 
-    expect(inlineConfigCopies(files, concepts)).toEqual([]);
+    expect(inlineConfigLiterals(files, { 'apps/w/src/a.test.ts: maxAttempts': 'the case is about 2 attempts' })).toEqual([]);
   });
 
-  it('also reads test helpers under testing/', () => {
-    const file = { path: 'apps/w/src/testing/helper/index.ts', text: 'const settings = { batchSize: 50 };' };
+  it('reads test helpers under testing/ and reports an allowed site that no longer needs its entry', () => {
+    const file = { path: 'apps/w/src/testing/helper/index.ts', text: 'const settings = { pollIntervalMs: 20 };' };
 
-    expect(inlineConfigCopies([file], concepts)).toEqual(['apps/w/src/testing/helper/index.ts: batchSize: 50 (copies DEFAULT_BATCH_SIZE)']);
+    expect(inlineConfigLiterals([file], { 'apps/w/src/b.test.ts: batchSize': 'stale' })).toEqual([
+      'apps/w/src/testing/helper/index.ts: pollIntervalMs',
+      'apps/w/src/b.test.ts: batchSize (allowed, no literal left)',
+    ]);
+  });
+});
+
+describe('one named source per text (wire names in tests)', () => {
+  it('reports the API key header and the Bearer scheme written as literals in test code, not elsewhere', () => {
+    const files = [
+      { path: 'apps/w/src/a.test.ts', text: "inject({ headers: { 'x-api-key': KEY, authorization: `Bearer ${token}` } });" },
+      { path: 'apps/w/src/testing/h/index.ts', text: 'const header = "x-api-key";' },
+      { path: 'apps/w/src/auth/index.ts', text: "const HEADER = 'x-api-key';" },
+      { path: 'apps/w/src/b.test.ts', text: "inject({ headers: { [API_KEY_HEADER]: KEY, 'x-api-keys': 1 }, title: 'Bearer' });" },
+    ];
+
+    expect(wireLiterals(files, {})).toEqual([
+      "apps/w/src/a.test.ts: 'x-api-key' (use API_KEY_HEADER)",
+      'apps/w/src/a.test.ts: `Bearer  (use TOKEN_TYPE_BEARER)',
+      'apps/w/src/testing/h/index.ts: "x-api-key" (use API_KEY_HEADER)',
+    ]);
+  });
+
+  it('skips the files of the allow-list', () => {
+    const file = { path: 'apps/w/src/a.test.ts', text: "const bad = 'Bearer  token';" };
+
+    expect(wireLiterals([file], { 'apps/w/src/a.test.ts': 'malformed input is the case' })).toEqual([]);
+  });
+
+  it('names wire concepts that TEXT_CONCEPTS registers', () => {
+    expect(WIRE_LITERALS.filter(({ concept }) => !TEXT_CONCEPTS.some((text) => text.name === concept))).toEqual([]);
   });
 });
 
@@ -716,13 +787,17 @@ describe('one named source per number (repository)', () => {
     expect(textRegistryViolations(files, TEXT_CONCEPTS), 'a copy of a known text: import the owner').toEqual([]);
   });
 
-  it('writes no config option of a test as the literal value of a known concept', () => {
-    expect(inlineConfigCopies(files, CONCEPTS), 'import the named value instead of writing its number').toEqual([]);
+  it('writes no config option of a test as a number literal outside the allow-list, and keeps no stale entry', () => {
+    expect(inlineConfigLiterals(files, ALLOWED_CONFIG_LITERALS), 'import or name the value, or allow the site with a reason').toEqual([]);
   });
 
-  it('every config option names only registered concepts', () => {
-    const names = Object.values(CONFIG_KEY_CONCEPTS).flat();
+  it('writes no wire name as a literal in test code outside the allow-list', () => {
+    expect(wireLiterals(files, ALLOWED_WIRE_LITERALS), 'import the name from @orders/contracts').toEqual([]);
+  });
 
-    expect(names.filter((name) => !CONCEPTS.some((concept) => concept.name === name))).toEqual([]);
+  it('keeps no allowed text duplicate that is no longer declared twice', () => {
+    const declared = textDeclarationsIn(files).map(({ name, value }) => `${name} = ${value}`);
+
+    expect(Object.keys(ALLOWED_TEXT_DUPLICATES).filter((key) => declared.filter((entry) => entry === key).length < 2)).toEqual([]);
   });
 });

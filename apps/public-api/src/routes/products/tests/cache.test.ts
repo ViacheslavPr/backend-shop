@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { CACHE_UNAVAILABLE_MESSAGE, CATALOG_GENERATION_KEY, CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
+import { CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
 import { INT4_MAX, ProductDto } from '@orders/contracts';
-import { openTestRedis, truncateAll } from '@orders/core/testing';
+import { CACHE_UNAVAILABLE_MESSAGE, openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
@@ -50,13 +50,6 @@ beforeEach(async () => {
 afterAll(async () => {
   inspector.disconnect();
   await testApp.close();
-});
-
-describe('the cache key layout is the one the contract names', () => {
-  it('uses orders:v1:products keys', () => {
-    expect(LIST_KEY).toBe('orders:v1:products:list');
-    expect(CATALOG_GENERATION_KEY).toBe('orders:v1:products:generation');
-  });
 });
 
 describe('GET /products through the cache', () => {
@@ -121,7 +114,6 @@ describe('GET /products/:id through the cache', () => {
 
     const response = await app.inject({ method: 'GET', url: `/products/${first?.id}` });
 
-    expect(key).toBe(`orders:v1:products:${String(first?.id)}`);
     expect(response.statusCode).toBe(200);
     expect(bodyOf(response)).toEqual(first);
     expect(await storedJson(key)).toEqual(first);

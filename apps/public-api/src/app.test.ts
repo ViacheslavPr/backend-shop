@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { INT4_MAX, ReadinessResponse, TOKEN_TYPE_BEARER } from '@orders/contracts';
+import { INT4_MAX, ReadinessResponse } from '@orders/contracts';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
 import {
   JSON_CONTENT,
@@ -18,6 +18,7 @@ import { BEARER_CHALLENGE } from './auth/authenticate/index.ts';
 import { signAccessToken } from './auth/access-token/index.ts';
 import { TEST_JWT_SECRET, TEST_NOW, buildTestApp } from './testing/build-test-app/index.ts';
 import type { TestApp } from './testing/build-test-app/index.ts';
+import { bearerAuthorization } from './testing/auth/index.ts';
 
 interface RouteAnswer {
   readonly route: string;
@@ -241,7 +242,7 @@ const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
 async function headersFor(request: DatabaseRequest, requestId: string): Promise<Record<string, string>> {
   const token = await signAccessToken(TEST_JWT_SECRET, { userId: 1, now: TEST_NOW });
   const base = { 'x-request-id': requestId, 'idempotency-key': 'db-down-key' };
-  return request.needsToken === true ? { ...base, authorization: `${TOKEN_TYPE_BEARER} ${token}` } : base;
+  return request.needsToken === true ? { ...base, authorization: bearerAuthorization(token) } : base;
 }
 
 async function answerOf(target: TestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {

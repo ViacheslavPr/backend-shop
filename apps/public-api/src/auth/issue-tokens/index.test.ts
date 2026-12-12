@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { InvalidCredentialsError, REFRESH_TOKEN_TTL_MS } from '@orders/core';
 import { INT4_MAX, TOKEN_TYPE_BEARER, TokenResponse } from '@orders/contracts';
 import { Prisma } from '@orders/core';
-import { ANNA, rejectionOf, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { ANNA, insertUser, rejectionOf, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../access-token/index.ts';
 import { issueTokens } from './index.ts';
 import type { AppDeps } from '../../app.ts';
@@ -17,14 +17,6 @@ const deps: AppDeps = {
   now: () => TEST_NOW,
 };
 
-async function createUser(): Promise<number> {
-  const user = await testApp.prisma.user.create({
-    data: { email: ANNA.email, name: ANNA.name, passwordHash: 'not-a-real-hash' },
-    select: { id: true },
-  });
-  return user.id;
-}
-
 beforeEach(async () => {
   await truncateAll();
   await testApp.flushRedis();
@@ -36,7 +28,7 @@ afterAll(async () => {
 
 describe('issueTokens: success', () => {
   it('returns a full TokenResponse for an existing user and stores one refresh token', async () => {
-    const userId = await createUser();
+    const userId = await insertUser(ANNA.email, ANNA.name);
 
     const tokens = await issueTokens(deps, userId);
 
@@ -59,7 +51,7 @@ describe('issueTokens: success', () => {
   });
 
   it('uses deps.now for both token lifetimes', async () => {
-    const userId = await createUser();
+    const userId = await insertUser(ANNA.email, ANNA.name);
     const later = new Date('2027-03-01T00:00:00.000Z');
 
     const tokens = await issueTokens({ ...deps, now: () => later }, userId);
@@ -71,7 +63,7 @@ describe('issueTokens: success', () => {
 
 describe('issueTokens: user deleted before issuing (P2003)', () => {
   it('turns a missing user into InvalidCredentialsError and writes no refresh token', async () => {
-    const userId = await createUser();
+    const userId = await insertUser(ANNA.email, ANNA.name);
     await testApp.prisma.user.delete({ where: { id: userId } });
 
     const error = await rejectionOf(issueTokens(deps, userId));

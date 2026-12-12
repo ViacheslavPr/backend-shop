@@ -25,7 +25,6 @@ import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '../classify-error/inde
 import { VALIDATION_FAILED_DETAIL } from '../request-validation-error/index.ts';
 import { PROBLEM_JSON } from '../../../../testing/http/problem/index.ts';
 
-
 interface DomainCase {
   readonly error: DomainError;
   readonly status: number;

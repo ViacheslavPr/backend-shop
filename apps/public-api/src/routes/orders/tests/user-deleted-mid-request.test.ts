@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { OrderDto } from '@orders/contracts';
 import { ANNA, BORIS, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
-import { registerUser } from '../../../testing/auth/index.ts';
+import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
@@ -34,7 +34,7 @@ app.addHook('preHandler', async (request) => {
 
 async function postOrder(user: AuthedUser, key: string, deleteMidRequest: boolean): Promise<LightMyRequestResponse> {
   const headers: Record<string, string> = {
-    authorization: `Bearer ${user.accessToken}`,
+    authorization: bearerAuthorization(user.accessToken),
     'content-type': 'application/json',
     'idempotency-key': key,
   };

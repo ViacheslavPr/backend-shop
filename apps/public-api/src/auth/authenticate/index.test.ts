@@ -6,7 +6,7 @@ import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../access-token/index
 import { BEARER_CHALLENGE, authenticate } from './index.ts';
 import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 import { LEVEL_INFO, PROBLEM_JSON, UNAUTHORIZED_PROBLEM, UUID_V4 } from '@orders/core/testing';
-import { NEVER_EXISTED_USER_ID } from '../../testing/auth/index.ts';
+import { NEVER_EXISTED_USER_ID, bearerAuthorization } from '../../testing/auth/index.ts';
 
 const USER_ID = 42;
 
@@ -52,16 +52,16 @@ const REJECTED_CASES: readonly RejectedCase[] = [
   { name: 'Basic scheme', authorization: async () => `Basic ${await validToken()}` },
   { name: 'token with an inner space', authorization: async () => 'Bearer a b' },
   { name: 'token without a scheme', authorization: async () => validToken() },
-  { name: 'not a JWT', authorization: async () => 'Bearer not-a-jwt' },
+  { name: 'not a JWT', authorization: async () => bearerAuthorization('not-a-jwt') },
   {
     name: 'expired token',
     authorization: async () =>
-      `Bearer ${await signAccessToken(TEST_JWT_SECRET, { userId: USER_ID, now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS) })}`,
+      bearerAuthorization(await signAccessToken(TEST_JWT_SECRET, { userId: USER_ID, now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS) })),
   },
   {
     name: 'token signed with another secret',
     authorization: async () =>
-      `Bearer ${await signAccessToken(OTHER_SECRET, { userId: USER_ID, now: TEST_NOW })}`,
+      bearerAuthorization(await signAccessToken(OTHER_SECRET, { userId: USER_ID, now: TEST_NOW })),
   },
 ];
 
@@ -93,7 +93,7 @@ describe('authenticate: accepted credentials', () => {
       now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS - 1),
     });
 
-    const response = await getMe(`Bearer ${token}`);
+    const response = await getMe(bearerAuthorization(token));
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ userId: USER_ID });
@@ -103,7 +103,7 @@ describe('authenticate: accepted credentials', () => {
     const usersBefore = await testApp.prisma.user.count();
     const token = await validToken(NEVER_EXISTED_USER_ID);
 
-    const response = await getMe(`Bearer ${token}`);
+    const response = await getMe(bearerAuthorization(token));
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ userId: NEVER_EXISTED_USER_ID });
@@ -138,7 +138,7 @@ describe('authenticate: rejected credentials', () => {
 
   it.each([
     ['a non-ASCII token', 'Bearer ТОКЕН'],
-    ['a 10 KB token', `Bearer ${'a'.repeat(10_240)}`],
+    ['a 10 KB token', bearerAuthorization('a'.repeat(10_240))],
   ])('rejects %s with the same 401 body', async (_name, authorization) => {
     const response = await getMe(authorization);
 
@@ -152,7 +152,7 @@ describe('authenticate: rejected credentials', () => {
       now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS),
     });
 
-    const response = await getMe(`Bearer ${token}`);
+    const response = await getMe(bearerAuthorization(token));
 
     expect(response.statusCode).toBe(401);
     expect(response.json()).toMatchObject({ code: 'UNAUTHORIZED' });
@@ -164,7 +164,7 @@ describe('authenticate: logging', () => {
     const token = await signAccessToken(OTHER_SECRET, { userId: USER_ID, now: TEST_NOW });
     rawLines.length = 0;
 
-    const response = await getMe(`Bearer ${token}`);
+    const response = await getMe(bearerAuthorization(token));
 
     const requestId = ProblemDetails.parse(response.json()).requestId;
     expect(requestId).toMatch(UUID_V4);
@@ -182,7 +182,7 @@ describe('authenticate: logging', () => {
     const token = await validToken();
     rawLines.length = 0;
 
-    const response = await getMe(`Bearer ${token}`);
+    const response = await getMe(bearerAuthorization(token));
 
     expect(response.statusCode).toBe(200);
     expect(rawLines.length).toBeGreaterThan(0);

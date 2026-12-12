@@ -3,7 +3,7 @@ import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, OrderDto, ProblemDetails } from '@orders/contracts';
 import { ANNA, BODY_LIMIT_BYTES, BORIS, UNAUTHORIZED_PROBLEM, expectProblem, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { signAccessToken } from '../../../auth/access-token/index.ts';
-import { NEVER_EXISTED_USER_ID, registerUser } from '../../../testing/auth/index.ts';
+import { NEVER_EXISTED_USER_ID, bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
@@ -45,10 +45,6 @@ async function send(request: RawRequest): Promise<LightMyRequestResponse> {
   return app.inject({ method: request.method, url: request.url, headers, payload: request.payload });
 }
 
-function bearer(token: string): string {
-  return `Bearer ${token}`;
-}
-
 function nextKey(): string {
   keySeq += 1;
   return `auth-key-${keySeq}`;
@@ -62,7 +58,7 @@ async function placeOrder(owner: AuthedUser): Promise<number> {
   const response = await send({
     method: 'POST',
     url: '/orders',
-    authorization: bearer(owner.accessToken),
+    authorization: bearerAuthorization(owner.accessToken),
     contentType: 'application/json',
     idempotencyKey: nextKey(),
     payload: orderBody(),
@@ -150,7 +146,7 @@ describe('POST /orders: authentication runs before body parsing (F4)', () => {
     const response = await send({
       method: 'POST',
       url: '/orders',
-      authorization: 'Bearer not-a-jwt',
+      authorization: bearerAuthorization('not-a-jwt'),
       contentType,
       payload,
       idempotencyKey: nextKey(),
@@ -166,7 +162,7 @@ describe('POST /orders: authentication runs before body parsing (F4)', () => {
     const response = await send({
       method: 'POST',
       url: '/orders',
-      authorization: bearer(anna.accessToken),
+      authorization: bearerAuthorization(anna.accessToken),
       contentType,
       payload,
       idempotencyKey: nextKey(),
@@ -182,7 +178,7 @@ describe('POST /orders: authentication runs before body parsing (F4)', () => {
     const response = await send({
       method: 'POST',
       url: '/orders',
-      authorization: bearer(anna.accessToken),
+      authorization: bearerAuthorization(anna.accessToken),
       contentType,
       payload,
       idempotencyKey: nextKey(),
@@ -213,7 +209,7 @@ describe('HEAD on the read routes requires the token (F4)', () => {
 
     const responses: LightMyRequestResponse[] = [];
     for (const url of urls()) {
-      responses.push(await send({ method: 'HEAD', url, authorization: bearer(anna.accessToken) }));
+      responses.push(await send({ method: 'HEAD', url, authorization: bearerAuthorization(anna.accessToken) }));
     }
 
     for (const response of responses) expectHead401(response);
@@ -223,7 +219,7 @@ describe('HEAD on the read routes requires the token (F4)', () => {
   it('answers 200 to HEAD of every own read route with a valid token (counterpart)', async () => {
     const statuses: { readonly url: string; readonly status: number; readonly body: string }[] = [];
     for (const url of ['/orders', `/orders/${borisOrder}`, `/orders/${borisOrder}/history`]) {
-      const response = await send({ method: 'HEAD', url, authorization: bearer(boris.accessToken) });
+      const response = await send({ method: 'HEAD', url, authorization: bearerAuthorization(boris.accessToken) });
       statuses.push({ url, status: response.statusCode, body: response.body });
     }
 
@@ -247,7 +243,7 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
     await deleteUser(anna);
     const url = template.replace('{borisOrder}', String(borisOrder));
 
-    const response = await send({ method: 'GET', url, authorization: bearer(anna.accessToken) });
+    const response = await send({ method: 'GET', url, authorization: bearerAuthorization(anna.accessToken) });
 
     expectBearer401(response, url);
   });
@@ -259,7 +255,7 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
     const response = await send({
       method: 'POST',
       url: '/orders',
-      authorization: bearer(anna.accessToken),
+      authorization: bearerAuthorization(anna.accessToken),
       contentType: 'application/json',
       idempotencyKey: nextKey(),
       payload: orderBody(),
@@ -275,7 +271,7 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
     const response = await send({
       method: 'POST',
       url: '/orders',
-      authorization: bearer(anna.accessToken),
+      authorization: bearerAuthorization(anna.accessToken),
       contentType: 'application/json',
       payload: JSON.stringify({ items: [] }),
     });
@@ -286,8 +282,8 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
   it('answers 401 (not 400) to GET /orders?limit=0 and GET /orders/0 of a deleted user', async () => {
     await deleteUser(anna);
 
-    const list = await send({ method: 'GET', url: '/orders?limit=0', authorization: bearer(anna.accessToken) });
-    const byId = await send({ method: 'GET', url: '/orders/0', authorization: bearer(anna.accessToken) });
+    const list = await send({ method: 'GET', url: '/orders?limit=0', authorization: bearerAuthorization(anna.accessToken) });
+    const byId = await send({ method: 'GET', url: '/orders/0', authorization: bearerAuthorization(anna.accessToken) });
 
     expectBearer401(list, '/orders?limit=0');
     expectBearer401(byId, '/orders/0');
@@ -299,8 +295,8 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
 
     const pairs: { readonly deleted: unknown; readonly malformed: unknown; readonly deletedChallenge: unknown }[] = [];
     for (const url of readUrls()) {
-      const deleted = await send({ method: 'GET', url, authorization: bearer(anna.accessToken) });
-      const malformed = await send({ method: 'GET', url, authorization: 'Bearer not-a-jwt' });
+      const deleted = await send({ method: 'GET', url, authorization: bearerAuthorization(anna.accessToken) });
+      const malformed = await send({ method: 'GET', url, authorization: bearerAuthorization('not-a-jwt') });
       pairs.push({ deleted: strip(deleted), malformed: strip(malformed), deletedChallenge: deleted.headers['www-authenticate'] });
     }
 
@@ -315,10 +311,10 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
   });
 
   it('turns 200 into 401 for the same token once the user is deleted mid-session', async () => {
-    const whileAlive = await send({ method: 'GET', url: '/orders', authorization: bearer(anna.accessToken) });
+    const whileAlive = await send({ method: 'GET', url: '/orders', authorization: bearerAuthorization(anna.accessToken) });
     await deleteUser(anna);
 
-    const afterDelete = await send({ method: 'GET', url: '/orders', authorization: bearer(anna.accessToken) });
+    const afterDelete = await send({ method: 'GET', url: '/orders', authorization: bearerAuthorization(anna.accessToken) });
 
     expect(whileAlive.statusCode).toBe(200);
     expect(whileAlive.json()).toEqual({ items: [], nextCursor: null });
@@ -328,7 +324,7 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
   it('keeps serving other users: deleting anna leaves boris with 200 on his order', async () => {
     await deleteUser(anna);
 
-    const response = await send({ method: 'GET', url: `/orders/${borisOrder}`, authorization: bearer(boris.accessToken) });
+    const response = await send({ method: 'GET', url: `/orders/${borisOrder}`, authorization: bearerAuthorization(boris.accessToken) });
 
     expect(response.statusCode).toBe(200);
     expect(OrderDto.parse(response.json())).toMatchObject({ id: borisOrder, userId: boris.id });
@@ -340,7 +336,7 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
   ])('answers 401 to GET /orders for a well-signed token of $name', async ({ userId }) => {
     const token = await signAccessToken(TEST_JWT_SECRET, { userId, now: TEST_NOW });
 
-    const response = await send({ method: 'GET', url: '/orders', authorization: bearer(token) });
+    const response = await send({ method: 'GET', url: '/orders', authorization: bearerAuthorization(token) });
 
     expectBearer401(response, '/orders');
   });

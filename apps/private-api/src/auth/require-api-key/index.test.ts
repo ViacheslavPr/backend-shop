@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { API_KEY_HEADER, ProblemDetails } from '@orders/contracts';
+import { API_KEY_HEADER, ProblemDetails, TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { createHttpApp } from '@orders/core/http';
 import { LEVEL_INFO, createLogSink, expectProblem, expectUnauthorizedProblem } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
@@ -66,7 +66,7 @@ describe('requireApiKey rejects with the exact 401', () => {
     ['a longer key', { [API_KEY_HEADER]: `${KEY}x` }],
     ['the key in upper case when it has lower-case letters', { [API_KEY_HEADER]: KEY.toUpperCase() }],
     ['the header repeated (node joins it into "key, key")', { [API_KEY_HEADER]: [KEY, KEY] }],
-    ['the key in the Authorization header instead', { authorization: `Bearer ${KEY}` }],
+    ['the key in the Authorization header instead', { authorization: `${TOKEN_TYPE_BEARER} ${KEY}` }],
   ])('%s', async (_name, headers) => {
     const response = await app.inject({ method: 'GET', url: '/guarded', headers: { ...headers, 'x-request-id': 'req-401' } });
 

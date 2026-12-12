@@ -4,7 +4,7 @@ import { NON_ERROR_NAME, toLoggableError } from './index.ts';
 describe('toLoggableError', () => {
   it('names a thrown non-Error "NonError" (the literal is pinned here once; the worker imports it)', () => {
     expect(NON_ERROR_NAME).toBe('NonError');
-    expect(toLoggableError('boom')).toEqual({ name: 'NonError', message: 'boom' });
+    expect(toLoggableError('boom')).toEqual({ name: NON_ERROR_NAME, message: 'boom' });
   });
 
   it('keeps name, message and a string code of an Error, and nothing else', () => {
