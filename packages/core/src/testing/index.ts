@@ -1,0 +1,82 @@
+/**
+ * `@orders/core/testing` — test-only infrastructure. Importing it loads packages/core/.env and points
+ * DATABASE_URL at orders_test; tests use TEST_REDIS_URL (DB 15) only.
+ */
+export {
+  prepareTestDatabase,
+  testDatabaseUrl,
+  testPrisma,
+  toDbErrorInfo,
+  truncateAll,
+  unreachableDatabaseUrl,
+} from './db/index.ts';
+export type { DbErrorInfo } from './db/index.ts';
+export { FAKE_DATABASE_URL, FAKE_REDIS_URL, LOCAL_REDIS_URL, configErrorMessage, readEnvExample } from './env/index.ts';
+export {
+  flushTestRedis,
+  prepareTestRedis,
+  testRedisUrl,
+  unreachableRedisUrl,
+  openTestRedis,
+  waitForRedisReady,
+} from './redis/index.ts';
+export {
+  BODY_LIMIT_BYTES,
+  JSON_CONTENT,
+  PROBLEM_JSON,
+  ProblemIssues,
+  UNAUTHORIZED_PROBLEM,
+  LEVEL_ERROR,
+  LEVEL_INFO,
+  LEVEL_WARN,
+  UUID_V4,
+  bodyOf,
+  canBind,
+  collectRoutes,
+  databaseAnswerOf,
+  expectedDatabaseUnavailable,
+  routeKey,
+  createLogSink,
+  expectProblem,
+  expectUnauthorizedProblem,
+  freePort,
+  hasExited,
+  issuePaths,
+  issuePathsOf,
+  isLogLine,
+  killIfRunning,
+  parseLogLines,
+  stableLogLine,
+  startServiceProcess,
+  waitForHealth,
+} from './http/index.ts';
+export type { DatabaseAnswer, DatabaseRouteRequest, LogLine, RegisteredRoute, ServiceProcess } from './http/index.ts';
+export {
+  TEST_CLI_TIMEOUT_MS,
+  TEST_POLL_MS,
+  TEST_PROCESS_WAIT_MS,
+  TEST_RACE_MS,
+  TEST_TX_TIMEOUT_MS,
+  TEST_WAIT_MS,
+} from './timeouts/index.ts';
+// Only tests convert hours and days to seconds; production code needs just the units in @orders/core.
+export { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../shared/time/index.ts';
+export { createTracker } from './tracker/index.ts';
+export { deferred } from './deferred/index.ts';
+export { fixedUuid } from './fixed-uuid/index.ts';
+export { expectedSha256Hex } from './sha256-hex-oracle/index.ts';
+export { RAW_REFRESH_TOKEN } from './raw-refresh-token/index.ts';
+export { rejectionOf } from './rejection-of/index.ts';
+export { ANNA, BORIS, FIXTURE_PASSWORD_HASH, insertUser } from './users/index.ts';
+export { TEST_NOW } from './test-now/index.ts';
+export { pollFor, waitUntil } from './wait-until/index.ts';
+export { withTimeout } from './with-timeout/index.ts';
+export type { Deferred, FixtureHistoryStep, FixtureOrder, TestEnv, Tracker, WaitUntilOptions } from './types.ts';
+// Messages the code logs or prints, for the apps' tests to assert on: test-only, so not on the production entries.
+export { CACHE_UNAVAILABLE_MESSAGE } from '../modules/catalog/index.ts';
+export { JSON_CONTENT_TYPE } from '../platform/http/openapi/build-document/index.ts';
+export { PROBLEM_CONTENT_TYPE } from '../platform/http/errors/problem/index.ts';
+export { DATABASE_UNAVAILABLE_DETAIL, SERVICE_UNAVAILABLE_CODE } from '../platform/http/errors/classify-error/index.ts';
+export { INVALID_ENV_HEADER } from '../platform/process/env/parse-env/index.ts';
+export { FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '../platform/process/lifecycle/shutdown/index.ts';
+export { insertOrder } from './order-helpers/index.ts';

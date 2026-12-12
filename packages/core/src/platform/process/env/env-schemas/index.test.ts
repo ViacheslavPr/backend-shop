@@ -1,0 +1,284 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import {
+  HTTP_SHUTDOWN_TIMEOUT_MS,
+  baseEnvShape,
+  boundedIntegerSchema,
+  minBytesSecretSchema,
+  parseEnv,
+  processEnvShape,
+} from '../../../../http.ts';
+import { BASE_DEFAULT_PORT, FAKE_DATABASE_URL, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
+import type { TestEnv } from '../../../../testing/types.ts';
+import { INVALID_ENV_HEADER } from '../parse-env/index.ts';
+
+describe('baseEnvShape defaults', () => {
+  it('applies defaults when only DATABASE_URL is set', () => {
+    const env = parseBase({ DATABASE_URL: FAKE_DATABASE_URL });
+
+    expect(env).toEqual({
+      PORT: BASE_DEFAULT_PORT,
+      HOST: '0.0.0.0',
+      DATABASE_URL: FAKE_DATABASE_URL,
+      LOG_LEVEL: undefined,
+      SHUTDOWN_TIMEOUT_MS: HTTP_SHUTDOWN_TIMEOUT_MS,
+    });
+  });
+
+  it('uses the default port given by the service', () => {
+    const schema = z.object(baseEnvShape(4010));
+
+    expect(parseEnv(schema, { DATABASE_URL: FAKE_DATABASE_URL }).PORT).toBe(4010);
+  });
+
+  it('reads every variable when all are set', () => {
+    const env = parseBase({
+      PORT: '8080',
+      HOST: '127.0.0.1',
+      DATABASE_URL: FAKE_DATABASE_URL,
+      LOG_LEVEL: 'debug',
+      SHUTDOWN_TIMEOUT_MS: '5000',
+    });
+
+    expect(env).toEqual({
+      PORT: 8080,
+      HOST: '127.0.0.1',
+      DATABASE_URL: FAKE_DATABASE_URL,
+      LOG_LEVEL: 'debug',
+      SHUTDOWN_TIMEOUT_MS: 5000,
+    });
+  });
+
+  it('treats an empty LOG_LEVEL as unset', () => {
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: '' }).LOG_LEVEL).toBeUndefined();
+  });
+
+  it('ignores variables outside the shape', () => {
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, UNRELATED: 'x' })).not.toHaveProperty('UNRELATED');
+  });
+});
+
+describe('PORT boundaries', () => {
+  it.each(['1', '65535', '3000'])('accepts %j', (port) => {
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, PORT: port }).PORT).toBe(Number(port));
+  });
+
+  it.each(['0', '65536', '-1', 'abc', '3000.5', '', ' 3000', '3000 ', '0x10', '1e3', '+80'])(
+    'rejects %j naming PORT only',
+    (port) => {
+      const message = baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, PORT: port });
+
+      expect(message).toContain('PORT');
+      expect(message).not.toContain('DATABASE_URL');
+    },
+  );
+});
+
+describe('HOST', () => {
+  it('rejects an empty HOST naming HOST only', () => {
+    const message = baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, HOST: '' });
+
+    expect(message).toContain('HOST');
+    expect(message).not.toContain('PORT');
+  });
+});
+
+describe('SHUTDOWN_TIMEOUT_MS', () => {
+  it.each(['1', '600000', '10000'])('accepts %j', (value) => {
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: value }).SHUTDOWN_TIMEOUT_MS).toBe(Number(value));
+  });
+
+  it.each(['0', '600001', '-1', 'abc', '1.5', '', ' 100', '0x10', '1e3'])(
+    'rejects %j naming SHUTDOWN_TIMEOUT_MS only',
+    (value) => {
+      const message = baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: value });
+
+      expect(message).toContain('SHUTDOWN_TIMEOUT_MS');
+      expect(message).not.toContain('PORT');
+    },
+  );
+});
+
+describe('DATABASE_URL', () => {
+  it.each([undefined, ''])('rejects %j naming DATABASE_URL only', (value) => {
+    const message = baseErrorMessage({ DATABASE_URL: value });
+
+    expect(message).toContain('DATABASE_URL');
+    expect(message).not.toContain('PORT');
+  });
+});
+
+describe('LOG_LEVEL', () => {
+  it.each(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])('accepts %s', (level) => {
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: level }).LOG_LEVEL).toBe(level);
+  });
+
+  it.each(['verbose', 'INFO', ' info'])('rejects %j naming LOG_LEVEL', (level) => {
+    expect(baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: level })).toContain('LOG_LEVEL');
+  });
+});
+
+describe('boundedIntegerSchema', () => {
+  const schema = boundedIntegerSchema(5, 10);
+
+  it.each([
+    ['5', 5],
+    ['7', 7],
+    ['10', 10],
+  ])('accepts %s (min, middle, max) as the number %d', (raw, expected) => {
+    expect(schema.parse(raw)).toBe(expected);
+  });
+
+  it.each([['4'], ['11'], ['-5'], ['5.5'], [' 5'], ['5 '], ['+5'], ['0x7'], ['1e1'], [''], ['abc'], ['٧']])(
+    'rejects %j',
+    (raw) => {
+      expect(schema.safeParse(raw).success).toBe(false);
+    },
+  );
+
+  it('rejects a non-string input', () => {
+    expect(schema.safeParse(7).success).toBe(false);
+  });
+});
+
+describe('minBytesSecretSchema', () => {
+  const MIN_BYTES = 8;
+  const Schema = z.object({ SESSION_KEY: minBytesSecretSchema(MIN_BYTES) });
+
+  function secretMessage(value: string | undefined): string {
+    return configErrorMessage(() => parseEnv(Schema, { SESSION_KEY: value }));
+  }
+
+  it('accepts exactly the minimum bytes and returns the value as provided', () => {
+    const value = 'k'.repeat(MIN_BYTES);
+
+    expect(parseEnv(Schema, { SESSION_KEY: value })).toEqual({ SESSION_KEY: value });
+  });
+
+  it('rejects one byte below the minimum, naming the variable with the pinned message', () => {
+    const message = secretMessage('k'.repeat(MIN_BYTES - 1));
+
+    expect(message).toEqual([INVALID_ENV_HEADER, '  SESSION_KEY: must be at least 8 bytes'].join('\n'));
+  });
+
+  it('never puts the rejected value into the message', () => {
+    const value = 'shortVl';
+
+    expect(secretMessage(value)).not.toContain(value);
+  });
+
+  it.each([undefined, ''])('rejects %j naming the variable', (value) => {
+    expect(secretMessage(value)).toContain('SESSION_KEY');
+  });
+
+  it('counts the trimmed value: padding whitespace is not entropy', () => {
+    expect(secretMessage(`${'k'.repeat(MIN_BYTES - 1)} `)).toContain('SESSION_KEY');
+    expect(secretMessage(' '.repeat(MIN_BYTES))).toContain('SESSION_KEY');
+  });
+
+  it('keeps the padding of an accepted value (only the check trims)', () => {
+    const value = ` ${'k'.repeat(MIN_BYTES)} `;
+
+    expect(parseEnv(Schema, { SESSION_KEY: value }).SESSION_KEY).toBe(value);
+  });
+
+  it('counts bytes, not characters: 3 Cyrillic characters (6 bytes) fail, 4 (8 bytes) pass', () => {
+    const six = 'ж'.repeat(3);
+    const eight = 'ж'.repeat(4);
+
+    expect(Buffer.byteLength(six, 'utf8')).toBe(6);
+    expect(secretMessage(six)).toContain('SESSION_KEY');
+    expect(secretMessage(six)).not.toContain(six);
+    expect(Buffer.byteLength(eight, 'utf8')).toBe(8);
+    expect(parseEnv(Schema, { SESSION_KEY: eight }).SESSION_KEY).toBe(eight);
+  });
+
+  it('uses the given minimum in the message for any threshold', () => {
+    const schema = z.object({ OTHER_NAME: minBytesSecretSchema(32) });
+
+    const message = configErrorMessage(() => parseEnv(schema, { OTHER_NAME: 'x' }));
+
+    expect(message).toEqual([INVALID_ENV_HEADER, '  OTHER_NAME: must be at least 32 bytes'].join('\n'));
+  });
+});
+
+describe('processEnvShape', () => {
+  // Deliberately not the HTTP default: proves the parameter, not a constant, sets the default.
+  const SERVICE_DEFAULT_MS = 2 * HTTP_SHUTDOWN_TIMEOUT_MS;
+  const ProcessSchema = z.object(processEnvShape(SERVICE_DEFAULT_MS));
+
+  function parseProcess(env: TestEnv): z.output<typeof ProcessSchema> {
+    return parseEnv(ProcessSchema, env);
+  }
+
+  it('applies the given SHUTDOWN_TIMEOUT_MS default when only DATABASE_URL is set, without PORT and HOST', () => {
+    const env = parseProcess({ DATABASE_URL: FAKE_DATABASE_URL });
+
+    expect(env).toEqual({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS });
+    expect(Object.keys(env)).not.toContain('PORT');
+    expect(Object.keys(env)).not.toContain('HOST');
+  });
+
+  it.each([0, 600_001])('a default outside 1..600000 (%i) is refused like an env value, not used silently', (badDefault) => {
+    const Schema = z.object(processEnvShape(badDefault));
+
+    expect(() => parseEnv(Schema, { DATABASE_URL: FAKE_DATABASE_URL })).toThrow(/SHUTDOWN_TIMEOUT_MS/);
+  });
+
+  it.each([1, 10_000, 35_000, 600_000])('uses %d as the default when the service passes it', (defaultMs) => {
+    const schema = z.object(processEnvShape(defaultMs));
+
+    expect(parseEnv(schema, { DATABASE_URL: FAKE_DATABASE_URL }).SHUTDOWN_TIMEOUT_MS).toBe(defaultMs);
+  });
+
+  it('lets an explicit SHUTDOWN_TIMEOUT_MS win over the given default', () => {
+    expect(parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: '10000' }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
+  });
+
+  it('declares exactly the three process variables', () => {
+    expect(Object.keys(processEnvShape(SERVICE_DEFAULT_MS)).sort()).toEqual(['DATABASE_URL', 'LOG_LEVEL', 'SHUTDOWN_TIMEOUT_MS']);
+  });
+
+  it('does not validate variables it does not declare (PORT: abc is ignored)', () => {
+    const env = parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, PORT: 'abc', HOST: '' });
+
+    expect(env).toEqual({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: undefined, SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS });
+  });
+
+  it('reads every declared variable when all are set', () => {
+    const env = parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: '5000' });
+
+    expect(env).toEqual({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: 5000 });
+  });
+
+  it.each([['1'], ['600000']])('accepts SHUTDOWN_TIMEOUT_MS %j whatever the default', (value) => {
+    expect(parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: value }).SHUTDOWN_TIMEOUT_MS).toBe(Number(value));
+  });
+
+  it.each([['0'], ['600001'], [''], ['1e3'], [' 5']])('rejects SHUTDOWN_TIMEOUT_MS %j naming it only, whatever the default', (value) => {
+    const message = configErrorMessage(() => parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, SHUTDOWN_TIMEOUT_MS: value }));
+
+    expect(message).toContain(`${INVALID_ENV_HEADER}\n  SHUTDOWN_TIMEOUT_MS: `);
+    expect(message.split('\n')).toHaveLength(2);
+  });
+
+  it('rejects a missing DATABASE_URL and an empty one', () => {
+    expect(configErrorMessage(() => parseProcess({}))).toContain('DATABASE_URL: Invalid input: expected string, received undefined');
+    expect(configErrorMessage(() => parseProcess({ DATABASE_URL: '' }))).toContain('DATABASE_URL');
+  });
+
+  it('rejects an unknown LOG_LEVEL and treats empty as unset', () => {
+    expect(configErrorMessage(() => parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: 'loud' }))).toContain('LOG_LEVEL');
+    expect(parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: '' }).LOG_LEVEL).toBeUndefined();
+  });
+
+  it('baseEnvShape is processEnvShape plus PORT and HOST, keeping the 10 000 ms HTTP default', () => {
+    const base = baseEnvShape(BASE_DEFAULT_PORT);
+    const process = processEnvShape(SERVICE_DEFAULT_MS);
+
+    expect(Object.keys(base).sort()).toEqual(['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'SHUTDOWN_TIMEOUT_MS']);
+    expect(parseEnv(z.object(base), { DATABASE_URL: FAKE_DATABASE_URL }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
+    expect(process).not.toHaveProperty('PORT');
+    expect(process).not.toHaveProperty('HOST');
+  });
+});

@@ -1,9 +1,9 @@
-import { createRedisClient } from '@orders/cache';
-import { createPrismaClient } from '@orders/database';
-import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, listenOrExit, loadConfigOrExit } from '@orders/http-kit';
-import { createLogger } from '@orders/logger';
+import { createRedisClient } from '@orders/core';
+import { createPrismaClient } from '@orders/core';
+import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, listenOrExit, loadConfigOrExit } from '@orders/core/http';
+import { createLogger } from '@orders/core';
 import { buildApp } from './app.ts';
-import { loadConfig } from './config.ts';
+import { loadConfig } from './config/index.ts';
 import type { AppConfig } from './types.ts';
 
 const SERVICE_NAME = 'private-api';

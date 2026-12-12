@@ -1,0 +1,20 @@
+import type { Prisma, PrismaClient } from '../../../generated/prisma/client.ts';
+
+/** Effects injected into every scenario; business-logic never creates its own connection. */
+export interface Deps {
+  readonly prisma: PrismaClient;
+}
+
+export type Tx = Prisma.TransactionClient;
+
+/** A parameterised SQL fragment (Prisma.sql); lets module types name one without importing Prisma. */
+export type SqlFragment = Prisma.Sql;
+
+/** Options of createPrismaClient. */
+export interface CreatePrismaClientOptions {
+  /** How long `$transaction` may wait for a connection, in ms (Prisma default: 2000). */
+  readonly transactionMaxWaitMs?: number;
+}
+
+/** A PrismaClientKnownRequestError recognised by its name and code, without loading the Prisma runtime. */
+export type PrismaKnownErrorLike = Error & { readonly code: string };

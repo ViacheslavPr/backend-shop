@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { baseEnvShape, parseEnv } from '../../../../http.ts';
+import { BASE_DEFAULT_PORT, FAKE_DATABASE_URL, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
+
+describe('parseEnv error format', () => {
+  it('reports every invalid variable in one pinned message', () => {
+    const message = baseErrorMessage({ PORT: '0', LOG_LEVEL: 'loud' });
+
+    expect(message).toEqual(
+      [
+        'Invalid environment variables:',
+        '  PORT: Too small: expected number to be >=1',
+        '  DATABASE_URL: Invalid input: expected string, received undefined',
+        '  LOG_LEVEL: Invalid input',
+      ].join('\n'),
+    );
+  });
+
+  it('never leaks the DATABASE_URL value into the message', () => {
+    const message = baseErrorMessage({ DATABASE_URL: 'postgresql://u:SECRETPW@h/db', PORT: '0' });
+
+    expect(message).toContain('PORT');
+    expect(message).not.toContain('SECRETPW');
+  });
+
+  it('throws an error named ConfigError', () => {
+    let name = '';
+    try {
+      parseBase({});
+    } catch (error: unknown) {
+      name = error instanceof Error ? error.name : '';
+    }
+
+    expect(name).toBe('ConfigError');
+  });
+
+  it('works for any schema: extra keys are reported with their own names', () => {
+    const schema = z.object({ ...baseEnvShape(BASE_DEFAULT_PORT), CACHE_URL: z.string().min(1) });
+
+    const message = configErrorMessage(() => parseEnv(schema, { DATABASE_URL: FAKE_DATABASE_URL }));
+
+    expect(message).toEqual(
+      ['Invalid environment variables:', '  CACHE_URL: Invalid input: expected string, received undefined'].join('\n'),
+    );
+  });
+});

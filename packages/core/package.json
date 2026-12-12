@@ -1,0 +1,51 @@
+{
+  "name": "@orders/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./http": "./src/http.ts",
+    "./process": "./src/process.ts",
+    "./testing": "./src/testing/index.ts",
+    "./testing/prepare": "./src/testing/prepare.ts",
+    "./testing/global-setup": "./src/testing/global-setup.ts"
+  },
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:reset": "prisma migrate reset --force",
+    "db:reset:test": "set -a && . ./.env && set +a && DATABASE_URL=\"${TEST_DATABASE_URL:?TEST_DATABASE_URL is not set}\" prisma migrate reset --force",
+    "db:seed": "tsx prisma/seed.ts",
+    "test": "vitest run",
+    "tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/swagger": "9.10.0",
+    "@fastify/swagger-ui": "6.1.5",
+    "@node-rs/argon2": "2.2.2",
+    "@orders/contracts": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "fastify": "5.12.9",
+    "ioredis": "6.1.1",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "prisma": "7.10.1",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "vitest": "5.1.2"
+  },
+  "devDependencies": {
+    "@hyperjump/json-schema": "1.18.1",
+    "@readme/openapi-parser": "12.0.0",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

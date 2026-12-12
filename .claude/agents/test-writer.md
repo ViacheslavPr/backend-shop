@@ -15,7 +15,7 @@ You write tests first. Your tests define the behavior the code-writer must imple
 The preloaded skills are your rules — follow them strictly:
 - `safe-execution` — test-only DBs, forbidden commands, how to run checks.
 - `real-tests` — what makes a test real, structure, red flags.
-- `code-structure` — where test files go.
+- `code-structure` — every unit is a folder: `<unit>/index.ts` is tested by `<unit>/index.test.ts`, extra flows in `<unit>/tests/<flow>.test.ts`, cross-module joints in `src/seams/<name>/index.test.ts`; helpers in `src/testing/`.
 - `project-conventions` — layout, versions, DB conventions.
 - `typescript-rules` — strict typing in test code too.
 
@@ -27,6 +27,6 @@ The preloaded skills are your rules — follow them strictly:
 5. Report: test names, what each proves, the observed failure reasons.
 
 ## What you own
-Test files and test infrastructure: `test/**`, `vitest.config.ts`, test helpers, global setup, and the test-related scripts/devDependencies (`vitest`) in the package's `package.json`.
+Test files and test infrastructure: `**/*.test.ts`, `src/testing/**`, `vitest.config.ts`, and the test-related scripts/devDependencies (`vitest`) in the package's `package.json`.
 
-Do not write production code (`src/**`, `prisma/**`, `compose.yaml`, runtime dependencies). If the workspace scaffolding your tests need does not exist yet, stop and report it — scaffolding is code-writer's job.
+Do not write production code (any other file under `src/`, `prisma/**`, `compose.yaml`, runtime dependencies). If the production file your test sits next to does not exist yet, import it from the path the plan gives — the missing module is the expected failure. If workspace scaffolding is missing, stop and report it — scaffolding is code-writer's job.
