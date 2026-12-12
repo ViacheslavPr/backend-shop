@@ -10,7 +10,7 @@ const EVENT_VERSION = 1;
  * occurred_at is the DB default clock_timestamp() (insert time, not tx start, µs precision), so events written after
  * a row lock order correctly by (occurred_at, id).
  */
-export async function appendOutboxEvent<T extends EventType>(tx: Tx, type: T, payload: EventPayload<T>): Promise<void> {
+async function appendOutboxEvent<T extends EventType>(tx: Tx, type: T, payload: EventPayload<T>): Promise<void> {
   const validPayload = eventPayloadSchemas[type].parse(payload);
   await tx.outboxEvent.create({ data: { type, version: EVENT_VERSION, payload: validPayload } });
 }

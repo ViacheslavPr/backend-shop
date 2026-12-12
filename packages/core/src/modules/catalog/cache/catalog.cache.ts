@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { ProductDto } from '@orders/contracts';
-import { productKey, productListKey } from './catalog-keys.ts';
+import { productKey, productListKey } from './catalog-keys.cache.ts';
 import type { Redis } from 'ioredis';
-import { invalidate, invalidateOrThrow } from '../../../platform/cache/invalidate.ts';
-import { readThrough } from '../../../platform/cache/read-through.ts';
+import { invalidate, invalidateOrThrow } from './invalidate.cache.ts';
+import { readThrough } from './read-through.cache.ts';
 import type { CacheDeps } from '../../../platform/cache/types.ts';
 
 export const CATALOG_TTL_SECONDS = 60;

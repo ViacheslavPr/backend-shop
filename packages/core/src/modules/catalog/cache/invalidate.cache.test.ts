@@ -10,10 +10,10 @@ import {
   invalidateProductOrThrow,
   productKey,
   productListKey,
-} from '../../index.ts';
-import { invalidateOrThrow } from './invalidate.ts';
-import { flushTestRedis, testRedisUrl } from '../../testing/redis/index.ts';
-import { SANITIZED_ERROR, plainClient, recordingLog, rejectionOf, waitReady } from '../../testing/redis/redis.ts';
+} from '../../../index.ts';
+import { invalidateOrThrow } from './invalidate.cache.ts';
+import { flushTestRedis, testRedisUrl } from '../../../testing/redis/index.ts';
+import { SANITIZED_ERROR, plainClient, recordingLog, rejectionOf, waitReady } from '../../../testing/redis/redis.ts';
 
 const opened: Redis[] = [];
 function track(redis: Redis): Redis {

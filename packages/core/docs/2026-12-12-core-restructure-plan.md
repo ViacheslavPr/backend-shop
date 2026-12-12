@@ -73,6 +73,7 @@ apps/<app>/src/  server.ts|main.ts  app.ts  config.ts  types.ts  auth/  routes/ 
 - `Product` → `entities/product.entity.ts`; инпуты → `modules/catalog/types.ts`.
 - `platform/cache/{invalidate,read-through}.ts` импортируют `CATALOG_GENERATION_KEY` из `modules/catalog/cache/catalog-keys.ts` (platform → modules). Ключ поколения передаётся параметром из `catalog.cache.ts`; `platform/cache` знает только «есть ключ поколения», без слова catalog.
 - `catalog-keys.ts` → `cache/catalog-keys.cache.ts` (суффикс роли).
+- **Отступление (принято при выполнении):** вместо параметра `read-through.ts` и `invalidate.ts` перенесены в `modules/catalog/cache/*.cache.ts` вместе с типами `ReadThroughSpec`, `Decoded`, `Snapshot`, `PendingWrite` (→ `modules/catalog/types.ts`). Причина: оба используются только каталогом, а параметр поменял бы публичные сигнатуры `readThrough`/`invalidate` из `@orders/core`. В `platform/cache` остались клиент Redis, URL, `CacheDeps`/`CacheLog` и `LoggableError`.
 
 ### Задача 2.4 — auth
 - `register-user`, `verify-credentials` → `services/auth.service.ts`; `password.ts` остаётся рядом.

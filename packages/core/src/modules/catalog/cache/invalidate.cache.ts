@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Redis } from 'ioredis';
-import { CATALOG_GENERATION_KEY } from '../../modules/catalog/cache/catalog-keys.ts';
-import { toLoggableError } from './loggable-error.ts';
-import type { CacheDeps } from './types.ts';
+import { CATALOG_GENERATION_KEY } from './catalog-keys.cache.ts';
+import { toLoggableError } from '../../../platform/cache/loggable-error.ts';
+import type { CacheDeps } from '../../../platform/cache/types.ts';
 
 /**
  * Drops the given keys and replaces the catalog generation with a fresh random token atomically, so an

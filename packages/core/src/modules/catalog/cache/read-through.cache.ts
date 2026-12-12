@@ -1,7 +1,8 @@
 import type { z } from 'zod';
-import { CATALOG_GENERATION_KEY } from '../../modules/catalog/cache/catalog-keys.ts';
-import { toLoggableError } from './loggable-error.ts';
-import type { CacheDeps, Decoded, PendingWrite, ReadThroughSpec, Snapshot } from './types.ts';
+import { CATALOG_GENERATION_KEY } from './catalog-keys.cache.ts';
+import { toLoggableError } from '../../../platform/cache/loggable-error.ts';
+import type { CacheDeps } from '../../../platform/cache/types.ts';
+import type { Decoded, PendingWrite, ReadThroughSpec, Snapshot } from '../types.ts';
 
 /** Generation token of a catalog that was never invalidated (key absent); real tokens are never empty. */
 const ABSENT_GENERATION = '';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG_GENERATION_KEY, productKey, productListKey } from './catalog-keys.ts';
+import { CATALOG_GENERATION_KEY, productKey, productListKey } from './catalog-keys.cache.ts';
 
 describe('catalog cache keys', () => {
   it('uses the versioned key names from the spec', () => {

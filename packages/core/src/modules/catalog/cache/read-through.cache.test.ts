@@ -3,10 +3,10 @@ import type { Redis } from 'ioredis';
 import { NotFoundError } from '@orders/core';
 import { ProductDto } from '@orders/contracts';
 import { freePort } from '@orders/core/testing';
-import { CATALOG_GENERATION_KEY, createRedisClient, invalidateProduct, productKey, readThrough } from '../../index.ts';
-import { flushTestRedis, testRedisUrl } from '../../testing/redis/index.ts';
-import { SANITIZED_ERROR, plainClient, recordingLog, rejectionOf, waitReady } from '../../testing/redis/redis.ts';
-import { productFixture } from '../../testing/redis/product.ts';
+import { CATALOG_GENERATION_KEY, createRedisClient, invalidateProduct, productKey, readThrough } from '../../../index.ts';
+import { flushTestRedis, testRedisUrl } from '../../../testing/redis/index.ts';
+import { SANITIZED_ERROR, plainClient, recordingLog, rejectionOf, waitReady } from '../../../testing/redis/redis.ts';
+import { productFixture } from '../../../testing/redis/product.ts';
 
 const KEY = productKey(7);
 const TTL_SECONDS = 30;

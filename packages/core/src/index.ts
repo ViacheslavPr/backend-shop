@@ -15,8 +15,8 @@ export type { Logger } from 'pino';
 export { RedisUrl } from './platform/cache/redis-url.ts';
 export { createRedisClient } from './platform/cache/redis-client.ts';
 export type { CacheDeps, CacheLog } from './platform/cache/types.ts';
-export { readThrough } from './platform/cache/read-through.ts';
-export { invalidate } from './platform/cache/invalidate.ts';
+export { readThrough } from './modules/catalog/cache/read-through.cache.ts';
+export { invalidate } from './modules/catalog/cache/invalidate.cache.ts';
 export {
   CATALOG_TTL_SECONDS,
   cachedProduct,
@@ -25,7 +25,7 @@ export {
   invalidateProductOrThrow,
   invalidateProductList,
 } from './modules/catalog/cache/catalog.cache.ts';
-export { CATALOG_GENERATION_KEY, productKey, productListKey } from './modules/catalog/cache/catalog-keys.ts';
+export { CATALOG_GENERATION_KEY, productKey, productListKey } from './modules/catalog/cache/catalog-keys.cache.ts';
 
 // ---- domain: modules and shared ----
 export {
@@ -43,7 +43,33 @@ export {
 } from './shared/errors/domain-errors.ts';
 export { isForeignKeyViolation } from './shared/errors/db-errors.ts';
 export { appendOutboxEvent } from './modules/outbox/index.ts';
-export type { Product, Order, OrderItem, StatusHistoryEntry, User, GetProductInput, CreateProductInput, UpdateProductPriceInput, RegisterUserInput, VerifyCredentialsInput, IssueRefreshTokenInput, IssuedRefreshToken, RotateRefreshTokenInput, RotatedRefreshToken, RevokeRefreshTokenInput, OrderItemRequest, CreateOrderInput, CreateOrderResult, GetOrderInput, GetOrderByIdInput, GetOrderStatusHistoryByIdInput, GetOrderStatusHistoryInput, ListUserOrdersInput, ListOrdersByStatusInput, ChangeOrderStatusInput } from './modules/types.ts';
+export type {
+  Product,
+  Order,
+  OrderItem,
+  StatusHistoryEntry,
+  User,
+  GetProductInput,
+  CreateProductInput,
+  UpdateProductPriceInput,
+  RegisterUserInput,
+  VerifyCredentialsInput,
+  IssueRefreshTokenInput,
+  IssuedRefreshToken,
+  RotateRefreshTokenInput,
+  RotatedRefreshToken,
+  RevokeRefreshTokenInput,
+  OrderItemRequest,
+  CreateOrderInput,
+  CreateOrderResult,
+  GetOrderInput,
+  GetOrderByIdInput,
+  GetOrderStatusHistoryByIdInput,
+  GetOrderStatusHistoryInput,
+  ListUserOrdersInput,
+  ListOrdersByStatusInput,
+  ChangeOrderStatusInput,
+} from './modules/types.ts';
 export type { EventPayload } from './modules/outbox/index.ts';
 export type { Deps, Tx } from './platform/db/types.ts';
 export type { Page, CursorPosition } from './shared/pagination/types.ts';
