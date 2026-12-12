@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { registerUser, revokeRefreshToken, rotateRefreshToken, verifyCredentials } from '@orders/core';
+import { registerUserWithSession, revokeRefreshToken, rotateRefreshToken, verifyCredentials } from '@orders/core';
 import { LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest } from '@orders/contracts';
 import type { TokenResponse } from '@orders/contracts';
 import { CREATED, NO_CONTENT, parseRequest } from '@orders/core/http';
@@ -10,10 +10,11 @@ import { toTokenResponse } from '../../auth/token-response/index.ts';
 
 async function register(deps: AppDeps, request: FastifyRequest, reply: FastifyReply): Promise<TokenResponse> {
   const input = parseRequest(RegisterRequest, request.body);
-  const user = await registerUser(deps, input);
-  const tokens = await issueTokens(deps, user.id);
+  const now = deps.now();
+  const session = await registerUserWithSession(deps, input, now);
+  const accessToken = await signAccessToken(deps.jwtSecret, { userId: session.userId, now });
   reply.code(CREATED);
-  return tokens;
+  return toTokenResponse({ accessToken, refreshToken: session.refreshToken, refreshExpiresAt: session.expiresAt });
 }
 
 async function login(deps: AppDeps, request: FastifyRequest): Promise<TokenResponse> {

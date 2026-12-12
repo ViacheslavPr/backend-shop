@@ -233,6 +233,127 @@ describe('POST /auth/register', () => {
   });
 });
 
+/**
+ * A clock the refresh-token INSERT cannot store: now + 30 days (5000-01-31 BC) is before the earliest timestamptz,
+ * so PostgreSQL rejects the refresh_tokens row after the users row was inserted.
+ */
+const UNSTORABLE_NOW = new Date(Date.UTC(-5000, 0, 1));
+
+describe('POST /auth/register: user and refresh token are written together', () => {
+  it('answers 500 INTERNAL when the refresh-token insert fails and leaves no user and no token', async () => {
+    // Arrange
+    currentNow = UNSTORABLE_NOW;
+
+    // Act
+    const response = await register();
+
+    // Assert
+    expectProblem(response, 500, 'INTERNAL');
+    expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+  });
+
+  it('lets a retry with the same email succeed with 201 after the failed attempt (no orphan account)', async () => {
+    // Arrange: the first attempt fails at the token insert
+    currentNow = UNSTORABLE_NOW;
+    expectProblem(await register(), 500, 'INTERNAL');
+    currentNow = TEST_NOW;
+
+    // Act
+    const response = await register();
+
+    // Assert
+    expect(response.statusCode).toBe(201);
+    const tokens = TokenResponse.parse(bodyOf(response));
+    expect(tokens.refreshExpiresAt).toBe(FAMILY_EXPIRES_AT.toISOString());
+    const users = await prisma.user.findMany({ select: { id: true, email: true, name: true } });
+    expect(users).toEqual([{ id: expect.any(Number), email: EMAIL, name: 'Anna' }]);
+    const [user] = users;
+    expect(await prisma.refreshToken.findMany({ select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true } })).toEqual([
+      { userId: user?.id, tokenHash: sha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
+    ]);
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user?.id);
+  });
+
+  it('lets the retried account log in with the password of the retry', async () => {
+    // Arrange
+    currentNow = UNSTORABLE_NOW;
+    expectProblem(await register(), 500, 'INTERNAL');
+    currentNow = TEST_NOW;
+    tokensOf(await register());
+
+    // Act
+    const response = await login(EMAIL, PASSWORD);
+
+    // Assert
+    expect(response.statusCode).toBe(200);
+    expect(await counts()).toEqual({ users: 1, refreshTokens: 2 });
+  });
+
+  it('leaves an existing account and its session untouched when another registration fails at the token insert', async () => {
+    // Arrange
+    await registerAnna();
+    const usersBefore = await prisma.user.findMany({ orderBy: { id: 'asc' } });
+    const tokensBefore = await refreshRows();
+    currentNow = UNSTORABLE_NOW;
+
+    // Act
+    const response = await register({ email: 'boris@example.com', name: 'Boris', password: PASSWORD });
+
+    // Assert
+    expectProblem(response, 500, 'INTERNAL');
+    expect(await prisma.user.findMany({ orderBy: { id: 'asc' } })).toEqual(usersBefore);
+    expect(await refreshRows()).toEqual(tokensBefore);
+  });
+});
+
+/** "é" decomposed (NFD, 2 code units) and precomposed (NFC, 1 code unit). */
+const ACUTE_NFD = 'é';
+const ACUTE_NFC = 'é';
+
+describe('auth routes: password length is counted after NFC normalisation', () => {
+  it.each([
+    { registered: 'NFD (256 units)', registerWith: ACUTE_NFD.repeat(128), login: 'NFC (128 units)', loginWith: ACUTE_NFC.repeat(128) },
+    { registered: 'NFC (128 units)', registerWith: ACUTE_NFC.repeat(128), login: 'NFD (256 units)', loginWith: ACUTE_NFD.repeat(128) },
+    { registered: 'NFD (13 units)', registerWith: `${'p'.repeat(11)}${ACUTE_NFD}`, login: 'NFC (12 units)', loginWith: `${'p'.repeat(11)}${ACUTE_NFC}` },
+    { registered: 'NFC (12 units)', registerWith: `${'p'.repeat(11)}${ACUTE_NFC}`, login: 'NFD (13 units)', loginWith: `${'p'.repeat(11)}${ACUTE_NFD}` },
+  ])('registers with the $registered spelling and logs in with the $login spelling', async ({ registerWith, loginWith }) => {
+    // Arrange
+    const registered = await register({ ...ANNA, password: registerWith });
+    expect(registered.statusCode).toBe(201);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
+
+    // Act
+    const response = await login(EMAIL, loginWith);
+
+    // Assert
+    expect(response.statusCode).toBe(200);
+    const tokens = TokenResponse.parse(bodyOf(response));
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user.id);
+    expect(await counts()).toEqual({ users: 1, refreshTokens: 2 });
+  });
+
+  it.each([
+    { name: '11 units in NFC (12 as sent, NFD)', password: `${'p'.repeat(10)}${ACUTE_NFD}` },
+    { name: '129 units in NFC (130 as sent, NFD)', password: `${'p'.repeat(128)}${ACUTE_NFD}` },
+  ])('rejects registration with a password of $name with 400 VALIDATION_FAILED and creates nothing', async ({ password }) => {
+    const response = await register({ ...ANNA, password });
+
+    const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(JSON.stringify(problem.details)).toContain('"password"');
+    expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+  });
+
+  it('rejects login with a password of 129 units in NFC (130 as sent, NFD) with 400 VALIDATION_FAILED', async () => {
+    await registerAnna();
+    const before = await counts();
+
+    const response = await login(EMAIL, `${'p'.repeat(128)}${ACUTE_NFD}`);
+
+    expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(await counts()).toEqual(before);
+  });
+});
+
 describe('POST /auth/login', () => {
   it('answers 200 with a TokenResponse for the registered user', async () => {
     await registerAnna();

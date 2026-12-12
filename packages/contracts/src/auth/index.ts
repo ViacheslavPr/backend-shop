@@ -5,6 +5,8 @@ const MAX_NAME_LENGTH = 200;
 const MIN_NEW_PASSWORD_LENGTH = 12;
 const MAX_PASSWORD_LENGTH = 128;
 const MAX_REFRESH_TOKEN_LENGTH = 512;
+/** Length is counted on the NFC form, so the two spellings of one password get the same limits and the same hash input. */
+const PASSWORD_NORMAL_FORM = 'NFC';
 
 export const Email = z.string().trim().toLowerCase().pipe(z.email());
 export type Email = z.infer<typeof Email>;
@@ -14,13 +16,13 @@ const RefreshToken = z.string().min(1).max(MAX_REFRESH_TOKEN_LENGTH);
 export const RegisterRequest = z.object({
   email: Email,
   name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
-  password: z.string().min(MIN_NEW_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
+  password: z.string().normalize(PASSWORD_NORMAL_FORM).min(MIN_NEW_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
 });
 export type RegisterRequest = z.infer<typeof RegisterRequest>;
 
 export const LoginRequest = z.object({
   email: Email,
-  password: z.string().min(1).max(MAX_PASSWORD_LENGTH),
+  password: z.string().normalize(PASSWORD_NORMAL_FORM).min(1).max(MAX_PASSWORD_LENGTH),
 });
 export type LoginRequest = z.infer<typeof LoginRequest>;
 

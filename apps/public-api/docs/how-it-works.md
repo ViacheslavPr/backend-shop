@@ -256,7 +256,7 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 |---|---|
 | `email` | trimmed, lower-cased, then must be a valid email |
 | `name` | trimmed, 1..200 characters |
-| `password` | 12..128 UTF-16 code units (an emoji counts 2), counted before NFC normalisation, not trimmed |
+| `password` | NFC-normalised, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
 
 **Flow**
 
@@ -264,16 +264,16 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
  route register (routes/auth)
    | parseRequest(RegisterRequest, body)               -> 400 VALIDATION_FAILED
    v
- registerUser (core modules/auth/services/auth)
-   | hashPassword: argon2id, library defaults, password NFC-normalised first
-   | userRepository.create  INSERT users (no transaction)
+ registerUserWithSession (core modules/auth/services/auth)
+   | hashPassword: argon2id, library defaults (outside the transaction)
+   | one transaction:
+   |   userRepository.create  INSERT users
+   |   startTokenFamily: new family (random UUID), expires now + 30 days
+   |     INSERT refresh_tokens (only the SHA-256 of the token is stored)
+   |   any failure rolls back both rows               -> 500 INTERNAL
    |   unique violation on email -> EmailTakenError    -> 409 EMAIL_TAKEN
    v
- issueTokens (apps/public-api/src/auth/issue-tokens)
-   | issueRefreshToken: new family (random UUID), expires now + 30 days
-   |   INSERT refresh_tokens (only the SHA-256 of the token is stored)
-   |   FK violation (user deleted meanwhile) -> 401 INVALID_CREDENTIALS
-   | signAccessToken: HS256, 15 min
+ route: signAccessToken: HS256, 15 min
    v
  201 TokenResponse
  { accessToken, tokenType: "Bearer", expiresIn: 900, refreshToken, refreshExpiresAt }
@@ -284,24 +284,25 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 | Status | `code` | When |
 |---|---|---|
 | 201 | - | user created, tokens issued |
-| 400 | `VALIDATION_FAILED` | bad email, name empty after trim or > 200, password < 12 or > 128, missing field, no body |
+| 400 | `VALIDATION_FAILED` | bad email, name empty after trim or > 200, password < 12 or > 128 after NFC, missing field, no body |
 | 409 | `EMAIL_TAKEN` | email already registered (compared after lower-casing), including the loser of two concurrent registrations |
-| 401 | `INVALID_CREDENTIALS` | the user was deleted between insert and token issue (FK violation) |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 500 `INTERNAL`) |
 
-**Writes:** one `users` row, one `refresh_tokens` row. No Redis.
+**Writes:** one `users` row and one `refresh_tokens` row, committed together or not at all. No Redis.
 
 **Why it works this way**
 - The email is normalised by the contract, so `Anna@Example.COM` and `anna@example.com` are the
   same account; the unique index on `users.email` enforces it, also under a race.
-- The two inserts are separate statements, not one transaction (see the notes at the end).
+- The user and the first refresh token share one transaction, so a failed token insert leaves no
+  account behind and a retry with the same email succeeds. The password is hashed before the
+  transaction opens, so the slow argon2 call does not hold a database connection.
 
 ### 4.2 `POST /auth/login`
 
 **Auth:** no.
 
-**Input** (`LoginRequest`): `email` (same normalisation as register), `password` 1..128
-UTF-16 code units (an emoji counts 2), counted before NFC normalisation, not trimmed. The
+**Input** (`LoginRequest`): `email` (same normalisation as register), `password` NFC-normalised,
+then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 12-unit minimum applies to new passwords only.
 
 **Flow**
@@ -316,7 +317,10 @@ UTF-16 code units (an emoji counts 2), counted before NFC normalisation, not tri
    |   when the email is unknown (same cost either way)
    | unknown email or wrong password -> InvalidCredentialsError -> 401
    v
- issueTokens   (same as register: new refresh family + access JWT)
+ issueTokens (apps/public-api/src/auth/issue-tokens)
+   | issueRefreshToken: new family, expires now + 30 days
+   |   FK violation (user deleted meanwhile) -> 401 INVALID_CREDENTIALS
+   | signAccessToken: HS256, 15 min
    v
  200 TokenResponse
 ```
@@ -327,7 +331,7 @@ UTF-16 code units (an emoji counts 2), counted before NFC normalisation, not tri
 |---|---|---|
 | 200 | - | credentials match |
 | 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
-| 400 | `VALIDATION_FAILED` | empty password, password > 128, invalid email format |
+| 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 500 `INTERNAL`) |
 
 **Writes:** one new `refresh_tokens` row (a new family). Every login starts its own family, so
@@ -812,7 +816,7 @@ Routes are in `apps/public-api/src/routes/`; services in `packages/core/src/modu
 
 | Endpoint | Route file | Core service | Test file |
 |---|---|---|---|
-| `POST /auth/register` | `routes/auth/index.ts` (+ `auth/issue-tokens`) | `auth/services/auth` `registerUser`, `auth/services/refresh-token` `issueRefreshToken` | `routes/auth/index.test.ts` |
+| `POST /auth/register` | `routes/auth/index.ts` | `auth/services/auth` `registerUserWithSession` (+ `auth/services/refresh-token` `startTokenFamily`) | `routes/auth/index.test.ts`, core `auth/services/auth/tests/register-with-session.test.ts` |
 | `POST /auth/login` | `routes/auth/index.ts` (+ `auth/issue-tokens`) | `auth/services/auth` `verifyCredentials`, `issueRefreshToken` | `routes/auth/index.test.ts` |
 | `POST /auth/refresh` | `routes/auth/index.ts` | `auth/services/refresh-token` `rotateRefreshToken` | `routes/auth/index.test.ts` |
 | `POST /auth/logout` | `routes/auth/index.ts` | `auth/services/refresh-token` `revokeRefreshToken` | `routes/auth/index.test.ts` |
@@ -847,14 +851,7 @@ These are observations, not decisions. Nothing here has been changed.
 
 - **Merged quantity is not re-checked.** The 10000 limit applies per line. Fifty lines of the same
   product at 10000 each pass validation and merge into one line of 500000. Pinned by a test: no.
-- **Register is two separate writes.** The user insert and the refresh-token insert do not share
-  a transaction. If the second fails, the client gets a 500 while the account exists, and a retry
-  gets 409 `EMAIL_TAKEN`. One nuance: if the second write fails on the foreign key (the user was
-  deleted in between), the answer is 401 `INVALID_CREDENTIALS`, not 500. Not pinned by a route
-  test.
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family (by design). Pinned by a test: yes.
 - **No readiness check.** `/health` does not touch Postgres or Redis, and `server.ts` makes no
   database call before listening, so a wrong `DATABASE_URL` only shows on the first query. Pinned by a test: no.
-- **Password length is counted before NFC normalisation**, in UTF-16 code units, so the same
-  visible password can be 12 units in one form and 11 in another. Pinned by a test: no.

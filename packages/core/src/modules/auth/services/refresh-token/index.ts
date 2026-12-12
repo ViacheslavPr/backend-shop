@@ -18,8 +18,13 @@ const REUSED = Symbol('reused');
 
 /** Starts a new token family for a login. */
 export async function issueRefreshToken(deps: Deps, input: IssueRefreshTokenInput): Promise<IssuedRefreshToken> {
+  return startTokenFamily(deps.prisma, input);
+}
+
+/** Inserts the first token of a new family on the given client, so a caller can commit it with other writes. */
+export async function startTokenFamily(db: Tx, input: IssueRefreshTokenInput): Promise<IssuedRefreshToken> {
   const expiresAt = new Date(input.now.getTime() + REFRESH_TOKEN_TTL_MS);
-  const { refreshToken } = await refreshTokenRepository.insert(deps.prisma, {
+  const { refreshToken } = await refreshTokenRepository.insert(db, {
     userId: input.userId,
     familyId: randomUUID(),
     expiresAt,

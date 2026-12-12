@@ -169,6 +169,96 @@ describe('LoginRequest', () => {
   });
 });
 
+/**
+ * Password length is counted in UTF-16 code units AFTER NFC normalisation (fixes F6).
+ * ACUTE_NFD is "é" decomposed (e + U+0301, 2 units) and composes to ACUTE_NFC (U+00E9, 1 unit).
+ * QA is U+0958 (Devanagari qa), a composition exclusion: NFC turns its 1 unit into QA_NFC, 2 units (U+0915 U+093C).
+ */
+const ACUTE_NFD = 'é';
+const ACUTE_NFC = 'é';
+const QA = 'क़';
+const QA_NFC = 'क़';
+
+describe('password Unicode normalisation (NFC before the length check)', () => {
+  it('uses spellings whose raw and NFC lengths differ as the tests assume', () => {
+    expect([ACUTE_NFD.length, ACUTE_NFD.normalize('NFC')]).toEqual([2, ACUTE_NFC]);
+    expect([QA.length, QA.normalize('NFC')]).toEqual([1, QA_NFC]);
+    expect(QA_NFC.length).toBe(2);
+  });
+
+  describe('RegisterRequest', () => {
+    it.each([
+      ['12 in NFC, 13 as sent (NFD)', `${str(11)}${ACUTE_NFD}`, `${str(11)}${ACUTE_NFC}`],
+      ['128 in NFC, 129 as sent (NFD)', `${str(127)}${ACUTE_NFD}`, `${str(127)}${ACUTE_NFC}`],
+      ['128 in NFC, 256 as sent (128 decomposed é)', ACUTE_NFD.repeat(128), ACUTE_NFC.repeat(128)],
+      ['12 in NFC, 6 as sent (NFC expands U+0958)', QA.repeat(6), QA_NFC.repeat(6)],
+      ['128 in NFC, 127 as sent (NFC expands U+0958)', `${QA}${str(126)}`, `${QA_NFC}${str(126)}`],
+    ])('accepts a password %s and returns it NFC-normalised', (_case, password, expected) => {
+      // Act
+      const request = parseOk(RegisterRequest, { ...VALID_REGISTER, password });
+
+      // Assert
+      expect(expected.length).toBeGreaterThanOrEqual(12);
+      expect(expected.length).toBeLessThanOrEqual(128);
+      expect(request).toEqual({ ...VALID_REGISTER, password: expected });
+      expect(request.password).toBe(request.password.normalize('NFC'));
+    });
+
+    it.each([
+      ['11 in NFC, 12 as sent (NFD)', `${str(10)}${ACUTE_NFD}`, 'too_small'],
+      ['11 in NFC, 22 as sent (11 decomposed é)', ACUTE_NFD.repeat(11), 'too_small'],
+      ['11 in NFC, 6 as sent (NFC expands U+0958)', `${QA.repeat(5)}${str(1)}`, 'too_small'],
+      ['129 in NFC, 130 as sent (NFD)', `${str(128)}${ACUTE_NFD}`, 'too_big'],
+      ['129 in NFC, 128 as sent (NFC expands U+0958)', `${QA}${str(127)}`, 'too_big'],
+    ])('rejects a password %s', (_case, password, code) => {
+      expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, password })).toEqual([{ code, path: ['password'] }]);
+    });
+
+    it('returns an already NFC password unchanged (code units, no trimming)', () => {
+      const password = `  ${ACUTE_NFC}${str(10)}  `;
+
+      expect(parseOk(RegisterRequest, { ...VALID_REGISTER, password }).password).toBe(password);
+    });
+  });
+
+  describe('LoginRequest', () => {
+    it.each([
+      ['1 in NFC, 2 as sent (NFD)', ACUTE_NFD, ACUTE_NFC],
+      ['128 in NFC, 129 as sent (NFD)', `${str(127)}${ACUTE_NFD}`, `${str(127)}${ACUTE_NFC}`],
+      ['128 in NFC, 256 as sent (128 decomposed é)', ACUTE_NFD.repeat(128), ACUTE_NFC.repeat(128)],
+      ['128 in NFC, 127 as sent (NFC expands U+0958)', `${QA}${str(126)}`, `${QA_NFC}${str(126)}`],
+    ])('accepts a password %s and returns it NFC-normalised', (_case, password, expected) => {
+      // Act
+      const request = parseOk(LoginRequest, { ...VALID_LOGIN, password });
+
+      // Assert
+      expect(request).toEqual({ ...VALID_LOGIN, password: expected });
+      expect(request.password).toBe(request.password.normalize('NFC'));
+    });
+
+    it.each([
+      ['129 in NFC, 130 as sent (NFD)', `${str(128)}${ACUTE_NFD}`],
+      ['129 in NFC, 128 as sent (NFC expands U+0958)', `${QA}${str(127)}`],
+    ])('rejects a password %s with too_big', (_case, password) => {
+      expect(issuesOf(LoginRequest, { ...VALID_LOGIN, password })).toEqual([{ code: 'too_big', path: ['password'] }]);
+    });
+  });
+
+  it('gives register and login the same NFC output for the two spellings of one password', () => {
+    // Arrange
+    const nfd = ACUTE_NFD.repeat(128);
+    const nfc = ACUTE_NFC.repeat(128);
+
+    // Act
+    const registered = parseOk(RegisterRequest, { ...VALID_REGISTER, password: nfd }).password;
+    const loggedIn = parseOk(LoginRequest, { ...VALID_LOGIN, password: nfc }).password;
+
+    // Assert
+    expect(registered).toBe(nfc);
+    expect(loggedIn).toBe(nfc);
+  });
+});
+
 describe.each([
   ['RefreshRequest', RefreshRequest],
   ['LogoutRequest', LogoutRequest],

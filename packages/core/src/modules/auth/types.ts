@@ -5,6 +5,13 @@ export interface RegisterUserInput {
   readonly password: string;
 }
 
+/** A new account with its first session: the raw refresh token exists only here. */
+export interface RegisteredUserSession {
+  readonly userId: number;
+  readonly refreshToken: string;
+  readonly expiresAt: Date;
+}
+
 export interface VerifyCredentialsInput {
   readonly email: string;
   readonly password: string;

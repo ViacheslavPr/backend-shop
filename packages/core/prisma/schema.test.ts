@@ -1114,6 +1114,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'productListKey',
       'readThrough',
       'registerUser',
+      'registerUserWithSession',
       'revokeRefreshToken',
       'rotateRefreshToken',
       'seed',

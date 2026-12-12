@@ -61,6 +61,7 @@ export type {
 } from './modules/orders/index.ts';
 export type {
   RegisterUserInput,
+  RegisteredUserSession,
   VerifyCredentialsInput,
   IssueRefreshTokenInput,
   IssuedRefreshToken,
@@ -91,6 +92,7 @@ export type {
 export { listProducts, getProduct, createProduct, updateProductPrice } from './modules/catalog/index.ts';
 export {
   registerUser,
+  registerUserWithSession,
   verifyCredentials,
   REFRESH_TOKEN_TTL_MS,
   issueRefreshToken,
