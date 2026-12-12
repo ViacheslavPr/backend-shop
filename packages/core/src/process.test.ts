@@ -55,7 +55,7 @@ describe('@orders/core/process entry', () => {
 // A static scan cannot see a Fastify import reached through another folder, so a child process loads each entry
 // with a resolve hook that fails on any `fastify` import. The worker loads `@orders/core` and `/process` at runtime.
 describe('@orders/core entries without Fastify (runtime seam)', () => {
-  function loadUnderFastifyBan(specifier: string): unknown {
+  function loadUnderFastifyBan(specifier: string): { readonly reported: unknown; readonly output: string } {
     const script = `
       import { registerHooks } from 'node:module';
       registerHooks({
@@ -70,18 +70,21 @@ describe('@orders/core entries without Fastify (runtime seam)', () => {
         await import(${JSON.stringify(specifier)});
         console.log(JSON.stringify({ loaded: true }));
       } catch (error) {
+        console.error(error.message);
         console.log(JSON.stringify({ loaded: false, reason: String(error.message).split(' by ')[0] }));
       }`;
     const run = runNode(['--input-type=module', '--eval', script]);
     expect(run.status, run.output).toBe(0);
-    return JSON.parse(run.output.trim().split('\n')[0] ?? '');
+    return { reported: JSON.parse(run.output.trim().split('\n')[0] ?? ''), output: run.output };
   }
 
   it.each(['@orders/core', '@orders/core/process'])('%s loads with every fastify import banned', (specifier) => {
-    expect(loadUnderFastifyBan(specifier)).toEqual({ loaded: true });
+    // On failure the child's stderr (in `output`) names the file that imported fastify.
+    const { reported, output } = loadUnderFastifyBan(specifier);
+    expect(reported, output).toEqual({ loaded: true });
   });
 
   it('control: @orders/core/http trips the ban, so the hook really sees fastify imports', () => {
-    expect(loadUnderFastifyBan('@orders/core/http')).toEqual({ loaded: false, reason: 'fastify imported' });
+    expect(loadUnderFastifyBan('@orders/core/http').reported).toEqual({ loaded: false, reason: 'fastify imported' });
   });
 });
