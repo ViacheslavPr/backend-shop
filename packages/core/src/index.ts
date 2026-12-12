@@ -43,41 +43,14 @@ export {
 } from './shared/errors/domain-errors.ts';
 export { isForeignKeyViolation } from './shared/errors/db-errors.ts';
 export { appendOutboxEvent } from './modules/outbox/index.ts';
-export type {
-  Product,
-  Order,
-  OrderItem,
-  StatusHistoryEntry,
-  User,
-  GetProductInput,
-  CreateProductInput,
-  UpdateProductPriceInput,
-  RegisterUserInput,
-  VerifyCredentialsInput,
-  IssueRefreshTokenInput,
-  IssuedRefreshToken,
-  RotateRefreshTokenInput,
-  RotatedRefreshToken,
-  RevokeRefreshTokenInput,
-  OrderItemRequest,
-  CreateOrderInput,
-  CreateOrderResult,
-  GetOrderInput,
-  GetOrderByIdInput,
-  GetOrderStatusHistoryByIdInput,
-  GetOrderStatusHistoryInput,
-  ListUserOrdersInput,
-  ListOrdersByStatusInput,
-  ChangeOrderStatusInput,
-} from './modules/types.ts';
+export type { Order, OrderItem, StatusHistoryEntry, User, RegisterUserInput, VerifyCredentialsInput, IssueRefreshTokenInput, IssuedRefreshToken, RotateRefreshTokenInput, RotatedRefreshToken, RevokeRefreshTokenInput, OrderItemRequest, CreateOrderInput, CreateOrderResult, GetOrderInput, GetOrderByIdInput, GetOrderStatusHistoryByIdInput, GetOrderStatusHistoryInput, ListUserOrdersInput, ListOrdersByStatusInput, ChangeOrderStatusInput } from './modules/types.ts';
+export type { GetProductInput, CreateProductInput, UpdateProductPriceInput } from './modules/catalog/index.ts';
+export type { Product } from './modules/catalog/index.ts';
 export type { EventPayload } from './modules/outbox/index.ts';
 export type { Deps, Tx } from './platform/db/types.ts';
 export type { Page, CursorPosition } from './shared/pagination/types.ts';
 export type { DomainErrorCode, NotFoundEntity } from './shared/errors/types.ts';
-export { listProducts } from './modules/catalog/services/list-products.ts';
-export { getProduct } from './modules/catalog/services/get-product.ts';
-export { createProduct } from './modules/catalog/services/create-product.ts';
-export { updateProductPrice } from './modules/catalog/services/update-product-price.ts';
+export { listProducts, getProduct, createProduct, updateProductPrice } from './modules/catalog/index.ts';
 export { registerUser } from './modules/auth/services/register-user.ts';
 export { verifyCredentials } from './modules/auth/services/verify-credentials.ts';
 export { REFRESH_TOKEN_TTL_MS, issueRefreshToken } from './modules/auth/services/issue-refresh-token.ts';

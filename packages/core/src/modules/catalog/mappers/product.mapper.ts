@@ -1,4 +1,4 @@
-import type { Product } from '../../types.ts';
+import type { Product } from '../entities/product.entity.ts';
 import type { ProductDto } from '@orders/contracts';
 
 export function toProductDto(product: Product): ProductDto {

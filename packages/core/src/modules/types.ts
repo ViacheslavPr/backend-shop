@@ -2,14 +2,6 @@ import type { OrderStatus } from '@orders/contracts';
 import type { Prisma } from '../../generated/prisma/client.ts';
 import type { CursorPosition } from '../shared/pagination/types.ts';
 
-export interface Product {
-  readonly id: number;
-  readonly name: string;
-  readonly priceMinor: number;
-  readonly createdAt: Date;
-  readonly updatedAt: Date;
-}
-
 /** A registered user as scenarios return it; the password hash never leaves business-logic. */
 export interface User {
   readonly id: number;
@@ -96,20 +88,6 @@ export interface RotatedRefreshToken {
 export interface VerifyCredentialsInput {
   readonly email: string;
   readonly password: string;
-}
-
-export interface CreateProductInput {
-  readonly name: string;
-  readonly priceMinor: number;
-}
-
-export interface GetProductInput {
-  readonly productId: number;
-}
-
-export interface UpdateProductPriceInput {
-  readonly productId: number;
-  readonly priceMinor: number;
 }
 
 export interface ChangeOrderStatusInput {

@@ -18,3 +18,17 @@ export interface PendingWrite<T> {
   readonly generation: string;
   readonly value: T;
 }
+
+export interface CreateProductInput {
+  readonly name: string;
+  readonly priceMinor: number;
+}
+
+export interface GetProductInput {
+  readonly productId: number;
+}
+
+export interface UpdateProductPriceInput {
+  readonly productId: number;
+  readonly priceMinor: number;
+}
