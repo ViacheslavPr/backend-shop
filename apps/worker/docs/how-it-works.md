@@ -22,7 +22,7 @@ the same transaction as the business change. The worker polls those rows and act
         │                                                  ▲
         ▼                                                  │ SELECT ... FOR UPDATE
  ┌─────────────── one DB transaction ──────────────┐       │ SKIP LOCKED
- │ UPDATE products / INSERT orders / ...           │       │
+ │ INSERT/UPDATE products, INSERT orders, ...      │       │
  │ INSERT outbox_events (type, version 1, payload) │       │
  └────────────────────────┬────────────────────────┘       │
                           │ commit                         │
@@ -31,6 +31,7 @@ the same transaction as the business change. The worker polls those rows and act
                 │ outbox_events table  ├───────────────────┘
                 └──────────────────────┘
                                          worker then:
+                                           product.created       → Redis invalidation (list)
                                            product.price_changed → Redis invalidation
                                            order.created         → notification log line
                                            order.status_changed  → notification log line
@@ -44,7 +45,9 @@ the same transaction as the business change. The worker polls those rows and act
   `..._db_clock_keyset`): `id` uuid, `type`, `version`, `payload` jsonb, `occurred_at`,
   `processed_at`, `attempts` (default 0), `last_error`.
   - `occurred_at` defaults to `clock_timestamp()`: the time of the INSERT, not of the transaction start.
-  - CHECKs: `type` is one of the three known types, `version >= 1`, `attempts >= 0`.
+  - CHECKs: `type` is one of the four known types (`EVENT_TYPES` in `@orders/contracts`; the fourth,
+    `product.created`, came with migration `..._product_created_event`, added `NOT VALID` and validated by
+    `..._product_created_event_validate`), `version >= 1`, `attempts >= 0`.
   - Partial index `outbox_events_unprocessed_idx` on `(occurred_at, id) WHERE processed_at IS NULL`:
     exactly the claim query's filter and order.
 - **Nothing deletes rows.** Processed rows stay in the table. No code in the repo cleans them up.
@@ -285,6 +288,25 @@ Each handler reads nothing from the DB and writes only to Redis or the log
 - **Safe twice:** deleting keys that are already gone succeeds, and a second new generation token
   only makes in-flight cache writes refuse once more. Worst case: one extra cache miss.
 
+### `product.created`
+
+- **Emitted by** `createProduct` (`packages/core/src/modules/catalog/services/catalog`), in one
+  transaction with the product INSERT: if the event cannot be written, the product is rolled back.
+  Called by private-api `POST /products`. The seed writes products directly and emits nothing.
+- **Payload:** `{ productId: int }`.
+- **Handler:** `invalidateProductListOrThrow(redis)`
+  (`packages/core/src/modules/catalog/cache/catalog`). In one `MULTI ... EXEC`: set
+  `orders:v1:products:generation` to a new random UUID and `DEL` `orders:v1:products:list`.
+  Product keys stay: a missing product is never cached, so the new id has no key to drop.
+  A Redis error is thrown, so the event counts as failed and is retried. No log line on success.
+  private-api has already tried the fail-soft `invalidateProductList` right after the commit; the
+  event is the safety net for when Redis was down at that moment.
+- **Safe twice:** same as `product.price_changed`.
+- **Deploy order:** migration (the CHECK must accept the type) → worker (must know the type, or
+  it fails the event as `InvalidEventError`) → private-api (starts writing it). Rolling the worker
+  back requires rolling private-api back first; otherwise an old worker marks `product.created`
+  rows as failed until they are dead.
+
 ### `order.created`
 
 - **Emitted by** `createOrder` → `insertOrder` (`packages/core/src/modules/orders/services/order`),
@@ -315,7 +337,7 @@ Each handler reads nothing from the DB and writes only to Redis or the log
 | Situation | What happens | How you would notice |
 |---|---|---|
 | Bad payload or version != 1 | `InvalidEventError`; `attempts + 1`, `last_error` set; the rest of the batch goes on; the tick ends after this batch. Retried each tick until dead: a bad payload never fixes itself. The DB CHECK already rejects unknown types, and writers validate the payload with Zod. So in practice this means a payload written by hand, or a version-2 row from a newer writer. An unknown type would need the CHECK changed first. | `warn` `outbox event failed`, later `error` `outbox event dead`; `last_error` like `InvalidEventError: unsupported event version 2 for order.created` |
-| Redis down | Order events still process. Each `product.price_changed` fails at once (no offline queue) or after 200 ms, `attempts + 1`. Since a failed batch ends the tick, attempts go up about once per poll interval: with the defaults an event is dead after about 5 ticks, i.e. a few seconds of outage. Stale cache entries then live until their 60 s TTL, unless the API's own invalidation succeeded. | `warn` `redis connection error` from the client; `outbox event failed` / `dead` with an ioredis message in `last_error` |
+| Redis down | Order events still process. Each `product.created` / `product.price_changed` fails at once (no offline queue) or after 200 ms, `attempts + 1`. Since a failed batch ends the tick, attempts go up about once per poll interval: with the defaults an event is dead after about 5 ticks, i.e. a few seconds of outage. Stale cache entries then live until their 60 s TTL, unless the API's own invalidation succeeded. | `warn` `redis connection error` from the client; `outbox event failed` / `dead` with an ioredis message in `last_error` |
 | DB down mid-batch | A failed query rolls the batch back, `attempts` unchanged. If COMMIT itself is lost, the batch either committed or rolled back; in both cases it is safe because delivery is at-least-once. Next tick tries again, forever, without backoff. Redis work and notification lines already done are repeated on the retry. | `error` `outbox batch failed` every tick (password not logged, tested) |
 | Two workers running | `SKIP LOCKED`: each claims different rows, no waiting, no event handled by both in the same round (tested with two concurrent batches). Global order is no longer strict: worker B may process newer events while A holds older ones. | Nothing special; both log normally |
 | Crash after handling, before commit | Rows unlock, nothing was marked, `attempts` unchanged. The next claim handles them again: the invalidation runs twice and the notification line is logged twice. This is at-least-once delivery. A crash loop never counts as an attempt, so such events never go dead. | Duplicate `notification: ...` lines with the same `eventId` |
@@ -341,7 +363,7 @@ delivered in strict order. For example, if an order's `order.created` fails once
 | `markProcessed`, `markFailed` | `outbox/store/mark-event` |
 | Row mapping (snake_case → camelCase) | `outbox/store/outbox-row` |
 | Envelope check, supported version | `events/decode-event` |
-| The three handlers | `events/handle-event` |
+| The four handlers | `events/handle-event` |
 | `last_error` text | `shared/describe-failure` |
 | Writing events | `packages/core/src/modules/outbox/repositories/outbox` |
 | Event payload schemas | `packages/contracts/src/events/index.ts` |

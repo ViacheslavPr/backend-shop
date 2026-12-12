@@ -51,6 +51,10 @@ async function seedUnsupportedVersion(n: number): Promise<OutboxRowSnapshot> {
   });
 }
 
+async function seedProductCreated(n: number, productId: number): Promise<OutboxRowSnapshot> {
+  return insertRawEvent({ id: eventId(n), type: 'product.created', payload: { productId }, occurredAt: at(n) });
+}
+
 async function seedPriceChanged(n: number, productId: number): Promise<OutboxRowSnapshot> {
   return insertRawEvent({
     id: eventId(n),
@@ -126,7 +130,7 @@ beforeEach(async () => {
 });
 
 describe('processBatch success', () => {
-  it('processes order.created, order.status_changed and product.price_changed from real business operations in one batch', async () => {
+  it('processes product.created, order.created, order.status_changed and product.price_changed from real business operations in one batch', async () => {
     // Arrange
     const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: 'password-1234' });
     const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
@@ -147,10 +151,10 @@ describe('processBatch success', () => {
     const result = await processBatch(worker.deps, worker.settings);
 
     // Assert
-    expect(result).toEqual({ claimed: 3, failed: 0 });
-    expect(before.map((row) => row.type)).toEqual(['order.created', 'order.status_changed', 'product.price_changed']);
+    expect(result).toEqual({ claimed: 4, failed: 0 });
+    expect(before.map((row) => row.type)).toEqual(['product.created', 'order.created', 'order.status_changed', 'product.price_changed']);
     expect(await readOutbox()).toEqual(before.map((row) => ({ ...row, processedAt: expect.any(Date) })));
-    const [created, changed] = before;
+    const [, created, changed] = before;
     expect(worker.logLines().map(stable)).toEqual([
       {
         level: LEVEL_INFO,
@@ -378,6 +382,35 @@ describe('processBatch with Redis unavailable', () => {
     expect(await readOutbox()).toEqual([{ ...processed(price), attempts: 1, lastError: REDIS_DOWN_ERROR }]);
     expect(await worker.redis.get(productKey(7))).toBeNull();
     expect(await worker.redis.get(productListKey())).toBeNull();
+  });
+
+  it('records the ioredis error for product.created, keeps the stale list, and drops it once Redis is back', async () => {
+    // Arrange
+    const created = await seedProductCreated(1, 7);
+    const down = buildTestWorker({ redisUrl: `redis://127.0.0.1:${await freePort()}/15` });
+    await worker.redis.set(productListKey(), 'stale-list');
+    await worker.redis.set(productKey(7), 'product-7');
+
+    try {
+      // Act
+      const failedResult = await processBatch(down.deps, down.settings);
+
+      // Assert
+      expect(failedResult).toEqual({ claimed: 1, failed: 1 });
+      expect(await readOutbox()).toEqual([failedOnce(created, 1, REDIS_DOWN_ERROR)]);
+      expect(await worker.redis.get(productListKey())).toBe('stale-list');
+    } finally {
+      await down.close();
+    }
+
+    // Act: the same event with a working Redis
+    const okResult = await processBatch(worker.deps, worker.settings);
+
+    // Assert
+    expect(okResult).toEqual({ claimed: 1, failed: 0 });
+    expect(await readOutbox()).toEqual([{ ...processed(created), attempts: 1, lastError: REDIS_DOWN_ERROR }]);
+    expect(await worker.redis.get(productListKey())).toBeNull();
+    expect(await worker.redis.get(productKey(7))).toBe('product-7');
   });
 
   it('still processes order events while Redis is down', async () => {

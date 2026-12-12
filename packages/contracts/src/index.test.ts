@@ -33,6 +33,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'OrderStatusHistoryEntryDto',
   'PageQuery',
   'ProblemDetails',
+  'ProductCreatedPayload',
   'ProductDto',
   'ProductPriceChangedPayload',
   'RefreshRequest',

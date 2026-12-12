@@ -17,8 +17,15 @@ export async function getProduct(deps: Deps, input: GetProductInput): Promise<Pr
   return product;
 }
 
+/** Inserts the product and records product.created atomically, so the worker can drop the cached list. */
 export async function createProduct(deps: Deps, input: CreateProductInput): Promise<Product> {
-  return productRepository.create(deps.prisma, input);
+  return deps.prisma.$transaction(async (tx) => createInTx(tx, input));
+}
+
+async function createInTx(tx: Tx, input: CreateProductInput): Promise<Product> {
+  const product = await productRepository.create(tx, input);
+  await outboxRepository.append(tx, 'product.created', { productId: product.id });
+  return product;
 }
 
 /** Changes the price and records product.price_changed atomically; an unchanged price writes nothing. */

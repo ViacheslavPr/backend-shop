@@ -94,9 +94,9 @@ describe('worker process end to end', () => {
     });
     await changeOrderStatus(businessDeps, { orderId: order.id, toStatus: 'CONFIRMED' });
     await updateProductPrice(businessDeps, { productId: product.id, priceMinor: 1200 });
-    await waitUntil(async () => (await readOutbox()).length === 3 && (await unprocessedCount()) === 0, {
+    await waitUntil(async () => (await readOutbox()).length === 4 && (await unprocessedCount()) === 0, {
       timeoutMs: TEST_PROCESS_WAIT_MS,
-      what: 'all three outbox events processed',
+      what: 'all four outbox events processed',
     });
     const exit = await sigterm(running);
 

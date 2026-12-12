@@ -1,5 +1,6 @@
 import { ZodError } from 'zod';
 import { EVENT_VERSION, INT4_MAX } from '@orders/contracts';
+import type { EventType } from '@orders/contracts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testPrisma } from '../db/truncate/index.ts';
 import type { Tx } from '../../index.ts';
@@ -364,7 +365,7 @@ const OUTBOX_BLOCK_NAME = 'business_logic_test_block_outbox_insert';
  * Other event types are not affected.
  */
 export async function withOutboxEventTypeBlocked<T>(
-  type: 'order.created' | 'order.status_changed' | 'product.price_changed',
+  type: EventType,
   body: (gate: LockGate) => Promise<T>,
 ): Promise<T> {
   await testPrisma.$executeRawUnsafe(

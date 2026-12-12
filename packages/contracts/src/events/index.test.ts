@@ -5,6 +5,7 @@ import {
   EventEnvelope,
   OrderCreatedPayload,
   OrderStatusChangedPayload,
+  ProductCreatedPayload,
   ProductPriceChangedPayload,
   eventPayloadSchemas,
 } from '../index.ts';
@@ -23,6 +24,7 @@ const ORDER_CREATED = {
 } as const;
 const STATUS_CHANGED = { orderId: 10, userId: 3, fromStatus: 'CREATED', toStatus: 'CONFIRMED' } as const;
 const PRICE_CHANGED = { productId: 1, oldPriceMinor: 129_900, newPriceMinor: 119_900 } as const;
+const PRODUCT_CREATED = { productId: 1 } as const;
 
 const EVENT_ID = '0b8f6b52-3c1e-4d7a-9f00-1a2b3c4d5e6f';
 const OCCURRED_AT = '2026-12-09T10:00:00.000Z';
@@ -38,12 +40,14 @@ describe('EVENT_VERSION', () => {
 });
 
 describe('EVENT_TYPES', () => {
-  it('lists exactly the three event types of spec §5', () => {
-    expect(EVENT_TYPES).toEqual(['order.created', 'order.status_changed', 'product.price_changed']);
+  it('lists exactly the three event types of spec §5 and product.created (F10)', () => {
+    expect(EVENT_TYPES).toEqual(['order.created', 'order.status_changed', 'product.price_changed', 'product.created']);
   });
 
-  it('infers EventType as the union of the three literals', () => {
-    expectTypeOf<EventType>().toEqualTypeOf<'order.created' | 'order.status_changed' | 'product.price_changed'>();
+  it('infers EventType as the union of the four literals', () => {
+    expectTypeOf<EventType>().toEqualTypeOf<
+      'order.created' | 'order.status_changed' | 'product.price_changed' | 'product.created'
+    >();
   });
 });
 
@@ -56,6 +60,7 @@ describe('eventPayloadSchemas', () => {
     ['order.created', OrderCreatedPayload],
     ['order.status_changed', OrderStatusChangedPayload],
     ['product.price_changed', ProductPriceChangedPayload],
+    ['product.created', ProductCreatedPayload],
   ] as const)('maps %s to its payload schema', (type, schema) => {
     expect(eventPayloadSchemas[type]).toBe(schema);
   });
@@ -139,11 +144,30 @@ describe('ProductPriceChangedPayload', () => {
   });
 });
 
+describe('ProductCreatedPayload', () => {
+  it('accepts a complete payload unchanged', () => {
+    expect(parseOk(ProductCreatedPayload, PRODUCT_CREATED)).toEqual(PRODUCT_CREATED);
+  });
+
+  it('accepts a large productId (int4 max)', () => {
+    expect(parseOk(ProductCreatedPayload, { productId: INT4_MAX })).toEqual({ productId: INT4_MAX });
+  });
+
+  it.each([
+    ['a missing productId', {}, 'invalid_type'],
+    ['a fractional productId', { productId: 1.5 }, 'invalid_type'],
+    ['a string productId', { productId: '1' }, 'invalid_type'],
+  ])('rejects %s', (_case, payload, code) => {
+    expect(issuesOf(ProductCreatedPayload, payload)).toEqual([{ code, path: ['productId'] }]);
+  });
+});
+
 describe('EventEnvelope', () => {
   it.each([
     ['order.created', ORDER_CREATED],
     ['order.status_changed', STATUS_CHANGED],
     ['product.price_changed', PRICE_CHANGED],
+    ['product.created', PRODUCT_CREATED],
   ] as const)('accepts a %s envelope with its own payload unchanged', (type, payload) => {
     const input = envelope(type, payload);
 
@@ -154,6 +178,7 @@ describe('EventEnvelope', () => {
     expectTypeOf<Extract<EventEnvelope, { type: 'order.created' }>['payload']>().toEqualTypeOf<OrderCreatedPayload>();
     expectTypeOf<Extract<EventEnvelope, { type: 'order.status_changed' }>['payload']>().toEqualTypeOf<OrderStatusChangedPayload>();
     expectTypeOf<Extract<EventEnvelope, { type: 'product.price_changed' }>['payload']>().toEqualTypeOf<ProductPriceChangedPayload>();
+    expectTypeOf<Extract<EventEnvelope, { type: 'product.created' }>['payload']>().toEqualTypeOf<ProductCreatedPayload>();
   });
 
   it('rejects an order.created envelope carrying a product.price_changed payload', () => {
@@ -169,6 +194,12 @@ describe('EventEnvelope', () => {
     expect(issuesOf(EventEnvelope, envelope('product.price_changed', STATUS_CHANGED))).toEqual([
       { code: 'invalid_type', path: ['payload', 'newPriceMinor'] },
       { code: 'invalid_type', path: ['payload', 'oldPriceMinor'] },
+      { code: 'invalid_type', path: ['payload', 'productId'] },
+    ]);
+  });
+
+  it('rejects a product.created envelope carrying an order.status_changed payload', () => {
+    expect(issuesOf(EventEnvelope, envelope('product.created', STATUS_CHANGED))).toEqual([
       { code: 'invalid_type', path: ['payload', 'productId'] },
     ]);
   });

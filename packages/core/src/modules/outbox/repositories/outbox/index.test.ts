@@ -31,6 +31,7 @@ const ORDER_CREATED = {
 };
 const STATUS_CHANGED = { orderId: 10, userId: 3, fromStatus: 'CREATED', toStatus: 'CONFIRMED' } as const;
 const PRICE_CHANGED = { productId: 1, oldPriceMinor: 129_900, newPriceMinor: 119_900 };
+const PRODUCT_CREATED = { productId: 1 };
 
 describe('appendOutboxEvent: valid events', () => {
   it.each([
@@ -44,6 +45,11 @@ describe('appendOutboxEvent: valid events', () => {
       type: 'product.price_changed',
       payload: PRICE_CHANGED,
       append: (tx: Tx) => appendOutboxEvent(tx, 'product.price_changed', PRICE_CHANGED),
+    },
+    {
+      type: 'product.created',
+      payload: PRODUCT_CREATED,
+      append: (tx: Tx) => appendOutboxEvent(tx, 'product.created', PRODUCT_CREATED),
     },
   ])('writes one pending $type row: version 1, the payload, processed_at null, attempts 0', async ({ type, payload, append }) => {
     // Act
@@ -130,6 +136,11 @@ describe('appendOutboxEvent: invalid payloads are rejected before INSERT', () =>
       issues: [{ code: 'too_big', path: ['newPriceMinor'] }],
       append: (tx: Tx) =>
         appendOutboxEvent(tx, 'product.price_changed', { ...PRICE_CHANGED, newPriceMinor: INT4_MAX + 1 }),
+    },
+    {
+      name: 'product.created with a fractional productId',
+      issues: [{ code: 'invalid_type', path: ['productId'] }],
+      append: (tx: Tx) => appendOutboxEvent(tx, 'product.created', { productId: 1.5 }),
     },
   ])('$name -> ZodError with the exact issue, no row written', async ({ issues, append }) => {
     // Act

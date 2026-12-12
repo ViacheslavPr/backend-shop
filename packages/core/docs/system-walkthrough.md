@@ -36,7 +36,7 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 
 - **Three processes, one database.** Every app uses `@orders/core` for business rules, and `@orders/contracts` holds the Zod shapes of every request, response and event.
 - **The APIs contain no business rules.** A route only parses the request, calls a core service, and maps the result to a DTO. The worker is the exception: it owns the outbox loop, including its own claim/mark SQL and the retry rules.
-- **Redis is only a cache.** If Redis is down, API reads fall back to Postgres and API invalidations only log a warning, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` event is retried and, after `MAX_ATTEMPTS` (default 5), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
+- **Redis is only a cache.** If Redis is down, API reads fall back to Postgres and API invalidations only log a warning, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` or `product.created` event is retried and, after `MAX_ATTEMPTS` (default 5), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
 
 ---
 
@@ -144,7 +144,8 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 
 ```
   createOrder, changeOrderStatus,             apps/worker: full batches back to back,
-  updateProductPrice (each in its own tx)     then waits pollInterval
+  createProduct, updateProductPrice           then waits pollInterval
+  (each in its own tx)
  ┌────────────────────────────┐             ┌──────────────────────────────────────────────┐
  │ business rows              │             │ BEGIN                                        │
  │ + INSERT outbox_events     │  commit     │ SELECT … WHERE processed_at IS NULL          │
@@ -154,6 +155,7 @@ Every name in here is a real file or function. Paths are relative to the repo ro
                                             │ for each event:                              │
                                             │   decode (Zod, contracts/events)             │
                                             │   handle:                                    │
+                                            │     product.created       → invalidate list  │
                                             │     product.price_changed → invalidate cache │
                                             │     order.created         → notification log │
                                             │     order.status_changed  → notification log │
@@ -185,6 +187,12 @@ Every name in here is a real file or function. Paths are relative to the repo ro
             (Lua script: compare-and-set)             EXEC
                                                          ▲
                      worker, on product.price_changed ───┘  (second invalidation = safety net)
+
+ private-api  POST /products
+   │ createProduct: INSERT product + outbox product.created  (one tx)
+   │ invalidateProductList  ← right away: MULTI SET generation, DEL product list, EXEC
+   ▼
+ worker, on product.created → the same MULTI again (safety net; product keys untouched)
 ```
 
 - **The race this prevents:**
@@ -193,9 +201,10 @@ Every name in here is a real file or function. Paths are relative to the repo ro
   3. A stores the old price back into the cache.
 
   The generation token changed in step 2, so A's store in step 3 is refused.
-- **Worst case.** If Redis is unreachable for both the API and the worker, a cached price stays at most 60 s (the cache TTL).
+- **Worst case.** If Redis is unreachable for both the API and the worker, a cached price (or a list without the new product) stays at most 60 s (the cache TTL).
 - **An unchanged price** writes no UPDATE and no outbox event, so only the API invalidation runs. A missing product → 404 before any invalidation.
-- **Invalidation happens twice.** The API does it right after the write. The worker does it again from the event, in case the API's attempt failed because Redis was down.
+- **Invalidation happens twice,** for a price change and for a new product alike. The API does it right after the write. The worker does it again from the event (`product.price_changed` or `product.created`), in case the API's attempt failed because Redis was down.
+- **A new product** only drops the list: a missing product is never cached, so there is no product key to delete.
 
 ---
 

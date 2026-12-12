@@ -79,14 +79,16 @@ afterAll(async () => {
 });
 
 describe('POST /products', () => {
-  it('creates the product: 201, a ProductDto equal to the DB row and to the request, no outbox event', async () => {
+  it('creates the product: 201, a ProductDto equal to the DB row and to the request, exactly one product.created event', async () => {
     const response = await post({ name: 'Ticket Moscow - Kazan', priceMinor: 150000 });
 
     expect(response.statusCode).toBe(201);
     const dto = ProductDto.parse(bodyOf(response));
     expect(dto).toMatchObject({ name: 'Ticket Moscow - Kazan', priceMinor: 150000 });
     expect(await dbProducts()).toEqual([dto]);
-    expect(await outbox()).toEqual([]);
+    expect(await outbox()).toEqual([
+      { type: 'product.created', version: EVENT_VERSION, payload: { productId: dto.id }, processedAt: null },
+    ]);
   });
 
   it.each([
@@ -383,14 +385,18 @@ describe('with an unavailable Redis', () => {
     return lines.filter((line) => line['op'] === 'invalidate' && line['reqId'] === requestId);
   }
 
-  it('POST still answers 201, the row is stored, and one warn op "invalidate" carries the request id', async () => {
+  it('POST still answers 201, row and product.created event are committed, and one warn op "invalidate" carries the request id', async () => {
     const { app: down, logLines, rawLines } = await closedApp;
     rawLines.length = 0;
 
     const response = await down.inject({ method: 'POST', url: '/products', headers: KEY_HEADERS, payload: { name: 'N', priceMinor: 7 } });
 
     expect(response.statusCode).toBe(201);
-    expect(await dbProducts()).toEqual([ProductDto.parse(bodyOf(response))]);
+    const dto = ProductDto.parse(bodyOf(response));
+    expect(await dbProducts()).toEqual([dto]);
+    expect(await outbox()).toEqual([
+      { type: 'product.created', version: EVENT_VERSION, payload: { productId: dto.id }, processedAt: null },
+    ]);
     const requestId = response.headers['x-request-id'];
     expect(invalidateWarnings(logLines(), requestId)).toEqual([
       expect.objectContaining({ level: LEVEL_WARN, op: 'invalidate', reqId: requestId }),

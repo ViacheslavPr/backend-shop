@@ -7,6 +7,7 @@ import {
   invalidate,
   invalidateProduct,
   invalidateProductList,
+  invalidateProductListOrThrow,
   invalidateProductOrThrow,
   productKey,
   productListKey,
@@ -259,6 +260,40 @@ describe('invalidateProductOrThrow', () => {
   });
 });
 
+describe('invalidateProductListOrThrow', () => {
+  it('removes only the list key, keeps product keys, replaces the generation', async () => {
+    // Arrange
+    await inspector.set(CATALOG_GENERATION_KEY, 'token-a');
+
+    // Act
+    await invalidateProductListOrThrow(redis);
+
+    // Assert
+    expect(await inspector.exists(productListKey())).toBe(0);
+    expect(await inspector.mget(productKey(1), productKey(2))).toEqual(['one', 'two']);
+    const token = await inspector.get(CATALOG_GENERATION_KEY);
+    expect(token).not.toBeNull();
+    expect(token).not.toBe('token-a');
+  });
+
+  it('rejects with the ioredis connection error when Redis is unreachable and leaves keys and generation untouched', async () => {
+    // Arrange
+    await inspector.set(CATALOG_GENERATION_KEY, 'token-a');
+    const downLog = recordingLog();
+    const down = track(createRedisClient(`redis://127.0.0.1:${await freePort()}/0`, downLog));
+
+    // Act
+    const error = await rejectionOf(invalidateProductListOrThrow(down));
+
+    // Assert
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({ message: "Stream isn't writeable and enableOfflineQueue options is false" });
+    expect(downLog.entries.filter((entry) => entry.message === 'cache unavailable')).toEqual([]);
+    expect(await inspector.mget(productListKey(), productKey(1), productKey(2))).toEqual(['list', 'one', 'two']);
+    expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('token-a');
+  });
+});
+
 describe('per-command EXEC failure (EXEC succeeds, a queued command fails)', () => {
   const oom = new Error('OOM command not allowed');
 
@@ -281,6 +316,14 @@ describe('per-command EXEC failure (EXEC succeeds, a queued command fails)', () 
 
     // Act
     const error = await rejectionOf(invalidateOrThrow(stub, [productKey(1)]));
+
+    // Assert
+    expect(error).toBe(oom);
+  });
+
+  it('invalidateProductListOrThrow rejects with exactly the failed command error', async () => {
+    // Act
+    const error = await rejectionOf(invalidateProductListOrThrow(redisWithFailedCommand()));
 
     // Assert
     expect(error).toBe(oom);

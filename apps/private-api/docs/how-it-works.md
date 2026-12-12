@@ -32,7 +32,7 @@ orders through their statuses. It has no users, no JWT and no product reads.
         │        ┌──────────────────────────────────────┐       │
         │        │ Redis: catalog cache                 │       │
         │        │ (the worker invalidates it again on  │       │
-        │        │  product.price_changed)              │       │
+        │        │  product.created, price_changed)     │       │
         │        └──────────────────────────────────────┘       │
         ▼                                                       ▼
  ┌──────────────────────────────────────────────────────────────────┐
@@ -243,15 +243,20 @@ in public-api.
    │ parseRequest(CreateProductRequest, body)
    ▼
  createProduct (modules/catalog/services/catalog)
-   │ productRepository.create → one INSERT INTO products   (no explicit transaction,
-   │                                                       no outbox event)
+   │ ┌──────────────────────── one transaction ─────────────────────────┐
+   │ │ productRepository.create → INSERT INTO products                  │
+   │ │ INSERT outbox_events product.created { productId } (Zod-checked) │
+   │ └───────────────────────────────────────────────────── commit ─────┘
    ▼
- invalidateProductList({ redis, log: request.log })        after the INSERT has committed
+ invalidateProductList({ redis, log: request.log })        after the commit
    │ MULTI  SET orders:v1:products:generation <new UUID>
    │        DEL orders:v1:products:list
    │ EXEC   Redis error → warn "cache unavailable", op:"invalidate"; never thrown
    ▼
  201 ProductDto { id, name, priceMinor, createdAt, updatedAt }
+
+ later, apps/worker on product.created:
+   invalidateProductListOrThrow(redis)   same MULTI; Redis error fails the event → retry
 ```
 
 **Responses.**
@@ -265,13 +270,19 @@ in public-api.
 | 413 | `PAYLOAD_TOO_LARGE` | body over Fastify's body limit |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `content-type: text/plain` |
 
-**Writes.** One `products` row. No outbox event. Redis: new generation token, list key deleted;
-per-product keys are left alone (a new product has none).
+**Writes.** One `products` row and one `outbox_events` row `product.created` `{ productId }`
+(version 1, `processed_at` null), committed together: if the outbox INSERT fails, the product is
+rolled back too and the request answers 500. Redis: new generation token, list key deleted;
+per-product keys are left alone (a new product has none). On 400/401/413/415 nothing is written.
 
-**Why.** Only the list needs dropping: no `orders:v1:products:<id>` can exist yet for a brand-new
-id. There is no event, so the worker never invalidates for a create. If Redis is down at that
-moment, public `GET /products` can miss the new product until the list entry expires
-(`CATALOG_TTL_SECONDS` = 60). The route comment states the plan accepts this.
+**Why.** Only the list needs dropping: a missing product is never cached, so no
+`orders:v1:products:<id>` can exist for a brand-new id. As with a price change, the invalidation
+happens twice: the API's attempt makes the product visible at once, and the worker repeats it
+from `product.created` with the throwing variant, so a create made while Redis was down is retried
+until Redis is back (or attempts run out). Until then public `GET /products` can miss the new
+product for at most the list TTL (`CATALOG_TTL_SECONDS` = 60). Deploy order for this event:
+migration (the `outbox_events_type_check` CHECK accepts `product.created`) → worker (knows the
+type) → private-api (writes it).
 
 ---
 
@@ -514,8 +525,8 @@ private-api never reads the cache. It only invalidates catalog entries that publ
 
 | Key | Holds | Dropped by |
 |---|---|---|
-| `orders:v1:products:list` | public `GET /products` body | POST /products, PATCH price |
-| `orders:v1:products:<id>` | public `GET /products/:id` body | PATCH price of that id |
+| `orders:v1:products:list` | public `GET /products` body | POST /products, PATCH price; worker on `product.created` and `product.price_changed` |
+| `orders:v1:products:<id>` | public `GET /products/:id` body | PATCH price of that id; worker on `product.price_changed` |
 | `orders:v1:products:generation` | a random UUID | replaced on every invalidation |
 
 Entries are written by public-api with a 60-second TTL. `v1` is bumped when `ProductDto` changes.
@@ -545,10 +556,11 @@ restart. The full race is drawn in section 6 of the system walkthrough.
 - Tests: `apps/private-api/src/routes/products/index.test.ts`, "with an unavailable Redis", point
   the app at a closed port and assert 201 / 200, the committed row (and event), and exactly one
   `warn` line with `op: "invalidate"`. A 404 logs no such warning.
-- Recovery: for a price change, the worker's invalidation from `product.price_changed` uses
-  `invalidateProductOrThrow`, so the event is retried until Redis is back (or attempts run out).
-  For a create there is no event, so a missed invalidation leaves the list stale until its 60 s
-  TTL. A same-price PATCH changes nothing, so a missed invalidation there is harmless.
+- Recovery: both writes have a worker safety net. For a create, the worker's invalidation from
+  `product.created` uses `invalidateProductListOrThrow`; for a price change, the one from
+  `product.price_changed` uses `invalidateProductOrThrow`. Either event is retried until Redis is
+  back (or attempts run out); meanwhile the stale entry lives at most its 60 s TTL. A same-price
+  PATCH writes no event and changes nothing, so a missed invalidation there is harmless.
 
 ---
 
