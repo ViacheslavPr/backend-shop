@@ -16,8 +16,8 @@ The preloaded skills are your rules — follow them strictly:
 - `safe-execution` — test-only DBs, forbidden commands, how to run checks.
 - `project-conventions` — layout, versions, Prisma 7, DB, git.
 - `clean-code` — SOLID, KISS, YAGNI, DRY, no nested `if`, no long methods, naming.
-- `typescript-rules` — strict typing, exports, errors, async; all types in the package's `src/types.ts`.
-- `code-structure` — where a new file goes (area → scenario folders, no loose files in `src/` root).
+- `typescript-rules` — strict typing, exports, errors, async; where each type lives (entities, module `types.ts`, contracts).
+- `code-structure` — where a new file goes (module → `services/`, `repositories/`, `entities/`, `mappers/`; platform; shared), import directions, file suffixes.
 
 ## Workflow
 1. Read the task in the plan, the spec it links to, and the failing tests.

@@ -8,11 +8,11 @@
   "scripts": {
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "db:generate": "pnpm --filter @orders/database db:generate",
-    "db:migrate": "pnpm --filter @orders/database db:migrate",
-    "db:deploy": "pnpm --filter @orders/database db:deploy",
-    "db:reset": "pnpm --filter @orders/database db:reset",
-    "db:seed": "pnpm --filter @orders/database db:seed",
+    "db:generate": "pnpm --filter @orders/core db:generate",
+    "db:migrate": "pnpm --filter @orders/core db:migrate",
+    "db:deploy": "pnpm --filter @orders/core db:deploy",
+    "db:reset": "pnpm --filter @orders/core db:reset",
+    "db:seed": "pnpm --filter @orders/core db:seed",
     "test": "pnpm -r --workspace-concurrency=1 test"
   }
 }

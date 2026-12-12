@@ -1,0 +1,47 @@
+{
+  "name": "@orders/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./http": "./src/http.ts",
+    "./process": "./src/process.ts",
+    "./testing": "./src/testing/index.ts",
+    "./testing/prepare": "./src/testing/prepare.ts"
+  },
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:reset": "prisma migrate reset --force",
+    "db:reset:test": "set -a && . ./.env && set +a && DATABASE_URL=\"${TEST_DATABASE_URL:?TEST_DATABASE_URL is not set}\" prisma migrate reset --force",
+    "db:seed": "tsx prisma/seed.ts",
+    "test": "vitest run",
+    "tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "2.2.2",
+    "@orders/contracts": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "dotenv": "18.0.10",
+    "fastify": "5.12.8",
+    "ioredis": "6.1.1",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "prisma": "7.10.1",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "vitest": "5.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

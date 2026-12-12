@@ -9,7 +9,7 @@ services:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql
-      - ./packages/database/docker/initdb:/docker-entrypoint-initdb.d:ro
+      - ./packages/core/docker/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U orders"]
       interval: 2s

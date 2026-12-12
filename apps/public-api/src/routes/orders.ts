@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { createOrder, getOrder, getOrderStatusHistory, listUserOrders, NotFoundError } from '@orders/business-logic';
-import type { CreateOrderInput, CreateOrderResult } from '@orders/business-logic';
+import { createOrder, getOrder, getOrderStatusHistory, listUserOrders, NotFoundError } from '@orders/core';
+import type { CreateOrderInput, CreateOrderResult } from '@orders/core';
 import { CreateOrderRequest } from '@orders/contracts';
 import type { OrderDto, OrderStatusHistoryEntryDto } from '@orders/contracts';
 import {
@@ -13,8 +13,8 @@ import {
   toPageDto,
   toStatusHistoryEntryDto,
   UnauthorizedError,
-} from '@orders/http-kit';
-import type { PageDto } from '@orders/http-kit';
+} from '@orders/core/http';
+import type { PageDto } from '@orders/core/http';
 import type { AppDeps } from '../types.ts';
 import { authenticate, BEARER_CHALLENGE } from '../auth/authenticate.ts';
 import { IdempotencyKeyHeader } from './request-schemas.ts';

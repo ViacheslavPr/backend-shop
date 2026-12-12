@@ -1,10 +1,10 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { createProduct, updateProductPrice } from '@orders/business-logic';
-import { invalidateProduct, invalidateProductList } from '@orders/cache';
-import type { CacheDeps } from '@orders/cache';
+import { createProduct, updateProductPrice } from '@orders/core';
+import { invalidateProduct, invalidateProductList } from '@orders/core';
+import type { CacheDeps } from '@orders/core';
 import { CreateProductRequest, UpdateProductPriceRequest } from '@orders/contracts';
 import type { ProductDto } from '@orders/contracts';
-import { CREATED, parseRequest, StrictIdParam, toProductDto } from '@orders/http-kit';
+import { CREATED, parseRequest, StrictIdParam, toProductDto } from '@orders/core/http';
 import type { AppDeps } from '../types.ts';
 
 function cacheDeps(deps: AppDeps, request: FastifyRequest): CacheDeps {

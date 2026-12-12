@@ -1,9 +1,9 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { getProduct, listProducts } from '@orders/business-logic';
-import { cachedProduct, cachedProductList } from '@orders/cache';
-import type { CacheDeps } from '@orders/cache';
+import { getProduct, listProducts } from '@orders/core';
+import { cachedProduct, cachedProductList } from '@orders/core';
+import type { CacheDeps } from '@orders/core';
 import type { ProductDto } from '@orders/contracts';
-import { parseRequest, StrictIdParam, toProductDto } from '@orders/http-kit';
+import { parseRequest, StrictIdParam, toProductDto } from '@orders/core/http';
 import type { AppDeps } from '../types.ts';
 
 function cacheDeps(deps: AppDeps, request: FastifyRequest): CacheDeps {

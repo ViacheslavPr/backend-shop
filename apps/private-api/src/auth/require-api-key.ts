@@ -1,5 +1,5 @@
 import type { onRequestHookHandler } from 'fastify';
-import { UnauthorizedError } from '@orders/http-kit';
+import { UnauthorizedError } from '@orders/core/http';
 import { isApiKeyValid } from './api-key.ts';
 
 export function requireApiKey(expectedDigest: Buffer): onRequestHookHandler {

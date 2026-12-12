@@ -1,4 +1,4 @@
-import { invalidateProductOrThrow } from '@orders/cache';
+import { invalidateProductOrThrow } from '@orders/core';
 import type { EventEnvelope, EventType } from '@orders/contracts';
 import type { EventByType, Handlers, WorkerDeps } from '../types.ts';
 

@@ -1,8 +1,8 @@
 import type { Redis } from 'ioredis';
 import type { EventEnvelope, EventType } from '@orders/contracts';
-import type { Prisma, PrismaClient } from '@orders/database';
-import type { Logger } from '@orders/logger';
-import type { ProcessConfig } from '@orders/http-kit/process';
+import type { Prisma, PrismaClient } from '@orders/core';
+import type { Logger } from '@orders/core';
+import type { ProcessConfig } from '@orders/core/process';
 
 export interface WorkerDeps {
   readonly prisma: PrismaClient;

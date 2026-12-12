@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { registerUser, revokeRefreshToken, rotateRefreshToken, verifyCredentials } from '@orders/business-logic';
+import { registerUser, revokeRefreshToken, rotateRefreshToken, verifyCredentials } from '@orders/core';
 import { LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest } from '@orders/contracts';
 import type { TokenResponse } from '@orders/contracts';
-import { CREATED, NO_CONTENT, parseRequest } from '@orders/http-kit';
+import { CREATED, NO_CONTENT, parseRequest } from '@orders/core/http';
 import type { AppDeps } from '../types.ts';
 import { signAccessToken } from '../auth/access-token.ts';
 import { issueTokens } from '../auth/issue-tokens.ts';

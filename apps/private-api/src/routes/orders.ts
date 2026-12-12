@@ -1,9 +1,9 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { changeOrderStatus, getOrderById, getOrderStatusHistoryById, listOrdersByStatus } from '@orders/business-logic';
+import { changeOrderStatus, getOrderById, getOrderStatusHistoryById, listOrdersByStatus } from '@orders/core';
 import { ChangeOrderStatusRequest } from '@orders/contracts';
 import type { OrderDto, OrderStatusHistoryEntryDto } from '@orders/contracts';
-import { parseRequest, StrictIdParam, toOrderDto, toPageDto, toStatusHistoryEntryDto } from '@orders/http-kit';
-import type { PageDto } from '@orders/http-kit';
+import { parseRequest, StrictIdParam, toOrderDto, toPageDto, toStatusHistoryEntryDto } from '@orders/core/http';
+import type { PageDto } from '@orders/core/http';
 import type { AppDeps } from '../types.ts';
 import { StatusPageQuery } from './request-schemas.ts';
 

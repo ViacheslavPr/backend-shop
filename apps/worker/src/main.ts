@@ -1,7 +1,7 @@
-import { createRedisClient } from '@orders/cache';
-import { createPrismaClient } from '@orders/database';
-import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, loadConfigOrExit } from '@orders/http-kit/process';
-import { createLogger } from '@orders/logger';
+import { createRedisClient } from '@orders/core';
+import { createPrismaClient } from '@orders/core';
+import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, loadConfigOrExit } from '@orders/core/process';
+import { createLogger } from '@orders/core';
 import { loadConfig } from './config.ts';
 import { createWorkerLoop } from './outbox/processing/worker-loop.ts';
 

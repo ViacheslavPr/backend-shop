@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { RedisUrl } from '@orders/cache';
-import { boundedIntegerSchema, parseEnv, processEnvShape } from '@orders/http-kit/process';
+import { RedisUrl } from '@orders/core';
+import { boundedIntegerSchema, parseEnv, processEnvShape } from '@orders/core/process';
 import type { WorkerConfig } from './types.ts';
 
 export type { WorkerConfig, WorkerSettings } from './types.ts';

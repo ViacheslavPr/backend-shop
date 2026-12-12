@@ -187,24 +187,12 @@ importers:
 
   apps/private-api:
     dependencies:
-      '@orders/business-logic':
-        specifier: workspace:*
-        version: link:../../packages/business-logic
-      '@orders/cache':
-        specifier: workspace:*
-        version: link:../../packages/cache
       '@orders/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@orders/database':
+      '@orders/core':
         specifier: workspace:*
-        version: link:../../packages/database
-      '@orders/http-kit':
-        specifier: workspace:*
-        version: link:../../packages/http-kit
-      '@orders/logger':
-        specifier: workspace:*
-        version: link:../../packages/logger
+        version: link:../../packages/core
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -230,24 +218,12 @@ importers:
 
   apps/public-api:
     dependencies:
-      '@orders/business-logic':
-        specifier: workspace:*
-        version: link:../../packages/business-logic
-      '@orders/cache':
-        specifier: workspace:*
-        version: link:../../packages/cache
       '@orders/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@orders/database':
+      '@orders/core':
         specifier: workspace:*
-        version: link:../../packages/database
-      '@orders/http-kit':
-        specifier: workspace:*
-        version: link:../../packages/http-kit
-      '@orders/logger':
-        specifier: workspace:*
-        version: link:../../packages/logger
+        version: link:../../packages/core
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -270,21 +246,12 @@ importers:
 
   apps/worker:
     dependencies:
-      '@orders/cache':
-        specifier: workspace:*
-        version: link:../../packages/cache
       '@orders/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@orders/database':
+      '@orders/core':
         specifier: workspace:*
-        version: link:../../packages/database
-      '@orders/http-kit':
-        specifier: workspace:*
-        version: link:../../packages/http-kit
-      '@orders/logger':
-        specifier: workspace:*
-        version: link:../../packages/logger
+        version: link:../../packages/core
       ioredis:
         specifier: 6.1.1
         version: 6.1.1
@@ -292,62 +259,6 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@orders/business-logic':
-        specifier: workspace:*
-        version: link:../../packages/business-logic
-      '@types/node':
-        specifier: 26.6.11
-        version: 26.6.11
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
-
-  packages/business-logic:
-    dependencies:
-      '@node-rs/argon2':
-        specifier: 2.2.2
-        version: 2.2.2
-      '@orders/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@orders/database':
-        specifier: workspace:*
-        version: link:../database
-    devDependencies:
-      '@types/node':
-        specifier: 26.6.11
-        version: 26.6.11
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-
-  packages/cache:
-    dependencies:
-      '@orders/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      ioredis:
-        specifier: 6.1.1
-        version: 6.1.1
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@orders/business-logic':
-        specifier: workspace:*
-        version: link:../business-logic
-      '@orders/http-kit':
-        specifier: workspace:*
-        version: link:../http-kit
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -364,9 +275,6 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@orders/database':
-        specifier: workspace:*
-        version: link:../database
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -377,11 +285,14 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
-  packages/database:
+  packages/core:
     dependencies:
       '@node-rs/argon2':
         specifier: 2.2.2
         version: 2.2.2
+      '@orders/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@prisma/adapter-pg':
         specifier: 7.10.1
         version: 7.10.1
@@ -391,12 +302,24 @@ importers:
       dotenv:
         specifier: 18.0.10
         version: 18.0.10
+      fastify:
+        specifier: 5.12.8
+        version: 5.12.8
+      ioredis:
+        specifier: 6.1.1
+        version: 6.1.1
       pg:
         specifier: 8.23.1
         version: 8.23.1
+      pino:
+        specifier: 10.4.0
+        version: 10.4.0
       prisma:
         specifier: 7.10.1
         version: 7.10.1(@types/node@26.6.11)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 26.6.11
@@ -407,50 +330,6 @@ importers:
       tsx:
         specifier: 4.23.15
         version: 4.23.15
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
-
-  packages/http-kit:
-    dependencies:
-      '@orders/business-logic':
-        specifier: workspace:*
-        version: link:../business-logic
-      '@orders/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@orders/logger':
-        specifier: workspace:*
-        version: link:../logger
-      fastify:
-        specifier: 5.12.8
-        version: 5.12.8
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/node':
-        specifier: 26.6.11
-        version: 26.6.11
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
-
-  packages/logger:
-    dependencies:
-      pino:
-        specifier: 10.4.0
-        version: 10.4.0
-    devDependencies:
-      '@types/node':
-        specifier: 26.6.11
-        version: 26.6.11
       typescript:
         specifier: 7.0.2
         version: 7.0.2

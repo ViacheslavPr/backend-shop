@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { CacheDeps } from '@orders/cache';
-import type { PrismaClient } from '@orders/database';
-import type { BaseConfig } from '@orders/http-kit';
+import type { CacheDeps } from '@orders/core';
+import type { PrismaClient } from '@orders/core';
+import type { BaseConfig } from '@orders/core/http';
 
 export interface AppDeps {
   readonly prisma: PrismaClient;

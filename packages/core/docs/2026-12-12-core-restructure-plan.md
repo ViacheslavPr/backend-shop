@@ -1,0 +1,100 @@
+# Переход на структуру contracts + core (modules / platform / shared)
+
+Дата: 2026-12-12. Ветка: `refactor/core-structure`.
+Порядок в каждой задаче: `structure-keeper` (или вручную по `safe-refactor`) → `code-reviewer` в режиме «Refactor tasks» → коммит.
+Это рефакторинг: поведение, сигнатуры экспортов, SQL и ассерты тестов не меняются. Исключения перечислены в задаче явно.
+
+## Что решили и почему
+
+| Решение | Почему |
+|---|---|
+| Было 3 апки + 6 пакетов → стало 3 апки + 2 пакета: `@orders/contracts` и `@orders/core` | 4.3k строк кода не оправдывают 6 наборов `package.json`/tsconfig/vitest; пакеты не публикуются и тестируются на одной БД |
+| `contracts` остаётся отдельным пакетом | у него есть второй потребитель — фронтенд; зависит только от `zod` |
+| `entities` — не отдельный пакет, а папка в модуле | один потребитель (`core`); фронт работает с DTO из контрактов, не с entities |
+| Апки (`public-api`, `private-api`, `worker`) остаются как есть | это три деплоя; в них только wiring: entry, config, routes, auth-хуки |
+| Микросервисы — нет | при текущем размере дают три БД, брокер и eventual consistency без выгоды |
+| Внутри `core`: `modules/<module>/{services,repositories,entities,mappers,cache}` | понятно человеку из фронтенда; модуль = папка фичи |
+| `platform/` — техника (db, cache, http, process, logger), `shared/` — общий код модулей (errors, pagination) | `platform` не знает бизнес-слов и не импортирует `modules` |
+| Тесты рядом с кодом: `foo.ts` + `foo.test.ts`, хелперы в `src/testing/` | легче найти тест, видно, что не покрыто |
+| Суффиксы ролей: `.service.ts`, `.repository.ts`, `.entity.ts`, `.mapper.ts`, `.cache.ts`, `.contracts.ts` | роль файла видна по имени |
+| Сервис владеет транзакцией и передаёт `tx` в репозитории | запись заказа и outbox-событие остаются атомарными |
+| Сервисы — функции `(deps, input)`; репозиторий — объект `<name>Repository` с методами `(tx, …)` | без классов и DI-контейнера |
+| Обработка ошибок HTTP живёт в `platform/http/errors`, подключается в `createHttpApp` | одна точка для обеих API |
+
+Правила записаны в `.claude/skills/code-structure`, `typescript-rules`, `project-conventions`, `safe-refactor`, `safe-execution`, `real-tests` и в агентах.
+
+## Целевая структура
+
+```
+packages/contracts/src/{auth,catalog,orders,events,shared}/<name>.contracts.ts (+ .test.ts)
+packages/core/
+├── prisma/            schema.prisma, migrations/, seed.ts, schema tests
+├── src/
+│   ├── index.ts  http.ts  process.ts          entry points
+│   ├── modules/{catalog,auth,orders,outbox}/
+│   │   ├── index.ts  types.ts
+│   │   └── services/  repositories/  entities/  mappers/  cache/
+│   ├── platform/{db,cache,logger,http/{app,errors,request},process/{env,lifecycle}}
+│   ├── shared/{errors,pagination}
+│   └── testing/{db,redis,http}  global-setup.ts  index.ts  prepare.ts
+apps/<app>/src/  server.ts|main.ts  app.ts  config.ts  types.ts  auth/  routes/  testing/
+```
+
+## Фаза 1 — слияние пакетов (готово)
+
+- Скрипт `.superpowers/migration/migrate.mjs` по карте `map.mjs`: перенос файлов и пересчёт всех путей (`import`, `export … from`, `new URL(…, import.meta.url)`).
+- Baseline до переноса: 81 тест-файл, 1903 теста, все зелёные; полный список имён тестов и экспортов каждого entry.
+- После: 81 / 1903, все зелёные, `tsc` чистый в 5 пакетах. Экспорты `@orders/core` = объединение старых `database`, `logger`, `cache`, `business-logic`; `/http` = старый `http-kit`; `/process` = старый `http-kit/process`.
+- Изменённые ассерты (публичный API старых пакетов, смысл сохранён): 8 тестов в `prisma/schema.test.ts`, `prisma/core-schema.test.ts`, `prisma/seed.test.ts`, `src/process.test.ts`. Переименовано 37 тестов (имена пакетов в названиях).
+
+## Фаза 2 — модули: services / repositories / entities
+
+Каждая задача — один модуль. После каждой: `tsc`, все тесты (число и имена равны предыдущему шагу), ревью, коммит.
+
+Ревью фазы 1 (APPROVE после правок): нашло нарушения направлений импортов, которых не было в исходном плане, — они добавлены в задачи 2.0, 2.1, 2.3, 2.6.
+
+### Задача 2.0 — страховочный тест «без Fastify» (новый тест, не рефакторинг)
+- В `src/process.test.ts`: дочерний процесс с resolve-хуком, который бросает на `fastify`, импортирует `@orders/core` и `@orders/core/process` — оба должны загрузиться. Тот же приём, что в `prisma/core-schema.test.ts` для generated-клиента.
+- Зачем: после слияния `fastify` стал зависимостью `core`, а воркер грузит `@orders/core`; статический скан папок это не ловит.
+
+### Задача 2.1 — shared и типы
+- `DomainErrorCode`, `NotFoundEntity` → `shared/errors/types.ts`. После этого `platform/http/errors` не импортирует `modules/`.
+- `Page<T>`, `CursorPosition`, `PageDto` → `shared/pagination/types.ts`. После этого `shared/pagination/page-dto.ts` не импортирует `platform/`.
+- `Deps`, `Tx` → `platform/db/types.ts`.
+
+### Задача 2.2 — outbox
+- `repositories/append-outbox-event.ts` → `repositories/outbox.repository.ts` (`outboxRepository.append(tx, type, payload)`).
+- `EventPayload` → `modules/outbox/types.ts`. `modules/outbox/index.ts` — публичный API модуля.
+- Экспорт `appendOutboxEvent` из `@orders/core` сохраняется (воркер и тесты его используют).
+
+### Задача 2.3 — catalog
+- `services/{create,get,list,update-product-price}.ts` → `services/catalog.service.ts`.
+- Запросы Prisma и `SELECT … FOR NO KEY UPDATE` → `repositories/product.repository.ts`.
+- `Product` → `entities/product.entity.ts`; инпуты → `modules/catalog/types.ts`.
+- `platform/cache/{invalidate,read-through}.ts` импортируют `CATALOG_GENERATION_KEY` из `modules/catalog/cache/catalog-keys.ts` (platform → modules). Ключ поколения передаётся параметром из `catalog.cache.ts`; `platform/cache` знает только «есть ключ поколения», без слова catalog.
+- `catalog-keys.ts` → `cache/catalog-keys.cache.ts` (суффикс роли).
+
+### Задача 2.4 — auth
+- `register-user`, `verify-credentials` → `services/auth.service.ts`; `password.ts` остаётся рядом.
+- `issue`/`rotate`/`revoke-refresh-token` → `services/refresh-token.service.ts`.
+- `repositories/refresh-token-store.ts` → `repositories/refresh-token.repository.ts`; запросы пользователей → `repositories/user.repository.ts`.
+- `User` → `entities/user.entity.ts`.
+- `prisma/seed.ts` хеширует пароли через `modules/auth/services/password.ts` (убрать вторую настройку argon2). Это изменение поведения сида только если параметры различаются — сначала сверить, при расхождении остановиться и спросить.
+
+### Задача 2.5 — orders
+- `services/create/*` → `services/order.service.ts` (create + replay + merge items); при >200 строк — `services/create/`.
+- `services/read/*` → в `order.service.ts` (get, getById, list).
+- `services/status/*`, `services/history/*` → `services/order-status.service.ts`.
+- `repositories/{insert-order,order-reader,order-total,order-row-mapper,status-history-reader}.ts` → `repositories/order.repository.ts`, `repositories/order-status.repository.ts`.
+- `entities/{status-transitions,order-request-hash}.ts` → `entities/order-status.entity.ts`, `entities/order.entity.ts`; `Order`, `OrderItem`, `StatusHistoryEntry` туда же.
+- `modules/types.ts` удаляется (всё разнесено по модулям).
+
+### Задача 2.6 — проверка границ
+- Добавить `dependency-cruiser` (версию проверить `npm view`) и скрипт `pnpm lint:deps` с правилами из `code-structure` → «Import directions». Нужна новая зависимость — согласовать перед установкой.
+- Тест «the testing entry exports exactly the documented runtime API» (`prisma/core-schema.test.ts`) теперь проверяет `testing/db/index.ts` — переименовать в «the db testing barrel …» или направить на публичный entry.
+- Удалить раздел «Migration status» из `code-structure`, если аудит `structure-keeper` чистый.
+
+## Открытые вопросы
+- `ALLOWED_TRANSITIONS`: в entity (сейчас) или в контракты, если фронту нужны допустимые переходы статуса.
+- `/dev:review` (глобальный скилл): правило 31 советует Joi/Yup, правило 6 может считать репозитории преждевременной абстракцией — поправить у себя.
+- `statement_timeout` для Postgres — проверить; без него `/dev:review` правило 25 будет давать блокеры на каждый репозиторий.

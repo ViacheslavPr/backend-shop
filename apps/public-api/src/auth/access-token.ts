@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify } from 'jose';
 import type { JWTPayload } from 'jose';
-import { CANONICAL_POSITIVE_INTEGER, MAX_INT4, UnauthorizedError } from '@orders/http-kit';
+import { CANONICAL_POSITIVE_INTEGER, MAX_INT4, UnauthorizedError } from '@orders/core/http';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 900;
 

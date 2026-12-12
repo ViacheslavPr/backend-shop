@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
-import { createHttpApp } from '@orders/http-kit';
+import { createHttpApp } from '@orders/core/http';
 import { digestApiKey } from './auth/api-key.ts';
 import { requireApiKey } from './auth/require-api-key.ts';
 import { orderRoutes } from './routes/orders.ts';

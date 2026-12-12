@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { RedisUrl } from '@orders/cache';
-import { baseEnvShape, parseEnv } from '@orders/http-kit';
+import { RedisUrl } from '@orders/core';
+import { baseEnvShape, parseEnv } from '@orders/core/http';
 import type { AppConfig } from './types.ts';
 
 export type { AppConfig } from './types.ts';

@@ -1,7 +1,7 @@
 import { decodeEvent } from '../../events/decode-event.ts';
 import { handleEvent } from '../../events/handle-event.ts';
 import { describeFailure } from '../../shared/describe-failure.ts';
-import type { Logger } from '@orders/logger';
+import type { Logger } from '@orders/core';
 import type { BatchResult, EventContext, OutboxRow, PendingLogs, WorkerDeps, WorkerSettings } from '../../types.ts';
 import { claimBatch } from '../store/claim-batch.ts';
 import { markFailed, markProcessed } from '../store/mark-event.ts';

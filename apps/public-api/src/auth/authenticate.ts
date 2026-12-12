@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify';
-import { UnauthorizedError } from '@orders/http-kit';
+import { UnauthorizedError } from '@orders/core/http';
 import type { AppDeps } from '../types.ts';
 import { verifyAccessToken } from './access-token.ts';
 
