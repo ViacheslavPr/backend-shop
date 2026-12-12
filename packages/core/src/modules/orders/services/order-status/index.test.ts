@@ -22,10 +22,10 @@ import {
   raceBehindOrderLock,
   rejections,
   seedProducts,
-  waitForLockWaiters,
   withFailingOutboxInsert,
   withOrderRowLocked,
 } from '../../../../testing/domain-helpers/index.ts';
+import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 import { dbState, expectOrderNotFound, historyRows, insertOrder, insertUser, orderRows } from '../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
@@ -372,9 +372,10 @@ describe('changeOrderStatus: concurrency', () => {
       const before = await dbState();
 
       // Act: the valid change has read the order and waits on its row; the invalid one runs to the end meanwhile
-      const { pending, invalidError } = await withOrderRowLocked(target, async () => {
-        const inFlight = Promise.allSettled([changeOrderStatus(deps, { orderId: target, toStatus: pendingTo })]);
-        await waitForLockWaiters(1);
+      const { pending, invalidError } = await withOrderRowLocked(target, async (gate) => {
+        const changing = changeOrderStatus(deps, { orderId: target, toStatus: pendingTo });
+        const inFlight = Promise.allSettled([changing]);
+        await waitForLockWaiters(gate, 1, [changing]);
         const rejected = await captureRejection(changeOrderStatus(deps, { orderId: target, toStatus: invalidTo }));
         return { pending: inFlight, invalidError: rejected };
       });

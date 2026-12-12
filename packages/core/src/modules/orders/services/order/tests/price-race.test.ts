@@ -7,9 +7,9 @@ import {
   productRows,
   seedProducts,
   settlesWithin,
-  waitForLockWaiters,
   withOutboxEventTypeBlocked,
 } from '../../../../../testing/domain-helpers/index.ts';
+import { waitForLockWaiters } from '../../../../../testing/lock-gate/index.ts';
 import { insertUser, itemRows } from '../../../../../testing/order-helpers/index.ts';
 
 // ---------------------------------------------------------------------------
@@ -42,9 +42,10 @@ describe('updateProductPrice ↔ createOrder on the same product', () => {
 
     // Act: the price change locks and updates the product, then stays open (its outbox insert is held);
     // meanwhile an order for the same product is placed.
-    const { orderOutcome, order, priceChange } = await withOutboxEventTypeBlocked('product.price_changed', async () => {
-      const inFlight = Promise.allSettled([updateProductPrice(deps, { productId: KEYBOARD.id, priceMinor: NEW_PRICE })]);
-      await waitForLockWaiters(1);
+    const { orderOutcome, order, priceChange } = await withOutboxEventTypeBlocked('product.price_changed', async (gate) => {
+      const changing = updateProductPrice(deps, { productId: KEYBOARD.id, priceMinor: NEW_PRICE });
+      const inFlight = Promise.allSettled([changing]);
+      await waitForLockWaiters(gate, 1, [changing]);
       const placing = createOrder(deps, {
         userId: anna,
         idempotencyKey: 'key-1',

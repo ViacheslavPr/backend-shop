@@ -2,8 +2,9 @@ import { ZodError } from 'zod';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testPrisma } from '../db/truncate/index.ts';
 import type { Tx } from '../../index.ts';
-import type { GateEnding, GateOrder, OutboxRow, ProductRow } from '../types.ts';
+import type { GateEnding, GateOrder, LockGate, OutboxRow, ProductRow } from '../types.ts';
 import { GateRollback } from '../gate-rollback/index.ts';
+import { LOCK_WAIT_TIMEOUT_MS, lockGateOf, waitForLockWaiters } from '../lock-gate/index.ts';
 import type { NewUser } from '../../modules/auth/types.ts';
 
 export const INT4_MAX = 2147483647;
@@ -107,32 +108,10 @@ export const PRICE_INT4_OVERFLOW = {
   pgMessage: 'value "2147483648" is out of range for type integer',
 } as const;
 
-const LOCK_WAIT_TIMEOUT_MS = 10_000;
-const LOCK_WAIT_POLL_MS = 20;
-
-async function lockWaiterCount(): Promise<number> {
-  const rows = await testPrisma.$queryRaw<{ waiting: number }[]>`
-    SELECT count(*)::int AS waiting
-    FROM pg_stat_activity
-    WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-  return rows[0]?.waiting ?? 0;
-}
-
-/** Resolves once at least `count` backends of the test database are blocked on a lock; throws after 10 s. */
-export async function waitForLockWaiters(count: number): Promise<void> {
-  const deadline = Date.now() + LOCK_WAIT_TIMEOUT_MS;
-  while ((await lockWaiterCount()) < count) {
-    if (Date.now() > deadline) {
-      throw new Error(`Timed out waiting for ${count} backends blocked on a lock`);
-    }
-    await sleep(LOCK_WAIT_POLL_MS);
-  }
-}
-
 /** A promise plus its resolver (Promise.withResolvers is not in the ES2023 lib of tsconfig.base). */
-function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {
-  let resolve: () => void = () => undefined;
-  const promise = new Promise<void>((resolvePromise) => {
+function deferred<T = void>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolvePromise) => {
     resolve = resolvePromise;
   });
   return { promise, resolve };
@@ -162,35 +141,36 @@ async function finishGate(gateTx: Promise<unknown>): Promise<void> {
 
 /**
  * Runs `contenders` while a separate transaction (the gate) holds the locks taken by `lock`: the gate commits
- * only after `waiters` backends are blocked on a lock, so every contender has started its work (and, without a
+ * only after `waiters` backends are blocked behind it, so every contender has started its work (and, without a
  * lock of its own, already read the rows) before any of them can write. Settlements are attached before the gate
  * opens, so an early rejection is never unhandled.
  */
 async function settleBehindGate<T>(
   lock: (tx: Tx) => Promise<unknown>,
   waiters: number,
-  contenders: () => readonly Promise<T>[],
+  contenders: (gate: LockGate) => readonly Promise<T>[],
   ending: GateEnding = 'commit',
 ): Promise<PromiseSettledResult<T>[]> {
   const gate = deferred();
-  const locked = deferred();
+  const locked = deferred<LockGate>();
   const gateTx = finishGate(
     testPrisma.$transaction(
       async (tx) => {
         await lock(tx);
-        locked.resolve();
+        locked.resolve(await lockGateOf(tx));
         await gate.promise;
         endGate(ending);
       },
       { timeout: LOCK_WAIT_TIMEOUT_MS * 2 },
     ),
   );
-  await locked.promise;
+  const lockGate = await locked.promise;
   let settled: Promise<PromiseSettledResult<T>[]> = Promise.resolve([]);
   try {
     // Inside try: a contender that throws synchronously must still open the gate.
-    settled = Promise.allSettled(contenders());
-    await waitForLockWaiters(waiters);
+    const started = contenders(lockGate);
+    settled = Promise.allSettled(started);
+    await waitForLockWaiters(lockGate, waiters, started);
   } finally {
     gate.resolve();
     await gateTx;
@@ -277,21 +257,29 @@ export async function queueBehindRefreshTokenLock<T>(
   return settleBehindGate(
     async (tx) => tx.$queryRaw`SELECT id FROM refresh_tokens WHERE id = ${tokenId}::uuid FOR UPDATE`,
     contenders.length,
-    () => startInQueue(contenders),
+    (gate) => startInQueue(gate, contenders),
   );
 }
 
 /**
- * Starts `contenders` in order, each after all earlier ones are blocked on a lock; returns them all at once.
+ * Starts `contenders` in order, each after all earlier ones are blocked behind `gate`; returns them all at once.
  * Every "blocked" wait is awaited by the next contender (the caller waits for the last one), so none floats.
  */
-function startInQueue<T>(contenders: readonly (() => Promise<T>)[]): readonly Promise<T>[] {
-  return contenders.map(async (start, index) => {
-    for (let blocked = 1; blocked <= index; blocked += 1) {
-      await waitForLockWaiters(blocked);
-    }
-    return start();
+function startInQueue<T>(gate: LockGate, contenders: readonly (() => Promise<T>)[]): readonly Promise<T>[] {
+  const queue: Promise<T>[] = [];
+  contenders.forEach((start) => {
+    const ahead = [...queue];
+    queue.push(startBehind(gate, ahead, start));
   });
+  return queue;
+}
+
+/** Starts `start` once every contender in `ahead` is blocked behind `gate`. */
+async function startBehind<T>(gate: LockGate, ahead: readonly Promise<T>[], start: () => Promise<T>): Promise<T> {
+  for (let blocked = 1; blocked <= ahead.length; blocked += 1) {
+    await waitForLockWaiters(gate, blocked, ahead);
+  }
+  return start();
 }
 
 /**
@@ -327,13 +315,14 @@ export async function raceBehindOrderLock<T>(
 
 /**
  * Runs `whileLocked` inside a transaction holding `SELECT ... FOR UPDATE` on orders row `orderId`; the lock is
- * released (commit, nothing written) once `whileLocked` resolves. Lets a test act while a writer is blocked.
+ * released (commit, nothing written) once `whileLocked` resolves. Lets a test act while a writer is blocked;
+ * `whileLocked` gets the gate to wait for that writer with {@link waitForLockWaiters}.
  */
-export async function withOrderRowLocked<T>(orderId: number, whileLocked: () => Promise<T>): Promise<T> {
+export async function withOrderRowLocked<T>(orderId: number, whileLocked: (gate: LockGate) => Promise<T>): Promise<T> {
   return testPrisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
-      return whileLocked();
+      return whileLocked(await lockGateOf(tx));
     },
     { timeout: LOCK_WAIT_TIMEOUT_MS * 2 },
   );
@@ -352,8 +341,10 @@ export async function raceBehindOrderDeletion<T>(
   await testPrisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
-      settled = Promise.allSettled([contender()]);
-      await waitForLockWaiters(1);
+      const gate = await lockGateOf(tx);
+      const started = [contender()];
+      settled = Promise.allSettled(started);
+      await waitForLockWaiters(gate, 1, started);
       await tx.$executeRaw`DELETE FROM orders WHERE id = ${orderId}`;
     },
     { timeout: LOCK_WAIT_TIMEOUT_MS * 2 },
@@ -368,12 +359,13 @@ const OUTBOX_BLOCK_NAME = 'business_logic_test_block_outbox_insert';
 /**
  * While `body` runs, every INSERT of an outbox event of `type` waits inside a BEFORE INSERT trigger on an advisory
  * lock held by a gate transaction — so the writer's transaction stays open with all locks it already took. The
- * gate releases the lock once `body` resolves; the trigger and its function are always dropped afterwards.
+ * gate releases the lock once `body` resolves (`body` gets the gate for {@link waitForLockWaiters}); the trigger and
+ * its function are always dropped afterwards.
  * Other event types are not affected.
  */
 export async function withOutboxEventTypeBlocked<T>(
   type: 'order.created' | 'order.status_changed' | 'product.price_changed',
-  body: () => Promise<T>,
+  body: (gate: LockGate) => Promise<T>,
 ): Promise<T> {
   await testPrisma.$executeRawUnsafe(
     `CREATE FUNCTION ${OUTBOX_BLOCK_NAME}() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -389,7 +381,7 @@ export async function withOutboxEventTypeBlocked<T>(
     return await testPrisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${OUTBOX_BLOCK_LOCK_KEY})`;
-        return body();
+        return body(await lockGateOf(tx));
       },
       { timeout: LOCK_WAIT_TIMEOUT_MS * 2 },
     );

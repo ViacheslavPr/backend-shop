@@ -133,6 +133,14 @@ export interface CliResult {
   readonly output: string;
 }
 
+/** The backend running a gate transaction; lock waiters are counted only behind it. */
+export interface LockGate {
+  readonly pid: number;
+}
+
+/** Settlement of each contender so far, by index; `undefined` while it is still pending. */
+export type ContenderSettlements = readonly (PromiseSettledResult<unknown> | undefined)[];
+
 /** How the gate transaction ends once the contenders are blocked: its writes become visible, or vanish. */
 export type GateEnding = 'commit' | 'rollback';
 

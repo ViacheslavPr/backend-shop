@@ -12,7 +12,15 @@ const testDatabaseName = resolveTestDatabaseName(testDatabaseUrl, devDatabaseUrl
 // Any client created with the default connection string inside tests also points at the test DB.
 process.env['DATABASE_URL'] = testDatabaseUrl;
 
-export const testPrisma: PrismaClient = createPrismaClient(testDatabaseUrl);
+/**
+ * A transaction in a race test sometimes waits over 2 s for its connection on a loaded Docker host
+ * (P2028, found in F15). Production keeps Prisma's 2 s; tests wait up to 10 s so that stall is not a failure.
+ */
+const TEST_TRANSACTION_MAX_WAIT_MS = 10_000;
+
+export const testPrisma: PrismaClient = createPrismaClient(testDatabaseUrl, {
+  transactionMaxWaitMs: TEST_TRANSACTION_MAX_WAIT_MS,
+});
 
 let liveDatabaseVerified: Promise<void> | undefined;
 
