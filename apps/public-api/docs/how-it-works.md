@@ -5,8 +5,10 @@ For the system as a whole (the three apps, the outbox, the order state machine, 
 read [the system walkthrough](../../../packages/core/docs/system-walkthrough.md) first. This page
 does not repeat it.
 
-Every statement here comes from the code on branch `refactor/core-structure`. Paths are relative to
-the repo root. Where the code leaves something open, the text says so.
+Every statement here was checked against the code after fixes F1–F23
+(`packages/core/docs/2026-12-12-fixes-plan.md`). Paths are relative to the repo root. Where the code
+leaves something open, the text says so. Limits are named by their constant in `@orders/contracts`
+(`packages/contracts/src`), with the value in brackets.
 
 ---
 
@@ -313,7 +315,7 @@ an unknown outcome can create a duplicate product. The cache stays fail-soft: Re
 | Field | Rule |
 |---|---|
 | `email` | trimmed, lower-cased, then must be a valid email |
-| `name` | trimmed, 1..200 characters |
+| `name` | trimmed, 1..`MAX_USER_NAME_LENGTH` (200) characters |
 | `password` | NFC-normalised, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
 
 **Flow**
@@ -554,6 +556,8 @@ times are kept.
 | 200 | - | product exists (from cache or DB) |
 | 404 | `NOT_FOUND`, `details: { entity: "product" }` | no such product |
 | 400 | `VALIDATION_FAILED` | id not canonical or above int4 |
+| 503 | `SERVICE_UNAVAILABLE` | a cache miss and the database is unavailable; `Retry-After: 1` |
+| 500 | `INTERNAL` | anything unexpected |
 
 **Writes:** Redis `orders:v1:products:<id>` on a miss. A 404 is not cached, so a product created
 later shows up on the next request.
@@ -566,18 +570,20 @@ later shows up on the next request.
 
 | Where | Field | Rule |
 |---|---|---|
-| header | `Idempotency-Key` | required, 1..200 characters, printable ASCII `\x21-\x7E` only (no spaces) |
-| body | `items` | array of 1..50 lines |
-| body | `items[].productId` | integer 1..2147483647 |
-| body | `items[].quantity` | integer 1..10000 |
-| body | `items` (summed) | quantities of one `productId` summed over its lines: at most 10000 (`MAX_ORDER_QUANTITY`) |
+| header | `Idempotency-Key` | required, 1..`MAX_IDEMPOTENCY_KEY_LENGTH` (200) characters, printable ASCII `\x21-\x7E` only (no spaces) |
+| body | `items` | array of 1..`MAX_ORDER_ITEMS` (50) lines |
+| body | `items[].productId` | integer 1..`INT4_MAX` (2147483647) |
+| body | `items[].quantity` | integer 1..`MAX_ORDER_QUANTITY` (10000) |
+| body | `items` (summed) | quantities of one `productId` summed over its lines: at most `MAX_ORDER_QUANTITY` (10000) |
 
 Checks run in order: token and user (in the hook, before body parsing), then the header, then
 the body. If both the header and the body are
 wrong, only the header issue is reported. Prices, totals and `userId` in the body are ignored.
 The summed-quantity check runs only when every line and the array size are valid, so it adds one
 `custom` issue at `["items"]` and never stacks on a per-line issue. The database repeats the bound
-on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)`.
+on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)` (migration
+`20261212190000_order_item_quantity_max`); `packages/core/src/seams/contracts/index.test.ts` checks that the
+CHECK and `MAX_ORDER_QUANTITY` agree.
 
 **Flow**
 
@@ -622,7 +628,7 @@ on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)`.
 | 201 | - | new order created |
 | 200 | - | same key, same items (after merging): the stored order, no new rows |
 | 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token; or the token's user no longer exists |
-| 400 | `VALIDATION_FAILED` | key missing, empty, > 200, with a space or non-ASCII; items empty or > 50; quantity 0, negative, fractional or > 10000; quantities of one productId summing to > 10000 (one issue at `["items"]`); productId 0 or > int4; no body |
+| 400 | `VALIDATION_FAILED` | key missing, empty, > `MAX_IDEMPOTENCY_KEY_LENGTH`, with a space or non-ASCII; items empty or > `MAX_ORDER_ITEMS`; quantity 0, negative, fractional or > `MAX_ORDER_QUANTITY`; quantities of one productId summing to > `MAX_ORDER_QUANTITY` (one issue at `["items"]`); productId 0 or > int4; no body |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
 | 422 | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending |
 | 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
@@ -659,8 +665,8 @@ on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)`.
 
 | Field | Rule |
 |---|---|
-| `limit` | optional, default 20; canonical integer 1..100 (`05`, `1e1`, `0x10`, `-1`, empty, repeated all give 400) |
-| `cursor` | optional, 1..500 characters, opaque value from a previous `nextCursor` |
+| `limit` | optional, default `DEFAULT_PAGE_LIMIT` (20); canonical integer 1..`MAX_PAGE_LIMIT` (100) (`05`, `1e1`, `0x10`, `-1`, empty, repeated all give 400) |
+| `cursor` | optional, 1..`MAX_CURSOR_LENGTH` (500) characters, opaque value from a previous `nextCursor` |
 
 **Flow**
 
@@ -689,6 +695,7 @@ on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)`.
 | 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists (checked before the query) |
 | 400 | `VALIDATION_FAILED` | bad `limit`, empty or too long `cursor` |
 | 400 | `INVALID_CURSOR` | a cursor this API could not have produced |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | as in section 3 (503 with `Retry-After: 1`) |
 
 **Writes:** none.
 
@@ -732,6 +739,7 @@ on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)`.
 | 404 | `NOT_FOUND`, `details: { entity: "order" }` | no such order, **or another user's order** |
 | 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists |
 | 400 | `VALIDATION_FAILED` | bad id |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | as in section 3 (503 with `Retry-After: 1`) |
 
 **Writes:** none.
 
@@ -908,9 +916,16 @@ Cross-cutting:
 
 ---
 
-## Open points found while reading the code
+## Open points
 
-These are observations, not decisions. Nothing here has been changed.
+The open points found while writing this page (401 after 415/400/413, deleted users reading orders until the token
+expired, a register split over two writes, the password length counted before NFC, the summed quantity not bounded,
+no readiness probe, 500 for an unavailable database) were fixed in F1–F23. What is left is a decision or still open:
 
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
-  presents an already rotated token and loses the whole family (by design). Pinned by a test: yes.
+  presents an already rotated token and loses the whole family. By design: a grace window would weaken the theft
+  detection. Pinned by a test: yes.
+- **A 503 on a write may hide a commit.** See the end of section 3: `POST /orders` is safe to retry thanks to
+  `Idempotency-Key`, `POST /auth/register` answers 409 on the retry.
+- **No `statement_timeout` on ordinary queries.** Only the `/ready` ping carries one. A slow business query is not
+  cancelled by the server; only its wait for a pool connection is bounded (`DATABASE_CONNECT_TIMEOUT_MS`).

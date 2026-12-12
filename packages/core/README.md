@@ -6,8 +6,8 @@ Everything the three apps share: business modules, the Prisma schema, Redis cach
 | Import | For | Loads Fastify |
 |---|---|---|
 | `@orders/core` | all apps: services, errors, Prisma client, cache, logger, seed | no |
-| `@orders/core/http` | public-api, private-api: `createHttpApp` (request ids, problem+json errors, `/health`), request parsing, DTO mappers | yes |
-| `@orders/core/process` | worker: env parsing, graceful shutdown | no |
+| `@orders/core/http` | public-api, private-api: `createHttpApp` (request ids, problem+json errors incl. 503 for an unavailable database, `/health`, `/ready`), env schemas, request parsing, DTO mappers, `buildOpenApiDocument` (not wired into the apps yet) | yes |
+| `@orders/core/process` | worker: env parsing, exit codes, graceful shutdown | no |
 | `@orders/core/testing` | tests: test DB (`orders_test`), test Redis (DB 15), HTTP test helpers (needs vitest) | no |
 | `@orders/core/testing/prepare` | vitest global setups: guard + `prisma generate` + `migrate deploy`, Redis guard | no |
 
@@ -15,10 +15,10 @@ Everything the three apps share: business modules, the Prisma schema, Redis cach
 ```
 prisma/        schema.prisma, migrations/, seed.ts (+ schema tests)
 src/modules/   catalog, auth, orders, outbox — services/, repositories/, entities/, mappers/, cache/
-src/platform/  db, cache, logger, http/{app,errors,request}, process/{env,lifecycle}
-src/shared/    errors, pagination
+src/platform/  db, cache, logger, http/{app,errors,request,openapi}, process/{env,lifecycle}
+src/shared/    errors, pagination, time, single-flight, succeeds-within, read-field
 src/seams/     tests of the joints between modules
-src/testing/   db/, redis/, http/, global-setup.ts
+src/testing/   db/, redis/, http/, env/, openapi/, global-setup.ts
 ```
 Every unit is a folder: `services/order/index.ts` + `index.test.ts`, extra test files in `services/order/tests/`. Rules: `.claude/skills/code-structure`.
 

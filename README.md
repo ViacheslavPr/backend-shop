@@ -30,8 +30,8 @@ product cache. All three share one PostgreSQL database; Redis is only a cache.
                                                                                 |
   PostgreSQL: users, refresh_tokens, products, orders, order_items,             |
               order_status_history, outbox_events  <---- polled by the worker --+
-  Redis:      product cache (read-through in the APIs, invalidated by
-              private-api and by the worker on product.price_changed)
+  Redis:      product cache (read-through in public-api, invalidated by private-api
+              and by the worker on product.created and product.price_changed)
 ```
 
 Every business write that produces an event appends a row to `outbox_events` in the same
@@ -44,7 +44,7 @@ delivers at least once.
 | `packages/core` (`@orders/core`) | modules (catalog, auth, orders, outbox), platform, shared, Prisma schema, migrations, seed, test helpers | [README](packages/core/README.md), [system walkthrough](packages/core/docs/system-walkthrough.md) |
 | `apps/public-api` | customer API: `/auth/*`, `/products*`, `/orders*` | [how it works](apps/public-api/docs/how-it-works.md) |
 | `apps/private-api` | staff API behind `x-api-key`: products, all orders, status changes | [how it works](apps/private-api/docs/how-it-works.md) |
-| `apps/worker` | outbox worker: `order.created`, `order.status_changed`, `product.price_changed` | [README](apps/worker/README.md), [how it works](apps/worker/docs/how-it-works.md) |
+| `apps/worker` | outbox worker: `order.created`, `order.status_changed`, `product.price_changed`, `product.created`; deletes old processed events | [README](apps/worker/README.md), [how it works](apps/worker/docs/how-it-works.md) |
 
 ## Requirements
 
@@ -94,7 +94,8 @@ pnpm --filter @orders/worker dev         # no HTTP port
 
 Health check: `GET /health` on both APIs answers `200 {"status":"ok"}` without auth and touches
 neither Postgres nor Redis. Readiness: `GET /ready` on both APIs (no auth, outside the private-api
-key check) pings Postgres and Redis on every request. It answers `200` with
+key check) pings Postgres and Redis; concurrent probes share one check, and each ping has its own timeout (the
+Postgres one also server-side, as a `statement_timeout`). It answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
 catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
@@ -123,13 +124,13 @@ pnpm --filter @orders/public-api exec tsc --noEmit
 ## Project layout and conventions
 
 ```
-packages/contracts/src/   auth/ catalog/ events/ orders/ shared/    Zod schemas + z.infer types only
+packages/contracts/src/   auth/ catalog/ events/ health/ orders/ shared/   Zod schemas, z.infer types, limits
 packages/core/
   prisma/                 schema.prisma, migrations/, seed.ts
   src/modules/<module>/   catalog, auth, orders, outbox:
                           services/ repositories/ entities/ mappers/ cache/
   src/platform/           db, cache, logger, http, process (no business words)
-  src/shared/             domain errors, pagination
+  src/shared/             domain errors, pagination, time units, single-flight, succeeds-within, read-field
   src/seams/              tests of joints between modules (and the constants guard)
   src/testing/            test DB, test Redis, HTTP and domain test helpers
 apps/<api>/src/           server.ts, app.ts, config/, routes/, auth/
@@ -159,8 +160,8 @@ apps/worker/src/          main.ts, config/, outbox/, events/
 - **Worker stop:** `SHUTDOWN_TIMEOUT_MS` defaults to 35 s, longer than the 30 s batch transaction.
   The container grace period between SIGTERM and SIGKILL must be at least 35 s (Docker defaults to
   10 s, Kubernetes to 30 s), otherwise a batch is killed mid-flight. The APIs default to 10 s.
-- **`order_items_quantity_max_check` (`quantity <= 10000`,
-  migration `20261212190000_order_item_quantity_max`):** before applying it to an existing
+- **`order_items_quantity_max_check` (`quantity <= 10000`, the value of `MAX_ORDER_QUANTITY`,
+  F1, migration `20261212190000_order_item_quantity_max`):** before applying it to an existing
   database, run `SELECT max(quantity) FROM order_items;`. Any row above 10000 makes the migration
   fail and must be dealt with first.
 - **`product.created` event (F10, migrations `20261212200000_product_created_event` and
