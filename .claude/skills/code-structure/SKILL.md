@@ -36,14 +36,14 @@ core/src/
 │       ├── services/       <name>.service.ts       business rules, owns the transaction
 │       ├── repositories/   <name>.repository.ts    the only code that touches Prisma / SQL
 │       ├── entities/       <name>.entity.ts        domain types + pure rules, no I/O
-│       ├── mappers/        <name>.mapper.ts        entity → contract DTO
+│       ├── mappers/        <name>.mapper.ts        entity → contract DTO (raw DB rows are narrowed inside the repository)
 │       └── cache/          <name>.cache.ts         module-specific cache keys and wrappers
 ├── platform/                                   technical plumbing, no business words
-│   ├── db/  cache/  logger/
+│   ├── db/  cache/  logger/                Prisma client, Tx, DB error detection
 │   ├── http/{app,errors,request}/
 │   └── process/{env,lifecycle}/
 ├── shared/                                     small code every module uses
-│   ├── errors/        domain errors, DB error detection
+│   ├── errors/        domain errors (no Prisma)
 │   └── pagination/    cursor, Page<T>, page DTO
 └── testing/          → @orders/core/testing    test DB/Redis/HTTP helpers + global-setup.ts
 packages/core/prisma/  schema.prisma, migrations/, seed.ts

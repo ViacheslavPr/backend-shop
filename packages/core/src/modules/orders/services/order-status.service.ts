@@ -3,8 +3,10 @@ import { ConcurrentModificationError, NotFoundError } from '../../../shared/erro
 import { outboxRepository } from '../../outbox/index.ts';
 import { assertTransitionAllowed } from '../entities/order-status.entity.ts';
 import { orderStatusRepository } from '../repositories/order-status.repository.ts';
+import { orderReadRepository } from '../repositories/order-read.repository.ts';
 import { orderRepository } from '../repositories/order.repository.ts';
-import type { CurrentOrderStatus, StatusHistoryEntry } from '../entities/order-status.entity.ts';
+import type { StatusHistoryEntry } from '../entities/order-status.entity.ts';
+import type { CurrentOrderStatus } from '../types.ts';
 import type { Order } from '../entities/order.entity.ts';
 import type { ChangeOrderStatusInput, GetOrderStatusHistoryByIdInput, GetOrderStatusHistoryInput } from '../types.ts';
 import type { Deps, Tx } from '../../../platform/db/types.ts';
@@ -31,7 +33,7 @@ async function changeStatusInTx(tx: Tx, input: ChangeOrderStatusInput): Promise<
     fromStatus: current.status,
     toStatus,
   });
-  return orderRepository.getExisting(tx, orderId);
+  return orderReadRepository.getExisting(tx, orderId);
 }
 
 async function readCurrentStatus(tx: Tx, orderId: number): Promise<CurrentOrderStatus> {

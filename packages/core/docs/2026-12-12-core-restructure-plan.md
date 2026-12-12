@@ -96,6 +96,11 @@ apps/<app>/src/  server.ts|main.ts  app.ts  config.ts  types.ts  auth/  routes/ 
 - Тест «the testing entry exports exactly the documented runtime API» (`prisma/core-schema.test.ts`) теперь проверяет `testing/db/index.ts` — переименовать в «the db testing barrel …» или направить на публичный entry.
 - Удалить раздел «Migration status» из `code-structure`, если аудит `structure-keeper` чистый.
 
+### Задача 2.7 — закрытие аудита structure-keeper
+Аудит после 2.5 вернул NOT CLEAN. Что сделано:
+- **A1.** `orders/mappers/order-row.mapper.ts` перенесён в новый `repositories/order-read.repository.ts` (`orderReadRepository`: findById, findByIdForUser, getExisting, findPage), где разбор строк стал приватным. В `order.repository.ts` остались запись и короткие выборки. `shared/errors/db-errors.ts` переехал в `platform/db/db-errors.ts` (shared больше не трогает Prisma). Добавлен `SqlFragment` в `platform/db/types.ts`, так что `orders/types.ts` не импортирует Prisma. `getTotalMinor(db: Tx)`. catalog наружу отдаёт только `findProductPrices`. Добавлен тип `OrderStatusChange`, `CurrentOrderStatus` перенесён в `orders/types.ts`, seed импортирует `computeOrderRequestHash` из `orders/index.ts`.
+- **Отступление от 2.5, принято:** `order-request-hash.entity.ts` остаётся отдельным файлом (у него свой тест и его использует seed). `orderRepository.userExists` читает `users` внутри orders, потому что связи orders → auth нет.
+
 ## Открытые вопросы
 - `ALLOWED_TRANSITIONS`: в entity (сейчас) или в контракты, если фронту нужны допустимые переходы статуса.
 - `/dev:review` (глобальный скилл): правило 31 советует Joi/Yup, правило 6 может считать репозитории преждевременной абстракцией — поправить у себя.

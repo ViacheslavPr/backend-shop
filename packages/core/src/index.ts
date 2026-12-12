@@ -42,7 +42,7 @@ export {
   RefreshTokenReusedError,
   InvalidCursorError,
 } from './shared/errors/domain-errors.ts';
-export { isForeignKeyViolation } from './shared/errors/db-errors.ts';
+export { isForeignKeyViolation } from './platform/db/db-errors.ts';
 export { appendOutboxEvent } from './modules/outbox/index.ts';
 export type {
   CreateOrderInput,

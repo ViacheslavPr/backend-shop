@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.ts';
 import { hashPassword } from '../src/modules/auth/services/password.ts';
-import { computeOrderRequestHash } from '../src/modules/orders/entities/order-request-hash.entity.ts';
+import { computeOrderRequestHash } from '../src/modules/orders/index.ts';
 import { createPrismaClient } from '../src/platform/db/create-prisma-client.ts';
 import {
   CONFIRMED_ORDER,

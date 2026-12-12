@@ -1,5 +1,5 @@
-import type { OrderStatus } from '@orders/contracts';
 import type { StatusHistoryEntry } from '../entities/order-status.entity.ts';
+import type { OrderStatusChange } from '../types.ts';
 import type { Tx } from '../../../platform/db/types.ts';
 
 /** The order_status_history table. Every method runs on the client it is given: `deps.prisma` or the service's `tx`. */
@@ -13,10 +13,7 @@ export const orderStatusRepository = {
     });
   },
 
-  async append(
-    tx: Tx,
-    entry: { readonly orderId: number; readonly fromStatus: OrderStatus; readonly toStatus: OrderStatus },
-  ): Promise<void> {
+  async append(tx: Tx, entry: OrderStatusChange): Promise<void> {
     await tx.orderStatusHistory.create({ data: { orderId: entry.orderId, fromStatus: entry.fromStatus, toStatus: entry.toStatus } });
   },
 };

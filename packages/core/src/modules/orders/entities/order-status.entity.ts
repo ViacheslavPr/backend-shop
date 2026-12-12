@@ -19,8 +19,3 @@ export interface StatusHistoryEntry {
   readonly toStatus: OrderStatus;
   readonly changedAt: Date;
 }
-
-export interface CurrentOrderStatus {
-  readonly userId: number;
-  readonly status: OrderStatus;
-}

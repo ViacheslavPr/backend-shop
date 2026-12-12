@@ -1,5 +1,5 @@
 import type { OrderStatus } from '@orders/contracts';
-import type { Prisma } from '../../../generated/prisma/client.ts';
+import type { SqlFragment } from '../../platform/db/types.ts';
 import type { CursorPosition } from '../../shared/pagination/types.ts';
 import type { Order, OrderItemRequest } from './entities/order.entity.ts';
 
@@ -66,14 +66,14 @@ export interface OrderHead extends Omit<Order, 'items'> {
 
 export interface OrderPageQuery {
   /** SQL condition over the `orders o` alias. */
-  readonly filter: Prisma.Sql;
+  readonly filter: SqlFragment;
   readonly limit: number;
   readonly cursor?: string | undefined;
 }
 
 export interface OrderQuery {
   /** SQL condition over the `orders o` alias. */
-  readonly filter: Prisma.Sql;
+  readonly filter: SqlFragment;
   readonly limit: number;
 }
 
@@ -97,4 +97,16 @@ export type OrderListFilter = { readonly userId: number } | { readonly status: O
 export interface OrderPageRequest {
   readonly limit: number;
   readonly cursor?: string | undefined;
+}
+
+export interface CurrentOrderStatus {
+  readonly userId: number;
+  readonly status: OrderStatus;
+}
+
+/** One status change of one order: the optimistic UPDATE and the history row both take it. */
+export interface OrderStatusChange {
+  readonly orderId: number;
+  readonly fromStatus: OrderStatus;
+  readonly toStatus: OrderStatus;
 }

@@ -1,4 +1,4 @@
-import { isUniqueViolation } from '../../../shared/errors/db-errors.ts';
+import { isUniqueViolation } from '../../../platform/db/db-errors.ts';
 import { EmailTakenError, InvalidCredentialsError } from '../../../shared/errors/domain-errors.ts';
 import { userRepository } from '../repositories/user.repository.ts';
 import { DUMMY_PASSWORD_HASH, hashPassword, isPasswordValid } from './password.ts';
