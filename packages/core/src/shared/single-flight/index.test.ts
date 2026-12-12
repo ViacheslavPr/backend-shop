@@ -26,6 +26,7 @@ describe('singleFlight', () => {
     const operation = gatedOperation();
     const call = singleFlight(operation.run);
     const results = callConcurrently(call);
+    expect(operation.gates).toHaveLength(1);
 
     // Act
     operation.gates[0]?.resolve('first');
@@ -40,11 +41,13 @@ describe('singleFlight', () => {
     const operation = gatedOperation();
     const call = singleFlight(operation.run);
     const first = call();
+    expect(operation.gates).toHaveLength(1);
     operation.gates[0]?.resolve('first');
     await first;
 
     // Act
     const second = call();
+    expect(operation.gates).toHaveLength(2);
     operation.gates[1]?.resolve('second');
 
     // Assert
@@ -58,17 +61,20 @@ describe('singleFlight', () => {
     const call = singleFlight(operation.run);
     const failure = new Error('check failed');
     const results = callConcurrently(call);
+    expect(operation.gates).toHaveLength(1);
 
     // Act
     operation.gates[0]?.reject(failure);
     const settled = await results;
     const retry = call();
+    expect(operation.gates).toHaveLength(2);
     operation.gates[1]?.resolve('recovered');
 
     // Assert
     expect(settled).toEqual(Array.from({ length: CONCURRENT_CALLERS }, () => ({ status: 'rejected', reason: failure })));
-    const reasons = settled.filter((result) => result.status === 'rejected').map((result) => result.reason);
-    expect(reasons.every((reason) => reason === failure)).toBe(true);
+    for (const result of settled) {
+      expect(result.status === 'rejected' ? result.reason : result).toBe(failure);
+    }
     await expect(retry).resolves.toBe('recovered');
     expect(operation.gates).toHaveLength(2);
   });

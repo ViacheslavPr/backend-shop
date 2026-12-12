@@ -18,12 +18,12 @@ async function checkReadiness(checks: ReadinessChecks): Promise<ReadinessRespons
 }
 
 /**
- * GET /ready: asks every dependency on each request, so an orchestrator sees a change at once. Requests that arrive
- * while a check is in flight share it: a ping's timeout bounds only its answer, not its work, so a flood of
- * unauthenticated probes against a slow database would otherwise hold every pool connection. Nothing is cached.
+ * GET /ready: each request gets a check that started no earlier than it arrived, so an orchestrator sees a change at
+ * once. Requests that arrive while a check is in flight share it: a flood of unauthenticated probes against a slow
+ * database would otherwise take one pool connection per request. Nothing is cached past the check settling.
  */
 export function readinessRoutes(checks: ReadinessChecks): FastifyPluginAsync {
-  const checkShared = singleFlight(async () => checkReadiness(checks));
+  const checkShared = singleFlight(() => checkReadiness(checks));
   return async (app) => {
     app.get('/ready', async (_request, reply) => {
       const body = await checkShared();
