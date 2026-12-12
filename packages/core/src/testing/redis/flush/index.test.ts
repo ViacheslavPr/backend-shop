@@ -4,10 +4,11 @@ import { flushTestRedis, testRedisUrl } from '../index.ts';
 import { UnsafeTestRedisError } from '../redis-guard/index.ts';
 import { rejectionOf } from '../../rejection-of/index.ts';
 import { redisTracker } from '../redis/index.ts';
+import { LOCAL_REDIS_URL } from '../../env/index.ts';
 
 const SENTINEL = 'cache-test:flush-sentinel';
 const DB14_URL = 'redis://localhost:6380/14';
-const DB0_URL = 'redis://localhost:6380/0';
+const DB0_URL = LOCAL_REDIS_URL;
 
 const clients = redisTracker();
 function open(url: string): Redis {

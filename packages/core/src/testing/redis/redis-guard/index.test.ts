@@ -3,6 +3,7 @@ import { Redis } from 'ioredis';
 import { assertConnectedToDb, resolveTestRedisDb, UnsafeTestRedisError } from './index.ts';
 import { testRedisUrl } from '../index.ts';
 import { rejectionOf } from '../../rejection-of/index.ts';
+import { LOCAL_REDIS_URL } from '../../env/index.ts';
 
 function thrownBy(act: () => unknown): unknown {
   try {
@@ -13,7 +14,7 @@ function thrownBy(act: () => unknown): unknown {
   throw new Error('Expected the guard to throw, but it returned normally');
 }
 
-const DEV_URL = 'redis://localhost:6380/0';
+const DEV_URL = LOCAL_REDIS_URL;
 
 describe('test Redis guard: TEST_REDIS_URL database index', () => {
   it.each([

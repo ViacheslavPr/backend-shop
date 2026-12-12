@@ -6,9 +6,22 @@ import { describe, expect, it } from 'vitest';
 // (a) the same name and value in two files is a copy that can drift; (b) a known concept (CONCEPTS) is declared only
 // in its owner, and neither its value in the same unit nor a name its aliases match appears under an unregistered
 // name; (c) vitest configs take their numbers from the shared options instead of writing them inline.
+// F21 adds the same for text and the config objects of tests: (d) a string or regex const with the same name and value
+// in two files is a copy; (e) a known text concept (TEXT_CONCEPTS) is declared only in its owner, and its value under
+// no other name; (f) a test writes no config option (CONFIG_KEY_CONCEPTS) as the literal value of a known concept.
 
 /** Exceptions to rule (a); each entry must say why the copy is unavoidable. */
 const ALLOWED_DUPLICATES: readonly string[] = [];
+
+/** Exceptions to rule (d), by name, each with the reason the copy is unavoidable. */
+const ALLOWED_TEXT_DUPLICATES: Readonly<Record<string, string>> = {
+  ACUTE_NFC: 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
+  ACUTE_NFD: 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
+  // TODO(F22 merge): app.test.ts, unreachable-db and the error-handler test were held by F22 during F21.
+  JSON_CONTENT: 'copies in both app.test.ts, held by F22 during F21: import it from @orders/core/testing after the merge',
+  OTHER_SECRET: 'copy in unreachable-db.test.ts, held by F22 during F21: import it from build-test-app after the merge',
+  PROBLEM_JSON: 'copy in the error-handler test, held by F22 during F21: import it from testing/http after the merge',
+};
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 const SCANNED_SOURCE_ROOTS = ['packages', 'apps'];
@@ -27,6 +40,18 @@ const NUMERIC_CONST = new RegExp(
 /** An option written as a number literal (`testTimeout: 30_000`) instead of taken from the shared options. */
 const INLINE_NUMERIC_OPTION = /^\s*(\w+)\s*:\s*-?\d/gm;
 
+const QUOTED_TEXT = String.raw`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|` + '`[^`$\\n]*`';
+const REGEX_LITERAL = String.raw`\/(?:[^/\\\n]|\\.)+\/[a-z]*`;
+/** `[export] const NAME[: type] = '<text>' | "<text>" | `<text>` | /<regex>/flags [as const][;]`, one per line. */
+const TEXT_CONST = new RegExp(
+  String.raw`^[ \t]*(?:export\s+)?const\s+([A-Za-z_]\w*)\s*(?::[^=\n]+)?=\s*(${QUOTED_TEXT}|${REGEX_LITERAL})\s*(?:as\s+const\s*)?(?:;|(?=[ \t]*(?:\/\/.*)?$))`,
+  'gm',
+);
+/** A file of tests or of test helpers: where rule (f) looks for inline config numbers. */
+const TEST_CODE = /(?:\.test\.ts$|\/testing\/)/;
+/** This file: its scanner cases write copies on purpose. */
+const GUARD_FILE = 'packages/core/src/seams/constants/index.test.ts';
+
 /**
  * Name suffixes that carry a unit. A round number is a copy of a concept only in the same unit: `LOOP_WAIT_MS =
  * 10_000` copies a 10 s timeout, `PRICE_MINOR = 1_000` copies nothing.
@@ -42,7 +67,14 @@ const TIMEOUTS = `${CORE}testing/timeouts/index.ts`;
 const TIME = `${CORE}shared/time/index.ts`;
 const REDIS_CLIENT = `${CORE}platform/cache/redis-client/index.ts`;
 const WORKER_CONFIG = 'apps/worker/src/config/index.ts';
+const BUILD_TEST_WORKER = 'apps/worker/src/testing/build-test-worker/index.ts';
 const MARK_EVENT = 'apps/worker/src/outbox/store/mark-event/index.ts';
+const SHUTDOWN = `${CORE}platform/process/lifecycle/shutdown/index.ts`;
+const ORDER_HELPERS = `${CORE}testing/order-helpers/index.ts`;
+const FAKE_URLS = `${CORE}testing/env/fake-urls/index.ts`;
+const PROBLEM_HELPERS = `${CORE}testing/http/problem/index.ts`;
+const PROCESS_BATCH = 'apps/worker/src/outbox/processing/process-batch/index.ts';
+const BUILD_TEST_APP = 'apps/public-api/src/testing/build-test-app/index.ts';
 
 interface SourceFile {
   readonly path: string;
@@ -125,12 +157,13 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'TEST_CLI_TIMEOUT_MS', value: 20_000, path: TIMEOUTS },
   { name: 'TEST_TX_TIMEOUT_MS', value: 20_000, path: TIMEOUTS },
   { name: 'TEST_TIMEOUT_MS', value: 30_000, path: SHARED_VITEST_OPTIONS },
-  { name: 'BATCH_TRANSACTION_TIMEOUT_MS', value: 30_000, path: 'apps/worker/src/outbox/processing/process-batch/index.ts' },
+  { name: 'BATCH_TRANSACTION_TIMEOUT_MS', value: 30_000, path: PROCESS_BATCH },
   { name: 'MAX_FAILURE_BACKOFF_MS', value: 30_000, path: 'apps/worker/src/outbox/processing/worker-loop/index.ts' },
   { name: 'DEFAULT_SHUTDOWN_TIMEOUT_MS', value: 35_000, path: WORKER_CONFIG },
   { name: 'HOOK_TIMEOUT_MS', value: 60_000, path: SHARED_VITEST_OPTIONS },
   { name: 'MAX_POLL_INTERVAL_MS', value: 60_000, path: WORKER_CONFIG },
   { name: 'DEFAULT_MAX_ATTEMPTS', value: 10, path: WORKER_CONFIG },
+  { name: 'TEST_MAX_ATTEMPTS', value: 5, path: BUILD_TEST_WORKER },
   { name: 'DEFAULT_OUTBOX_RETENTION_DAYS', value: 7, path: WORKER_CONFIG },
   { name: 'MAX_OUTBOX_RETENTION_DAYS', value: 365, path: WORKER_CONFIG },
   { name: 'RETRY_BASE_DELAY_SECONDS', value: 2, path: MARK_EVENT },
@@ -140,6 +173,60 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'DEFAULT_PORT', value: 3_000, path: 'apps/public-api/src/config/index.ts' },
   { name: 'DEFAULT_PORT', value: 3_001, path: 'apps/private-api/src/config/index.ts' },
 ];
+
+/** A named string or regex with the one file allowed to declare it; `value` is the literal as written. */
+interface TextDeclaration {
+  readonly path: string;
+  readonly name: string;
+  readonly value: string;
+}
+
+/** Known text concepts and their owners: neither the name nor the value may appear in a const anywhere else. */
+const TEXT_CONCEPTS: readonly TextDeclaration[] = [
+  { name: 'TOKEN_TYPE_BEARER', value: "'Bearer'", path: `${CONTRACTS}auth/index.ts` },
+  { name: 'PASSWORD_NORMAL_FORM', value: "'NFC'", path: `${CONTRACTS}auth/index.ts` },
+  { name: 'API_KEY_HEADER', value: "'x-api-key'", path: `${CONTRACTS}shared/headers/index.ts` },
+  { name: 'ISO_TIMESTAMP', value: "'2026-12-09T10:00:00.000Z'", path: `${CONTRACTS}testing/iso-timestamp/index.ts` },
+  { name: 'INVALID_ENV_HEADER', value: "'Invalid environment variables:'", path: `${CORE}platform/process/env/parse-env/index.ts` },
+  { name: 'SHUTTING_DOWN_MESSAGE', value: "'shutting down'", path: SHUTDOWN },
+  { name: 'FORCED_EXIT_MESSAGE', value: "'forcing exit before shutdown completed'", path: SHUTDOWN },
+  { name: 'CLOSE_FAILED_MESSAGE', value: "'failed to close server'", path: SHUTDOWN },
+  { name: 'CACHE_DISCONNECT_FAILED_MESSAGE', value: "'failed to disconnect cache'", path: SHUTDOWN },
+  { name: 'DATABASE_DISCONNECT_FAILED_MESSAGE', value: "'failed to disconnect database'", path: SHUTDOWN },
+  { name: 'START_FAILED_MESSAGE', value: "'failed to start server'", path: `${CORE}platform/process/lifecycle/start-server/index.ts` },
+  { name: 'CACHE_UNAVAILABLE_MESSAGE', value: "'cache unavailable'", path: `${CORE}modules/catalog/cache/cache-unavailable/index.ts` },
+  { name: 'NON_ERROR_NAME', value: "'NonError'", path: `${CORE}platform/cache/loggable-error/index.ts` },
+  { name: 'EXAMPLE_REQUEST_ID', value: "'00000000-0000-4000-8000-000000000000'", path: `${CORE}platform/http/openapi/problem-responses/index.ts` },
+  { name: 'FIXTURE_PASSWORD_HASH', value: "'fixture-password-hash'", path: `${CORE}testing/users/index.ts` },
+  { name: 'IDEMPOTENCY_KEY', value: "'key-1'", path: ORDER_HELPERS },
+  { name: 'ORDER_CREATED_AT_ISO', value: "'2026-12-01T10:00:00.000Z'", path: ORDER_HELPERS },
+  { name: 'FAKE_DATABASE_URL', value: "'postgresql://u:p@127.0.0.1:5433/orders_test'", path: FAKE_URLS },
+  { name: 'FAKE_REDIS_URL', value: "'redis://127.0.0.1:6380/0'", path: FAKE_URLS },
+  { name: 'LOCAL_REDIS_URL', value: "'redis://localhost:6380/0'", path: FAKE_URLS },
+  { name: 'UUID_V4', value: String.raw`/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/`, path: PROBLEM_HELPERS },
+  { name: 'STARTED_MESSAGE', value: "'worker started'", path: 'apps/worker/src/shared/service/index.ts' },
+  { name: 'EVENT_FAILED_MESSAGE', value: "'outbox event failed'", path: PROCESS_BATCH },
+  { name: 'EVENT_DEAD_MESSAGE', value: "'outbox event dead'", path: PROCESS_BATCH },
+  { name: 'BATCH_FAILED_MESSAGE', value: "'outbox batch failed'", path: 'apps/worker/src/outbox/processing/worker-loop/index.ts' },
+  { name: 'TEST_JWT_SECRET', value: "'test-secret-test-secret-test-secret-0123456789'", path: BUILD_TEST_APP },
+  { name: 'TEST_PASSWORD', value: "'correct horse battery'", path: 'apps/public-api/src/testing/auth/index.ts' },
+];
+
+/** Config options a test sets, and the concepts (CONCEPTS names) whose value it must import rather than write. */
+const CONFIG_KEY_CONCEPTS: Readonly<Record<string, readonly string[]>> = {
+  commandTimeout: ['REDIS_COMMAND_TIMEOUT_MS'],
+  connectTimeout: ['REDIS_CONNECT_TIMEOUT_MS', 'DATABASE_CONNECT_TIMEOUT_MS'],
+  batchSize: ['DEFAULT_BATCH_SIZE', 'CLEANUP_BATCH_SIZE'],
+  maxAttempts: ['DEFAULT_MAX_ATTEMPTS', 'TEST_MAX_ATTEMPTS'],
+  pollIntervalMs: ['DEFAULT_POLL_INTERVAL_MS', 'TEST_POLL_MS'],
+  timeout: ['TEST_TX_TIMEOUT_MS', 'TEST_RACE_MS', 'TEST_WAIT_MS', 'BATCH_TRANSACTION_TIMEOUT_MS'],
+  transactionMaxWaitMs: ['TEST_TX_TIMEOUT_MS', 'BATCH_TRANSACTION_TIMEOUT_MS'],
+  shutdownTimeoutMs: ['HTTP_SHUTDOWN_TIMEOUT_MS', 'DEFAULT_SHUTDOWN_TIMEOUT_MS'],
+};
+const INLINE_CONFIG_NUMBER = new RegExp(
+  String.raw`\b(${Object.keys(CONFIG_KEY_CONCEPTS).join('|')})\s*:\s*(${NUMERIC_EXPRESSION})\s*(?=[,}\n])`,
+  'g',
+);
 
 function tsFilesUnder(dir: string): string[] {
   return readdirSync(`${REPO_ROOT}${dir}`, { withFileTypes: true }).flatMap((entry) => {
@@ -255,6 +342,63 @@ function registryViolations(files: readonly SourceFile[], concepts: readonly Con
 /** Rule (c): `path: option` for every option of a vitest config written as a number literal. */
 function inlineNumericOptions(files: readonly SourceFile[]): string[] {
   return files.flatMap((file) => [...file.text.matchAll(INLINE_NUMERIC_OPTION)].map(([, option]) => `${file.path}: ${String(option)}`));
+}
+
+/** Every `const NAME = <string or regex literal>`, with the literal as written (`'x'` and `"x"` read the same). */
+function textDeclarationsIn(files: readonly SourceFile[]): TextDeclaration[] {
+  return files.flatMap((file) =>
+    [...file.text.matchAll(TEXT_CONST)].map(([, name, literal]) => ({
+      path: file.path,
+      name: String(name),
+      value: String(literal).replace(/^"(.*)"$/, "'$1'"),
+    })),
+  );
+}
+
+/** Rule (d): `NAME = literal` → files declaring it, for every pair found in more than one file. */
+function duplicateTextDeclarations(files: readonly SourceFile[]): Record<string, string[]> {
+  const filesByDeclaration = new Map<string, Set<string>>();
+  for (const { path, name, value } of textDeclarationsIn(files)) {
+    if (!(name in ALLOWED_TEXT_DUPLICATES)) {
+      const key = `${name} = ${value}`;
+      filesByDeclaration.set(key, (filesByDeclaration.get(key) ?? new Set()).add(path));
+    }
+  }
+  const duplicates = [...filesByDeclaration].filter(([, paths]) => paths.size > 1);
+  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].sort()]));
+}
+
+function isSameText(a: TextDeclaration, b: TextDeclaration): boolean {
+  return a.name === b.name && a.value === b.value && a.path === b.path;
+}
+
+/** Rule (e): consts that carry a text concept's name or value and are not that concept, then concepts not declared. */
+function textRegistryViolations(files: readonly SourceFile[], concepts: readonly TextDeclaration[]): string[] {
+  const declarations = textDeclarationsIn(files);
+  const copies = declarations.filter(
+    (declaration) =>
+      concepts.some((concept) => concept.name === declaration.name || concept.value === declaration.value) &&
+      !concepts.some((concept) => isSameText(concept, declaration)),
+  );
+  const missing = concepts.filter((concept) => !declarations.some((declaration) => isSameText(concept, declaration)));
+  return [
+    ...copies.map(({ path, name, value }) => `${path}: ${name} = ${value}`),
+    ...missing.map(({ path, name, value }) => `${path}: ${name} = ${value} (registered, not declared)`),
+  ];
+}
+
+/** Rule (f): `path: option: value (copies CONCEPT)` for a config number in test code equal to a concept of the option. */
+function inlineConfigCopies(files: readonly SourceFile[], concepts: readonly Concept[]): string[] {
+  return files
+    .filter((file) => TEST_CODE.test(file.path) && file.path !== GUARD_FILE)
+    .flatMap((file) =>
+      [...file.text.matchAll(INLINE_CONFIG_NUMBER)].flatMap(([, option = '', expression = '']) => {
+        const value = evaluate(expression);
+        const names = CONFIG_KEY_CONCEPTS[option] ?? [];
+        const copied = concepts.find((concept) => names.includes(concept.name) && concept.value === value);
+        return copied === undefined ? [] : [`${file.path}: ${option}: ${String(value)} (copies ${copied.name})`];
+      }),
+    );
 }
 
 function readSources(paths: readonly string[]): SourceFile[] {
@@ -430,6 +574,88 @@ describe('one named source per number (vitest configs)', () => {
   });
 });
 
+describe('one named source per text (scanner)', () => {
+  it('reads string and regex consts, either quote, `as const`, a missing semicolon and a trailing comment', () => {
+    const text = [
+      "export const A: string = 'a';",
+      'const B = "b" as const;',
+      'const C = `c`',
+      'const D = /^d\\/e$/i; // why',
+      'const E = `e${x}`;',
+      "const F = 'f' + x;",
+      "const G = ['g'];",
+    ].join('\n');
+
+    expect(textDeclarationsIn([{ path: 'a.ts', text }])).toEqual([
+      { path: 'a.ts', name: 'A', value: "'a'" },
+      { path: 'a.ts', name: 'B', value: "'b'" },
+      { path: 'a.ts', name: 'C', value: '`c`' },
+      { path: 'a.ts', name: 'D', value: '/^d\\/e$/i' },
+    ]);
+  });
+
+  it('reports a name and value declared in two files and lets two names of one value, or one name of two values, pass', () => {
+    const files = [
+      { path: 'a.ts', text: "export const HEADER = 'x-api-key';\nconst JSON_TYPE = /^application\\/json/;\nconst ONE = 'v';" },
+      { path: 'b.test.ts', text: 'const HEADER = "x-api-key";\nconst JSON_TYPE = /^application\\/json/;\nconst TWO = \'v\';\nconst ONE = \'w\';' },
+    ];
+
+    expect(duplicateTextDeclarations(files)).toEqual({
+      "HEADER = 'x-api-key'": ['a.ts', 'b.test.ts'],
+      'JSON_TYPE = /^application\\/json/': ['a.ts', 'b.test.ts'],
+    });
+  });
+
+  it('reports a text concept under another name or outside its owner, and a concept its owner no longer declares', () => {
+    const concepts: readonly TextDeclaration[] = [
+      { name: 'API_KEY_HEADER', value: "'x-api-key'", path: 'headers.ts' },
+      { name: 'TOKEN_TYPE', value: "'Bearer'", path: 'auth.ts' },
+    ];
+    const files = [
+      { path: 'headers.ts', text: "export const API_KEY_HEADER = 'x-api-key';" },
+      { path: 'route.test.ts', text: "const HEADER = 'x-api-key';\nconst API_KEY_HEADER = 'X-Api-Key';\nconst OTHER = 'x';" },
+    ];
+
+    expect(textRegistryViolations(files, concepts)).toEqual([
+      "route.test.ts: HEADER = 'x-api-key'",
+      "route.test.ts: API_KEY_HEADER = 'X-Api-Key'",
+      "auth.ts: TOKEN_TYPE = 'Bearer' (registered, not declared)",
+    ]);
+  });
+});
+
+describe('one named source per number (config options in tests)', () => {
+  const concepts: readonly Concept[] = [
+    { name: 'DEFAULT_BATCH_SIZE', value: 50, path: 'config.ts' },
+    { name: 'REDIS_COMMAND_TIMEOUT_MS', value: 200, path: 'redis.ts' },
+  ];
+
+  it('reports a config option in test code written as the literal value of one of its concepts', () => {
+    const text = 'run({ batchSize: 50, maxAttempts: 2 });\nexpect(options).toMatchObject({\n  commandTimeout: 2_00,\n});';
+
+    expect(inlineConfigCopies([{ path: 'apps/w/src/a.test.ts', text }], concepts)).toEqual([
+      'apps/w/src/a.test.ts: batchSize: 50 (copies DEFAULT_BATCH_SIZE)',
+      'apps/w/src/a.test.ts: commandTimeout: 200 (copies REDIS_COMMAND_TIMEOUT_MS)',
+    ]);
+  });
+
+  it('accepts imported values, other values, other options and production code', () => {
+    const files = [
+      { path: 'apps/w/src/a.test.ts', text: 'run({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: 2 });\nrun({ batchSize: 3, limit: 50 });' },
+      { path: 'apps/w/src/testing/helper/index.ts', text: 'const settings = { batchSize: 7 };' },
+      { path: 'apps/w/src/config/index.ts', text: 'const settings = { batchSize: 50 };' },
+    ];
+
+    expect(inlineConfigCopies(files, concepts)).toEqual([]);
+  });
+
+  it('also reads test helpers under testing/', () => {
+    const file = { path: 'apps/w/src/testing/helper/index.ts', text: 'const settings = { batchSize: 50 };' };
+
+    expect(inlineConfigCopies([file], concepts)).toEqual(['apps/w/src/testing/helper/index.ts: batchSize: 50 (copies DEFAULT_BATCH_SIZE)']);
+  });
+});
+
 describe('one named source per number (repository)', () => {
   const paths = scannedPaths();
   const files = readSources(paths);
@@ -478,5 +704,23 @@ describe('one named source per number (repository)', () => {
 
   it('writes no vitest option as a number literal: every config takes them from the shared options', () => {
     expect(inlineNumericOptions(readSources(packagePaths(VITEST_CONFIG)))).toEqual([]);
+  });
+
+  it('declares no string or regex const with the same name and value in more than one file', () => {
+    expect(duplicateTextDeclarations(files)).toEqual({});
+  });
+
+  it('declares every known text concept only in its owner, and its value under no other name', () => {
+    expect(textRegistryViolations(files, TEXT_CONCEPTS), 'a copy of a known text: import the owner').toEqual([]);
+  });
+
+  it('writes no config option of a test as the literal value of a known concept', () => {
+    expect(inlineConfigCopies(files, CONCEPTS), 'import the named value instead of writing its number').toEqual([]);
+  });
+
+  it('every config option names only registered concepts', () => {
+    const names = Object.values(CONFIG_KEY_CONCEPTS).flat();
+
+    expect(names.filter((name) => !CONCEPTS.some((concept) => concept.name === name))).toEqual([]);
   });
 });
