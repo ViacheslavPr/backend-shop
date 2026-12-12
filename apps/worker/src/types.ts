@@ -20,6 +20,9 @@ export interface WorkerConfig extends ProcessConfig {
 /** What the polling loop receives. */
 export type WorkerSettings = Pick<WorkerConfig, 'pollIntervalMs' | 'batchSize' | 'maxAttempts'>;
 
+/** Runs `callback` once after `delayMs`; the returned function cancels it if it has not run yet. */
+export type TickScheduler = (callback: () => void, delayMs: number) => () => void;
+
 export interface WorkerLoop {
   readonly start: () => void;
   readonly stop: () => Promise<void>;

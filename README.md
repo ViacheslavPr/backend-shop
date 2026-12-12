@@ -1,0 +1,175 @@
+# orders-lab
+
+A shop backend in a pnpm monorepo. `public-api` is the HTTP API for shop users: register, log in,
+refresh tokens, browse products, place and read their own orders. `private-api` is the back-office
+API for staff: write products, read all orders, change order status. `worker` processes the
+transactional outbox: it delivers order notifications (log lines for now) and invalidates the
+product cache. All three share one PostgreSQL database; Redis is only a cache.
+
+## Architecture
+
+```
+  shop users (Bearer JWT)          back office (x-api-key)
+          |                                |
+          v                                v
+  +-------------------+          +-------------------+          +-------------------+
+  | apps/public-api   |          | apps/private-api  |          | apps/worker       |
+  | :3000             |          | :3001             |          | outbox loop       |
+  +---------+---------+          +---------+---------+          +----+---------+----+
+            |   wiring only: config, routes, auth   |                 |         |
+            +--------------------+------------------+-----------------+         |
+                                 v                                              |
+                       +-------------------+                                    |
+                       | @orders/core      | business rules, Prisma, cache,     |
+                       | packages/core     | HTTP and process plumbing          |
+                       +---------+---------+                                    |
+                                 v                                              |
+                       +-------------------+                                    |
+                       | @orders/contracts | Zod schemas only                   |
+                       +-------------------+                                    |
+                                                                                |
+  PostgreSQL: users, refresh_tokens, products, orders, order_items,             |
+              order_status_history, outbox_events  <---- polled by the worker --+
+  Redis:      product cache (read-through in the APIs, invalidated by
+              private-api and by the worker on product.price_changed)
+```
+
+Every business write that produces an event appends a row to `outbox_events` in the same
+transaction. The worker claims batches with `FOR UPDATE SKIP LOCKED` (several workers may run) and
+delivers at least once.
+
+| Path | What it is | Docs |
+|---|---|---|
+| `packages/contracts` (`@orders/contracts`) | Zod 4 schemas and inferred types for HTTP and events; depends only on `zod` | [README](packages/contracts/README.md) |
+| `packages/core` (`@orders/core`) | modules (catalog, auth, orders, outbox), platform, shared, Prisma schema, migrations, seed, test helpers | [README](packages/core/README.md), [system walkthrough](packages/core/docs/system-walkthrough.md) |
+| `apps/public-api` | customer API: `/auth/*`, `/products*`, `/orders*` | [how it works](apps/public-api/docs/how-it-works.md) |
+| `apps/private-api` | staff API behind `x-api-key`: products, all orders, status changes | [how it works](apps/private-api/docs/how-it-works.md) |
+| `apps/worker` | outbox worker: `order.created`, `order.status_changed`, `product.price_changed` | [README](apps/worker/README.md), [how it works](apps/worker/docs/how-it-works.md) |
+
+## Requirements
+
+- Node 26 (`.nvmrc`; `engines.node` is `>=26`). Apps run `.ts` files directly with `node`.
+- pnpm 12.29.0 (`packageManager` in `package.json`).
+- Docker with Compose, for PostgreSQL 19 and Redis 8.12 from `compose.yaml`.
+
+## Quick start
+
+```sh
+pnpm install
+pnpm db:up            # docker compose up -d --wait
+```
+
+`compose.yaml` exposes Postgres on host port **5433** (user/password/db `orders`) and Redis on host
+port **6380** (no persistence). On the first start of the volume an init script creates the test
+database `orders_test` next to the dev database `orders`.
+
+Copy the env examples (local defaults that match `compose.yaml`):
+
+```sh
+cp packages/core/.env.example     packages/core/.env       # Prisma CLI, seed and tests
+cp apps/public-api/.env.example   apps/public-api/.env
+cp apps/private-api/.env.example  apps/private-api/.env
+cp apps/worker/.env.example       apps/worker/.env
+```
+
+Generate the Prisma client, apply migrations and seed. These target the **dev** database
+(`DATABASE_URL` in `packages/core/.env`); `db:seed` clears all tables before inserting demo data.
+
+```sh
+pnpm db:generate      # prisma generate (client into packages/core/generated/)
+pnpm db:deploy        # prisma migrate deploy on the dev DB
+pnpm db:seed          # demo users, products and orders
+```
+
+Other root scripts: `pnpm db:migrate` (`prisma migrate dev`), `pnpm db:reset` (`prisma migrate
+reset --force`, wipes the dev DB), `pnpm db:down` (`docker compose down`).
+
+Run the apps, one terminal each (`dev` adds `--watch`, `start` does not; both load `.env` if present):
+
+```sh
+pnpm --filter @orders/public-api dev     # http://localhost:3000
+pnpm --filter @orders/private-api dev    # http://localhost:3001
+pnpm --filter @orders/worker dev         # no HTTP port
+```
+
+Health check: `GET /health` on both APIs answers `200 {"status":"ok"}` without auth and touches
+neither Postgres nor Redis. There is no `/ready` endpoint yet, and no Swagger UI or
+`/openapi.json` is served yet: `buildOpenApiDocument` exists in `@orders/core/http`, wiring it into
+the apps is planned in [the OpenAPI plan](packages/core/docs/2026-12-12-openapi-plan.md).
+
+## Tests
+
+Tests are Vitest against a real PostgreSQL and Redis, so `pnpm db:up` must be running and
+`packages/core/.env` must exist.
+
+```sh
+pnpm test                                  # every package and app, one at a time
+pnpm --filter @orders/core test            # one package
+pnpm --filter @orders/public-api exec tsc --noEmit
+```
+
+- Tests use only `TEST_DATABASE_URL` (database `orders_test`) and `TEST_REDIS_URL` (Redis DB 15).
+  The global setup refuses to run if they point at the dev database or Redis DB.
+- The global setup (`packages/core/src/testing/global-setup.ts`) runs `prisma generate` and
+  `prisma migrate deploy` on `orders_test`, then checks the test Redis. You never migrate the test
+  DB by hand.
+- Test files in a package run sequentially (`fileParallelism: false`) and truncate the shared test
+  database between tests.
+
+## Project layout and conventions
+
+```
+packages/contracts/src/   auth/ catalog/ events/ orders/ shared/    Zod schemas + z.infer types only
+packages/core/
+  prisma/                 schema.prisma, migrations/, seed.ts
+  src/modules/<module>/   catalog, auth, orders, outbox:
+                          services/ repositories/ entities/ mappers/ cache/
+  src/platform/           db, cache, logger, http, process (no business words)
+  src/shared/             domain errors, pagination
+  src/seams/              tests of joints between modules (and the constants guard)
+  src/testing/            test DB, test Redis, HTTP and domain test helpers
+apps/<api>/src/           server.ts, app.ts, config/, routes/, auth/
+apps/worker/src/          main.ts, config/, outbox/, events/
+```
+
+- **One folder per unit:** `services/order/index.ts` + `index.test.ts`; extra flows go to
+  `services/order/tests/<flow>.test.ts`. No `helpers/`, `utils/`, `common/`.
+- **Imports go one way:** apps -> `@orders/core` -> `@orders/contracts`. Contracts import only
+  `zod`. Only `repositories/` and `platform/db/` touch Prisma; services own transactions.
+- **Apps hold no business rules:** a route parses with Zod, calls a core service, maps to a DTO.
+  Errors are `application/problem+json`.
+- **One named source per number:** every meaningful constant is declared once (API limits and
+  `EVENT_VERSION` live in `@orders/contracts`) and tests import it instead of copying the literal.
+  `packages/core/src/seams/constants/index.test.ts` scans `packages/` and `apps/` and fails on a
+  duplicate.
+- Full rules: `.claude/skills/code-structure` and `.claude/skills/project-conventions`.
+
+## Deploy notes
+
+- **Migrations are hand-written SQL** in `packages/core/prisma/migrations/`, committed together
+  with `schema.prisma`. CHECK constraints and partial indexes cannot be expressed in the Prisma
+  schema and are added by hand. Apply them with `prisma migrate deploy` (`pnpm db:deploy`).
+- **New event type:** the type must be allowed by `outbox_events_type_check` before anyone writes
+  it, and the worker must handle it before the APIs emit it. Deploy order: migration -> worker ->
+  APIs.
+- **Worker stop:** `SHUTDOWN_TIMEOUT_MS` defaults to 35 s, longer than the 30 s batch transaction.
+  The container grace period between SIGTERM and SIGKILL must be at least 35 s (Docker defaults to
+  10 s, Kubernetes to 30 s), otherwise a batch is killed mid-flight. The APIs default to 10 s.
+- **`order_items_quantity_max_check` (`quantity <= 10000`,
+  migration `20261212190000_order_item_quantity_max`):** before applying it to an existing
+  database, run `SELECT max(quantity) FROM order_items;`. Any row above 10000 makes the migration
+  fail and must be dealt with first.
+- **Dead outbox events** (attempts exhausted) are not retried automatically; how to find and replay
+  them is in the [worker README](apps/worker/README.md).
+
+## Further reading
+
+- [System walkthrough](packages/core/docs/system-walkthrough.md): the big picture, requests,
+  idempotent orders, the status machine, the outbox, the cache, tokens, code layout.
+- [public-api: how it works](apps/public-api/docs/how-it-works.md)
+- [private-api: how it works](apps/private-api/docs/how-it-works.md)
+- [worker: how it works](apps/worker/docs/how-it-works.md) and [worker README](apps/worker/README.md)
+- [@orders/core README](packages/core/README.md), [@orders/contracts README](packages/contracts/README.md)
+- Plans: [core restructure](packages/core/docs/2026-12-12-core-restructure-plan.md),
+  [fixes](packages/core/docs/2026-12-12-fixes-plan.md),
+  [OpenAPI](packages/core/docs/2026-12-12-openapi-plan.md)

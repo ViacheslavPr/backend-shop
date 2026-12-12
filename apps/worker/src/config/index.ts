@@ -7,7 +7,7 @@ export type { WorkerConfig, WorkerSettings } from '../types.ts';
 
 const DEFAULT_POLL_INTERVAL_MS = 1000;
 const MIN_POLL_INTERVAL_MS = 10;
-const MAX_POLL_INTERVAL_MS = 60_000;
+export const MAX_POLL_INTERVAL_MS = 60_000;
 const DEFAULT_BATCH_SIZE = 50;
 const MIN_BATCH_SIZE = 1;
 // MAX_BATCH_SIZE events x the Redis command timeout must stay under BATCH_TRANSACTION_TIMEOUT_MS.
