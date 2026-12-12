@@ -85,7 +85,7 @@ value. Every invalid variable is reported in one `ConfigError`; `loadConfigOrExi
 
 ```
  process.env
-    │ loadConfigOrExit(loadConfig)        invalid → print all issues, exit 1
+    │ loadConfigOrExit(() => loadConfig(process.env))   invalid → print, exit 1
     ▼
  createLogger({ service: 'private-api', level })    pino; redacts x-api-key, authorization
  createPrismaClient(databaseUrl)                    Postgres via @prisma/adapter-pg
