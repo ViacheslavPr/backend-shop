@@ -1,4 +1,4 @@
-import { config as loadEnvFile } from 'dotenv';
+import { existsSync } from 'node:fs';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.ts';
 import { hashPassword } from '../src/modules/auth/services/password.ts';
 import { computeOrderRequestHash } from '../src/modules/orders/entities/order-request-hash.entity.ts';
@@ -108,7 +108,9 @@ function productIds(products: SeededRefs['products']): SeedResult['products'] {
 
 async function runSeedFromCommandLine(): Promise<void> {
   // Fallback only: an already-set DATABASE_URL (e.g. the test DB) must win over .env.
-  loadEnvFile({ quiet: true, override: false });
+  if (existsSync('.env')) {
+    process.loadEnvFile();
+  }
   const prisma = createPrismaClient();
   try {
     console.log(await seed(prisma));
