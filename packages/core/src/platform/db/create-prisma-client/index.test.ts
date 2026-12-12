@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
-import { captureRejection, toDbErrorInfo } from '../../../testing/db/db-error/index.ts';
+import { toDbErrorInfo } from '../../../testing/db/db-error/index.ts';
 import { POOL_SIZE } from '../../../testing/db/pool/index.ts';
 import { testDatabaseUrl } from '../../../testing/db/truncate/index.ts';
 import { databaseUrlOnPort } from '../../../testing/db/unreachable-url/index.ts';
@@ -11,6 +11,7 @@ import { DATABASE_CONNECT_TIMEOUT_MS, createPrismaClient } from './index.ts';
 import type { CreatePrismaClientOptions } from '../types.ts';
 import type { Timed } from '../../../testing/types.ts';
 import type { PrismaClient } from '../../../../generated/prisma/client.ts';
+import { rejectionOf } from '../../../testing/rejection-of/index.ts';
 
 // transactionMaxWaitMs is how long $transaction waits for a pool connection. The pool of PrismaPg holds
 // 10 connections, so 10 open transactions make the 11th wait; it must fail with P2028 after maxWait.
@@ -95,7 +96,7 @@ function expectedMessages(connectTimeouts: number, slotWaits: number): string[] 
 
 /** Runs `count` queries at once and reports how each one failed, and after how long. */
 async function failingQueries(prisma: PrismaClient, count: number): Promise<Timed<unknown>[]> {
-  const queries = Array.from({ length: count }, async () => timed(async () => captureRejection(prisma.$queryRaw`SELECT 1`)));
+  const queries = Array.from({ length: count }, async () => timed(async () => rejectionOf(prisma.$queryRaw`SELECT 1`)));
   return Promise.all(queries);
 }
 
@@ -110,7 +111,7 @@ function expectEndedByConnectTimeout(outcomes: readonly Timed<unknown>[], expect
 /** How one more $transaction fails, and after how long. */
 async function timeTransactionFailure(prisma: PrismaClient): Promise<TransactionFailure> {
   const started = Date.now();
-  const failure = await captureRejection(prisma.$transaction(async (tx) => tx.$queryRaw`SELECT 1`));
+  const failure = await rejectionOf(prisma.$transaction(async (tx) => tx.$queryRaw`SELECT 1`));
   return { failure, elapsedMs: Date.now() - started };
 }
 

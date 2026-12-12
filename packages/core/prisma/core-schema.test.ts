@@ -3,7 +3,7 @@ import { EVENT_TYPES, EVENT_VERSION, INT4_MAX, MAX_ORDER_QUANTITY } from '@order
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { OrderStatus } from '../src/index.ts';
 import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
-import { captureRejection, prepareTestDatabase, testDatabaseUrl, testPrisma, toDbErrorInfo, truncateAll } from '../src/testing/db/index.ts';
+import { prepareTestDatabase, testDatabaseUrl, testPrisma, toDbErrorInfo, truncateAll } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, runTsx, runTsxAsConsumer, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
 import type { ColumnRow } from '../src/testing/types.ts';
@@ -903,7 +903,6 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
 
     // Assert (DbErrorInfo is a type and has no runtime key)
     expect(Object.keys(entry).toSorted()).toEqual([
-      'captureRejection',
       'databaseUrlOnPort',
       'prepareTestDatabase',
       'testDatabaseUrl',
@@ -994,13 +993,15 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'UUID_V4',
         'bodyOf',
         'canBind',
-        'captureRejection',
+        'collectRoutes',
         'configErrorMessage',
         'createLogSink',
         'createTracker',
+        'databaseAnswerOf',
         'deferred',
         'expectProblem',
         'expectUnauthorizedProblem',
+        'expectedDatabaseUnavailable',
         'expectedSha256Hex',
         'fixedUuid',
         'flushTestRedis',
@@ -1017,6 +1018,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'prepareTestRedis',
         'readEnvExample',
         'rejectionOf',
+        'routeKey',
         'stableLogLine',
         'startServiceProcess',
         'testDatabaseUrl',
@@ -1144,26 +1146,7 @@ describe('@orders/core/testing: prepareTestDatabase', () => {
   });
 });
 
-describe('@orders/core/testing: captureRejection and toDbErrorInfo', () => {
-  it('captureRejection returns the rejection reason', async () => {
-    // Arrange
-    const reason = new RangeError('boom');
-
-    // Act
-    const captured = await captureRejection(Promise.reject(reason));
-
-    // Assert
-    expect(captured).toBe(reason);
-  });
-
-  it('captureRejection fails when the operation resolves', async () => {
-    // Act
-    const error = await captureRejection(captureRejection(Promise.resolve(42)));
-
-    // Assert
-    expect(error).toEqual(new Error('Expected the operation to be rejected, but it succeeded'));
-  });
-
+describe('@orders/core/testing: toDbErrorInfo', () => {
   it('toDbErrorInfo refuses anything that is not a PrismaClientKnownRequestError and keeps it as cause', () => {
     // Arrange
     const notPrisma = new TypeError('not a db error');

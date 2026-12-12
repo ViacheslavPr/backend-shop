@@ -1,11 +1,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
-import { ProductDto, ReadinessResponse } from '@orders/contracts';
-import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
+import type { LightMyRequestResponse } from 'fastify';
+import { API_KEY_HEADER, ProductDto, ReadinessResponse } from '@orders/contracts';
 import {
+  JSON_CONTENT,
   UUID_V4,
   bodyOf,
+  collectRoutes,
+  databaseAnswerOf,
   expectProblem,
+  expectedDatabaseUnavailable,
+  routeKey,
   truncateAll,
   unreachableDatabaseUrl,
   unreachableRedisUrl,
@@ -14,11 +18,11 @@ import {
 import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from './testing/api-key/index.ts';
 import { buildTestApp } from './testing/build-test-app/index.ts';
 import type { TestApp } from './testing/build-test-app/index.ts';
+import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '@orders/core/testing';
 
 const WRONG_KEY = 'wrong-private-api-key-0123456789-abcdef';
 // Probes stay outside the key guard: an orchestrator calls them without a key.
 const PROBE_URLS: readonly string[] = ['/health', '/ready'];
-const JSON_CONTENT = /^application\/json/;
 
 /** What one route answered: the route, its status and its www-authenticate challenge. */
 interface RouteAnswer {
@@ -27,19 +31,11 @@ interface RouteAnswer {
   readonly challenge: unknown;
 }
 
-interface RegisteredRoute {
-  readonly method: HTTPMethods;
-  readonly url: string;
-}
-
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
 
 // Collected before ready(): every route the real buildApp registers, whoever adds it later.
-const registeredRoutes: RegisteredRoute[] = [];
-app.addHook('onRoute', (route) => {
-  for (const method of [route.method].flat()) registeredRoutes.push({ method, url: route.url });
-});
+const registeredRoutes = collectRoutes(app);
 
 beforeAll(async () => {
   await app.ready();
@@ -76,7 +72,7 @@ describe('buildApp on top of createHttpApp', () => {
 // key does not change the answer: 404 ROUTE_NOT_FOUND, never 401 and never the domain 404 of a missing product.
 describe('GET /products and GET /products/:id are not routes of this app', () => {
   const KEY_CASES = [
-    { name: 'with a valid key', headers: { 'x-api-key': TEST_API_KEY } },
+    { name: 'with a valid key', headers: { [API_KEY_HEADER]: TEST_API_KEY } },
     { name: 'without a key', headers: {} },
   ] as const;
 
@@ -126,7 +122,7 @@ describe('the API key guard on the real buildApp', () => {
 
   it.each([
     { name: 'no key', headers: {} },
-    { name: 'a wrong key', headers: { 'x-api-key': WRONG_KEY } },
+    { name: 'a wrong key', headers: { [API_KEY_HEADER]: WRONG_KEY } },
   ])('answers POST /products with $name by 401 UNAUTHORIZED and creates nothing', async ({ headers }) => {
     const response = await app.inject({ method: 'POST', url: '/products', headers, payload: NEW_PRODUCT });
 
@@ -137,7 +133,7 @@ describe('the API key guard on the real buildApp', () => {
 
   it.each([
     { name: 'no key', headers: {} },
-    { name: 'a wrong key', headers: { 'x-api-key': WRONG_KEY } },
+    { name: 'a wrong key', headers: { [API_KEY_HEADER]: WRONG_KEY } },
   ])('answers PATCH /products/:id/price with $name by 401 UNAUTHORIZED and changes nothing', async ({ headers }) => {
     const id = await seedProduct();
 
@@ -157,7 +153,7 @@ describe('the API key guard on the real buildApp', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/products',
-      headers: { 'x-api-key': TEST_API_KEY },
+      headers: { [API_KEY_HEADER]: TEST_API_KEY },
       payload: NEW_PRODUCT,
     });
 
@@ -171,7 +167,7 @@ describe('the API key guard on the real buildApp', () => {
     const response = await app.inject({
       method: 'PATCH',
       url: `/products/${id}/price`,
-      headers: { 'x-api-key': TEST_API_KEY },
+      headers: { [API_KEY_HEADER]: TEST_API_KEY },
       payload: { priceMinor: 999 },
     });
 
@@ -200,10 +196,10 @@ describe('every registered route except /health and /ready requires the key (inv
     for (const route of guarded) {
       const url = route.url.replace(/:[A-Za-z]+/g, '1');
       const response = await app.inject({ method: route.method, url, payload: '{}', headers: { 'content-type': 'application/json' } });
-      answers.push({ route: `${route.method} ${route.url}`, status: response.statusCode, challenge: response.headers['www-authenticate'] });
+      answers.push({ route: routeKey(route), status: response.statusCode, challenge: response.headers['www-authenticate'] });
     }
 
-    expect(answers).toEqual(guarded.map((route) => ({ route: `${route.method} ${route.url}`, status: 401, challenge: EXPECTED_API_KEY_CHALLENGE })));
+    expect(answers).toEqual(guarded.map((route) => ({ route: routeKey(route), status: 401, challenge: EXPECTED_API_KEY_CHALLENGE })));
   });
 
   it('answers every probe route without a key, never with 401 or a challenge', async () => {
@@ -212,10 +208,10 @@ describe('every registered route except /health and /ready requires the key (inv
     const answers: RouteAnswer[] = [];
     for (const route of probes) {
       const response = await app.inject({ method: route.method, url: route.url });
-      answers.push({ route: `${route.method} ${route.url}`, status: response.statusCode, challenge: response.headers['www-authenticate'] });
+      answers.push({ route: routeKey(route), status: response.statusCode, challenge: response.headers['www-authenticate'] });
     }
 
-    expect(answers).toEqual(probes.map((route) => ({ route: `${route.method} ${route.url}`, status: 200, challenge: undefined })));
+    expect(answers).toEqual(probes.map((route) => ({ route: routeKey(route), status: 200, challenge: undefined })));
   });
 });
 
@@ -261,21 +257,10 @@ describe('GET /ready on the real buildApp (outside the key guard)', () => {
 });
 
 /** A valid, keyed request to one database-backed route: only the database can fail it. */
-interface DatabaseRequest {
-  readonly method: HTTPMethods;
-  readonly route: string;
-  readonly url: string;
+interface DatabaseRequest extends DatabaseRouteRequest {
   /** Required query parameters; the problem's `instance` is the path without them. */
   readonly query?: string;
   readonly payload?: Record<string, unknown>;
-}
-
-/** What one database-backed route answered, comparable as a whole. */
-interface DatabaseAnswer {
-  readonly route: string;
-  readonly status: number;
-  readonly retryAfter: unknown;
-  readonly body: unknown;
 }
 
 const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
@@ -289,46 +274,17 @@ const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
   { method: 'POST', route: '/orders/:id/status', url: '/orders/1/status', payload: { toStatus: 'CONFIRMED' } },
 ];
 
-const routeKey = (route: { readonly method: HTTPMethods; readonly url: string }): string => `${route.method} ${route.url}`;
-
 async function answerOf(target: TestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
-  const headers = { 'x-api-key': TEST_API_KEY, 'x-request-id': requestId };
+  const headers = { [API_KEY_HEADER]: TEST_API_KEY, 'x-request-id': requestId };
   const url = `${request.url}${request.query ?? ''}`;
   const response: LightMyRequestResponse = await target.app.inject({ method: request.method, url, headers, payload: request.payload });
-  return {
-    route: routeKey({ method: request.method, url: request.route }),
-    status: response.statusCode,
-    retryAfter: response.headers['retry-after'],
-    body: response.body === '' ? '' : response.json(),
-  };
-}
-
-// HEAD answers carry the status and headers of GET, never a body.
-function expectedAnswer(request: DatabaseRequest, requestId: string): DatabaseAnswer {
-  const problem = {
-    type: 'about:blank',
-    title: 'Service Unavailable',
-    status: 503,
-    code: 'SERVICE_UNAVAILABLE',
-    detail: 'Database unavailable',
-    instance: request.url,
-    requestId,
-  };
-  return {
-    route: routeKey({ method: request.method, url: request.route }),
-    status: 503,
-    retryAfter: String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS),
-    body: request.method === 'HEAD' ? '' : problem,
-  };
+  return databaseAnswerOf(request, response);
 }
 
 /** Runs `use` against the real buildApp on a closed PostgreSQL port, with the routes it registered. */
 async function withNoDatabase(use: (target: TestApp, routes: readonly RegisteredRoute[]) => Promise<void>): Promise<void> {
   const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl() });
-  const routes: RegisteredRoute[] = [];
-  target.app.addHook('onRoute', (route) => {
-    for (const method of [route.method].flat()) routes.push({ method, url: route.url });
-  });
+  const routes = collectRoutes(target.app);
   try {
     await target.app.ready();
     await use(target, routes);
@@ -353,7 +309,7 @@ describe('every database-backed route answers 503 while PostgreSQL is down (inva
       for (const [index, request] of DATABASE_REQUESTS.entries()) answers.push(await answerOf(target, request, `db-down-${String(index)}`));
 
       // Assert
-      expect(answers).toEqual(DATABASE_REQUESTS.map((request, index) => expectedAnswer(request, `db-down-${String(index)}`)));
+      expect(answers).toEqual(DATABASE_REQUESTS.map((request, index) => expectedDatabaseUnavailable(request, `db-down-${String(index)}`)));
       const logged = target.logLines().filter((line) => line['msg'] === 'Unhandled error');
       expect(logged).toHaveLength(DATABASE_REQUESTS.length);
       expect(JSON.stringify(logged)).toContain("Can't reach database server at 127.0.0.1");

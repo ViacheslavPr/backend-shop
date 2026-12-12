@@ -17,10 +17,6 @@ const ALLOWED_DUPLICATES: readonly string[] = [];
 const ALLOWED_TEXT_DUPLICATES: Readonly<Record<string, string>> = {
   ACUTE_NFC: 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
   ACUTE_NFD: 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
-  // TODO(F22 merge): app.test.ts, unreachable-db and the error-handler test were held by F22 during F21.
-  JSON_CONTENT: 'copies in both app.test.ts, held by F22 during F21: import it from @orders/core/testing after the merge',
-  OTHER_SECRET: 'copy in unreachable-db.test.ts, held by F22 during F21: import it from build-test-app after the merge',
-  PROBLEM_JSON: 'copy in the error-handler test, held by F22 during F21: import it from testing/http after the merge',
 };
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
@@ -210,6 +206,11 @@ const TEXT_CONCEPTS: readonly TextDeclaration[] = [
   { name: 'EVENT_DEAD_MESSAGE', value: "'outbox event dead'", path: PROCESS_BATCH },
   { name: 'BATCH_FAILED_MESSAGE', value: "'outbox batch failed'", path: 'apps/worker/src/outbox/processing/worker-loop/index.ts' },
   { name: 'TEST_JWT_SECRET', value: "'test-secret-test-secret-test-secret-0123456789'", path: BUILD_TEST_APP },
+  { name: 'OTHER_SECRET', value: "'another-secret-another-secret-another-0123456789'", path: BUILD_TEST_APP },
+  { name: 'VALIDATION_FAILED_DETAIL', value: "'Request validation failed'", path: `${CORE}platform/http/errors/request-validation-error/index.ts` },
+  { name: 'PROBLEM_CONTENT_TYPE', value: "'application/problem+json'", path: `${CORE}platform/http/errors/problem/index.ts` },
+  { name: 'PROBLEM_JSON', value: String.raw`/^application\/problem\+json/`, path: PROBLEM_HELPERS },
+  { name: 'JSON_CONTENT', value: String.raw`/^application\/json/`, path: PROBLEM_HELPERS },
   { name: 'TEST_PASSWORD', value: "'correct horse battery'", path: 'apps/public-api/src/testing/auth/index.ts' },
 ];
 

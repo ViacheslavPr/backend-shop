@@ -3,7 +3,6 @@
  * DATABASE_URL at orders_test; tests use TEST_REDIS_URL (DB 15) only.
  */
 export {
-  captureRejection,
   prepareTestDatabase,
   testDatabaseUrl,
   testPrisma,
@@ -33,6 +32,10 @@ export {
   UUID_V4,
   bodyOf,
   canBind,
+  collectRoutes,
+  databaseAnswerOf,
+  expectedDatabaseUnavailable,
+  routeKey,
   createLogSink,
   expectProblem,
   expectUnauthorizedProblem,
@@ -47,7 +50,7 @@ export {
   startServiceProcess,
   waitForHealth,
 } from './http/index.ts';
-export type { LogLine, ServiceProcess } from './http/index.ts';
+export type { DatabaseAnswer, DatabaseRouteRequest, LogLine, RegisteredRoute, ServiceProcess } from './http/index.ts';
 export {
   TEST_CLI_TIMEOUT_MS,
   TEST_POLL_MS,

@@ -18,7 +18,7 @@ services/order/
 - The folder name is the unit name in kebab-case **without a role suffix**: the parent folder already says the role (`services/order/`, `repositories/order-read/`, `entities/order-status/`, `cache/catalog-keys/`).
 - `index.test.ts` tests what `index.ts` exports. A unit with several flows keeps the main tests in `index.test.ts` (or none, if every flow has its own file) and puts each extra flow in `tests/<flow>.test.ts`. Never `order.service.create.test.ts`, never a test outside the unit folder.
 - A unit with no tests of its own (a type-only or trivial helper covered by its user) is still a folder with `index.ts`.
-- Files that stay flat files: package and app entries (`src/index.ts`, `http.ts`, `process.ts`, `apps/*/src/{server,app,main}.ts` and their `*.test.ts`), `types.ts` of a module or folder, `src/testing/{index,prepare,global-setup}.ts` (pinned by `package.json` / `vitest.config.ts`), test fixtures under `fixtures/`.
+- Files that stay flat files: package and app entries (`src/index.ts`, `http.ts`, `process.ts`, `apps/*/src/{server,app,main}.ts` and their `*.test.ts`), `types.ts` of a module or folder, `packages/core/src/testing/{index,prepare,global-setup}.ts` (pinned by core's `package.json` exports), test fixtures under `fixtures/`.
 - Tests of the joint between several modules (no single owner) live in `src/seams/<name>/index.test.ts`.
 - A group folder inside `testing/` (`testing/db/`, `testing/http/`, `testing/redis/`) may have an `index.ts` barrel re-exporting its unit folders; it owns no tests, each unit tests itself.
 
@@ -106,7 +106,7 @@ inside core:  modules → platform → shared → contracts
 - A test is never named after a role (`*.service.test.ts`) and never sits beside the unit folder.
 - Tests that cover several units of one module belong to the unit they drive; tests of a joint between modules go to `src/seams/<name>/`.
 - Tests of an entry point sit next to it (`src/index.test.ts`, `src/process.test.ts`, `apps/*/src/app.test.ts`).
-- Helpers shared by several tests go to the package's `src/testing/`; `global-setup.ts` lives there and is pinned by `vitest.config.ts`.
+- Helpers shared by several tests go to the package's `src/testing/`; helpers more than one package needs go to core's `src/testing/` and are imported through `@orders/core/testing`. There is one Vitest global setup, core's `src/testing/global-setup.ts`, exported as `@orders/core/testing/global-setup`: `vitest.shared.mts` names it in `databaseTestOptions`, which every package that tests against orders_test spreads into its `vitest.config.ts`. Apps have no `global-setup.ts` of their own.
 - There is no top-level `test/` folder.
 
 ## Files
@@ -116,8 +116,8 @@ inside core:  modules → platform → shared → contracts
 
 ## Pinned paths — never move outside an approved plan
 A file whose path is written outside its own imports:
-- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `prisma/seed.ts`;
-- paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`globalSetup`, `include`), `tsconfig.json`;
+- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `prisma/seed.ts`;
+- paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`include`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
 - paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level.
 
 ## Public API

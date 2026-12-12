@@ -2,7 +2,7 @@ import { STATUS_CODES } from 'node:http';
 import { isDatabaseUnavailable } from '../../../db/db-unavailable/index.ts';
 import { DomainError } from '../../../../shared/errors/domain-errors/index.ts';
 import { DOMAIN_ERROR_STATUS } from '../domain-error-status/index.ts';
-import { RequestValidationError } from '../request-validation-error/index.ts';
+import { VALIDATION_FAILED_DETAIL, RequestValidationError } from '../request-validation-error/index.ts';
 import { UnauthorizedError } from '../unauthorized-error/index.ts';
 import {
   BAD_REQUEST,
@@ -15,7 +15,6 @@ import {
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
 
 const VALIDATION_FAILED_CODE = 'VALIDATION_FAILED';
-const VALIDATION_FAILED_DETAIL = 'Request validation failed';
 
 const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: 'UNAUTHORIZED', detail: 'Authentication required' };
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';

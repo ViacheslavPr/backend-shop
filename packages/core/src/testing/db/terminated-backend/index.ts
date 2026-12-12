@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MS_PER_SECOND } from '../../../shared/time/index.ts';
-import { captureRejection } from '../db-error/index.ts';
 import { testDatabaseUrl, testPrisma } from '../truncate/index.ts';
 import { withClient } from '../with-client/index.ts';
 import { deferred } from '../../deferred/index.ts';
 import { TEST_POLL_MS, TEST_TX_TIMEOUT_MS, TEST_WAIT_MS } from '../../timeouts/index.ts';
 import type { CapturedFailure } from '../../types.ts';
+import { rejectionOf } from '../../rejection-of/index.ts';
 
 /** Outlasts the poll deadline, so the sleep only ever ends by the backend being terminated. */
 const SLEEP_SECONDS = TEST_TX_TIMEOUT_MS / MS_PER_SECOND;
@@ -61,7 +61,7 @@ async function terminateOnceWaiting(applicationName: string): Promise<void> {
  * the termination error propagates: nothing rejects unobserved, and the victim client disconnects without waiting.
  */
 async function terminatedRejection(applicationName: string, operation: Promise<unknown>, release?: () => void): Promise<unknown> {
-  const victim = captureRejection(operation);
+  const victim = rejectionOf(operation);
   try {
     await terminateOnceWaiting(applicationName);
   } catch (error: unknown) {

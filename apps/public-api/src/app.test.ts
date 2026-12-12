@@ -1,16 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
-import { INT4_MAX, ReadinessResponse } from '@orders/contracts';
+import type { LightMyRequestResponse } from 'fastify';
+import { INT4_MAX, ReadinessResponse, TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
-import { UUID_V4, expectProblem, unreachableDatabaseUrl, unreachableRedisUrl } from '@orders/core/testing';
+import {
+  JSON_CONTENT,
+  UUID_V4,
+  collectRoutes,
+  databaseAnswerOf,
+  expectProblem,
+  expectedDatabaseUnavailable,
+  routeKey,
+  unreachableDatabaseUrl,
+  unreachableRedisUrl,
+} from '@orders/core/testing';
+import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '@orders/core/testing';
+import { BEARER_CHALLENGE } from './auth/authenticate/index.ts';
 import { signAccessToken } from './auth/access-token/index.ts';
 import { TEST_JWT_SECRET, TEST_NOW, buildTestApp } from './testing/build-test-app/index.ts';
 import type { TestApp } from './testing/build-test-app/index.ts';
-
-interface RegisteredRoute {
-  readonly method: HTTPMethods;
-  readonly url: string;
-}
 
 interface RouteAnswer {
   readonly route: string;
@@ -18,16 +25,11 @@ interface RouteAnswer {
   readonly challenge: unknown;
 }
 
-const JSON_CONTENT = /^application\/json/;
-
 const testApp = buildTestApp();
 const { app } = testApp;
 
 // Collected before ready(): every route the real buildApp registers, whoever adds it later.
-const registeredRoutes: RegisteredRoute[] = [];
-app.addHook('onRoute', (route) => {
-  for (const method of [route.method].flat()) registeredRoutes.push({ method, url: route.url });
-});
+const registeredRoutes = collectRoutes(app);
 
 const isOrdersRoute = (route: RegisteredRoute): boolean => route.url === '/orders' || route.url.startsWith('/orders/');
 
@@ -41,7 +43,7 @@ async function answersWithoutToken(routes: readonly RegisteredRoute[]): Promise<
   const answers: RouteAnswer[] = [];
   for (const route of routes) {
     const response = await callWithoutToken(route);
-    answers.push({ route: `${route.method} ${route.url}`, status: response.statusCode, challenge: response.headers['www-authenticate'] });
+    answers.push({ route: routeKey(route), status: response.statusCode, challenge: response.headers['www-authenticate'] });
   }
   return answers;
 }
@@ -81,7 +83,7 @@ describe('buildApp on top of createHttpApp', () => {
     const response = await app.inject({ method: 'GET', url: '/orders', headers: { 'x-request-id': 'no-token' } });
 
     expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toBe('Bearer');
+    expect(response.headers['www-authenticate']).toBe(BEARER_CHALLENGE);
     expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
     expect(response.json()).toEqual({
       type: 'about:blank',
@@ -126,7 +128,7 @@ describe('every registered /orders* route requires the token (invariant)', () =>
 
     const answers = await answersWithoutToken(guarded);
 
-    expect(answers).toEqual(guarded.map((route) => ({ route: `${route.method} ${route.url}`, status: 401, challenge: 'Bearer' })));
+    expect(answers).toEqual(guarded.map((route) => ({ route: routeKey(route), status: 401, challenge: BEARER_CHALLENGE })));
   });
 
   it('leaves every other route open: none answers 401 with the Bearer challenge without a token', async () => {
@@ -212,20 +214,9 @@ describe('GET /ready on the real buildApp', () => {
 });
 
 /** A valid request to one database-backed route: it gets past parsing and auth, so only the database can fail it. */
-interface DatabaseRequest {
-  readonly method: HTTPMethods;
-  readonly route: string;
-  readonly url: string;
+interface DatabaseRequest extends DatabaseRouteRequest {
   readonly payload?: Record<string, unknown>;
   readonly needsToken?: boolean;
-}
-
-/** What one database-backed route answered, comparable as a whole. */
-interface DatabaseAnswer {
-  readonly route: string;
-  readonly status: number;
-  readonly retryAfter: unknown;
-  readonly body: unknown;
 }
 
 const PROBE_URLS: readonly string[] = ['/health', '/ready'];
@@ -247,42 +238,16 @@ const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
   { method: 'POST', route: '/orders', url: '/orders', payload: { items: [{ productId: 1, quantity: 1 }] }, needsToken: true },
 ];
 
-const routeKey = (route: { readonly method: HTTPMethods; readonly url: string }): string => `${route.method} ${route.url}`;
-
 async function headersFor(request: DatabaseRequest, requestId: string): Promise<Record<string, string>> {
   const token = await signAccessToken(TEST_JWT_SECRET, { userId: 1, now: TEST_NOW });
   const base = { 'x-request-id': requestId, 'idempotency-key': 'db-down-key' };
-  return request.needsToken === true ? { ...base, authorization: `Bearer ${token}` } : base;
+  return request.needsToken === true ? { ...base, authorization: `${TOKEN_TYPE_BEARER} ${token}` } : base;
 }
 
 async function answerOf(target: TestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
   const headers = await headersFor(request, requestId);
   const response = await target.app.inject({ method: request.method, url: request.url, headers, payload: request.payload });
-  return {
-    route: routeKey({ method: request.method, url: request.route }),
-    status: response.statusCode,
-    retryAfter: response.headers['retry-after'],
-    body: response.body === '' ? '' : response.json(),
-  };
-}
-
-// HEAD answers carry the status and headers of GET, never a body.
-function expectedAnswer(request: DatabaseRequest, requestId: string): DatabaseAnswer {
-  const problem = {
-    type: 'about:blank',
-    title: 'Service Unavailable',
-    status: 503,
-    code: 'SERVICE_UNAVAILABLE',
-    detail: 'Database unavailable',
-    instance: request.url,
-    requestId,
-  };
-  return {
-    route: routeKey({ method: request.method, url: request.route }),
-    status: 503,
-    retryAfter: String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS),
-    body: request.method === 'HEAD' ? '' : problem,
-  };
+  return databaseAnswerOf(request, response);
 }
 
 /** Runs `use` against the real buildApp on a closed PostgreSQL port, with the routes it registered. */
@@ -291,10 +256,7 @@ async function withNoDatabase(
   use: (target: TestApp, routes: readonly RegisteredRoute[]) => Promise<void>,
 ): Promise<void> {
   const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl(), redisUrl });
-  const routes: RegisteredRoute[] = [];
-  target.app.addHook('onRoute', (route) => {
-    for (const method of [route.method].flat()) routes.push({ method, url: route.url });
-  });
+  const routes = collectRoutes(target.app);
   try {
     await target.app.ready();
     await use(target, routes);
@@ -322,7 +284,7 @@ describe('every database-backed route answers 503 while PostgreSQL is down (inva
       for (const [index, request] of DATABASE_REQUESTS.entries()) answers.push(await answerOf(target, request, `db-down-${String(index)}`));
 
       // Assert
-      expect(answers).toEqual(DATABASE_REQUESTS.map((request, index) => expectedAnswer(request, `db-down-${String(index)}`)));
+      expect(answers).toEqual(DATABASE_REQUESTS.map((request, index) => expectedDatabaseUnavailable(request, `db-down-${String(index)}`)));
       const logged = target.logLines().filter((line) => line['msg'] === 'Unhandled error');
       expect(logged).toHaveLength(DATABASE_REQUESTS.length);
       expect(JSON.stringify(logged)).toContain("Can't reach database server at 127.0.0.1");

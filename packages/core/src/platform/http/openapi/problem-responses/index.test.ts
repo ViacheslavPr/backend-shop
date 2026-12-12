@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProblemDetails } from '@orders/contracts';
 import { problemResponses } from '../../../../http.ts';
 import { EXAMPLE_REQUEST_ID } from './index.ts';
-
-const PROBLEM_JSON = 'application/problem+json';
+import { PROBLEM_CONTENT_TYPE } from '../../errors/problem/index.ts';
 
 function example(status: number, title: string, code: string): { readonly value: ProblemDetails } {
   return { value: { type: 'about:blank', title, status, code, requestId: EXAMPLE_REQUEST_ID } };
@@ -16,13 +15,13 @@ describe('problemResponses', () => {
     expect(responses).toStrictEqual({
       400: {
         description: 'Bad Request: VALIDATION_FAILED, INVALID_CURSOR',
-        contentType: PROBLEM_JSON,
+        contentType: PROBLEM_CONTENT_TYPE,
         schema: ProblemDetails,
         examples: { VALIDATION_FAILED: example(400, 'Bad Request', 'VALIDATION_FAILED'), INVALID_CURSOR: example(400, 'Bad Request', 'INVALID_CURSOR') },
       },
       500: {
         description: 'Internal Server Error: INTERNAL',
-        contentType: PROBLEM_JSON,
+        contentType: PROBLEM_CONTENT_TYPE,
         schema: ProblemDetails,
         examples: { INTERNAL: example(500, 'Internal Server Error', 'INTERNAL') },
       },
@@ -60,7 +59,7 @@ describe('problemResponses: status and code boundaries', () => {
     const responses = problemResponses({ [status]: ['SOME_CODE'] });
 
     expect(responses).toStrictEqual({
-      [status]: { description: `${title}: SOME_CODE`, contentType: PROBLEM_JSON, schema: ProblemDetails, examples: { SOME_CODE: example(status, title, 'SOME_CODE') } },
+      [status]: { description: `${title}: SOME_CODE`, contentType: PROBLEM_CONTENT_TYPE, schema: ProblemDetails, examples: { SOME_CODE: example(status, title, 'SOME_CODE') } },
     });
   });
 

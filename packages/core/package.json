@@ -9,7 +9,8 @@
     "./http": "./src/http.ts",
     "./process": "./src/process.ts",
     "./testing": "./src/testing/index.ts",
-    "./testing/prepare": "./src/testing/prepare.ts"
+    "./testing/prepare": "./src/testing/prepare.ts",
+    "./testing/global-setup": "./src/testing/global-setup.ts"
   },
   "scripts": {
     "db:generate": "prisma generate",

@@ -1,18 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
-import { ProblemDetails } from '@orders/contracts';
+import { TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
-import { expectProblem, unreachableDatabaseUrl } from '@orders/core/testing';
+import { expectProblem, expectUnauthorizedProblem, unreachableDatabaseUrl } from '@orders/core/testing';
+import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../../auth/access-token/index.ts';
-import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
+import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
 
 // The app's Prisma client points at a closed port: any database query fails at once with a connection error.
 // A request that still answers 401 therefore never asked the database (F5: JWT first, then the user lookup).
 const testApp = buildTestApp({ databaseUrl: await unreachableDatabaseUrl() });
 const { app } = testApp;
 
-const OTHER_SECRET = 'another-secret-another-secret-another-0123456789';
 const SIGNED_USER_ID = 1;
 
 interface Credential {
@@ -22,15 +22,15 @@ interface Credential {
 
 const BAD_CREDENTIALS: readonly Credential[] = [
   { name: 'no Authorization header', authorization: async () => undefined },
-  { name: 'a malformed token', authorization: async () => 'Bearer not-a-jwt' },
+  { name: 'a malformed token', authorization: async () => `${TOKEN_TYPE_BEARER} not-a-jwt` },
   {
     name: 'a token signed with another secret',
-    authorization: async () => `Bearer ${await signAccessToken(OTHER_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW })}`,
+    authorization: async () => `${TOKEN_TYPE_BEARER} ${await signAccessToken(OTHER_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW })}`,
   },
   {
     name: 'an expired token',
     authorization: async () =>
-      `Bearer ${await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: new Date(TEST_NOW.getTime() - ACCESS_TOKEN_TTL_SECONDS * MS_PER_SECOND) })}`,
+      `${TOKEN_TYPE_BEARER} ${await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: new Date(TEST_NOW.getTime() - ACCESS_TOKEN_TTL_SECONDS * MS_PER_SECOND) })}`,
   },
 ];
 
@@ -65,17 +65,7 @@ async function send(
 }
 
 function expectBearer401(response: LightMyRequestResponse, url: string): void {
-  expect(response.statusCode).toBe(401);
-  expect(response.headers['www-authenticate']).toBe('Bearer');
-  expect(ProblemDetails.parse(response.json())).toEqual({
-    type: 'about:blank',
-    title: 'Unauthorized',
-    status: 401,
-    code: 'UNAUTHORIZED',
-    detail: 'Authentication required',
-    instance: url,
-    requestId: response.headers['x-request-id'],
-  });
+  expectUnauthorizedProblem(response, { url, challenge: BEARER_CHALLENGE });
 }
 
 beforeAll(async () => {
@@ -90,7 +80,7 @@ describe('a bad token is refused without a database query (Postgres unreachable)
   it('reaches the broken database with a well-signed token: GET /orders answers 503 SERVICE_UNAVAILABLE (the setup is real)', async () => {
     const token = await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW });
 
-    const response = await send('GET', '/orders', `Bearer ${token}`);
+    const response = await send('GET', '/orders', `${TOKEN_TYPE_BEARER} ${token}`);
 
     const problem = expectProblem(response, 503, 'SERVICE_UNAVAILABLE');
     expect(problem.detail).toBe('Database unavailable');
@@ -113,6 +103,6 @@ describe('a bad token is refused without a database query (Postgres unreachable)
     const response = await send('HEAD', '/orders', await authorization());
 
     expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toBe('Bearer');
+    expect(response.headers['www-authenticate']).toBe(BEARER_CHALLENGE);
   });
 });

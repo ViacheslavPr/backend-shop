@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, HTTPMethods } from 'fastify';
 import type { OrderStatus } from '@orders/contracts';
 import type { OrderItem } from '../modules/orders/index.ts';
 import type { CacheLog } from '../platform/cache/types.ts';
@@ -218,4 +218,25 @@ export interface ExpectedUnauthorized {
 export interface PostgresRefusal {
   readonly sqlState: string;
   readonly message: string;
+}
+
+/** One method of one route the app registered (see collectRoutes). */
+export interface RegisteredRoute {
+  readonly method: HTTPMethods;
+  readonly url: string;
+}
+
+/** A valid request to one database-backed route: `route` is the registered pattern, `url` the concrete path. */
+export interface DatabaseRouteRequest {
+  readonly method: HTTPMethods;
+  readonly route: string;
+  readonly url: string;
+}
+
+/** What one database-backed route answered, comparable as a whole. */
+export interface DatabaseAnswer {
+  readonly route: string;
+  readonly status: number;
+  readonly retryAfter: unknown;
+  readonly body: unknown;
 }

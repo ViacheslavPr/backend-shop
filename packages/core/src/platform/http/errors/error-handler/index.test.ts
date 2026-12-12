@@ -13,7 +13,7 @@ import {
   RefreshTokenReusedError,
   UnknownProductsError,
 } from '@orders/core';
-import { ProblemDetails } from '@orders/contracts';
+import { TOKEN_TYPE_BEARER, ProblemDetails } from '@orders/contracts';
 import { UnauthorizedError, parseRequest } from '../../../../http.ts';
 import { BODY_LIMIT_BYTES, LEVEL_ERROR, LEVEL_INFO, UUID_V4 } from '../../../../testing/http/index.ts';
 import type { LogLine } from '../../../../testing/http/index.ts';
@@ -22,8 +22,9 @@ import { captureUnavailableDatabaseFailures } from '../../../../testing/db/db-fa
 import { STARTING_UP, TOO_MANY_CLIENTS } from '../../../../testing/db/fake-postgres/index.ts';
 import { TERMINATED_BY_ADMIN } from '../../../../testing/db/terminated-backend/index.ts';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '../classify-error/index.ts';
+import { VALIDATION_FAILED_DETAIL } from '../request-validation-error/index.ts';
+import { PROBLEM_JSON } from '../../../../testing/http/problem/index.ts';
 
-const PROBLEM_JSON = /^application\/problem\+json/;
 
 interface DomainCase {
   readonly error: DomainError;
@@ -165,14 +166,14 @@ beforeAll(async () => {
       },
     },
     () => {
-      throw new UnauthorizedError('Bearer');
+      throw new UnauthorizedError(TOKEN_TYPE_BEARER);
     },
   );
   app.get('/__test/unauthorized', () => {
     throw new UnauthorizedError();
   });
   app.get('/__test/unauthorized-bearer', () => {
-    throw new UnauthorizedError('Bearer');
+    throw new UnauthorizedError(TOKEN_TYPE_BEARER);
   });
   app.get('/__test/unauthorized-basic', () => {
     throw new UnauthorizedError('Basic realm="admin"');
@@ -269,7 +270,7 @@ describe('validation errors', () => {
       title: 'Bad Request',
       status: 400,
       code: 'VALIDATION_FAILED',
-      detail: 'Request validation failed',
+      detail: VALIDATION_FAILED_DETAIL,
       instance: '/__test/zod',
       requestId: response.headers['x-request-id'],
       details: {
@@ -303,7 +304,7 @@ describe('validation errors', () => {
       title: 'Bad Request',
       status: 400,
       code: 'VALIDATION_FAILED',
-      detail: 'Request validation failed',
+      detail: VALIDATION_FAILED_DETAIL,
       instance: '/__test/refine',
       requestId: response.headers['x-request-id'],
       details: { issues: [{ path: [], message: 'never valid' }] },
@@ -712,7 +713,7 @@ describe('UnauthorizedError challenge', () => {
     const response = await app.inject({ method: 'GET', url: '/__test/unauthorized-bearer', headers: { 'x-request-id': 'u-bearer' } });
 
     expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toBe('Bearer');
+    expect(response.headers['www-authenticate']).toBe(TOKEN_TYPE_BEARER);
     expect(response.json()).toEqual({
       type: 'about:blank',
       title: 'Unauthorized',
