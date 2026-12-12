@@ -78,17 +78,21 @@ inside core:  modules → platform → shared → contracts
 - Inside a module: `services → repositories → platform/db`; `services → entities`; `repositories → entities`; `mappers → entities + contracts`. Entities never import repositories, services, Prisma, Redis or Fastify.
 - Only `*.test.ts` files and files inside a `testing/` folder may import from `testing/`.
 - Code reachable from `src/process.ts` and `src/index.ts` must not load Fastify at runtime.
+- Exceptions, both deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password.ts`) so seeded data is produced the same way.
+- The rules are written down in `.dependency-cruiser.cjs` (not active until typescript 7.1; see its header).
 
 ## Tests live next to the code
 - `foo.ts` is tested by `foo.test.ts` in the same folder.
 - A test covering a whole folder is named after the folder (`services/catalog.test.ts`).
+- A service with several flows may have one test file per flow: `order.service.create.test.ts`, `order.service.read.test.ts`.
 - Tests of an entry point sit next to it (`src/index.test.ts`, `src/process.test.ts`, `apps/*/src/app.test.ts`).
 - Helpers shared by several tests go to the package's `src/testing/`; `global-setup.ts` lives there and is pinned by `vitest.config.ts`.
 - There is no top-level `test/` folder.
 
 ## Files
 - kebab-case. Role suffix in modules and contracts: `.service.ts`, `.repository.ts`, `.entity.ts`, `.mapper.ts`, `.cache.ts`, `.contracts.ts`, `.test.ts`. Platform, shared and app files have no suffix and are named after their main export (`create-http-app.ts` exports `createHttpApp`).
-- Services export named functions taking `(deps, input)`. Repositories export one `const <name>Repository` object whose methods take the transaction client `tx` first.
+- Services export named functions taking `(deps, input)`. Repositories export one `const <name>Repository` object whose methods take the client first, typed `Tx`: named `tx` when the method only makes sense inside a transaction (locks, writes that must commit with others), `db` when the service may pass either `deps.prisma` or `tx`.
+- Small helpers a service needs and that are neither a scenario nor an entity stay next to the service without a role suffix (`auth/services/password.ts`).
 
 ## Pinned paths — never move outside an approved plan
 A file whose path is written outside its own imports:

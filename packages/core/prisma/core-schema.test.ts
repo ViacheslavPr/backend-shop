@@ -927,7 +927,7 @@ describe('@orders/core/testing: truncateAll', () => {
 });
 
 describe('@orders/core/testing: package export (consumer seam)', () => {
-  it('the testing entry exports exactly the documented runtime API', async () => {
+  it('the db testing barrel (src/testing/db) exports exactly its documented runtime API', async () => {
     // Act
     const entry = await import('../src/testing/db/index.ts');
 

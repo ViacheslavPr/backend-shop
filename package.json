@@ -14,5 +14,8 @@
     "db:reset": "pnpm --filter @orders/core db:reset",
     "db:seed": "pnpm --filter @orders/core db:seed",
     "test": "pnpm -r --workspace-concurrency=1 test"
+  },
+  "devDependencies": {
+    "dependency-cruiser": "18.9.1"
   }
 }
