@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '@orders/core/testing';
-import { createOrder, updateProductPrice } from '../../../../index.ts';
+import { createOrder, updateProductPrice } from '../../../index.ts';
 import {
   outboxRows,
   pendingEvent,
@@ -9,8 +9,8 @@ import {
   settlesWithin,
   waitForLockWaiters,
   withOutboxEventTypeBlocked,
-} from '../../../../testing/domain-helpers.ts';
-import { insertUser, itemRows } from '../../../../testing/order-helpers.ts';
+} from '../../../testing/domain-helpers.ts';
+import { insertUser, itemRows } from '../../../testing/order-helpers.ts';
 
 // ---------------------------------------------------------------------------
 // FW6: updateProductPrice serializes price changes with a row lock that must not conflict with the

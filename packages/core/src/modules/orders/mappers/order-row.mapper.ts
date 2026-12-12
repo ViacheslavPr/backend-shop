@@ -1,5 +1,5 @@
 import { OrderStatus } from '@orders/contracts';
-import type { OrderHead, RawOrderRow } from '../../types.ts';
+import type { OrderHead, RawOrderRow } from '../types.ts';
 
 export function toOrderHead(row: RawOrderRow): OrderHead {
   return {

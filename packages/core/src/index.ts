@@ -1,7 +1,5 @@
 // ---- database client, seed ----
 export { createPrismaClient } from './platform/db/create-prisma-client.ts';
-export { getOrderTotalMinor } from './modules/orders/repositories/order-total.ts';
-export { computeOrderRequestHash } from './modules/orders/entities/order-request-hash.ts';
 export { seed } from '../prisma/seed.ts';
 export type { SeedResult } from '../prisma/types.ts';
 export { OrderStatus, Prisma, PrismaClient } from '../generated/prisma/client.ts';
@@ -47,10 +45,6 @@ export {
 export { isForeignKeyViolation } from './shared/errors/db-errors.ts';
 export { appendOutboxEvent } from './modules/outbox/index.ts';
 export type {
-  Order,
-  OrderItem,
-  StatusHistoryEntry,
-  OrderItemRequest,
   CreateOrderInput,
   CreateOrderResult,
   GetOrderInput,
@@ -60,7 +54,11 @@ export type {
   ListUserOrdersInput,
   ListOrdersByStatusInput,
   ChangeOrderStatusInput,
-} from './modules/types.ts';
+  StatusHistoryEntry,
+  Order,
+  OrderItem,
+  OrderItemRequest,
+} from './modules/orders/index.ts';
 export type {
   RegisterUserInput,
   VerifyCredentialsInput,
@@ -100,12 +98,16 @@ export {
   revokeRefreshToken,
 } from './modules/auth/index.ts';
 export { encodeCursor, decodeCursor } from './shared/pagination/cursor.ts';
-export { createOrder } from './modules/orders/services/create/create-order.ts';
-export { getOrder } from './modules/orders/services/read/get-order.ts';
-export { getOrderById } from './modules/orders/services/read/get-order-by-id.ts';
-export { getOrderStatusHistoryById } from './modules/orders/services/history/get-order-status-history-by-id.ts';
-export { getOrderStatusHistory } from './modules/orders/services/history/get-order-status-history.ts';
-export { listUserOrders } from './modules/orders/services/read/list-user-orders.ts';
-export { listOrdersByStatus } from './modules/orders/services/read/list-orders-by-status.ts';
-export { ALLOWED_TRANSITIONS } from './modules/orders/entities/status-transitions.ts';
-export { changeOrderStatus } from './modules/orders/services/status/change-order-status.ts';
+export {
+  getOrderTotalMinor,
+  computeOrderRequestHash,
+  createOrder,
+  getOrder,
+  getOrderById,
+  getOrderStatusHistoryById,
+  getOrderStatusHistory,
+  listUserOrders,
+  listOrdersByStatus,
+  ALLOWED_TRANSITIONS,
+  changeOrderStatus,
+} from './modules/orders/index.ts';

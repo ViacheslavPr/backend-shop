@@ -12,7 +12,7 @@ export const userRepository = {
   },
 
   /** What a login check needs: the id and the stored password hash. */
-  async findCredentialsByEmail(db: Tx, email: string): Promise<{ id: number; passwordHash: string } | null> {
+  async findCredentialsByEmail(db: Tx, email: string): Promise<{ readonly id: number; readonly passwordHash: string } | null> {
     return db.user.findUnique({ where: { email }, select: { id: true, passwordHash: true } });
   },
 };

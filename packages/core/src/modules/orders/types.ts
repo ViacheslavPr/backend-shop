@@ -1,37 +1,11 @@
 import type { OrderStatus } from '@orders/contracts';
-import type { Prisma } from '../../generated/prisma/client.ts';
-import type { CursorPosition } from '../shared/pagination/types.ts';
-
-export interface OrderItem {
-  readonly productId: number;
-  readonly quantity: number;
-  readonly unitPriceMinor: number;
-}
-
-/** An order as scenarios return it: items sorted by productId, totalMinor summed in SQL and checked as a safe integer. */
-export interface Order {
-  readonly id: number;
-  readonly userId: number;
-  readonly status: OrderStatus;
-  readonly createdAt: Date;
-  readonly items: readonly OrderItem[];
-  readonly totalMinor: number;
-}
-
-export interface StatusHistoryEntry {
-  readonly fromStatus: OrderStatus | null;
-  readonly toStatus: OrderStatus;
-  readonly changedAt: Date;
-}
+import type { Prisma } from '../../../generated/prisma/client.ts';
+import type { CursorPosition } from '../../shared/pagination/types.ts';
+import type { Order, OrderItemRequest } from './entities/order.entity.ts';
 
 export interface ChangeOrderStatusInput {
   readonly orderId: number;
   readonly toStatus: OrderStatus;
-}
-
-export interface CurrentOrderStatus {
-  readonly userId: number;
-  readonly status: OrderStatus;
 }
 
 export interface CreateOrderInput {
@@ -75,11 +49,6 @@ export interface ListUserOrdersInput {
   readonly cursor?: string | undefined;
 }
 
-export interface OrderItemRequest {
-  readonly productId: number;
-  readonly quantity: number;
-}
-
 /** A row of the orders read query as the driver returns it; every column is narrowed before use. */
 export interface RawOrderRow {
   readonly id: unknown;
@@ -119,4 +88,13 @@ export interface CanonicalOrderRequest {
   readonly idempotencyKey: string;
   readonly items: readonly OrderItemRequest[];
   readonly requestHash: string;
+}
+
+/** Which orders a page lists: one user's orders, or every user's orders in one status. */
+export type OrderListFilter = { readonly userId: number } | { readonly status: OrderStatus };
+
+/** A keyset page request: `cursor` is the opaque position of the previous page's last order. */
+export interface OrderPageRequest {
+  readonly limit: number;
+  readonly cursor?: string | undefined;
 }

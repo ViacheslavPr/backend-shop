@@ -1,4 +1,4 @@
-import type { StatusHistoryEntry } from '../../types.ts';
+import type { StatusHistoryEntry } from '../entities/order-status.entity.ts';
 import type { OrderStatusHistoryEntryDto } from '@orders/contracts';
 
 export function toStatusHistoryEntryDto(entry: StatusHistoryEntry): OrderStatusHistoryEntryDto {

@@ -10,7 +10,7 @@ import {
   getOrder,
   updateProductPrice,
   type Order,
-} from '../../../../index.ts';
+} from '../../../index.ts';
 import {
   INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,
@@ -21,8 +21,8 @@ import {
   rejections,
   seedProducts,
   withFailingOutboxInsert,
-} from '../../../../testing/domain-helpers.ts';
-import { dbState, insertOrder, insertUser, itemRows, historyRows, orderRows } from '../../../../testing/order-helpers.ts';
+} from '../../../testing/domain-helpers.ts';
+import { dbState, insertOrder, insertUser, itemRows, historyRows, orderRows } from '../../../testing/order-helpers.ts';
 
 const deps = { prisma: testPrisma };
 

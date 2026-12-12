@@ -1,4 +1,4 @@
-import type { Order } from '../../types.ts';
+import type { Order } from '../entities/order.entity.ts';
 import type { OrderDto } from '@orders/contracts';
 
 // Items arrive sorted by productId from business-logic, so the order is kept as is.

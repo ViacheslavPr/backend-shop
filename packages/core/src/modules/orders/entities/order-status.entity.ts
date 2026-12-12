@@ -13,3 +13,14 @@ export function assertTransitionAllowed(from: OrderStatus, to: OrderStatus): voi
     throw new InvalidStatusTransitionError(from, to);
   }
 }
+
+export interface StatusHistoryEntry {
+  readonly fromStatus: OrderStatus | null;
+  readonly toStatus: OrderStatus;
+  readonly changedAt: Date;
+}
+
+export interface CurrentOrderStatus {
+  readonly userId: number;
+  readonly status: OrderStatus;
+}

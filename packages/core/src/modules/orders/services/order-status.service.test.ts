@@ -11,7 +11,7 @@ import {
   listOrdersByStatus,
   type Deps,
   type Order,
-} from '../../../../index.ts';
+} from '../../../index.ts';
 import {
   INT4_MAX,
   OUTBOX_TRIGGER_FAILURE,
@@ -26,8 +26,8 @@ import {
   waitForLockWaiters,
   withFailingOutboxInsert,
   withOrderRowLocked,
-} from '../../../../testing/domain-helpers.ts';
-import { dbState, expectOrderNotFound, historyRows, insertOrder, insertUser, orderRows } from '../../../../testing/order-helpers.ts';
+} from '../../../testing/domain-helpers.ts';
+import { dbState, expectOrderNotFound, historyRows, insertOrder, insertUser, orderRows } from '../../../testing/order-helpers.ts';
 
 const deps = { prisma: testPrisma };
 

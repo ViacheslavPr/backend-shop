@@ -12,6 +12,15 @@ export const productRepository = {
     return db.product.findUnique({ where: { id: productId } });
   },
 
+  /** Current price of each product that exists, by id; missing ids are simply absent from the map. */
+  async findPrices(db: Tx, productIds: readonly number[]): Promise<ReadonlyMap<number, number>> {
+    const products = await db.product.findMany({
+      where: { id: { in: [...productIds] } },
+      select: { id: true, priceMinor: true },
+    });
+    return new Map(products.map(({ id, priceMinor }) => [id, priceMinor]));
+  },
+
   async create(db: Tx, input: CreateProductInput): Promise<Product> {
     return db.product.create({ data: { name: input.name, priceMinor: input.priceMinor } });
   },

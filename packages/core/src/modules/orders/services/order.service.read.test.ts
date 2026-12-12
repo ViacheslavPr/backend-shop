@@ -13,15 +13,15 @@ import {
   type Order,
   type Page,
   type StatusHistoryEntry,
-} from '../../../../index.ts';
-import { INT4_MAX, seedProducts } from '../../../../testing/domain-helpers.ts';
+} from '../../../index.ts';
+import { INT4_MAX, seedProducts } from '../../../testing/domain-helpers.ts';
 import {
   dbState,
   expectOrderNotFound,
   insertOrder,
   insertUser,
   setCreatedAtExactly,
-} from '../../../../testing/order-helpers.ts';
+} from '../../../testing/order-helpers.ts';
 
 const deps = { prisma: testPrisma };
 

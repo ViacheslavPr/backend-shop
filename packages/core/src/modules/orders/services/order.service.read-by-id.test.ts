@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { captureRejection, testPrisma, truncateAll } from '@orders/core/testing';
-import { DomainError, getOrderById, getOrderStatusHistoryById, type Order, type StatusHistoryEntry } from '../../../../index.ts';
-import { INT4_MAX, seedProducts } from '../../../../testing/domain-helpers.ts';
-import { expectOrderNotFound, insertOrder, insertUser } from '../../../../testing/order-helpers.ts';
+import { DomainError, getOrderById, getOrderStatusHistoryById, type Order, type StatusHistoryEntry } from '../../../index.ts';
+import { INT4_MAX, seedProducts } from '../../../testing/domain-helpers.ts';
+import { expectOrderNotFound, insertOrder, insertUser } from '../../../testing/order-helpers.ts';
 
 const deps = { prisma: testPrisma };
 
