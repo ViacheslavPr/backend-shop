@@ -10,17 +10,17 @@ import { captureDbError, runNode, runPrismaCli } from '../src/testing/db/schema-
 // Arrange helpers (real rows through the real client, no mocks)
 // ---------------------------------------------------------------------------
 
-interface UserRow {
+interface SchemaUserRow {
   readonly id: number;
   readonly email: string;
   readonly name: string;
 }
-interface ProductRow {
+interface SchemaProductRow {
   readonly id: number;
   readonly name: string;
   readonly priceMinor: number;
 }
-interface HistoryRow {
+interface SchemaHistoryRow {
   readonly orderId: number;
   readonly fromStatus: OrderStatus | null;
   readonly toStatus: OrderStatus;
@@ -47,14 +47,14 @@ function newOrderKeys(): { readonly idempotencyKey: string; readonly requestHash
   return { idempotencyKey: `fixture-key-${orderKeySequence}`, requestHash: 'fixture-request-hash' };
 }
 
-async function createUser(email = 'anna@example.com', name = 'Анна'): Promise<UserRow> {
+async function createUser(email = 'anna@example.com', name = 'Анна'): Promise<SchemaUserRow> {
   return testPrisma.user.create({
     data: { email, name, passwordHash: PASSWORD_HASH },
     select: { id: true, email: true, name: true },
   });
 }
 
-async function createProduct(name: string, priceMinor: number): Promise<ProductRow> {
+async function createProduct(name: string, priceMinor: number): Promise<SchemaProductRow> {
   return testPrisma.product.create({
     data: { name, priceMinor },
     select: { id: true, name: true, priceMinor: true },
@@ -66,11 +66,11 @@ async function createOrderId(userId: number): Promise<number> {
   return order.id;
 }
 
-async function readUsers(): Promise<UserRow[]> {
+async function readUsers(): Promise<SchemaUserRow[]> {
   return testPrisma.user.findMany({ select: { id: true, email: true, name: true }, orderBy: { id: 'asc' } });
 }
 
-async function readProducts(): Promise<ProductRow[]> {
+async function readProducts(): Promise<SchemaProductRow[]> {
   return testPrisma.product.findMany({ select: { id: true, name: true, priceMinor: true }, orderBy: { id: 'asc' } });
 }
 
@@ -85,7 +85,7 @@ async function readItems(): Promise<ItemRow[]> {
   });
 }
 
-async function readHistory(): Promise<HistoryRow[]> {
+async function readHistory(): Promise<SchemaHistoryRow[]> {
   return testPrisma.orderStatusHistory.findMany({
     select: { orderId: true, fromStatus: true, toStatus: true },
     orderBy: { id: 'asc' },

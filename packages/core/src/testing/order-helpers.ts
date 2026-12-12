@@ -2,8 +2,7 @@ import { expect } from 'vitest';
 import { testPrisma } from './db/truncate.ts';
 import { NotFoundError } from '../index.ts';
 import { outboxRows, productRows } from './domain-helpers.ts';
-import type { OutboxRow, ProductRow } from './types.ts';
-import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderRow } from './types.ts';
+import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderRow, OutboxRow, ProductRow } from './types.ts';
 
 /** Users need some password_hash; hashing is auth's concern, not the orders tests'. */
 const FIXTURE_PASSWORD_HASH = 'fixture-password-hash';

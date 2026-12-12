@@ -114,7 +114,7 @@ async function createToken(
   });
 }
 
-interface TokenRow {
+interface SchemaTokenRow {
   readonly id: string;
   readonly userId: number;
   readonly familyId: string;
@@ -124,7 +124,7 @@ interface TokenRow {
   readonly replacedById: string | null;
 }
 
-async function readTokens(): Promise<TokenRow[]> {
+async function readTokens(): Promise<SchemaTokenRow[]> {
   return testPrisma.refreshToken.findMany({
     select: {
       id: true,
@@ -139,7 +139,7 @@ async function readTokens(): Promise<TokenRow[]> {
   });
 }
 
-function token(id: string, userId: number, tokenHash: string, overrides: Partial<TokenRow> = {}): TokenRow {
+function token(id: string, userId: number, tokenHash: string, overrides: Partial<SchemaTokenRow> = {}): SchemaTokenRow {
   return { id, userId, familyId: FAMILY_A, tokenHash, expiresAt: EXPIRES_AT, revokedAt: null, replacedById: null, ...overrides };
 }
 
