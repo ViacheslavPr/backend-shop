@@ -1,3 +1,4 @@
+import { INT4_MAX } from '@orders/contracts';
 import type { User } from '../../entities/user/index.ts';
 import type { NewUser } from '../../types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
@@ -16,4 +17,16 @@ export const userRepository = {
   async findCredentialsByEmail(db: Tx, email: string): Promise<{ readonly id: number; readonly passwordHash: string } | null> {
     return db.user.findUnique({ where: { email }, select: { id: true, passwordHash: true } });
   },
+
+  /** users.id is int4 from 1: an id outside that range cannot exist, so it answers false without a query. */
+  async exists(db: Tx, id: number): Promise<boolean> {
+    if (!isStorableUserId(id)) {
+      return false;
+    }
+    return (await db.user.findUnique({ where: { id }, select: { id: true } })) !== null;
+  },
 };
+
+function isStorableUserId(id: number): boolean {
+  return Number.isInteger(id) && id >= 1 && id <= INT4_MAX;
+}

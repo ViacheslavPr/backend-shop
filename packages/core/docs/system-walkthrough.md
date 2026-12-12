@@ -48,14 +48,15 @@ Every name in here is a real file or function. Paths are relative to the repo ro
                ├─ request-id: keep the client's x-request-id if it matches ^[A-Za-z0-9._-]{1,128}$,
                │              otherwise generate a UUID → echoed in the x-request-id response
                │              header and as reqId in every log line of that request
-               ├─ private-api only: x-api-key onRequest hook on the whole scope (before body parsing)
+               ├─ private-api: x-api-key onRequest hook on the whole scope (before body parsing)
+               ├─ public-api, /orders* only: onRequest hook (before body parsing) checks the
+               │  Bearer JWT (15 min) without a query, then userExists; deleted user → same 401
                ├─ Fastify parses the body: not JSON → 400, wrong content-type → 415
                ▼
             route handler (apps/<api>/src/routes/<name>/index.ts)
-               │ 1. authenticate      only routes that need it; public-api: Bearer JWT (15 min)
-               │ 2. parseRequest(Schema, request.body | query | params | headers)   ← Zod, from contracts/core
-               │ 3. call a service    createOrder(deps, input) …                    ← @orders/core
-               │ 4. map               toOrderDto(order)                             ← contract shape
+               │ 1. parseRequest(Schema, request.body | query | params | headers)   ← Zod, from contracts/core
+               │ 2. call a service    createOrder(deps, input) …                    ← @orders/core
+               │ 3. map               toOrderDto(order)                             ← contract shape
                ▼
             200/201 JSON, 204 empty (logout)
                ╳  anything thrown
@@ -73,7 +74,7 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 ```
 
 - **Errors have one shape everywhere:** `ProblemDetails` in `packages/contracts/src/shared/problem`. Clients switch on `code`, not on the message text.
-- **The order of the steps matters.** Auth runs before `parseRequest`, so a caller without credentials gets 401 rather than a validation error. In public-api a body that is not JSON at all is rejected by Fastify first (400 / 415); in private-api the key hook runs before even that.
+- **The order of the steps matters.** Auth runs in an `onRequest` hook in both APIs, before Fastify parses the body and before `parseRequest`, so a caller without credentials gets 401 rather than 400 / 413 / 415 or a validation error. In public-api only `/orders*` is guarded; on the open routes Fastify still rejects a body that is not JSON (400 / 415) before the handler.
 
 ---
 
@@ -92,6 +93,7 @@ Every name in here is a real file or function. Paths are relative to the repo ro
    │  │   ├─ yes, different requestHash → IdempotencyConflictError    ──► 409 │
    │  │   └─ no:                                                              │
    │  │        user exists?            no → NotFound(user) → route: 401        │
+   │  │          (auth hook checked it too; this covers a delete in between)  │
    │  │        snapshot current prices of products  missing → 422             │
    │  │        INSERT order + order_items (prices frozen in the order)        │
    │  │        history: null → CREATED                                        │

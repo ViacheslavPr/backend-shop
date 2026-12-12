@@ -96,6 +96,7 @@ export {
   issueRefreshToken,
   rotateRefreshToken,
   revokeRefreshToken,
+  userExists,
 } from './modules/auth/index.ts';
 export { encodeCursor, decodeCursor } from './shared/pagination/cursor/index.ts';
 export {

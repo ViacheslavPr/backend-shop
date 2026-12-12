@@ -3,7 +3,10 @@ import { UnauthorizedError } from '@orders/core/http';
 import type { AppDeps } from '../../types.ts';
 import { verifyAccessToken } from '../access-token/index.ts';
 
-/** Every 401 of this API tells the client to retry with a bearer token (RFC 6750). */
+/**
+ * Sent as `www-authenticate` only on the 401 UNAUTHORIZED of the bearer check (RFC 6750);
+ * the domain 401s of /auth/* (bad credentials, bad refresh token) carry no challenge.
+ */
 export const BEARER_CHALLENGE = 'Bearer';
 
 // Exactly one space and a token without whitespace; the scheme is case-insensitive (RFC 9110).

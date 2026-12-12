@@ -1,5 +1,6 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { createHttpApp } from '@orders/core/http';
+import { requireUser } from './auth/require-user/index.ts';
 import { authRoutes } from './routes/auth/index.ts';
 import { orderRoutes } from './routes/orders/index.ts';
 import { productRoutes } from './routes/products/index.ts';
@@ -7,12 +8,21 @@ import type { AppDeps } from './types.ts';
 
 export type { AppDeps } from './types.ts';
 
+// Every /orders* route lives in this plugin so the token check runs on onRequest, before body parsing.
+// Routes are added only via scope.register, after the hook, so none can escape the guard.
+function guardedOrderRoutes(deps: AppDeps): FastifyPluginAsync {
+  return async (scope) => {
+    scope.addHook('onRequest', requireUser(deps));
+    await scope.register(orderRoutes(deps));
+  };
+}
+
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = createHttpApp({ logger: deps.logger });
 
   void app.register(authRoutes(deps));
   void app.register(productRoutes(deps));
-  void app.register(orderRoutes(deps));
+  void app.register(guardedOrderRoutes(deps));
 
   return app;
 }

@@ -1118,6 +1118,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'rotateRefreshToken',
       'seed',
       'updateProductPrice',
+      'userExists',
       'verifyCredentials',
     ]);
   });

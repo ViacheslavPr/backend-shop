@@ -307,7 +307,7 @@ describe('POST /orders: domain failures', () => {
     expect(await snapshot()).toEqual(NOTHING);
   });
 
-  it('answers 401 UNAUTHORIZED when the user was deleted after the token was issued', async () => {
+  it('answers 401 UNAUTHORIZED from the auth hook when the user was deleted after the token was issued', async () => {
     await prisma.refreshToken.deleteMany({});
     await prisma.user.delete({ where: { id: user.id } });
 

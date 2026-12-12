@@ -1,9 +1,44 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { UUID_V4, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from './testing/build-test-app/index.ts';
 
+interface RegisteredRoute {
+  readonly method: HTTPMethods;
+  readonly url: string;
+}
+
+interface RouteAnswer {
+  readonly route: string;
+  readonly status: number;
+  readonly challenge: unknown;
+}
+
 const testApp = buildTestApp();
 const { app } = testApp;
+
+// Collected before ready(): every route the real buildApp registers, whoever adds it later.
+const registeredRoutes: RegisteredRoute[] = [];
+app.addHook('onRoute', (route) => {
+  for (const method of [route.method].flat()) registeredRoutes.push({ method, url: route.url });
+});
+
+const isOrdersRoute = (route: RegisteredRoute): boolean => route.url === '/orders' || route.url.startsWith('/orders/');
+
+// No token, and a body Fastify would refuse (415) if it ever parsed it before the token check.
+async function callWithoutToken(route: RegisteredRoute): Promise<LightMyRequestResponse> {
+  const url = route.url.replace(/:[A-Za-z]+/g, '1');
+  return app.inject({ method: route.method, url, headers: { 'content-type': 'text/plain' }, payload: 'x' });
+}
+
+async function answersWithoutToken(routes: readonly RegisteredRoute[]): Promise<RouteAnswer[]> {
+  const answers: RouteAnswer[] = [];
+  for (const route of routes) {
+    const response = await callWithoutToken(route);
+    answers.push({ route: `${route.method} ${route.url}`, status: response.statusCode, challenge: response.headers['www-authenticate'] });
+  }
+  return answers;
+}
 
 beforeAll(async () => {
   await app.ready();
@@ -62,5 +97,65 @@ describe('buildApp on top of createHttpApp', () => {
     });
 
     expectProblem(response, 415, 'UNSUPPORTED_MEDIA_TYPE');
+  });
+});
+
+describe('every registered /orders* route requires the token (invariant)', () => {
+  it('registers the order routes, HEAD included (the invariant is not vacuous)', () => {
+    expect(registeredRoutes.filter(isOrdersRoute)).toEqual(
+      expect.arrayContaining([
+        { method: 'POST', url: '/orders' },
+        { method: 'GET', url: '/orders' },
+        { method: 'HEAD', url: '/orders' },
+        { method: 'GET', url: '/orders/:id' },
+        { method: 'HEAD', url: '/orders/:id' },
+        { method: 'GET', url: '/orders/:id/history' },
+        { method: 'HEAD', url: '/orders/:id/history' },
+      ]),
+    );
+  });
+
+  it('answers 401 with the Bearer challenge to every /orders* route called without a token, before body parsing', async () => {
+    const guarded = registeredRoutes.filter(isOrdersRoute);
+
+    const answers = await answersWithoutToken(guarded);
+
+    expect(answers).toEqual(guarded.map((route) => ({ route: `${route.method} ${route.url}`, status: 401, challenge: 'Bearer' })));
+  });
+
+  it('leaves every other route open: none answers 401 with the Bearer challenge without a token', async () => {
+    const open = registeredRoutes.filter((route) => !isOrdersRoute(route));
+    expect(open).toEqual(
+      expect.arrayContaining([
+        { method: 'GET', url: '/health' },
+        { method: 'GET', url: '/products' },
+        { method: 'GET', url: '/products/:id' },
+        { method: 'POST', url: '/auth/login' },
+        { method: 'POST', url: '/auth/register' },
+        { method: 'POST', url: '/auth/refresh' },
+        { method: 'POST', url: '/auth/logout' },
+      ]),
+    );
+
+    const answers = await answersWithoutToken(open);
+
+    expect(answers.filter((answer) => answer.status === 401 || answer.challenge !== undefined)).toEqual([]);
+  });
+
+  it.each([
+    { url: '/health', status: 200 },
+    { url: '/products', status: 200 },
+  ])('serves GET $url with $status and no token', async ({ url, status }) => {
+    const response = await app.inject({ method: 'GET', url });
+
+    expect(response.statusCode).toBe(status);
+    expect(response.headers['www-authenticate']).toBeUndefined();
+  });
+
+  it('answers GET /products/:id of a missing product with 404 NOT_FOUND, not 401', async () => {
+    const response = await app.inject({ method: 'GET', url: '/products/2147483647' });
+
+    expectProblem(response, 404, 'NOT_FOUND');
+    expect(response.headers['www-authenticate']).toBeUndefined();
   });
 });

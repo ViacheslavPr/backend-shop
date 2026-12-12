@@ -128,8 +128,10 @@ Only the first of "done", "timeout" and "second signal" exits the process.
 
 ## 3. Request pipeline in this app
 
-`buildApp` (`apps/public-api/src/app.ts`) calls `createHttpApp` from core and registers three
-plugins: `authRoutes`, `productRoutes`, `orderRoutes`. There are no app-specific hooks.
+`buildApp` (`apps/public-api/src/app.ts`) calls `createHttpApp` from core and registers
+`authRoutes`, `productRoutes` and `guardedOrderRoutes`. The last is a scope that adds the
+`requireUser` `onRequest` hook and only then registers `orderRoutes`, so every `/orders*` route
+(HEAD included) passes the hook and no route can be added outside it. It is the app's only hook.
 
 ```
  HTTP request
@@ -138,14 +140,18 @@ plugins: `authRoutes`, `productRoutes`, `orderRoutes`. There are no app-specific
    | Fastify routing (method + path); unknown -> 404 ROUTE_NOT_FOUND
    | request id: x-request-id if it matches ^[A-Za-z0-9._-]{1,128}$, else a new UUID
    |             (a repeated header is also replaced); onRequest hook echoes it back
+   | requireUser (onRequest, only /orders*):
+   |     1. authenticate(request)  bad or missing token -> 401, no database query
+   |     2. userExists(userId)     one read by primary key; missing -> the same 401
+   |                               (Postgres unreachable -> 500 INTERNAL)
+   |     3. rememberUser(request, userId)  for the handler (auth/request-user, a WeakMap)
    | body parsing (only application/json):
    |     other content type (incl. text/plain) -> 415 UNSUPPORTED_MEDIA_TYPE
    |     broken JSON, or empty body with application/json -> 400 BAD_REQUEST
    |     body > 1 MiB (Fastify default, not overridden) -> 413 PAYLOAD_TOO_LARGE
    v
  route handler
-   | 1. authenticate(request)      only on /orders*; throws 401 before any Zod
-   |                               validation (Fastify's body parsing has already run)
+   | 1. authenticatedUser(request) only on /orders*; the id the hook stored
    | 2. parseRequest(Schema, ...)  Zod; failure -> 400 VALIDATION_FAILED
    | 3. core service               domain errors -> status by DOMAIN_ERROR_STATUS
    | 4. mapper -> DTO              JSON, 200 / 201 / 204
@@ -153,16 +159,23 @@ plugins: `authRoutes`, `productRoutes`, `orderRoutes`. There are no app-specific
  error handler (anything thrown)  -> application/problem+json
 ```
 
-Note the order: body parsing is done by Fastify **before** the handler, so a request with a
-wrong content type or broken JSON gets 415/400 even without a token. "401 before 400" holds for
-the Zod validation done in the handler, not for these framework errors.
+Note the order: on `/orders*` the token and the user are checked in `onRequest`, **before**
+Fastify parses the body, so "401 before 400" holds for the framework errors (415, 400
+`BAD_REQUEST`, 413) as well as for the Zod validation in the handler. On the other routes body
+parsing still runs before the handler.
+
+The user id is passed from the hook to the handler via a WeakMap accessor (`auth/request-user`)
+rather than Fastify's `request.getDecorator<T>`, because that generic returns an unchecked `T` (a
+hidden cast); the WeakMap needs no named type, so `types.ts` is unchanged.
 
 Common errors: every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, and
 every DB-backed endpoint 500 `INTERNAL`. The tables in section 4 do not repeat them.
 
 ### `authenticate` (`apps/public-api/src/auth/authenticate`)
 
-Stateless: it never reads the database. It returns the user id from the token.
+Stateless: it never reads the database. It returns the user id from the token. The
+`requireUser` hook (`apps/public-api/src/auth/require-user`) calls it first and only then asks
+`userExists` (core `modules/auth`), so a bad token never costs a query.
 
 ```
  Authorization header
@@ -192,6 +205,7 @@ Every failure gives the same response, so the client cannot learn the reason:
    "instance": "/orders", "requestId": "..." }
 ```
 
+A valid token whose user no longer exists gets exactly this response too.
 The other 401s of this API (`INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`,
 `REFRESH_TOKEN_REUSED`) are domain errors and carry **no** `www-authenticate` header
 (tested in `auth/authenticate/index.test.ts`, "domain 401 regression").
@@ -495,14 +509,16 @@ later shows up on the next request.
 | body | `items[].productId` | integer 1..2147483647 |
 | body | `items[].quantity` | integer 1..10000 |
 
-Checks run in order: token, then the header, then the body. If both the header and the body are
+Checks run in order: token and user (in the hook, before body parsing), then the header, then
+the body. If both the header and the body are
 wrong, only the header issue is reported. Prices, totals and `userId` in the body are ignored.
 
 **Flow**
 
 ```
  route create (routes/orders)
-   | authenticate                                  -> 401 UNAUTHORIZED
+   | requireUser hook: token, then user exists     -> 401 UNAUTHORIZED
+   | (Fastify body parsing)                        -> 415 / 400 BAD_REQUEST / 413
    | parseRequest(IdempotencyKeyHeader, headers)   -> 400 at ["idempotency-key"]
    | parseRequest(CreateOrderRequest, body)        -> 400 VALIDATION_FAILED
    v
@@ -516,6 +532,7 @@ wrong, only the header issue is reported. Prices, totals and `userId` in the bod
    | |   yes, other hash     -> IdempotencyConflictError              -> 409       |
    | |   no:                                                                       |
    | |     user exists?          no -> NotFoundError('user') -> route makes 401    |
+   | |       (only a user deleted between the hook and this check)                 |
    | |     SELECT id, price_minor FROM products WHERE id IN (...)                  |
    | |       any missing         -> UnknownProductsError(all missing) -> 422       |
    | |     INSERT orders + order_items (current prices) + history null->CREATED    |
@@ -542,7 +559,7 @@ wrong, only the header issue is reported. Prices, totals and `userId` in the bod
 | 400 | `VALIDATION_FAILED` | key missing, empty, > 200, with a space or non-ASCII; items empty or > 50; quantity 0, negative, fractional or > 10000; productId 0 or > int4; no body |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
 | 422 | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending |
-| 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (before the token check) |
+| 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
 | 500 | `INTERNAL` | anything unexpected, e.g. the database is unreachable |
 
 **Writes** (all in one transaction, or none): `orders` (with `idempotency_key`, `request_hash`),
@@ -562,7 +579,8 @@ wrong, only the header issue is reported. Prices, totals and `userId` in the bod
 - **Prices come from the database** and are frozen in `order_items`; a later price change does
   not touch the order.
 - **Why a deleted user gets 401, not 404.** The token is valid, but its subject is gone. That is a
-  credential problem, so the route turns `NotFoundError('user')` into the same 401 as a bad token.
+  credential problem, so the hook answers the same 401 as a bad token. The route still turns
+  `NotFoundError('user')` from `createOrder` into that 401 for a user deleted after the hook ran.
   `users` rows with orders cannot be deleted (`orders.user_id` is `ON DELETE RESTRICT`), so this
   only happens for a user who had no orders.
 
@@ -581,7 +599,7 @@ wrong, only the header issue is reported. Prices, totals and `userId` in the bod
 
 ```
  route list
-   | authenticate                                  -> 401
+   | requireUser hook: token, then user exists     -> 401
    | parseRequest(StrictPageQuery, query)          -> 400 VALIDATION_FAILED
    v
  listUserOrders -> orderReadRepository.findPage({ userId })
@@ -601,7 +619,7 @@ wrong, only the header issue is reported. Prices, totals and `userId` in the bod
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | a page, possibly `{ items: [], nextCursor: null }` |
-| 401 | `UNAUTHORIZED` | no or bad token (checked before the query) |
+| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists (checked before the query) |
 | 400 | `VALIDATION_FAILED` | bad `limit`, empty or too long `cursor` |
 | 400 | `INVALID_CURSOR` | a cursor this API could not have produced |
 
@@ -630,7 +648,7 @@ wrong, only the header issue is reported. Prices, totals and `userId` in the bod
 
 ```
  route getById
-   | authenticate                          -> 401
+   | requireUser hook (token, user exists) -> 401
    | parseRequest(StrictIdParam, params)   -> 400
    v
  getOrder -> SELECT ... WHERE o.id = ? AND o.user_id = ?  (+ items, SQL total)
@@ -645,7 +663,7 @@ wrong, only the header issue is reported. Prices, totals and `userId` in the bod
 |---|---|---|
 | 200 | - | the order exists and belongs to the caller |
 | 404 | `NOT_FOUND`, `details: { entity: "order" }` | no such order, **or another user's order** |
-| 401 | `UNAUTHORIZED` | no or bad token |
+| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists |
 | 400 | `VALIDATION_FAILED` | bad id |
 
 **Writes:** none.
@@ -663,7 +681,7 @@ exist" are the same empty result and the same body. A 403 would confirm that the
 
 ```
  route getHistory
-   | authenticate                          -> 401
+   | requireUser hook (token, user exists) -> 401
    | parseRequest(StrictIdParam, params)   -> 400
    v
  getOrderStatusHistory (core modules/orders/services/order-status)
@@ -736,7 +754,7 @@ and the worker (on `product.price_changed`); see section 6 of the system walkthr
 | Claims | signed with exactly `{ sub, iat, exp }`: `sub` (user id as a string), `iat` (seconds, floored), `exp = iat + 900`. On verify: extra claims are ignored; `nbf` is enforced if present |
 | Key | UTF-8 bytes of `JWT_SECRET` |
 | TTL | 900 s; valid until `iat + 899`, rejected at `iat + 900` |
-| Revocation | none. Stateless: logout does not end it early; after user deletion it still authenticates the read routes until `exp`, but `POST /orders` answers 401 |
+| Revocation | none for logout: the token itself is stateless and logout does not end it early. After user deletion every `/orders*` route answers 401: the `requireUser` hook checks that the user still exists on each request |
 
 ```
  register / login / refresh
@@ -810,6 +828,9 @@ Cross-cutting:
 | Concern | File |
 |---|---|
 | Bearer check | `apps/public-api/src/auth/authenticate` (tests next to it) |
+| `/orders*` guard (token, then user exists) | `apps/public-api/src/auth/require-user`, wired in `apps/public-api/src/app.ts`; tests in `routes/orders/tests/auth.test.ts`, `routes/orders/tests/unreachable-db.test.ts`, `routes/orders/tests/user-deleted-mid-request.test.ts` (user deleted after the hook, before the insert), `app.test.ts` (every `/orders*` route requires the token) |
+| User id for the handler | `apps/public-api/src/auth/request-user` (`rememberUser`, `authenticatedUser`) |
+| User still exists | `packages/core/src/modules/auth/services/user-exists` (`userExists`) |
 | JWT sign / verify | `apps/public-api/src/auth/access-token` |
 | Env | `apps/public-api/src/config`, `packages/core/src/platform/process/env` |
 | Startup, shutdown | `apps/public-api/src/server.ts` (+ `server.test.ts`), `packages/core/src/platform/process/lifecycle` |
@@ -833,14 +854,6 @@ These are observations, not decisions. Nothing here has been changed.
   test.
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family (by design). Pinned by a test: yes.
-- **Comment vs behaviour.** `authenticate` says "Every 401 of this API tells the client to retry
-  with a bearer token", but the domain 401s on `/auth/*` carry no `www-authenticate`. Pinned by a test: yes
-  (the behaviour, not the comment).
-- **Deleted user, read routes.** Only `POST /orders` turns a missing user into 401. The read
-  routes answer normally (200 or 404) until the access token expires. Pinned by a test: no.
-- **Framework errors come before auth.** On `POST /orders`, a wrong content type, broken JSON or
-  a body over 1 MiB is answered 415/400/413 without a token check. No public-api test covers
-  that order (pinned by a test: no); it follows from Fastify parsing the body before the handler.
 - **No readiness check.** `/health` does not touch Postgres or Redis, and `server.ts` makes no
   database call before listening, so a wrong `DATABASE_URL` only shows on the first query. Pinned by a test: no.
 - **Password length is counted before NFC normalisation**, in UTF-16 code units, so the same

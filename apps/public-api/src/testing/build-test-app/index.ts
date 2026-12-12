@@ -7,6 +7,7 @@ import { testDatabaseUrl } from '@orders/core/testing';
 import { createLogSink } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
+import { freePort } from '@orders/core/testing';
 import { buildApp } from '../../app.ts';
 import type { AppDeps } from '../../app.ts';
 
@@ -31,11 +32,13 @@ export interface TestApp {
 export interface TestAppOverrides extends Partial<Pick<AppDeps, 'jwtSecret' | 'now'>> {
   // Defaults to the test Redis (DB 15); a closed port simulates an unavailable cache.
   readonly redisUrl?: string;
+  // Defaults to the test database; a closed port simulates an unreachable Postgres.
+  readonly databaseUrl?: string;
 }
 
 // Builds the app on the test database with a log sink and a fixed clock unless overridden.
 export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
-  const prisma = createPrismaClient(testDatabaseUrl);
+  const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl);
   const sink = createLogSink();
   const logger = createLogger({ service: 'public-api-test', level: 'info', destination: sink.destination });
   const redis = createRedisClient(overrides.redisUrl ?? testRedisUrl, logger);
@@ -63,4 +66,12 @@ export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
       redis.disconnect();
     },
   };
+}
+
+// The test database URL with its port moved to a closed one: every query fails to connect.
+export async function unreachableDatabaseUrl(): Promise<string> {
+  const url = new URL(testDatabaseUrl);
+  url.hostname = '127.0.0.1';
+  url.port = String(await freePort());
+  return url.toString();
 }
