@@ -64,7 +64,8 @@ Every name in here is a real file or function. Paths are relative to the repo ro
             error handler (platform/http/errors/error-handler)
                DomainError          ─► DOMAIN_ERROR_STATUS (400, 401, 404, 409, 422)
                parseRequest failure ─► 400 VALIDATION_FAILED with details.issues
-               UnauthorizedError    ─► 401 UNAUTHORIZED (+ WWW-Authenticate: Bearer in public-api)
+               UnauthorizedError    ─► 401 UNAUTHORIZED + WWW-Authenticate (Bearer in public-api,
+                                        ApiKey header="x-api-key" in private-api)
                Fastify 4xx          ─► same status (bad JSON 400, text/plain 415, …)
                no route             ─► 404 ROUTE_NOT_FOUND
                anything else        ─► 500 INTERNAL (logged, never leaked)

@@ -925,11 +925,13 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
     // Assert (DbErrorInfo is a type and has no runtime key)
     expect(Object.keys(entry).toSorted()).toEqual([
       'captureRejection',
+      'databaseUrlOnPort',
       'prepareTestDatabase',
       'testDatabaseUrl',
       'testPrisma',
       'toDbErrorInfo',
       'truncateAll',
+      'unreachableDatabaseUrl',
     ]);
   });
 
@@ -1017,6 +1019,8 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'testRedisUrl',
         'toDbErrorInfo',
         'truncateAll',
+        'unreachableDatabaseUrl',
+        'unreachableRedisUrl',
         'waitForHealth',
         'waitForRedisReady',
       ],

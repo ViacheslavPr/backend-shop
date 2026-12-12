@@ -245,7 +245,7 @@ describe('server process with a live Redis', () => {
 });
 
 describe('server process with an unreachable Redis', () => {
-  it('starts, serves /health and the catalog from the database, and exits 0 on SIGTERM', async () => {
+  it('starts, serves /health, /ready (ready, cache down) and the catalog from the database, and exits 0 on SIGTERM', async () => {
     const prisma = createPrismaClient(testDatabaseUrl);
     try {
       await truncateAll();
@@ -261,12 +261,16 @@ describe('server process with an unreachable Redis', () => {
       });
 
       const health = await waitForHealth(running, port);
+      const ready = await fetch(`http://127.0.0.1:${port}/ready`);
+      const readyBody: unknown = await ready.json();
       const list = await fetch(`http://127.0.0.1:${port}/products`);
       const one = await fetch(`http://127.0.0.1:${port}/products/${row.id}`);
       running.child.kill('SIGTERM');
       const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
       expect(health.status).toBe(200);
+      expect(ready.status).toBe(200);
+      expect(readyBody).toEqual({ status: 'ready', checks: { database: 'up', cache: 'down' } });
       expect(list.status).toBe(200);
       expect(await list.json()).toEqual([
         {

@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { handleError, handleNotFound } from '../../errors/error-handler/index.ts';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../request-id/index.ts';
 import { healthRoutes } from '../health/index.ts';
+import { readinessRoutes } from '../readiness/index.ts';
 import type { HttpAppOptions } from '../../types.ts';
 
 // Same message as Fastify's own completion log, so both kinds of request read alike.
@@ -28,7 +29,10 @@ function handleFrameworkError(error: unknown, request: FastifyRequest, reply: Fa
   handleError(error, request, reply);
 }
 
-/** A JSON-only Fastify app with request ids, problem+json errors and GET /health; services add their routes. */
+/**
+ * A JSON-only Fastify app with request ids, problem+json errors, GET /health (static liveness) and GET /ready
+ * (the given dependency checks); services add their routes.
+ */
 export function createHttpApp(options: HttpAppOptions): FastifyInstance {
   const app = fastify({
     loggerInstance: options.logger,
@@ -46,6 +50,7 @@ export function createHttpApp(options: HttpAppOptions): FastifyInstance {
   app.removeContentTypeParser(TEXT_PLAIN);
 
   void app.register(healthRoutes);
+  void app.register(readinessRoutes(options.readiness));
 
   return app;
 }

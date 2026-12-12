@@ -1,5 +1,6 @@
 // ---- database client, seed ----
 export { createPrismaClient } from './platform/db/create-prisma-client/index.ts';
+export { DATABASE_PING_TIMEOUT_MS, pingDatabase } from './platform/db/ping-database/index.ts';
 export { seed } from '../prisma/seed.ts';
 export type { SeedResult } from '../prisma/types.ts';
 export { OrderStatus, Prisma, PrismaClient } from '../generated/prisma/client.ts';
@@ -12,6 +13,7 @@ export type { Logger } from 'pino';
 // ---- cache ----
 export { RedisUrl } from './platform/cache/redis-url/index.ts';
 export { REDIS_COMMAND_TIMEOUT_MS, createRedisClient } from './platform/cache/redis-client/index.ts';
+export { CACHE_PING_TIMEOUT_MS, pingCache } from './platform/cache/ping-cache/index.ts';
 export type {
   CacheDeps,
   CacheLog,

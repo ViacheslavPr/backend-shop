@@ -7,6 +7,7 @@ import {
   TEST_RACE_MS,
   TEST_TX_TIMEOUT_MS,
   TEST_WAIT_MS,
+  TIMEOUT_SLACK_MS,
 } from './index.ts';
 
 /** Even the shortest wait spans this many polls, so a poll never decides a race on its own. */
@@ -34,5 +35,10 @@ describe('test timeouts', () => {
 
   it('a poll interval is far below the shortest wait it serves', () => {
     expect(TEST_POLL_MS * MIN_POLLS_PER_WAIT).toBeLessThanOrEqual(TEST_RACE_MS);
+  });
+
+  it('the slack past an own timeout stays below a quick operation, so a hang is still reported by the test', () => {
+    expect(TIMEOUT_SLACK_MS).toBeGreaterThan(0);
+    expect(TIMEOUT_SLACK_MS).toBeLessThan(TEST_RACE_MS);
   });
 });

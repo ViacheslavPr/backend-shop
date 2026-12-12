@@ -28,6 +28,7 @@ export {
   MAX_IDEMPOTENCY_KEY_LENGTH,
 } from './shared/pagination/index.ts';
 export { IdParam } from './shared/params/index.ts';
+export { ReadinessResponse } from './health/index.ts';
 export { INT4_MAX } from './shared/limits/index.ts';
 export { ProblemDetails, MIN_ERROR_STATUS, MAX_ERROR_STATUS } from './shared/problem/index.ts';
 export {

@@ -144,16 +144,20 @@ describe('server process', () => {
 });
 
 describe('server process with an unreachable Redis', () => {
-  it('starts, serves /health and exits 0 on SIGTERM', async () => {
+  it('starts, serves /health and /ready (ready, cache down) and exits 0 on SIGTERM', async () => {
     const port = await freePort();
     const closedRedisPort = await freePort();
     const running = startServer({ ...validEnv(port), REDIS_URL: `redis://127.0.0.1:${closedRedisPort}/0` });
 
     const health = await waitForHealth(running, port);
+    const ready = await fetch(`http://127.0.0.1:${port}/ready`);
+    const readyBody: unknown = await ready.json();
     running.child.kill('SIGTERM');
     const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 
     expect(health.status).toBe(200);
+    expect(ready.status).toBe(200);
+    expect(readyBody).toEqual({ status: 'ready', checks: { database: 'up', cache: 'down' } });
     expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(await canBind(port)).toBe(true);
   });

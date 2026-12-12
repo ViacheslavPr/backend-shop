@@ -21,3 +21,6 @@ export const TEST_POLL_MS = 20;
 
 /** Slack when a test compares a DB timestamp with the host clock: host vs DB `clock_timestamp()` skew plus a round trip. */
 export const CLOCK_SLACK_MS = 1_000;
+
+/** How far past its own timeout an operation may finish before a test calls it hung: timer and event-loop lag. */
+export const TIMEOUT_SLACK_MS = 500;

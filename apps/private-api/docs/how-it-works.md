@@ -105,8 +105,21 @@ value. Every invalid variable is reported in one `ConfigError`; `loadConfigOrExi
 
 `server.ts` does not ping Postgres or Redis before listening. An unreachable Redis does not stop
 the start: `apps/private-api/src/server.test.ts` starts the process with Redis on a closed port, gets `/health` 200 and
-exits 0 on SIGTERM. `GET /health` itself touches neither the database nor Redis; it always answers
-`{ "status": "ok" }`.
+exits 0 on SIGTERM. `GET /health` (liveness) is static: it touches neither the database nor Redis and always answers
+`{ "status": "ok" }`, so a database outage never makes an orchestrator restart the process.
+`GET /ready` (readiness, also outside the key guard) asks both on every request, concurrently: PostgreSQL with
+`SELECT 1` (`pingDatabase`, `packages/core/src/platform/db/ping-database`) and Redis with `PING` (`pingCache`,
+`packages/core/src/platform/cache/ping-cache`). Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`,
+`CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe.
+The database is required, Redis only reported:
+
+```
+ 200 { "status": "ready",     "checks": { "database": "up",   "cache": "up" | "down" } }
+ 503 { "status": "not_ready", "checks": { "database": "down", "cache": "up" | "down" } }
+```
+
+Both are `application/json` (not a problem), with the shape `ReadinessResponse` from `@orders/contracts`.
+In the run with Redis on a closed port, `server.test.ts` also gets `/ready` 200 with `cache: "down"`.
 
 ### Graceful shutdown (`packages/core/src/platform/process/lifecycle`)
 
@@ -143,8 +156,9 @@ completion exits (`createExitGuard`).
    ▼
  route lookup ── no route for method+path ──► 404 ROUTE_NOT_FOUND    (no key needed)
    │ GET /health ─────────────────────────► 200 {status:"ok"}        (no key needed)
+   │ GET /ready ──── DB + Redis pings ────► 200 ready | 503 not_ready (no key needed)
    ▼ any business route
- onRequest: requireApiKey  ── bad/missing ──► 401 UNAUTHORIZED
+ onRequest: requireApiKey  ── bad/missing ──► 401 UNAUTHORIZED + www-authenticate: ApiKey header="x-api-key"
    ▼
  body parsing   text/plain → 415 UNSUPPORTED_MEDIA_TYPE, broken JSON → 400 BAD_REQUEST,
                 over Fastify's body limit → 413 PAYLOAD_TOO_LARGE
@@ -158,9 +172,10 @@ completion exits (`createExitGuard`).
 
 - **Where it applies.** `apps/private-api/src/app.ts` registers one plugin, `guardedRoutes`, that
   first adds the `onRequest` hook and then registers the product and order routes inside the same
-  scope. Every business route is therefore behind it. `/health` and the not-found handler are
+  scope. Every business route is therefore behind it. `/health`, `/ready` and the not-found handler are
   registered on the root app by `createHttpApp`, outside the scope, so they need no key.
-  `apps/private-api/src/app.test.ts` checks the invariant: every registered route except `/health` answers 401 without a key. Each GET also
+  `apps/private-api/src/app.test.ts` checks the invariant: every registered route except `/health` and `/ready` answers
+  401 with the `ApiKey` challenge without a key, and both probes answer 200 with no challenge. Each GET also
   answers HEAD (Fastify default), behind the same key.
 - **The header.** `x-api-key` (the name is case-insensitive). The key in `Authorization: Bearer …`
   is refused. A repeated header is joined by Node into `"key, key"` and refused.
@@ -174,10 +189,12 @@ completion exits (`createExitGuard`).
   The exception comes earlier: a URL that Fastify cannot decode (e.g. `/orders/%`) fails before
   routing and gets 400 `BAD_REQUEST` without any key check (`frameworkErrors` in
   `packages/core/src/platform/http/app/create-http-app/index.ts`).
-- **The 401** (from `UnauthorizedError` with no challenge, so no `www-authenticate` header):
+- **The 401** (from `UnauthorizedError('ApiKey header="x-api-key"')`; RFC 9110 §11.6.1 requires a 401 to carry a
+  challenge, and this one names the scheme and the header that carries the key):
 
   ```
   HTTP/1.1 401   content-type: application/problem+json   x-request-id: req-401
+  www-authenticate: ApiKey header="x-api-key"
   { "type": "about:blank", "title": "Unauthorized", "status": 401,
     "code": "UNAUTHORIZED", "detail": "Authentication required",
     "instance": "/orders/1", "requestId": "req-401" }
@@ -195,7 +212,7 @@ completion exits (`createExitGuard`).
 |---|---|
 | `DomainError` | status from `DOMAIN_ERROR_STATUS`, `code` = the error's code, `details` from the error |
 | `RequestValidationError` (from `parseRequest`) | 400 `VALIDATION_FAILED`, `details.issues: [{ path, message }]` |
-| `UnauthorizedError` | 401 `UNAUTHORIZED` |
+| `UnauthorizedError` | 401 `UNAUTHORIZED`, `www-authenticate` set to the error's challenge (`ApiKey header="x-api-key"` here) |
 | Fastify's own `FST_*` 4xx error | that status, `code` derived from the phrase (`UNSUPPORTED_MEDIA_TYPE`, `BAD_REQUEST`, …) |
 | anything else | 500 `INTERNAL`, logged at `error`, never described to the client |
 
@@ -566,6 +583,7 @@ to `packages/core/src/modules/`. Each GET also answers HEAD (Fastify default), b
 | `GET /orders/:id/history` | `routes/orders/index.ts` (`getHistory`) | `orders/services/order-status` `getOrderStatusHistoryById` | `routes/orders/tests/read.test.ts` |
 | `POST /orders/:id/status` | `routes/orders/index.ts` (`changeStatus`) | `orders/services/order-status` `changeOrderStatus` | `routes/orders/tests/change-status.test.ts` |
 | `GET /products`, `GET /products/:id` | not in this app (public-api) | | |
+| `GET /health`, `GET /ready` (no key) | `createHttpApp`, `packages/core/src/platform/http/app/{health,readiness}` | `pingDatabase`, `pingCache` (for `/ready`) | `app.test.ts`, `server.test.ts`, `packages/core/src/platform/http/app/create-http-app/tests/readiness.test.ts` |
 
 Around the routes:
 

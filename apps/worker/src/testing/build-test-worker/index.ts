@@ -2,7 +2,7 @@ import { createRedisClient } from '@orders/core';
 import { testRedisUrl } from '@orders/core/testing';
 import { createPrismaClient } from '@orders/core';
 import type { PrismaClient } from '@orders/core';
-import { testDatabaseUrl } from '@orders/core/testing';
+import { TEST_WAIT_MS, testDatabaseUrl } from '@orders/core/testing';
 import { createLogSink } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
@@ -36,7 +36,7 @@ export interface TestWorker {
 
 // Wires the worker dependencies to the test database, test Redis and an in-memory log sink.
 export function buildTestWorker(overrides: TestWorkerOverrides = {}): TestWorker {
-  const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl);
+  const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl, { transactionMaxWaitMs: TEST_WAIT_MS });
   const sink = createLogSink();
   const logger = createLogger({ service: 'worker-test', level: 'info', destination: sink.destination });
   const redis = createRedisClient(overrides.redisUrl ?? testRedisUrl, logger);

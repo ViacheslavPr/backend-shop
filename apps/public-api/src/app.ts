@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import { pingCache, pingDatabase } from '@orders/core';
 import { createHttpApp } from '@orders/core/http';
 import { requireUser } from './auth/require-user/index.ts';
 import { authRoutes } from './routes/auth/index.ts';
@@ -18,7 +19,10 @@ function guardedOrderRoutes(deps: AppDeps): FastifyPluginAsync {
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
-  const app = createHttpApp({ logger: deps.logger });
+  const app = createHttpApp({
+    logger: deps.logger,
+    readiness: { database: () => pingDatabase(deps.prisma), cache: () => pingCache(deps.redis) },
+  });
 
   void app.register(authRoutes(deps));
   void app.register(productRoutes(deps));

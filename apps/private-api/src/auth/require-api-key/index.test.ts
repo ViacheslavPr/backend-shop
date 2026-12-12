@@ -4,6 +4,7 @@ import { ProblemDetails } from '@orders/contracts';
 import { createHttpApp } from '@orders/core/http';
 import { LEVEL_INFO, createLogSink, expectProblem } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
+import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
 import { digestApiKey } from '../api-key/index.ts';
 import { requireApiKey } from './index.ts';
 
@@ -12,14 +13,17 @@ const KEY = 'require-api-key-test-key-0123456789';
 const sink = createLogSink();
 const logger = createLogger({ service: 'private-api-test', level: 'info', destination: sink.destination });
 
-// The same shape buildApp uses: one encapsulated plugin with the hook; /health and 404 stay outside it.
+// The same shape buildApp uses: one encapsulated plugin with the hook; /health, /ready and 404 stay outside it.
 const guarded: FastifyPluginAsync = async (scope) => {
   scope.addHook('onRequest', requireApiKey(digestApiKey(KEY)));
   scope.get('/guarded', async () => ({ secret: 'ok' }));
   scope.post('/guarded', async () => ({ created: true }));
 };
 
-const app: FastifyInstance = createHttpApp({ logger });
+const app: FastifyInstance = createHttpApp({
+  logger,
+  readiness: { database: async () => true, cache: async () => true },
+});
 void app.register(guarded);
 
 beforeAll(async () => {
@@ -40,6 +44,7 @@ describe('requireApiKey accepts', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ secret: 'ok' });
+    expect(response.headers['www-authenticate']).toBeUndefined();
   });
 
   it('the header name in any case (X-API-KEY)', async () => {
@@ -66,7 +71,7 @@ describe('requireApiKey rejects with the exact 401', () => {
     const response = await app.inject({ method: 'GET', url: '/guarded', headers: { ...headers, 'x-request-id': 'req-401' } });
 
     expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toBeUndefined();
+    expect(response.headers['www-authenticate']).toBe(EXPECTED_API_KEY_CHALLENGE);
     expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
     expect(response.json()).toEqual({
       type: 'about:blank',
@@ -89,6 +94,7 @@ describe('requireApiKey rejects with the exact 401', () => {
     });
 
     expectProblem(response, 401, 'UNAUTHORIZED');
+    expect(response.headers['www-authenticate']).toBe(EXPECTED_API_KEY_CHALLENGE);
   });
 });
 
@@ -102,21 +108,32 @@ describe('requireApiKey with a body', () => {
     });
 
     expectProblem(response, 415, 'UNSUPPORTED_MEDIA_TYPE');
+    expect(response.headers['www-authenticate']).toBeUndefined();
   });
 });
 
 describe('routes outside the guarded plugin', () => {
-  it('serves /health without a key', async () => {
+  it('serves /health without a key and without a challenge', async () => {
     const response = await app.inject({ method: 'GET', url: '/health' });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: 'ok' });
+    expect(response.headers['www-authenticate']).toBeUndefined();
   });
 
-  it('answers an unknown route without a key with ROUTE_NOT_FOUND, not 401', async () => {
+  it('serves /ready without a key and without a challenge', async () => {
+    const response = await app.inject({ method: 'GET', url: '/ready' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ status: 'ready', checks: { database: 'up', cache: 'up' } });
+    expect(response.headers['www-authenticate']).toBeUndefined();
+  });
+
+  it('answers an unknown route without a key with ROUTE_NOT_FOUND, not 401, and without a challenge', async () => {
     const response = await app.inject({ method: 'GET', url: '/nope' });
 
     expectProblem(response, 404, 'ROUTE_NOT_FOUND');
+    expect(response.headers['www-authenticate']).toBeUndefined();
   });
 });
 

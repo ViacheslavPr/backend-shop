@@ -1,7 +1,9 @@
 import { createServer } from 'node:net';
 
-const LOOPBACK = '127.0.0.1';
-const ANY_PORT = 0;
+/** Every test server and every unreachable URL listens on, or points at, the loopback interface. */
+export const LOOPBACK = '127.0.0.1';
+/** Port 0 asks the OS for any free port. */
+export const ANY_PORT = 0;
 
 /** Asks the OS for a currently unused port; it may be taken again before the caller binds it. */
 export async function freePort(): Promise<number> {

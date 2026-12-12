@@ -5,4 +5,5 @@
 export { flushTestRedis } from './flush/index.ts';
 export { prepareTestRedis } from './prepare/index.ts';
 export { testRedisUrl } from './test-env/index.ts';
+export { redisUrlOnPort, unreachableRedisUrl } from './unreachable-url/index.ts';
 export { waitForRedisReady } from './wait-for-redis-ready/index.ts';

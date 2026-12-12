@@ -32,7 +32,8 @@ function loadConfig(): BaseConfig {
 
 const config = loadConfigOrExit(loadConfig);
 const logger = createLogger({ service: 'fixture-service', level: config.logLevel });
-const app = createHttpApp({ logger });
+// The fixture has no real database or cache, so its readiness stand-ins are always up.
+const app = createHttpApp({ logger, readiness: { database: async () => true, cache: async () => true } });
 // Stand-ins for Redis and prisma that log what reached them; FIXTURE_CACHE_DISCONNECT_FAILS=1 makes the cache throw
 // the way a synchronous ioredis disconnect would.
 const cacheDisconnectFails = process.env['FIXTURE_CACHE_DISCONNECT_FAILS'] === '1';

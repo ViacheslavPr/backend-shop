@@ -15,8 +15,8 @@ const PRISMA_DEFAULT_MAX_WAIT_MS = 2_000;
 /** Timers may fire slightly before the deadline; the bounds below allow for it. */
 const SHORT_WAIT_EARLY_SLACK_MS = 50;
 const DEFAULT_WAIT_EARLY_SLACK_MS = 100;
-/** The short wait must end clearly before the default one, or the option had no effect. */
-const DEFAULT_WAIT_MARGIN_MS = 500;
+/** The short wait must end at least a quarter of the default wait before it, or the option had no effect. */
+const DEFAULT_WAIT_MARGIN_MS = PRISMA_DEFAULT_MAX_WAIT_MS / 4;
 /** A loaded machine may end the default wait late; half of it still tells 2 s from any other wait. */
 const DEFAULT_WAIT_LATE_SLACK_MS = PRISMA_DEFAULT_MAX_WAIT_MS / 2;
 

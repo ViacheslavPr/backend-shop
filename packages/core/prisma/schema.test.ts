@@ -1076,9 +1076,11 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
     // Assert
     expect(Object.keys(entry).toSorted()).toEqual([
       'ALLOWED_TRANSITIONS',
+      'CACHE_PING_TIMEOUT_MS',
       'CATALOG_GENERATION_KEY',
       'CATALOG_TTL_SECONDS',
       'ConcurrentModificationError',
+      'DATABASE_PING_TIMEOUT_MS',
       'DomainError',
       'EmailTakenError',
       'IdempotencyConflictError',
@@ -1125,6 +1127,8 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'listOrdersByStatus',
       'listProducts',
       'listUserOrders',
+      'pingCache',
+      'pingDatabase',
       'productKey',
       'productListKey',
       'readThrough',

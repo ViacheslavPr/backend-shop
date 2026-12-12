@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { ProblemDetails } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
-import { expectProblem } from '@orders/core/testing';
+import { expectProblem, unreachableDatabaseUrl } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../../auth/access-token/index.ts';
-import { buildTestApp, TEST_JWT_SECRET, TEST_NOW, unreachableDatabaseUrl } from '../../../testing/build-test-app/index.ts';
+import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
 
 // The app's Prisma client points at a closed port: any database query fails at once with a connection error.
 // A request that still answers 401 therefore never asked the database (F5: JWT first, then the user lookup).

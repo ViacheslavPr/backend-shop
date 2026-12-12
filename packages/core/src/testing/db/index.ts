@@ -7,3 +7,4 @@ export { captureRejection, toDbErrorInfo } from './db-error/index.ts';
 export type { DbErrorInfo } from '../types.ts';
 export { prepareTestDatabase } from './prepare/index.ts';
 export { testDatabaseUrl, testPrisma, truncateAll } from './truncate/index.ts';
+export { databaseUrlOnPort, unreachableDatabaseUrl } from './unreachable-url/index.ts';

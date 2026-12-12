@@ -2,10 +2,24 @@
  * `@orders/core/testing` — test-only infrastructure. Importing it loads packages/core/.env and points
  * DATABASE_URL at orders_test; tests use TEST_REDIS_URL (DB 15) only.
  */
-export { captureRejection, prepareTestDatabase, testDatabaseUrl, testPrisma, toDbErrorInfo, truncateAll } from './db/index.ts';
+export {
+  captureRejection,
+  prepareTestDatabase,
+  testDatabaseUrl,
+  testPrisma,
+  toDbErrorInfo,
+  truncateAll,
+  unreachableDatabaseUrl,
+} from './db/index.ts';
 export type { DbErrorInfo } from './db/index.ts';
 export { configErrorMessage, readEnvExample } from './env/index.ts';
-export { flushTestRedis, prepareTestRedis, testRedisUrl, waitForRedisReady } from './redis/index.ts';
+export {
+  flushTestRedis,
+  prepareTestRedis,
+  testRedisUrl,
+  unreachableRedisUrl,
+  waitForRedisReady,
+} from './redis/index.ts';
 export {
   BODY_LIMIT_BYTES,
   LEVEL_ERROR,

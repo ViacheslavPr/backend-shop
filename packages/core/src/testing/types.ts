@@ -163,3 +163,18 @@ export interface OrderKeys {
 
 /** An environment as a config parser receives it: unset variables are `undefined`. */
 export type TestEnv = Readonly<Record<string, string | undefined>>;
+
+/** A TCP server that accepts connections and never answers (a blackholed host past the handshake). */
+export interface SilentServer {
+  readonly port: number;
+  /** Connections accepted so far: proves a client reached the server, so its failure is a timeout, not a refusal. */
+  readonly acceptedConnections: () => number;
+  /** Destroys every open connection, then stops listening. */
+  readonly close: () => Promise<void>;
+}
+
+/** What an operation resolved with and how long it took, in ms. */
+export interface Timed<T> {
+  readonly result: T;
+  readonly elapsedMs: number;
+}

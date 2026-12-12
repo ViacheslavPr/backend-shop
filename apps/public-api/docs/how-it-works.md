@@ -22,7 +22,7 @@ alive with refresh tokens, browse the catalogue, place orders and read their own
   +-------------------------------+
   | apps/public-api  (port 3000)  |      no business rules here: parse, call
   |  /auth/*   /products*         |      @orders/core, map to a contract DTO
-  |  /orders*  /health            |
+  |  /orders*  /health  /ready    |
   +------+-----------------+------+
          |                 |
          | reads/writes    | product reads only (read-through, TTL 60 s)
@@ -94,8 +94,22 @@ the variable but never echoes a secret value. `pnpm start` / `pnpm dev` run
 ```
 
 Redis being down at startup is not an error: the app starts and serves products from Postgres
-(`server.test.ts`, "server process with an unreachable Redis"). Neither Postgres nor Redis is
-checked by `GET /health`, which always answers `{ "status": "ok" }`.
+(`server.test.ts`, "server process with an unreachable Redis"). `GET /health` (liveness) is static: it
+checks neither Postgres nor Redis and always answers `{ "status": "ok" }`.
+
+`GET /ready` (readiness, no token) asks both on every request, concurrently: PostgreSQL with
+`SELECT 1` (`pingDatabase`, `packages/core/src/platform/db/ping-database`) and Redis with `PING` (`pingCache`,
+`packages/core/src/platform/cache/ping-cache`). Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`,
+`CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe.
+The database is required, Redis only reported:
+
+```
+ 200 { "status": "ready",     "checks": { "database": "up",   "cache": "up" | "down" } }
+ 503 { "status": "not_ready", "checks": { "database": "down", "cache": "up" | "down" } }
+```
+
+Both are `application/json` (not a problem), with the shape `ReadinessResponse` from `@orders/contracts`.
+`server.test.ts` gets `/ready` 200 with `cache: "down"` when Redis is on a closed port.
 
 ### Graceful shutdown (`packages/core/src/platform/process/lifecycle/shutdown`)
 
@@ -842,7 +856,7 @@ Cross-cutting:
 | JWT sign / verify | `apps/public-api/src/auth/access-token` |
 | Env | `apps/public-api/src/config`, `packages/core/src/platform/process/env` |
 | Startup, shutdown | `apps/public-api/src/server.ts` (+ `server.test.ts`), `packages/core/src/platform/process/lifecycle` |
-| Fastify app, request id, `/health` | `packages/core/src/platform/http/app` |
+| Fastify app, request id, `/health`, `/ready` | `packages/core/src/platform/http/app`, pings in `packages/core/src/platform/{db/ping-database,cache/ping-cache}` |
 | Error mapping | `packages/core/src/platform/http/errors` |
 | Request schemas | `packages/contracts/src`, `packages/core/src/platform/http/request` |
 | Cursor | `packages/core/src/shared/pagination/cursor` |
@@ -855,5 +869,3 @@ These are observations, not decisions. Nothing here has been changed.
 
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family (by design). Pinned by a test: yes.
-- **No readiness check.** `/health` does not touch Postgres or Redis, and `server.ts` makes no
-  database call before listening, so a wrong `DATABASE_URL` only shows on the first query. Pinned by a test: no.

@@ -3,7 +3,7 @@ import { createRedisClient } from '@orders/core';
 import { flushTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { createPrismaClient } from '@orders/core';
 import type { PrismaClient } from '@orders/core';
-import { testDatabaseUrl } from '@orders/core/testing';
+import { TEST_WAIT_MS, testDatabaseUrl } from '@orders/core/testing';
 import { createLogSink } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
@@ -26,11 +26,13 @@ export interface TestApp {
 export interface TestAppOverrides extends Partial<Pick<AppDeps, 'apiKey'>> {
   // Defaults to the test Redis (DB 15); a closed port simulates an unavailable cache.
   readonly redisUrl?: string;
+  // Defaults to the test database; a closed port simulates an unreachable Postgres.
+  readonly databaseUrl?: string;
 }
 
-// Builds the app on the test database and test Redis with a log sink.
+// Builds the app on the test database and test Redis with a log sink, unless overridden.
 export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
-  const prisma = createPrismaClient(testDatabaseUrl);
+  const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl, { transactionMaxWaitMs: TEST_WAIT_MS });
   const sink = createLogSink();
   const logger = createLogger({ service: 'private-api-test', level: 'info', destination: sink.destination });
   const redis = createRedisClient(overrides.redisUrl ?? testRedisUrl, logger);

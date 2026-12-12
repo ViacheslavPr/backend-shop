@@ -2,8 +2,15 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { ZodObject, ZodType } from 'zod';
 import type { ProcessConfig } from '../process/types.ts';
 
+/** Probes behind GET /ready; each answers whether its dependency is reachable and never throws. */
+export interface ReadinessChecks {
+  readonly database: () => Promise<boolean>;
+  readonly cache: () => Promise<boolean>;
+}
+
 export interface HttpAppOptions {
   readonly logger: FastifyBaseLogger;
+  readonly readiness: ReadinessChecks;
 }
 
 export interface BaseConfig extends ProcessConfig {

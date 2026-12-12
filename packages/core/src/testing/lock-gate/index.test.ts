@@ -3,7 +3,7 @@ import { testPrisma, truncateAll } from '../db/truncate/index.ts';
 import { seedProducts, settlesWithin } from '../domain-helpers/index.ts';
 import { lockGateOf, waitForLockWaiters } from './index.ts';
 import type { LockGate } from '../types.ts';
-import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
+import { TEST_POLL_MS, TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 
 // waitForLockWaiters decides when a race's gate opens: it must count only backends blocked behind that gate
 // (not lock waits elsewhere in the database) and must not wait out its timeout for a contender that has
@@ -16,8 +16,9 @@ const PRODUCT = { id: 1, name: 'Keyboard', priceMinor: 4_990 } as const;
 
 /** Well under the TEST_WAIT_MS timeout: a helper that ignores a settled contender cannot finish this fast. */
 const FAIL_FAST_WITHIN_MS = 2_000;
-/** Long enough for several TEST_POLL_MS polls: a helper that counts the foreign waiter resolves well within it. */
-const NOT_RESOLVED_FOR_MS = 500;
+/** Polls of the helper to sit through: a helper that counts the foreign waiter resolves well within them. */
+const POLLS_NOT_RESOLVED = 25;
+const NOT_RESOLVED_FOR_MS = POLLS_NOT_RESOLVED * TEST_POLL_MS;
 
 /** Runs `body` inside a transaction holding advisory lock `key`; the lock is released when `body` resolves. */
 async function holdingAdvisoryLock<T>(key: number, body: (gate: LockGate) => Promise<T>): Promise<T> {

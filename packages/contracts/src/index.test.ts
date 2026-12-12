@@ -35,6 +35,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'ProblemDetails',
   'ProductDto',
   'ProductPriceChangedPayload',
+  'ReadinessResponse',
   'RefreshRequest',
   'RegisterRequest',
   'TokenResponse',

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
-import { INT4_MAX } from '@orders/contracts';
-import { UUID_V4, expectProblem } from '@orders/core/testing';
+import { INT4_MAX, ReadinessResponse } from '@orders/contracts';
+import { UUID_V4, expectProblem, unreachableDatabaseUrl, unreachableRedisUrl } from '@orders/core/testing';
 import { buildTestApp } from './testing/build-test-app/index.ts';
 
 interface RegisteredRoute {
@@ -14,6 +14,8 @@ interface RouteAnswer {
   readonly status: number;
   readonly challenge: unknown;
 }
+
+const JSON_CONTENT = /^application\/json/;
 
 const testApp = buildTestApp();
 const { app } = testApp;
@@ -129,6 +131,7 @@ describe('every registered /orders* route requires the token (invariant)', () =>
     expect(open).toEqual(
       expect.arrayContaining([
         { method: 'GET', url: '/health' },
+        { method: 'GET', url: '/ready' },
         { method: 'GET', url: '/products' },
         { method: 'GET', url: '/products/:id' },
         { method: 'POST', url: '/auth/login' },
@@ -145,6 +148,7 @@ describe('every registered /orders* route requires the token (invariant)', () =>
 
   it.each([
     { url: '/health', status: 200 },
+    { url: '/ready', status: 200 },
     { url: '/products', status: 200 },
   ])('serves GET $url with $status and no token', async ({ url, status }) => {
     const response = await app.inject({ method: 'GET', url });
@@ -158,5 +162,48 @@ describe('every registered /orders* route requires the token (invariant)', () =>
 
     expectProblem(response, 404, 'NOT_FOUND');
     expect(response.headers['www-authenticate']).toBeUndefined();
+  });
+});
+
+describe('GET /ready on the real buildApp', () => {
+  it('answers 200 ready with both checks up on the test database and test Redis, without a token', async () => {
+    await testApp.redisReady();
+
+    const response = await app.inject({ method: 'GET', url: '/ready' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toMatch(JSON_CONTENT);
+    expect(response.json()).toEqual({ status: 'ready', checks: { database: 'up', cache: 'up' } });
+    expect(ReadinessResponse.parse(response.json())).toEqual(response.json());
+  });
+
+  it('answers 200 ready with the cache down when Redis is on a closed port', async () => {
+    const noCache = buildTestApp({ redisUrl: await unreachableRedisUrl() });
+    try {
+      await noCache.app.ready();
+
+      const response = await noCache.app.inject({ method: 'GET', url: '/ready' });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ status: 'ready', checks: { database: 'up', cache: 'down' } });
+    } finally {
+      await noCache.close();
+    }
+  });
+
+  it('answers 503 not_ready with the database down when PostgreSQL is on a closed port', async () => {
+    const noDatabase = buildTestApp({ databaseUrl: await unreachableDatabaseUrl() });
+    try {
+      await noDatabase.app.ready();
+      await noDatabase.redisReady();
+
+      const response = await noDatabase.app.inject({ method: 'GET', url: '/ready' });
+
+      expect(response.statusCode).toBe(503);
+      expect(response.headers['content-type']).toMatch(JSON_CONTENT);
+      expect(response.json()).toEqual({ status: 'not_ready', checks: { database: 'down', cache: 'up' } });
+    } finally {
+      await noDatabase.close();
+    }
   });
 });
