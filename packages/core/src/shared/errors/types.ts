@@ -1,0 +1,13 @@
+export type DomainErrorCode =
+  | 'NOT_FOUND'
+  | 'UNKNOWN_PRODUCTS'
+  | 'IDEMPOTENCY_CONFLICT'
+  | 'INVALID_STATUS_TRANSITION'
+  | 'CONCURRENT_MODIFICATION'
+  | 'EMAIL_TAKEN'
+  | 'INVALID_CREDENTIALS'
+  | 'INVALID_REFRESH_TOKEN'
+  | 'REFRESH_TOKEN_REUSED'
+  | 'INVALID_CURSOR';
+
+export type NotFoundEntity = 'user' | 'product' | 'order';

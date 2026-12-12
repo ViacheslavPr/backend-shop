@@ -1,7 +1,8 @@
 import { NotFoundError, UnknownProductsError } from '../../../shared/errors/domain-errors.ts';
 import { appendOutboxEvent } from '../../outbox/repositories/append-outbox-event.ts';
 import { getExistingOrder } from './order-reader.ts';
-import type { CanonicalOrderRequest, Order, OrderItem, OrderItemRequest, Tx } from '../../types.ts';
+import type { CanonicalOrderRequest, Order, OrderItem, OrderItemRequest } from '../../types.ts';
+import type { Tx } from '../../../platform/db/types.ts';
 
 /** Inside the caller's transaction: order, items at current prices, history null → CREATED and order.created. */
 export async function insertOrder(tx: Tx, request: CanonicalOrderRequest): Promise<Order> {

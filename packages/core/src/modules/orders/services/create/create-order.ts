@@ -3,7 +3,8 @@ import { isUniqueViolation } from '../../../../shared/errors/db-errors.ts';
 import { insertOrder } from '../../repositories/insert-order.ts';
 import { mergeOrderItems } from './merge-items.ts';
 import { findReplayedOrder } from './replay-order.ts';
-import type { CanonicalOrderRequest, CreateOrderInput, CreateOrderResult, Deps, Tx } from '../../../types.ts';
+import type { CanonicalOrderRequest, CreateOrderInput, CreateOrderResult } from '../../../types.ts';
+import type { Deps, Tx } from '../../../../platform/db/types.ts';
 
 /**
  * Creates an order once per (userId, idempotencyKey): the same request again → the stored order with

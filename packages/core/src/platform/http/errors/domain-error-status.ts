@@ -1,4 +1,4 @@
-import type { DomainErrorCode } from '../../../modules/types.ts';
+import type { DomainErrorCode } from '../../../shared/errors/types.ts';
 
 // Exhaustive on purpose: a new DomainErrorCode fails compilation until it gets a status here.
 export const DOMAIN_ERROR_STATUS: Readonly<Record<DomainErrorCode, number>> = {

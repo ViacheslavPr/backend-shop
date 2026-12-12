@@ -1,6 +1,7 @@
 import { NotFoundError } from '../../../../shared/errors/domain-errors.ts';
 import { findStatusHistory } from '../../repositories/status-history-reader.ts';
-import type { Deps, GetOrderStatusHistoryInput, StatusHistoryEntry } from '../../../types.ts';
+import type { GetOrderStatusHistoryInput, StatusHistoryEntry } from '../../../types.ts';
+import type { Deps } from '../../../../platform/db/types.ts';
 
 /** Same ownership rule as getOrder; entries sorted by (changed_at, id). */
 export async function getOrderStatusHistory(

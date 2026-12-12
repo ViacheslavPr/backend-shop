@@ -1,6 +1,7 @@
 import { NotFoundError } from '../../../../shared/errors/domain-errors.ts';
 import { findStatusHistory } from '../../repositories/status-history-reader.ts';
-import type { Deps, GetOrderStatusHistoryByIdInput, StatusHistoryEntry } from '../../../types.ts';
+import type { GetOrderStatusHistoryByIdInput, StatusHistoryEntry } from '../../../types.ts';
+import type { Deps } from '../../../../platform/db/types.ts';
 
 /** Back-office read: the history of any user's order. */
 export async function getOrderStatusHistoryById(

@@ -1,4 +1,5 @@
-import type { StatusHistoryEntry, Tx } from '../../types.ts';
+import type { StatusHistoryEntry } from '../../types.ts';
+import type { Tx } from '../../../platform/db/types.ts';
 
 
 /** Entries of one order sorted by (changed_at, id). */

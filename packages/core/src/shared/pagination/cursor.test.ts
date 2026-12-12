@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { InvalidCursorError, decodeCursor, encodeCursor } from '../../index.ts';
 import { INT4_MAX } from '../../testing/domain-helpers.ts';
-import type { CursorPosition } from '../../modules/types.ts';
+import type { CursorPosition } from './types.ts';
 
 /** base64url of arbitrary text: well-formed transport, but not a cursor encodeCursor produced. */
 function craftCursor(json: string): string {

@@ -1,5 +1,5 @@
 import { InvalidCursorError } from '../errors/domain-errors.ts';
-import type { CursorPosition } from '../../modules/types.ts';
+import type { CursorPosition } from './types.ts';
 
 const INT4_MAX = 2_147_483_647;
 // Year 0000 is valid for JS Date but not for PostgreSQL timestamptz (1 BC), so it is excluded here.

@@ -1,6 +1,7 @@
 import { InvalidCredentialsError } from '../../../shared/errors/domain-errors.ts';
 import { DUMMY_PASSWORD_HASH, isPasswordValid } from './password.ts';
-import type { Deps, VerifyCredentialsInput } from '../../types.ts';
+import type { VerifyCredentialsInput } from '../../types.ts';
+import type { Deps } from '../../../platform/db/types.ts';
 
 /** Unknown email and wrong password fail identically (same error, comparable time). */
 export async function verifyCredentials(deps: Deps, input: VerifyCredentialsInput): Promise<{ userId: number }> {

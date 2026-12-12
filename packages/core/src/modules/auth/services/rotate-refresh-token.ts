@@ -1,6 +1,7 @@
 import { InvalidRefreshTokenError, RefreshTokenReusedError } from '../../../shared/errors/domain-errors.ts';
 import { findLockedRefreshToken, insertRefreshToken, revokeFamily } from '../repositories/refresh-token-store.ts';
-import type { Deps, RotateRefreshTokenInput, RotatedRefreshToken, StoredRefreshToken, Tx } from '../../types.ts';
+import type { RotateRefreshTokenInput, RotatedRefreshToken, StoredRefreshToken } from '../../types.ts';
+import type { Deps, Tx } from '../../../platform/db/types.ts';
 
 const REUSED = Symbol('reused');
 

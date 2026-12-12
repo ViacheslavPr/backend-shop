@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { ConcurrentModificationError, DomainError, EmailTakenError, IdempotencyConflictError, InvalidCredentialsError, InvalidCursorError, InvalidRefreshTokenError, InvalidStatusTransitionError, NotFoundError, RefreshTokenReusedError, UnknownProductsError } from '../../index.ts';
-import type { DomainErrorCode } from '../../modules/types.ts';
+import type { DomainErrorCode } from './types.ts';
 
 // Spec §6 "Ошибки": the stable codes apps map to HTTP. Copied verbatim from the spec.
 const SPEC_CODES = [

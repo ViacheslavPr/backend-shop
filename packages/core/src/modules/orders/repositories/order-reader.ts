@@ -1,6 +1,7 @@
 import { Prisma } from '../../../../generated/prisma/client.ts';
 import { toOrderHead } from './order-row-mapper.ts';
-import type { Order, OrderHead, OrderItem, OrderQuery, PositionedOrder, RawOrderRow, Tx } from '../../types.ts';
+import type { Order, OrderHead, OrderItem, OrderQuery, PositionedOrder, RawOrderRow } from '../../types.ts';
+import type { Tx } from '../../../platform/db/types.ts';
 
 /**
  * Orders matching `filter`, newest first by (created_at DESC, id DESC), with items and the total summed in SQL

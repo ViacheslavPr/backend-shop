@@ -32,11 +32,6 @@ export interface BaseEnvShape extends ProcessEnvShape {
   readonly HOST: z.ZodDefault<z.ZodString>;
 }
 
-export interface PageDto<T> {
-  readonly items: T[];
-  readonly nextCursor: string | null;
-}
-
 /** What the client is told about a failure, before request-specific fields are added. */
 export interface ProblemSpec {
   readonly status: number;

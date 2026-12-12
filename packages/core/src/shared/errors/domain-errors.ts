@@ -1,5 +1,5 @@
 import type { OrderStatus } from '@orders/contracts';
-import type { DomainErrorCode, NotFoundEntity } from '../../modules/types.ts';
+import type { DomainErrorCode, NotFoundEntity } from './types.ts';
 
 /** Base of every business-rule failure; `code` is the stable string apps map to HTTP. */
 export abstract class DomainError extends Error {

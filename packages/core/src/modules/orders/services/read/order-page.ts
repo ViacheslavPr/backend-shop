@@ -1,7 +1,9 @@
 import { Prisma } from '../../../../../generated/prisma/client.ts';
 import { decodeCursor, encodeCursor } from '../../../../shared/pagination/cursor.ts';
 import { findOrders } from '../../repositories/order-reader.ts';
-import type { Order, OrderPageQuery, Page, PositionedOrder, Tx } from '../../../types.ts';
+import type { Order, OrderPageQuery, PositionedOrder } from '../../../types.ts';
+import type { Tx } from '../../../../platform/db/types.ts';
+import type { Page } from '../../../../shared/pagination/types.ts';
 
 /** Keyset page by (created_at DESC, id DESC); one extra row tells whether a next page exists. */
 export async function readOrderPage(db: Tx, query: OrderPageQuery): Promise<Page<Order>> {

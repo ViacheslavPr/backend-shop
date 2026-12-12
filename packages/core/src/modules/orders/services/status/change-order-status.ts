@@ -3,7 +3,8 @@ import { ConcurrentModificationError, NotFoundError } from '../../../../shared/e
 import { appendOutboxEvent } from '../../../outbox/repositories/append-outbox-event.ts';
 import { getExistingOrder } from '../../repositories/order-reader.ts';
 import { assertTransitionAllowed } from '../../entities/status-transitions.ts';
-import type { ChangeOrderStatusInput, CurrentOrderStatus, Deps, Order, Tx } from '../../../types.ts';
+import type { ChangeOrderStatusInput, CurrentOrderStatus, Order } from '../../../types.ts';
+import type { Deps, Tx } from '../../../../platform/db/types.ts';
 
 /**
  * Moves an order along ALLOWED_TRANSITIONS: status (and updated_at), history from → to and outbox

@@ -1,12 +1,6 @@
 import type { eventPayloadSchemas, EventType, OrderStatus } from '@orders/contracts';
-import type { Prisma, PrismaClient } from '../../generated/prisma/client.ts';
-
-/** Effects injected into every scenario; business-logic never creates its own connection. */
-export interface Deps {
-  readonly prisma: PrismaClient;
-}
-
-export type Tx = Prisma.TransactionClient;
+import type { Prisma } from '../../generated/prisma/client.ts';
+import type { CursorPosition } from '../shared/pagination/types.ts';
 
 export interface Product {
   readonly id: number;
@@ -44,12 +38,6 @@ export interface StatusHistoryEntry {
   readonly fromStatus: OrderStatus | null;
   readonly toStatus: OrderStatus;
   readonly changedAt: Date;
-}
-
-/** One keyset page; `nextCursor` is null on the last page. */
-export interface Page<T> {
-  readonly items: readonly T[];
-  readonly nextCursor: string | null;
 }
 
 export interface IssueRefreshTokenInput {
@@ -124,20 +112,6 @@ export interface UpdateProductPriceInput {
   readonly priceMinor: number;
 }
 
-export type DomainErrorCode =
-  | 'NOT_FOUND'
-  | 'UNKNOWN_PRODUCTS'
-  | 'IDEMPOTENCY_CONFLICT'
-  | 'INVALID_STATUS_TRANSITION'
-  | 'CONCURRENT_MODIFICATION'
-  | 'EMAIL_TAKEN'
-  | 'INVALID_CREDENTIALS'
-  | 'INVALID_REFRESH_TOKEN'
-  | 'REFRESH_TOKEN_REUSED'
-  | 'INVALID_CURSOR';
-
-export type NotFoundEntity = 'user' | 'product' | 'order';
-
 export interface ChangeOrderStatusInput {
   readonly orderId: number;
   readonly toStatus: OrderStatus;
@@ -157,12 +131,6 @@ export interface CreateOrderInput {
 export interface CreateOrderResult {
   order: Order;
   replayed: boolean;
-}
-
-/** Keyset position of an order: created_at in UTC with microseconds (as PostgreSQL stores it) and the order id. */
-export interface CursorPosition {
-  readonly createdAt: string;
-  readonly id: number;
 }
 
 export interface GetOrderByIdInput {

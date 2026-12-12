@@ -44,16 +44,11 @@ export {
 export { isForeignKeyViolation } from './shared/errors/db-errors.ts';
 export { appendOutboxEvent } from './modules/outbox/repositories/append-outbox-event.ts';
 export type {
-  DomainErrorCode,
-  NotFoundEntity,
   EventPayload,
-  Deps,
-  Tx,
   Product,
   Order,
   OrderItem,
   StatusHistoryEntry,
-  Page,
   User,
   GetProductInput,
   CreateProductInput,
@@ -65,7 +60,6 @@ export type {
   RotateRefreshTokenInput,
   RotatedRefreshToken,
   RevokeRefreshTokenInput,
-  CursorPosition,
   OrderItemRequest,
   CreateOrderInput,
   CreateOrderResult,
@@ -77,6 +71,9 @@ export type {
   ListOrdersByStatusInput,
   ChangeOrderStatusInput,
 } from './modules/types.ts';
+export type { Deps, Tx } from './platform/db/types.ts';
+export type { Page, CursorPosition } from './shared/pagination/types.ts';
+export type { DomainErrorCode, NotFoundEntity } from './shared/errors/types.ts';
 export { listProducts } from './modules/catalog/services/list-products.ts';
 export { getProduct } from './modules/catalog/services/get-product.ts';
 export { createProduct } from './modules/catalog/services/create-product.ts';

@@ -1,6 +1,7 @@
 import { NotFoundError } from '../../../shared/errors/domain-errors.ts';
 import { appendOutboxEvent } from '../../outbox/repositories/append-outbox-event.ts';
-import type { Deps, Product, Tx, UpdateProductPriceInput } from '../../types.ts';
+import type { Product, UpdateProductPriceInput } from '../../types.ts';
+import type { Deps, Tx } from '../../../platform/db/types.ts';
 
 /** Changes the price and records product.price_changed atomically; an unchanged price writes nothing. */
 export async function updateProductPrice(deps: Deps, input: UpdateProductPriceInput): Promise<Product> {

@@ -1,4 +1,5 @@
-import type { CreateProductInput, Deps, Product } from '../../types.ts';
+import type { CreateProductInput, Product } from '../../types.ts';
+import type { Deps } from '../../../platform/db/types.ts';
 
 
 export async function createProduct(deps: Deps, input: CreateProductInput): Promise<Product> {

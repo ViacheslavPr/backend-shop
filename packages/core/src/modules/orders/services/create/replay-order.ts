@@ -1,6 +1,7 @@
 import { IdempotencyConflictError } from '../../../../shared/errors/domain-errors.ts';
 import { getExistingOrder } from '../../repositories/order-reader.ts';
-import type { CanonicalOrderRequest, Order, Tx } from '../../../types.ts';
+import type { CanonicalOrderRequest, Order } from '../../../types.ts';
+import type { Tx } from '../../../../platform/db/types.ts';
 
 /**
  * The order already stored under (userId, idempotencyKey), re-read as it is now, or null if the key is unused.

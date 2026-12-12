@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { FamilyRevocation, NewRefreshToken, StoredRefreshToken, Tx } from '../../types.ts';
+import type { FamilyRevocation, NewRefreshToken, StoredRefreshToken } from '../../types.ts';
+import type { Tx } from '../../../platform/db/types.ts';
 
 const TOKEN_BYTES = 32;
 

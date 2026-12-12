@@ -1,5 +1,6 @@
 import { findLockedRefreshToken, revokeFamily } from '../repositories/refresh-token-store.ts';
-import type { Deps, RevokeRefreshTokenInput, Tx } from '../../types.ts';
+import type { RevokeRefreshTokenInput } from '../../types.ts';
+import type { Deps, Tx } from '../../../platform/db/types.ts';
 
 /** Logout: revokes the token's whole family. Unknown or already revoked tokens succeed silently (reveal nothing). */
 export async function revokeRefreshToken(deps: Deps, input: RevokeRefreshTokenInput): Promise<void> {

@@ -1,5 +1,6 @@
 import { eventPayloadSchemas, type EventType } from '@orders/contracts';
-import type { EventPayload, Tx } from '../../types.ts';
+import type { EventPayload } from '../../types.ts';
+import type { Tx } from '../../../platform/db/types.ts';
 
 const EVENT_VERSION = 1;
 
