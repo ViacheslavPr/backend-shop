@@ -425,7 +425,8 @@ describe('processBatch with Redis unavailable', () => {
       await down.close();
     }
 
-    // Act: the same event with a working Redis
+    // Act: the same event with a working Redis, once its retry pause is over
+    await makeRetriesDue();
     const okResult = await processBatch(worker.deps, worker.settings);
 
     // Assert

@@ -36,7 +36,7 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 
 - **Three processes, one database.** Every app uses `@orders/core` for business rules, and `@orders/contracts` holds the Zod shapes of every request, response and event.
 - **The APIs contain no business rules.** A route only parses the request, calls a core service, and maps the result to a DTO. The worker is the exception: it owns the outbox loop, including its own claim/mark SQL and the retry rules.
-- **Redis is only a cache.** If Redis is down, API reads fall back to Postgres and API invalidations only log a warning, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` or `product.created` event is retried and, after `MAX_ATTEMPTS` (default 5), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
+- **Redis is only a cache.** If Redis is down, API reads fall back to Postgres and API invalidations only log a warning, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` or `product.created` event is retried with a growing pause (2 s, 4 s, ... up to 512 s) and, after `MAX_ATTEMPTS` (default 10, about 17 minutes), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
 
 ---
 
