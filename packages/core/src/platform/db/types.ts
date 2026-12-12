@@ -15,3 +15,6 @@ export interface CreatePrismaClientOptions {
   /** How long `$transaction` may wait for a connection, in ms (Prisma default: 2000). */
   readonly transactionMaxWaitMs?: number;
 }
+
+/** A PrismaClientKnownRequestError recognised by its name and code, without loading the Prisma runtime. */
+export type PrismaKnownErrorLike = Error & { readonly code: string };

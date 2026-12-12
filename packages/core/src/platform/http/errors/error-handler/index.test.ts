@@ -18,6 +18,8 @@ import { UnauthorizedError, parseRequest } from '../../../../http.ts';
 import { BODY_LIMIT_BYTES, LEVEL_ERROR, LEVEL_INFO, UUID_V4 } from '../../../../testing/http/index.ts';
 import type { LogLine } from '../../../../testing/http/index.ts';
 import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
+import { captureUnavailableDatabaseFailures } from '../../../../testing/db/db-failures/index.ts';
+import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '../classify-error/index.ts';
 
 const PROBLEM_JSON = /^application\/problem\+json/;
 
@@ -87,6 +89,33 @@ const STATUS_ERRORS: readonly (readonly [string, unknown])[] = [
   ['null', null],
 ];
 
+const UNAVAILABLE = (await captureUnavailableDatabaseFailures()).map((failure, index) => ({
+  ...failure,
+  url: `/__test/db-unavailable/${String(index)}`,
+}));
+/** What the driver messages of UNAVAILABLE carry: the database host and the failure text, never meant for a client. */
+const DRIVER_DETAILS: readonly string[] = [
+  '127.0.0.1',
+  'db.invalid',
+  "Can't reach",
+  'Connection terminated',
+  'timeout exceeded',
+  'Raw query failed',
+  'Transaction API error',
+  'Database error',
+  'Too many database connections',
+  'too many clients',
+  'administrator command',
+  'starting up',
+];
+
+function messageOf(error: unknown): string {
+  if (!(error instanceof Error)) {
+    throw new Error('Expected an Error', { cause: error });
+  }
+  return error.message;
+}
+
 const testApp = buildTestApp();
 const { app, rawLines, logLines } = testApp;
 
@@ -149,6 +178,11 @@ beforeAll(async () => {
   app.get('/__test/throwing-details', () => {
     throw new ThrowingDetailsError();
   });
+  for (const { url, error } of UNAVAILABLE) {
+    app.get(url, () => {
+      throw error;
+    });
+  }
   for (const [name, statusCode] of STATUS_ERRORS) {
     app.get(`/__test/status/${name}`, () => {
       throw Object.assign(new Error('secret status detail'), { statusCode });
@@ -474,6 +508,50 @@ describe('unexpected errors', () => {
     expect(failed.body).not.toContain(secret);
     expect(next.statusCode).toBe(200);
     expect(next.json()).toEqual({ status: 'ok' });
+  });
+});
+
+describe('database unavailable', () => {
+  it.each(UNAVAILABLE)('answers $name with 503 SERVICE_UNAVAILABLE, Retry-After and a fixed detail', async ({ url }) => {
+    // Act
+    const response = await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-down' } });
+
+    // Assert
+    expect(response.statusCode).toBe(503);
+    expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
+    expect(response.headers['retry-after']).toBe(String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS));
+    expect(response.headers['x-request-id']).toBe('db-down');
+    expect(response.json()).toStrictEqual({
+      type: 'about:blank',
+      title: 'Service Unavailable',
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      detail: 'Database unavailable',
+      instance: url,
+      requestId: 'db-down',
+    });
+    for (const detail of DRIVER_DETAILS) expect(response.body).not.toContain(detail);
+  });
+
+  it.each(UNAVAILABLE)('logs the original error of $name once at error level, never as a client problem', async ({ url, error }) => {
+    // Act
+    await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-down-log' } });
+
+    // Assert: pino appends the messages of the error's causes to its own.
+    const lines = linesOfRequest('db-down-log');
+    const errorLines = lines.filter((line) => line['level'] === LEVEL_ERROR);
+    expect(errorLines).toHaveLength(1);
+    expect(errorLines[0]).toMatchObject({ msg: 'Unhandled error', err: { message: expect.stringContaining(messageOf(error)) } });
+    expect(lines.filter((line) => line['msg'] === 'Database unavailable')).toEqual([]);
+  });
+
+  it('a 500 still carries no Retry-After', async () => {
+    // Act
+    const response = await app.inject({ method: 'GET', url: '/__test/generic' });
+
+    // Assert
+    expect(response.statusCode).toBe(500);
+    expect(response.headers['retry-after']).toBeUndefined();
   });
 });
 

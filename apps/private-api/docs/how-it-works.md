@@ -117,14 +117,13 @@ ping also carries a server-side statement timeout of the same `DATABASE_PING_TIM
 cancels the statement (57014) and the connection goes back to the pool without the setting, which ends with the
 transaction. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
-such a host never fill the pool.
+such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
+connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
+with `Retry-After: 1`, like any other unavailable-database error (see "Error handler").
 Concurrent probes share one check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives
 while a check is in flight awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many
 probes come in, and a flood of unauthenticated `/ready` requests against a slow database takes one pool connection per
-check, not one per request. Nothing is cached: the first probe after a check settles starts a fresh one. The
-same 3 s also bound the wait for a free pool slot: in production, when all 10 connections are busy, a plain query fails
-after 3 s instead of queueing, and the API answers 500 INTERNAL, like any other unavailable-database error today (503
-is planned as F22).
+check, not one per request. Nothing is cached: the first probe after a check settles starts a fresh one.
 The database is required, Redis only reported:
 
 ```
@@ -228,12 +227,29 @@ completion exits (`createExitGuard`).
 | `RequestValidationError` (from `parseRequest`) | 400 `VALIDATION_FAILED`, `details.issues: [{ path, message }]` |
 | `UnauthorizedError` | 401 `UNAUTHORIZED`, `www-authenticate` set to the error's challenge (`ApiKey header="x-api-key"` here) |
 | Fastify's own `FST_*` 4xx error | that status, `code` derived from the phrase (`UNSUPPORTED_MEDIA_TYPE`, `BAD_REQUEST`, …) |
+| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 `SERVICE_UNAVAILABLE`, `detail` "Database unavailable", header `Retry-After: 1`; the original error logged at `error` |
 | anything else | 500 `INTERNAL`, logged at `error`, never described to the client |
 
 Every error body is `ProblemDetails` (`packages/contracts/src/shared/problem`):
 `{ type, title, status, code, detail?, instance (path without query), requestId, details? }`.
 A 500 has no `detail`. `CONCURRENT_MODIFICATION` and `INVALID_CURSOR` carry `details: {}`.
 4xx are logged at `info`, 5xx at `error`.
+
+"Database unavailable" (F22) is a failure a retry may fix. The list is complete: P1001 (refused connection, unknown
+host), P1017 (connection reset), P1008 (socket timeout), P2037 (too many clients, 53300), Postgres errors of SQLSTATE
+57P01 (backend terminated), 57P02 (crash shutdown) and 57P03 (starting up), reported as P2039 by a model query and
+P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
+time" (full pool), and the node-postgres errors the adapter passes through unconverted, as plain `Error`s with the
+exact text ("timeout exceeded when trying to connect", "Connection terminated due to connection timeout", "Connection
+terminated unexpectedly"). Constraint violations, P2025, an expired transaction (also P2028), other SQLSTATEs and
+validation errors stay 500. The full list and the reason for `Retry-After: 1` are in
+`apps/public-api/docs/how-it-works.md`, section 3. Every DB-backed route of this app answers 503 while PostgreSQL is
+down (`app.test.ts`, invariant over the registered routes).
+
+A 503 can hide a committed write: when the connection is lost after `COMMIT` reached the server, the outcome is
+unknown. `POST /products` has no idempotency key, so a client that retries it after such a 503 can create the
+product twice. In public-api, `POST /orders` is protected by its `Idempotency-Key` and `POST /auth/register` answers
+409 `EMAIL_TAKEN` on such a retry.
 
 **Parsing rules shared by all routes.** `:id` is `StrictIdParam`: a canonical positive integer
 string (`^[1-9][0-9]*$`) up to 2147483647, so `0`, `01`, `-1`, `abc` and `2147483648` all give

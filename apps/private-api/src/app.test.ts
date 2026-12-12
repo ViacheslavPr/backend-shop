@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { HTTPMethods } from 'fastify';
+import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { ProductDto, ReadinessResponse } from '@orders/contracts';
+import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
 import {
   UUID_V4,
   bodyOf,
@@ -12,6 +13,7 @@ import {
 } from '@orders/core/testing';
 import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from './testing/api-key/index.ts';
 import { buildTestApp } from './testing/build-test-app/index.ts';
+import type { TestApp } from './testing/build-test-app/index.ts';
 
 const WRONG_KEY = 'wrong-private-api-key-0123456789-abcdef';
 // Probes stay outside the key guard: an orchestrator calls them without a key.
@@ -210,5 +212,106 @@ describe('GET /ready on the real buildApp (outside the key guard)', () => {
     } finally {
       await noDatabase.close();
     }
+  });
+});
+
+/** A valid, keyed request to one database-backed route: only the database can fail it. */
+interface DatabaseRequest {
+  readonly method: HTTPMethods;
+  readonly route: string;
+  readonly url: string;
+  /** Required query parameters; the problem's `instance` is the path without them. */
+  readonly query?: string;
+  readonly payload?: Record<string, unknown>;
+}
+
+/** What one database-backed route answered, comparable as a whole. */
+interface DatabaseAnswer {
+  readonly route: string;
+  readonly status: number;
+  readonly retryAfter: unknown;
+  readonly body: unknown;
+}
+
+const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
+  { method: 'POST', route: '/products', url: '/products', payload: { name: 'Db Down', priceMinor: 100 } },
+  { method: 'PATCH', route: '/products/:id/price', url: '/products/1/price', payload: { priceMinor: 100 } },
+  ...(['GET', 'HEAD'] as const).flatMap((method) => [
+    { method, route: '/orders', url: '/orders', query: '?status=CREATED' },
+    { method, route: '/orders/:id', url: '/orders/1' },
+    { method, route: '/orders/:id/history', url: '/orders/1/history' },
+  ]),
+  { method: 'POST', route: '/orders/:id/status', url: '/orders/1/status', payload: { toStatus: 'CONFIRMED' } },
+];
+
+const routeKey = (route: { readonly method: HTTPMethods; readonly url: string }): string => `${route.method} ${route.url}`;
+
+async function answerOf(target: TestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
+  const headers = { 'x-api-key': TEST_API_KEY, 'x-request-id': requestId };
+  const url = `${request.url}${request.query ?? ''}`;
+  const response: LightMyRequestResponse = await target.app.inject({ method: request.method, url, headers, payload: request.payload });
+  return {
+    route: routeKey({ method: request.method, url: request.route }),
+    status: response.statusCode,
+    retryAfter: response.headers['retry-after'],
+    body: response.body === '' ? '' : response.json(),
+  };
+}
+
+// HEAD answers carry the status and headers of GET, never a body.
+function expectedAnswer(request: DatabaseRequest, requestId: string): DatabaseAnswer {
+  const problem = {
+    type: 'about:blank',
+    title: 'Service Unavailable',
+    status: 503,
+    code: 'SERVICE_UNAVAILABLE',
+    detail: 'Database unavailable',
+    instance: request.url,
+    requestId,
+  };
+  return {
+    route: routeKey({ method: request.method, url: request.route }),
+    status: 503,
+    retryAfter: String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS),
+    body: request.method === 'HEAD' ? '' : problem,
+  };
+}
+
+/** Runs `use` against the real buildApp on a closed PostgreSQL port, with the routes it registered. */
+async function withNoDatabase(use: (target: TestApp, routes: readonly RegisteredRoute[]) => Promise<void>): Promise<void> {
+  const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl() });
+  const routes: RegisteredRoute[] = [];
+  target.app.addHook('onRoute', (route) => {
+    for (const method of [route.method].flat()) routes.push({ method, url: route.url });
+  });
+  try {
+    await target.app.ready();
+    await use(target, routes);
+  } finally {
+    await target.close();
+  }
+}
+
+describe('every database-backed route answers 503 while PostgreSQL is down (invariant)', () => {
+  it('covers every registered route but the probes, HEAD included (the invariant is not vacuous)', async () => {
+    await withNoDatabase(async (_target, routes) => {
+      const registered = routes.filter((route) => !PROBE_URLS.includes(route.url)).map(routeKey);
+
+      expect(registered.toSorted()).toEqual(DATABASE_REQUESTS.map((request) => routeKey({ method: request.method, url: request.route })).toSorted());
+    });
+  });
+
+  it('answers each one with 503 SERVICE_UNAVAILABLE, Retry-After and a body that names no host, and logs the cause', async () => {
+    await withNoDatabase(async (target) => {
+      // Act
+      const answers: DatabaseAnswer[] = [];
+      for (const [index, request] of DATABASE_REQUESTS.entries()) answers.push(await answerOf(target, request, `db-down-${String(index)}`));
+
+      // Assert
+      expect(answers).toEqual(DATABASE_REQUESTS.map((request, index) => expectedAnswer(request, `db-down-${String(index)}`)));
+      const logged = target.logLines().filter((line) => line['msg'] === 'Unhandled error');
+      expect(logged).toHaveLength(DATABASE_REQUESTS.length);
+      expect(JSON.stringify(logged)).toContain("Can't reach database server at 127.0.0.1");
+    });
   });
 });
