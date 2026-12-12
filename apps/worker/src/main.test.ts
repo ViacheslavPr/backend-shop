@@ -5,11 +5,11 @@ import { waitForRedisReady } from '@orders/core/testing';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { freePort } from '@orders/core/testing';
 import type { ServiceProcess } from '@orders/core/testing';
-import { buildTestWorker } from './testing/build-test-worker.ts';
-import { blockedOutboxQueries, holdOutboxLock } from './testing/outbox-lock.ts';
-import type { OutboxLock } from './testing/outbox-lock.ts';
-import { insertRawEvent, readOutbox } from './testing/outbox-rows.ts';
-import { flushRedis } from './testing/redis.ts';
+import { buildTestWorker } from './testing/build-test-worker/index.ts';
+import { blockedOutboxQueries, holdOutboxLock } from './testing/outbox-lock/index.ts';
+import type { OutboxLock } from './testing/outbox-lock/index.ts';
+import { insertRawEvent, readOutbox } from './testing/outbox-rows/index.ts';
+import { flushRedis } from './testing/redis/index.ts';
 import {
   exitWithin,
   killStartedWorkers,
@@ -20,8 +20,8 @@ import {
   startWorkerWithoutDatabaseUrl,
   waitForLines,
   waitForReady,
-} from './testing/worker-process.ts';
-import { waitUntil } from './testing/wait-until.ts';
+} from './testing/worker-process/index.ts';
+import { waitUntil } from './testing/wait-until/index.ts';
 
 const businessDeps = { prisma: testPrisma };
 const helper = buildTestWorker();

@@ -1,9 +1,26 @@
 ---
 name: code-structure
-description: Orders Lab source layout rules — packages (contracts, core) and apps, modules with services/repositories/entities, platform and shared, tests next to the code, import directions, file naming, pinned paths. Use when creating, moving or reviewing files in this monorepo.
+description: Orders Lab source layout rules — packages (contracts, core) and apps, modules with services/repositories/entities, platform and shared, one folder per unit with index.ts + index.test.ts, import directions, file naming, pinned paths. Use when creating, moving or reviewing files in this monorepo.
 ---
 
 # Code structure
+
+## The unit folder (applies everywhere in `src/`)
+Every unit of code is a **folder named after it** holding `index.ts` (the code) and `index.test.ts` (its tests):
+```
+services/order/
+├── index.ts            the code
+├── index.test.ts       its tests
+└── tests/              extra test files when one index.test.ts is too big
+    ├── create.test.ts
+    └── read.test.ts
+```
+- The folder name is the unit name in kebab-case **without a role suffix**: the parent folder already says the role (`services/order/`, `repositories/order-read/`, `entities/order-status/`, `cache/catalog-keys/`).
+- `index.test.ts` tests what `index.ts` exports. A unit with several flows keeps the main tests in `index.test.ts` (or none, if every flow has its own file) and puts each extra flow in `tests/<flow>.test.ts`. Never `order.service.create.test.ts`, never a test outside the unit folder.
+- A unit with no tests of its own (a type-only or trivial helper covered by its user) is still a folder with `index.ts`.
+- Files that stay flat files: package and app entries (`src/index.ts`, `http.ts`, `process.ts`, `apps/*/src/{server,app,main}.ts` and their `*.test.ts`), `types.ts` of a module or folder, `src/testing/{index,prepare,global-setup}.ts` (pinned by `package.json` / `vitest.config.ts`), test fixtures under `fixtures/`.
+- Tests of the joint between several modules (no single owner) live in `src/seams/<name>/index.test.ts`.
+- A group folder inside `testing/` (`testing/db/`, `testing/http/`, `testing/redis/`) may have an `index.ts` barrel re-exporting its unit folders; it owns no tests, each unit tests itself.
 
 ## Packages
 | Package | Contains | May import |
@@ -18,8 +35,9 @@ No other packages. A new package needs a second real consumer and the user's app
 ```
 contracts/src/
 ├── index.ts
-├── catalog/   auth/   orders/   events/   shared/      one folder per module + events + shared
-│   └── <name>.contracts.ts  +  <name>.contracts.test.ts
+├── auth/  catalog/  events/      one domain, one schema file → index.ts + index.test.ts in the domain folder
+├── orders/  shared/              several schema files → a unit folder each: orders/order/, orders/order-status/,
+│   └── <name>/index.ts + index.test.ts           shared/pagination/, shared/params/, shared/problem/, shared/limits/
 ```
 Only Zod schemas, constants they need (`EVENT_TYPES`, limits) and `z.infer` types. No logic, no Node APIs (`node:*`), no imports from `@orders/core`.
 
@@ -33,38 +51,41 @@ core/src/
 │   └── <module>/                               catalog, auth, orders, outbox
 │       ├── index.ts                            the module's public API
 │       ├── types.ts                            non-entity types of the module (inputs, deps, row shapes)
-│       ├── services/       <name>.service.ts       business rules, owns the transaction
-│       ├── repositories/   <name>.repository.ts    the only code that touches Prisma / SQL
-│       ├── entities/       <name>.entity.ts        domain types + pure rules, no I/O
-│       ├── mappers/        <name>.mapper.ts        entity → contract DTO (raw DB rows are narrowed inside the repository)
-│       └── cache/          <name>.cache.ts         module-specific cache keys and wrappers
-├── platform/                                   technical plumbing, no business words
-│   ├── db/  cache/  logger/                Prisma client, Tx, DB error detection
-│   ├── http/{app,errors,request}/
-│   └── process/{env,lifecycle}/
+│       ├── services/<name>/        business rules, owns the transaction
+│       ├── repositories/<name>/    the only code that touches Prisma / SQL
+│       ├── entities/<name>/        domain types + pure rules, no I/O
+│       ├── mappers/<name>/         entity → contract DTO (raw DB rows are narrowed inside the repository)
+│       └── cache/<name>/           module-specific cache keys and wrappers
+├── platform/                                   technical plumbing, no business words; each file is a unit folder
+│   ├── db/  cache/  logger/                    platform/db/db-errors/index.ts, platform/cache/redis-client/index.ts, …
+│   ├── http/{app,errors,request}/<name>/       platform/http/errors/error-handler/index.ts, …
+│   └── process/{env,lifecycle}/<name>/
 ├── shared/                                     small code every module uses
-│   ├── errors/        domain errors (no Prisma)
-│   └── pagination/    cursor, Page<T>, page DTO
-└── testing/          → @orders/core/testing    test DB/Redis/HTTP helpers + global-setup.ts
+│   ├── errors/<name>/      domain errors (no Prisma)
+│   └── pagination/<name>/  cursor, page DTO
+├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts)
+└── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/
 packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
 - A module has only the inner folders it needs (`outbox` has just `repositories/`). An empty folder is never created.
 - Inner folders of a module are fixed: `services/`, `repositories/`, `entities/`, `mappers/`, `cache/`. Never `helpers/`, `utils/`, `common/`, `lib/`.
-- A folder holds at most 7 source files (tests and `testing/` not counted). Past that, split it by flow: `orders/services/create/`.
-- A service or repository file over ~200 lines is split by flow the same way.
+- A role folder holds at most 7 unit folders. Past that, group by flow: `orders/services/create/<unit>/`.
+- A unit whose `index.ts` grows over ~200 lines is split by responsibility into two units.
 
 ## Apps
 ```
 apps/<app>/src/
 ├── server.ts | main.ts     entry point (pinned)
 ├── app.ts                  builds the Fastify app (APIs only)
-├── config.ts
+├── config/                 index.ts + index.test.ts
 ├── types.ts
-├── auth/                   auth hooks of this app
-├── routes/                 <name>.ts route plugins + request schemas
-└── testing/                test helpers of this app
+├── auth/<name>/            auth hooks of this app
+├── routes/<name>/          route plugins (routes/orders/, routes/products/) + routes/request-schemas/;
+│                           several route test files → routes/orders/tests/create.test.ts, read.test.ts
+├── seams/<name>/           tests that span apps or packages (private-api: seams/catalog-cache/)
+└── testing/<name>/         test helpers of this app
 ```
-The worker keeps its loop files under `src/outbox/` and `src/events/`. Apps hold no business rules: a route parses the request, calls a service from `@orders/core`, maps the result with a mapper.
+The worker keeps its loop units under `src/outbox/{processing,store}/<name>/`, `src/events/<name>/` and its small helpers under `src/shared/<name>/`. Apps hold no business rules: a route parses the request, calls a service from `@orders/core`, maps the result with a mapper.
 
 ## Import directions
 ```
@@ -72,40 +93,38 @@ apps  →  @orders/core (index | http | process)  →  @orders/contracts
 inside core:  modules → platform → shared → contracts
               modules → shared
 ```
-- Another module is imported only through its `index.ts`: `../catalog/index.ts`, never `../catalog/repositories/product.repository.ts`.
+- Another module is imported only through its `index.ts`: `../catalog/index.ts`, never `../catalog/repositories/product/index.ts`.
 - Allowed module → module imports: `orders → catalog`, `orders → outbox`, `catalog → outbox`. `auth` and `outbox` import no module. A new edge needs the user's approval; a cycle is never allowed.
 - `platform` never imports `modules`. `shared` never imports `platform` or `modules`.
 - Inside a module: `services → repositories → platform/db`; `services → entities`; `repositories → entities`; `mappers → entities + contracts`. Entities never import repositories, services, Prisma, Redis or Fastify.
 - Only `*.test.ts` files and files inside a `testing/` folder may import from `testing/`.
 - Code reachable from `src/process.ts` and `src/index.ts` must not load Fastify at runtime.
-- Exceptions, both deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password.ts`) so seeded data is produced the same way.
+- Exceptions, both deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password/index.ts`) so seeded data is produced the same way.
 
-## Tests live next to the code
-- `foo.ts` is tested by `foo.test.ts` in the same folder.
-- A test covering a whole folder is named after the folder (`services/catalog.test.ts`).
-- A service with several flows may have one test file per flow: `order.service.create.test.ts`, `order.service.read.test.ts`.
+## Tests live in the unit folder
+- `<unit>/index.ts` is tested by `<unit>/index.test.ts`; extra flows go in `<unit>/tests/<flow>.test.ts` (see "The unit folder").
+- A test is never named after a role (`*.service.test.ts`) and never sits beside the unit folder.
+- Tests that cover several units of one module belong to the unit they drive; tests of a joint between modules go to `src/seams/<name>/`.
 - Tests of an entry point sit next to it (`src/index.test.ts`, `src/process.test.ts`, `apps/*/src/app.test.ts`).
 - Helpers shared by several tests go to the package's `src/testing/`; `global-setup.ts` lives there and is pinned by `vitest.config.ts`.
 - There is no top-level `test/` folder.
 
 ## Files
-- kebab-case. Role suffix in modules and contracts: `.service.ts`, `.repository.ts`, `.entity.ts`, `.mapper.ts`, `.cache.ts`, `.contracts.ts`, `.test.ts`. Platform, shared and app files have no suffix and are named after their main export (`create-http-app.ts` exports `createHttpApp`).
+- Folders kebab-case, named after the unit's main export (`create-http-app/` exports `createHttpApp`, `repositories/order/` exports `orderRepository`). No role suffixes (`.service`, `.repository`, …): the role folder carries the role. File names are only `index.ts`, `index.test.ts`, `tests/<flow>.test.ts`, `types.ts`, except the flat files listed in "The unit folder".
 - Services export named functions taking `(deps, input)`. Repositories export one `const <name>Repository` object whose methods take the client first, typed `Tx`: named `tx` when the method only makes sense inside a transaction (locks, writes that must commit with others), `db` when the service may pass either `deps.prisma` or `tx`.
-- Small helpers a service needs and that are neither a scenario nor an entity stay next to the service without a role suffix (`auth/services/password.ts`).
+- Small helpers a service needs and that are neither a scenario nor an entity are their own unit folder beside it (`auth/services/password/`).
 
 ## Pinned paths — never move outside an approved plan
 A file whose path is written outside its own imports:
-- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `prisma/seed.ts`;
+- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `prisma/seed.ts`;
 - paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`globalSetup`, `include`), `tsconfig.json`;
-- paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`; folders scanned by the "no Fastify in process entry" test: `platform/process/`).
+- paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level.
 
 ## Public API
 Other packages and apps import only `@orders/<pkg>` and the subpaths listed in its `package.json` `exports`. A restructure must not change the names exported by any entry.
 
 ## Migration status
-Phase 1 is done: the old packages are merged into `packages/core` and tests sit next to the code. Phase 2 (`packages/core/docs/2026-12-12-core-restructure-plan.md`) still splits services from repositories and moves `modules/types.ts` into entities. Until it finishes:
-- audits report the deviations that plan lists as **pending migration**, not as violations;
-- new code follows the target layout.
+Phase 2 of `packages/core/docs/2026-12-12-core-restructure-plan.md` and the unit-folder layout (task 2.8) are applied in every package and app. This section is removed once a structure audit comes back CLEAN; until then audits report remaining deviations as findings, and new code follows this layout.
 
 ## Restructuring
 Moving files is a refactor: follow `safe-refactor`.

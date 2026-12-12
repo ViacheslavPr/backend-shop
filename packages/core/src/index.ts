@@ -1,23 +1,23 @@
 // ---- database client, seed ----
-export { createPrismaClient } from './platform/db/create-prisma-client.ts';
+export { createPrismaClient } from './platform/db/create-prisma-client/index.ts';
 export { seed } from '../prisma/seed.ts';
 export type { SeedResult } from '../prisma/types.ts';
 export { OrderStatus, Prisma, PrismaClient } from '../generated/prisma/client.ts';
 
 // ---- logger ----
-export { createLogger, LOG_LEVELS } from './platform/logger/create-logger.ts';
+export { createLogger, LOG_LEVELS } from './platform/logger/create-logger/index.ts';
 export type { LogLevel } from './platform/logger/types.ts';
 export type { Logger } from 'pino';
 
 // ---- cache ----
-export { RedisUrl } from './platform/cache/redis-url.ts';
-export { createRedisClient } from './platform/cache/redis-client.ts';
+export { RedisUrl } from './platform/cache/redis-url/index.ts';
+export { createRedisClient } from './platform/cache/redis-client/index.ts';
 export type {
   CacheDeps,
   CacheLog,
 } from './platform/cache/types.ts';
-export { readThrough } from './modules/catalog/cache/read-through.cache.ts';
-export { invalidate } from './modules/catalog/cache/invalidate.cache.ts';
+export { readThrough } from './modules/catalog/cache/read-through/index.ts';
+export { invalidate } from './modules/catalog/cache/invalidate/index.ts';
 export {
   CATALOG_TTL_SECONDS,
   cachedProduct,
@@ -25,8 +25,8 @@ export {
   invalidateProduct,
   invalidateProductOrThrow,
   invalidateProductList,
-} from './modules/catalog/cache/catalog.cache.ts';
-export { CATALOG_GENERATION_KEY, productKey, productListKey } from './modules/catalog/cache/catalog-keys.cache.ts';
+} from './modules/catalog/cache/catalog/index.ts';
+export { CATALOG_GENERATION_KEY, productKey, productListKey } from './modules/catalog/cache/catalog-keys/index.ts';
 
 // ---- domain: modules and shared ----
 export {
@@ -41,8 +41,8 @@ export {
   InvalidRefreshTokenError,
   RefreshTokenReusedError,
   InvalidCursorError,
-} from './shared/errors/domain-errors.ts';
-export { isForeignKeyViolation } from './platform/db/db-errors.ts';
+} from './shared/errors/domain-errors/index.ts';
+export { isForeignKeyViolation } from './platform/db/db-errors/index.ts';
 export { appendOutboxEvent } from './modules/outbox/index.ts';
 export type {
   CreateOrderInput,
@@ -97,7 +97,7 @@ export {
   rotateRefreshToken,
   revokeRefreshToken,
 } from './modules/auth/index.ts';
-export { encodeCursor, decodeCursor } from './shared/pagination/cursor.ts';
+export { encodeCursor, decodeCursor } from './shared/pagination/cursor/index.ts';
 export {
   getOrderTotalMinor,
   computeOrderRequestHash,

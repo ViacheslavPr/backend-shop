@@ -1,4 +1,4 @@
-export { OrderStatus } from './orders/order-status.contracts.ts';
+export { OrderStatus } from './orders/order-status/index.ts';
 export {
   Email,
   RegisterRequest,
@@ -6,18 +6,18 @@ export {
   RefreshRequest,
   LogoutRequest,
   TokenResponse,
-} from './auth/auth.contracts.ts';
-export { ProductDto, CreateProductRequest, UpdateProductPriceRequest } from './catalog/product.contracts.ts';
+} from './auth/index.ts';
+export { ProductDto, CreateProductRequest, UpdateProductPriceRequest } from './catalog/index.ts';
 export {
   CreateOrderRequest,
   OrderItemDto,
   OrderDto,
   OrderStatusHistoryEntryDto,
   ChangeOrderStatusRequest,
-} from './orders/order.contracts.ts';
-export { IdempotencyKey, PageQuery, page } from './shared/pagination.contracts.ts';
-export { IdParam } from './shared/params.contracts.ts';
-export { ProblemDetails } from './shared/problem.contracts.ts';
+} from './orders/order/index.ts';
+export { IdempotencyKey, PageQuery, page } from './shared/pagination/index.ts';
+export { IdParam } from './shared/params/index.ts';
+export { ProblemDetails } from './shared/problem/index.ts';
 export {
   OrderCreatedPayload,
   OrderStatusChangedPayload,
@@ -25,5 +25,5 @@ export {
   EVENT_TYPES,
   eventPayloadSchemas,
   EventEnvelope,
-} from './events/event.contracts.ts';
-export type { EventType } from './events/event.contracts.ts';
+} from './events/index.ts';
+export type { EventType } from './events/index.ts';

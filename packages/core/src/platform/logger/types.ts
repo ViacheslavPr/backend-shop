@@ -1,5 +1,5 @@
 import type { DestinationStream } from 'pino';
-import type { LOG_LEVELS } from './create-logger.ts';
+import type { LOG_LEVELS } from './create-logger/index.ts';
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 

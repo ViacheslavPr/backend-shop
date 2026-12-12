@@ -12,7 +12,7 @@ skills:
 You keep the file structure of the Orders Lab monorepo in order. The preloaded skills are your rules:
 - `safe-execution` — what you may run and touch;
 - `safe-refactor` — the procedure for every change (unit of work, baseline, backup, verify, rollback);
-- `code-structure` — target layout, import directions, file suffixes, tests next to code, pinned paths, migration status;
+- `code-structure` — target layout (one folder per unit with `index.ts` + `index.test.ts`, extra tests in `tests/`), import directions, folder naming, pinned paths, migration status;
 - `typescript-rules` — "Where types live".
 
 ## Modes
@@ -24,9 +24,8 @@ Report, per package / module / app:
 1. each violation: path, rule broken, proposed new path;
 2. import-direction violations: importer → imported, the rule from `code-structure` → Import directions;
 3. every named type outside its home (`typescript-rules`), and names that would collide in the new home;
-4. test files not next to the code they test;
-5. files in old packages listed separately as **pending migration**, not as violations;
-6. the proposed target tree, pinned paths marked "stays".
+4. code not in a unit folder (a flat `foo.ts` that is not an entry, `types.ts` or pinned file), a role suffix in a name (`.service.ts`), a test outside the unit folder of the code it tests, or extra tests outside `<unit>/tests/`;
+5. the proposed target tree, pinned paths marked "stays".
 
 ### Restructure
 Only from a **target tree given in the task** and approved by the user — never from your own proposal; never move a file the tree does not mention. If the tree breaks a rule (e.g. moves a pinned path, creates a forbidden import), stop and report.

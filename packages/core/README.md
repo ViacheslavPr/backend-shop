@@ -17,9 +17,10 @@ prisma/        schema.prisma, migrations/, seed.ts (+ schema tests)
 src/modules/   catalog, auth, orders, outbox — services/, repositories/, entities/, mappers/, cache/
 src/platform/  db, cache, logger, http/{app,errors,request}, process/{env,lifecycle}
 src/shared/    errors, pagination
+src/seams/     tests of the joints between modules
 src/testing/   db/, redis/, http/, global-setup.ts
 ```
-Tests sit next to the code: `foo.ts` → `foo.test.ts`.
+Every unit is a folder: `services/order/index.ts` + `index.test.ts`, extra test files in `services/order/tests/`. Rules: `.claude/skills/code-structure`.
 
 ## Commands (from this directory)
 ```sh

@@ -6,8 +6,8 @@ import { testDatabaseUrl, truncateAll } from '@orders/core/testing';
 import { createPrismaClient } from '@orders/core';
 import { UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
-import { TEST_JWT_SECRET } from './testing/build-test-app.ts';
-import { openTestRedis } from './testing/test-redis.ts';
+import { TEST_JWT_SECRET } from './testing/build-test-app/index.ts';
+import { openTestRedis } from './testing/test-redis/index.ts';
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 const EXIT_TIMEOUT_MS = 10_000;

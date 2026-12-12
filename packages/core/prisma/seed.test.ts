@@ -3,8 +3,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed } from '../src/index.ts';
 import type { SeedResult } from '../src/index.ts';
 import { captureRejection, testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
-import { captureDbError, runTsx } from '../src/testing/db/schema-helpers.ts';
-import { newOrderKeys } from '../src/testing/order-helpers.ts';
+import { captureDbError, runTsx } from '../src/testing/db/schema-helpers/index.ts';
+import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 
 // ---------------------------------------------------------------------------
 // Expected seed data — copied verbatim from task-2-brief.md (data table) and spec §6.

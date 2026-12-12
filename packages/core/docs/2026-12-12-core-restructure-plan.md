@@ -105,6 +105,22 @@ apps/<app>/src/  server.ts|main.ts  app.ts  config.ts  types.ts  auth/  routes/ 
 - **Нестабильный тест (не исправлен, вне рефакторинга):** `changeOrderStatus: concurrency …` иногда падает на «Timed out waiting for 2 backends blocked on a lock» (`waitForLockWaiters`, 10 с). Падал один раз на шаге 2.2 и один раз на A4, оба раза под параллельной нагрузкой; повторы зелёные. Чинить отдельной задачей.
 - **Отступление от 2.5, принято:** `order-request-hash.entity.ts` остаётся отдельным файлом (у него свой тест и его использует seed). `orderRepository.userExists` читает `users` внутри orders, потому что связи orders → auth нет.
 
+## Задача 2.8: каждый юнит в своей папке (решение пользователя 2026-12-12)
+- Правило: юнит — это папка с именем без суффикса роли, внутри `index.ts` и `index.test.ts`. Если тестов много, дополнительные файлы лежат в `<unit>/tests/<flow>.test.ts`. Тесты стыков между модулями лежат в `src/seams/<name>/index.test.ts`.
+- Применено к contracts, core и трём приложениям. Скрипт `.superpowers/migration/folder-map.py` строит карту переносов old → new, `move-files.mjs` переносит файлы и правит пути в импортах и в `new URL(…, import.meta.url)`.
+- Плоскими файлами остались только entries, `types.ts` и закреплённые файлы `testing/`.
+- Тесты `prisma/{outbox-envelope,db-clock,contracts-seam}` перенесены в `src/seams/`. `env.test.ts` разделён: блок `parseEnv error format` теперь в `parse-env/index.test.ts`, остальное — в `env-schemas/index.test.ts`.
+- В apps тесты роутов разложены по роутам: `routes/orders/tests/{create,read,change-status}.test.ts`; тест private-api `catalog-cache-seam` перенесён в `seams/catalog-cache/`.
+- Проверка:
+  - имена всех тестов до и после совпадают во всех пяти пакетах: contracts 297, core 958, public-api 299, private-api 190, worker 163; `tsc` чистый;
+  - единственная правка внутри теста — ожидаемое имя файла в stack trace (`describe-failure/index.test.ts`).
+- Обновлены скиллы `code-structure`, `real-tests`, `safe-refactor`, `typescript-rules` и агенты `test-writer`, `structure-keeper`.
+- По ревью:
+  - тесты, которые проверяли чужой юнит, разнесены по своим юнитам: `DOMAIN_ERROR_STATUS` → `domain-error-status/`, `UnauthorizedError class` → `unauthorized-error/`, `GET /health` → `health/`, тест `ConfigError` → `config-error/` (новое имя: `ConfigError is an Error carrying the given message`);
+  - сводный `testing/http/index.test.ts` разделён на `log-sink/`, `problem/`, `free-port/`, `service-process/`;
+  - приведены к новым правилам `project-conventions`, агенты `code-reviewer`, `code-writer`, `structure-keeper` и устаревшие комментарии.
+- Открыто: helpers `parseBase`, `configErrorMessage` и др. скопированы в `env-schemas/` и `parse-env/`; нужно вынести их в `src/testing/`.
+
 ## Открытые вопросы
 - `INT4_MAX` объявлен в шести местах (contracts и core). Это дублирование кода, а не вопрос структуры.
 - `ALLOWED_TRANSITIONS`: в entity (сейчас) или в контракты, если фронту нужны допустимые переходы статуса.

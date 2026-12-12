@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UUID_V4, expectProblem } from '@orders/core/testing';
-import { buildTestApp } from './testing/build-test-app.ts';
+import { buildTestApp } from './testing/build-test-app/index.ts';
 
 const testApp = buildTestApp();
 const { app } = testApp;

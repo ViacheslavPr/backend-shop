@@ -3,8 +3,8 @@ import type { HTTPMethods } from 'fastify';
 import { ProductDto } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { UUID_V4, bodyOf, expectProblem } from '@orders/core/testing';
-import { TEST_API_KEY } from './testing/api-key.ts';
-import { buildTestApp } from './testing/build-test-app.ts';
+import { TEST_API_KEY } from './testing/api-key/index.ts';
+import { buildTestApp } from './testing/build-test-app/index.ts';
 
 const WRONG_KEY = 'wrong-private-api-key-0123456789-abcdef';
 

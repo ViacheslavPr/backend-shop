@@ -14,7 +14,7 @@ Exception: merging several packages into one is a single unit (old and new packa
 ## Per unit
 1. **Baseline.** `tsc --noEmit` and tests of every package and app the unit is imported by (see `safe-execution`). Record per package: test files / tests / skipped counts, and the exported names of every entry in `package.json` `exports`. Not green → stop, change nothing.
 2. **Backup.** `mkdir -p .superpowers/structure-backups && tar -czf .superpowers/structure-backups/<unit>-<UTC timestamp>.tgz <every directory the unit touches>`. It is the only undo besides git. Never delete backups.
-3. **Change.** Use `mv` (or `git mv`) for moves. A test file moves next to the file it tests in the same step. Then fix every path pointing at a moved file:
+3. **Change.** Use `mv` (or `git mv`) for moves. A test file moves into the unit folder of the code it tests in the same step (`<unit>/index.test.ts` or `<unit>/tests/<flow>.test.ts`). Moving a file one folder deeper adds one `../` to every relative path it holds, including `new URL(…, import.meta.url)`; a test that asserts its own file name (e.g. in a stack trace) must follow the new path. Then fix every path pointing at a moved file:
    - `import`, `import type`, `export … from`, dynamic `import('…')`;
    - strings built from `import.meta.url` (`new URL('../src/…', import.meta.url)`, `fileURLToPath(...)`) — tsc does not check these;
    - path strings in tests that scan or spawn files.

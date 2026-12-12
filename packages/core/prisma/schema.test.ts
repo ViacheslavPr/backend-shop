@@ -4,9 +4,9 @@ import { createPrismaClient, OrderStatus } from '../src/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import type { ItemRow } from '../src/testing/types.ts';
-import { captureDbError, runNode, runPrismaCli } from '../src/testing/db/schema-helpers.ts';
+import { captureDbError, runNode, runPrismaCli } from '../src/testing/db/schema-helpers/index.ts';
 import type { ColumnRow } from '../src/testing/types.ts';
-import { newOrderKeys } from '../src/testing/order-helpers.ts';
+import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 
 // ---------------------------------------------------------------------------
 // Arrange helpers (real rows through the real client, no mocks)
@@ -1173,7 +1173,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
   });
 
   it('createPrismaClient() without argument uses DATABASE_URL', async () => {
-    // Arrange: helpers.ts points DATABASE_URL at the test DB
+    // Arrange: testing/db/test-env/ points DATABASE_URL at the test DB
     expect(process.env['DATABASE_URL']).toBe(testDatabaseUrl);
     const client = createPrismaClient();
 

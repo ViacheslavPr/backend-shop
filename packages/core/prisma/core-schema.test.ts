@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { OrderStatus } from '../src/index.ts';
-import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard.ts';
+import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
 import {
   captureRejection,
   prepareTestDatabase,
@@ -10,7 +10,7 @@ import {
   truncateAll,
 } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
-import { captureDbError, runNode, runPrismaCli, runTsx, runTsxAsConsumer } from '../src/testing/db/schema-helpers.ts';
+import { captureDbError, runNode, runPrismaCli, runTsx, runTsxAsConsumer } from '../src/testing/db/schema-helpers/index.ts';
 import type { ColumnRow } from '../src/testing/types.ts';
 
 // ---------------------------------------------------------------------------
@@ -943,8 +943,8 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         resolve('@orders/core/testing'),
         resolve('@orders/core/testing/prepare'),
         resolve('@orders/core'),
-        resolve('@orders/core/testing/db/db-guard.ts'),
-        resolve('@orders/core/testing/db/truncate.ts'),
+        resolve('@orders/core/testing/db/db-guard/index.ts'),
+        resolve('@orders/core/testing/db/truncate/index.ts'),
         resolve('@orders/core/src/testing/index.ts'),
         resolve('@orders/core/src/testing/prepare.ts'),
       ]));`;
@@ -1039,7 +1039,7 @@ describe('@orders/core/testing: prepareTestDatabase', () => {
 
   it('refuses end-to-end when DATABASE_URL has the same database name as TEST_DATABASE_URL; no Prisma command runs', () => {
     // Arrange: runTsx gives the child DATABASE_URL = TEST_DATABASE_URL (…/orders_test), so the dev URL snapshot
-    // in test-env.ts is the test database itself.
+    // in testing/db/test-env/ is the test database itself.
     const script = `
       const { prepareTestDatabase } = await import('@orders/core/testing/prepare');
       try {

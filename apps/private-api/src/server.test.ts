@@ -5,7 +5,7 @@ import { testRedisUrl } from '@orders/core/testing';
 import { testDatabaseUrl } from '@orders/core/testing';
 import { UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
-import { TEST_API_KEY } from './testing/api-key.ts';
+import { TEST_API_KEY } from './testing/api-key/index.ts';
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 const EXIT_TIMEOUT_MS = 10_000;

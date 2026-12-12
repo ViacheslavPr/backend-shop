@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as full from './http.ts';
 import * as processEntry from './process.ts';
-import { runNode } from './testing/db/schema-helpers.ts';
+import { runNode } from './testing/db/schema-helpers/index.ts';
 
 const SRC_DIR = fileURLToPath(new URL('./', import.meta.url));
 const PACKAGE_JSON = fileURLToPath(new URL('../package.json', import.meta.url));

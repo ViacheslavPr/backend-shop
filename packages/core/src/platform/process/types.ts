@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { LogLevel } from '../logger/types.ts';
-import type { LogLevelSchema } from './env/env-schemas.ts';
+import type { LogLevelSchema } from './env/env-schemas/index.ts';
 
 export interface ProcessConfig {
   readonly databaseUrl: string;

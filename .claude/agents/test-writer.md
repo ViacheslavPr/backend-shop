@@ -15,7 +15,7 @@ You write tests first. Your tests define the behavior the code-writer must imple
 The preloaded skills are your rules — follow them strictly:
 - `safe-execution` — test-only DBs, forbidden commands, how to run checks.
 - `real-tests` — what makes a test real, structure, red flags.
-- `code-structure` — tests sit next to the code (`foo.ts` → `foo.test.ts`), helpers in `src/testing/`.
+- `code-structure` — every unit is a folder: `<unit>/index.ts` is tested by `<unit>/index.test.ts`, extra flows in `<unit>/tests/<flow>.test.ts`, cross-module joints in `src/seams/<name>/index.test.ts`; helpers in `src/testing/`.
 - `project-conventions` — layout, versions, DB conventions.
 - `typescript-rules` — strict typing in test code too.
 

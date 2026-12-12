@@ -1,7 +1,7 @@
 // Public API of the auth module; other modules import only this file.
-export { registerUser, verifyCredentials } from './services/auth.service.ts';
-export { REFRESH_TOKEN_TTL_MS, issueRefreshToken, revokeRefreshToken, rotateRefreshToken } from './services/refresh-token.service.ts';
-export type { User } from './entities/user.entity.ts';
+export { registerUser, verifyCredentials } from './services/auth/index.ts';
+export { REFRESH_TOKEN_TTL_MS, issueRefreshToken, revokeRefreshToken, rotateRefreshToken } from './services/refresh-token/index.ts';
+export type { User } from './entities/user/index.ts';
 export type {
   IssueRefreshTokenInput,
   IssuedRefreshToken,

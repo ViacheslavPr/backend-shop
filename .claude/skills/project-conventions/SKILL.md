@@ -11,10 +11,10 @@ description: Orders Lab monorepo conventions — packages and apps, where files 
   - `packages/contracts` — Zod schemas shared with the frontend;
   - `packages/core` — modules (services, repositories, entities), platform, shared, Prisma.
   Folder rules: `code-structure`.
-- **Everything that belongs to one app/package lives inside it**: Dockerfile, `.env.example`, README, docs, specs/plans. Tests sit next to the code they test.
+- **Everything that belongs to one app/package lives inside it**: Dockerfile, `.env.example`, README, docs, specs/plans. Tests sit in the unit folder of the code they test (`code-structure`).
 - Root holds only monorepo-wide files: `compose.yaml`, `pnpm-workspace.yaml`, `package.json`, `.nvmrc`, `.gitignore`, `tsconfig.base.json`, `.claude/`.
 - The orders DB is shared by all apps → schema, migrations, seed live in `packages/core/prisma/`.
-- Migration in progress: the old packages are already merged into `packages/core`; splitting services from repositories inside the modules is still under way (see `code-structure` → Migration status).
+- The restructure is applied (old packages merged into `packages/core`, services split from repositories, one folder per unit); see `code-structure` → Migration status.
 
 ## Versions
 - Latest **stable** versions only (no RC/beta). Check `npm view <pkg> version` before adding a dependency.

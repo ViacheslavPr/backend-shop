@@ -1,9 +1,9 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { createHttpApp } from '@orders/core/http';
-import { digestApiKey } from './auth/api-key.ts';
-import { requireApiKey } from './auth/require-api-key.ts';
-import { orderRoutes } from './routes/orders.ts';
-import { productRoutes } from './routes/products.ts';
+import { digestApiKey } from './auth/api-key/index.ts';
+import { requireApiKey } from './auth/require-api-key/index.ts';
+import { orderRoutes } from './routes/orders/index.ts';
+import { productRoutes } from './routes/products/index.ts';
 import type { AppDeps } from './types.ts';
 
 export type { AppDeps } from './types.ts';

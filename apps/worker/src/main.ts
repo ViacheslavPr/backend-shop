@@ -2,8 +2,8 @@ import { createRedisClient } from '@orders/core';
 import { createPrismaClient } from '@orders/core';
 import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, loadConfigOrExit } from '@orders/core/process';
 import { createLogger } from '@orders/core';
-import { loadConfig } from './config.ts';
-import { createWorkerLoop } from './outbox/processing/worker-loop.ts';
+import { loadConfig } from './config/index.ts';
+import { createWorkerLoop } from './outbox/processing/worker-loop/index.ts';
 
 const config = loadConfigOrExit(() => loadConfig(process.env));
 const logger = createLogger({ service: 'worker', level: config.logLevel });

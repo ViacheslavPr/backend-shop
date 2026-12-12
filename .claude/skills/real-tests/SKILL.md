@@ -13,7 +13,7 @@ description: Orders Lab testing rules — real (non-superficial) Vitest tests ag
 ## What makes a test real
 - **Real dependencies.** Services and repositories run against the real PostgreSQL (test database) and Redis DB 15 from `compose.yaml`. No mocks of the DB, Prisma, Redis or the code under test. Mock only what you cannot control (e.g. time), only through injection.
 - **Pure code is tested directly.** Entities, mappers and contracts have no I/O: call them with explicit inputs, no DB setup.
-- **Where.** The test file sits next to the code it tests (`order.service.ts` → `order.service.test.ts`); shared helpers come from `src/testing/` (see `code-structure`).
+- **Where.** The test lives in the unit folder of the code it tests: `services/order/index.ts` → `services/order/index.test.ts`, extra flows in `services/order/tests/<flow>.test.ts`; tests of a joint between modules in `src/seams/<name>/index.test.ts`; shared helpers come from `src/testing/` (see `code-structure`).
 - **Negative tests assert the exact reason.** Prisma error code (`P2002`, `P2003`, …) and/or the violated constraint name — never a bare `rejects`/`toThrow()`.
 - **State after failure.** After a rejected operation, re-read the DB and assert nothing changed (row counts and values).
 - **Boundaries.** Every rule gets the last valid value (passes) and the first invalid value (fails): e.g. `quantity` 1 ✓ / 0 ✗, price 0 ✓ / -1 ✗, int4 max ✓ / max+1 ✗.

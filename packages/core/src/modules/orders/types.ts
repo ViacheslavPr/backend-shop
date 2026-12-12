@@ -1,7 +1,7 @@
 import type { OrderStatus } from '@orders/contracts';
 import type { SqlFragment } from '../../platform/db/types.ts';
 import type { CursorPosition } from '../../shared/pagination/types.ts';
-import type { Order, OrderItemRequest } from './entities/order.entity.ts';
+import type { Order, OrderItemRequest } from './entities/order/index.ts';
 
 export interface ChangeOrderStatusInput {
   readonly orderId: number;
