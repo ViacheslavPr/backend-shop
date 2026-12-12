@@ -3,9 +3,11 @@
 A step-by-step walk through every process in `apps/private-api`, to read together with a colleague.
 The system as a whole (outbox, worker, cache race, state machine) is in
 [the system walkthrough](../../../packages/core/docs/system-walkthrough.md). This page does not
-repeat it; it zooms in on this one app. Paths are relative to the repo root. Two
+repeat it; it zooms in on this one app. Every statement was checked against the code after fixes
+F1–F23 (`packages/core/docs/2026-12-12-fixes-plan.md`). Paths are relative to the repo root. Two
 exceptions: inside diagrams, `modules/…` means `packages/core/src/modules/…`; the first table of
-section 6 states its own bases.
+section 6 states its own bases. Limits are named by their constant in `@orders/contracts`, with the value in
+brackets.
 
 ---
 
@@ -123,7 +125,9 @@ with `Retry-After: 1`, like any other unavailable-database error (see "Error han
 Concurrent probes share one check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives
 while a check is in flight awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many
 probes come in, and a flood of unauthenticated `/ready` requests against a slow database takes one pool connection per
-check, not one per request. Nothing is cached: the first probe after a check settles starts a fresh one.
+check, not one per request. A shared check may have started shortly before a request arrived, but a request never
+gets the result of a check that settled before it arrived: nothing is cached, and the first probe after a check
+settles starts a fresh one.
 The database is required, Redis only reported:
 
 ```
@@ -260,6 +264,9 @@ schemas are plain `z.object`, so unknown body or query fields are dropped silent
 an undefined body: 400 `VALIDATION_FAILED`. Malformed JSON, or an empty body sent with
 `content-type: application/json`, is refused by Fastify's parser: 400 `BAD_REQUEST`.
 
+**Common errors.** Every business route can also answer 503 `SERVICE_UNAVAILABLE` (database unavailable, with
+`Retry-After: 1`) and 500 `INTERNAL`. The tables in section 4 list them once per route as "503 / 500".
+
 ---
 
 ## 4. Endpoints
@@ -268,7 +275,10 @@ an undefined body: 400 `VALIDATION_FAILED`. Malformed JSON, or an empty body sen
 
 `productRoutes` registers only `POST /products` and `PATCH /products/:id/price`. A `GET` to either
 path finds no route and gets `404 ROUTE_NOT_FOUND` from the root not-found handler, with or
-without a key (not pinned by a test). Product reads, and the read-through cache behind them, are
+without a key: the not-found handler is on the root app, outside the guarded scope, so the key is never checked and
+there is no `ApiKey` challenge. `apps/private-api/src/app.test.ts` pins it for `GET` and `HEAD` of `/products` and
+`/products/<id of an existing product>`, with a valid key and without one (full problem body: `detail` "Route not
+found", no `www-authenticate`). Product reads, and the read-through cache behind them, are
 in public-api.
 
 ---
@@ -279,8 +289,8 @@ in public-api.
 
 | Field | Rule |
 |---|---|
-| `name` | string, 1 to 200 UTF-16 code units (not trimmed) |
-| `priceMinor` | integer, 0 to 2147483647 (price in minor units; 0 is allowed) |
+| `name` | string, 1 to `MAX_PRODUCT_NAME_LENGTH` (200) UTF-16 code units (not trimmed) |
+| `priceMinor` | integer, 0 to `INT4_MAX` (2147483647) (price in minor units; 0 is allowed) |
 
 **Flow.**
 
@@ -316,6 +326,7 @@ in public-api.
 | 401 | `UNAUTHORIZED` | key missing or wrong (checked before the body) |
 | 413 | `PAYLOAD_TOO_LARGE` | body over Fastify's body limit |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `content-type: text/plain` |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else, e.g. the outbox INSERT failed |
 
 **Writes.** One `products` row and one `outbox_events` row `product.created` `{ productId }`
 (version 1, `processed_at` null), committed together: if the outbox INSERT fails, the product is
@@ -336,7 +347,7 @@ type) → private-api (writes it).
 ### 4.3 `PATCH /products/:id/price`: change a price
 
 **Input.** Header `x-api-key`. Param `id` (`StrictIdParam`). Body `UpdateProductPriceRequest`:
-`priceMinor`, integer 0 to 2147483647.
+`priceMinor`, integer 0 to `INT4_MAX` (2147483647).
 
 **Flow.**
 
@@ -376,6 +387,7 @@ type) → private-api (writes it).
 | 404 | `NOT_FOUND`, `details: { entity: "product" }` | no product with that id; nothing is invalidated |
 | 413 | `PAYLOAD_TOO_LARGE` | body over Fastify's body limit |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `content-type: text/plain` |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else |
 
 **Writes.** On a real change: `products.price_minor` and `updated_at`, one `outbox_events` row
 `product.price_changed` (version 1, `processed_at` null). On the same price: nothing in Postgres.
@@ -410,8 +422,8 @@ Redis in both 200 cases: new generation token, `orders:v1:products:<id>` and
 | Param | Rule |
 |---|---|
 | `status` | required; exactly `CREATED`, `CONFIRMED` or `SHIPPED` (case-sensitive, not repeated) |
-| `limit` | canonical integer 1 to 100 (`05`, `1e1`, `0`, `101` rejected); default 20 |
-| `cursor` | optional string, 1 to 500 characters; the `nextCursor` of a previous page |
+| `limit` | canonical integer 1 to `MAX_PAGE_LIMIT` (100) (`05`, `1e1`, `0`, `101` rejected); default `DEFAULT_PAGE_LIMIT` (20) |
+| `cursor` | optional string, 1 to `MAX_CURSOR_LENGTH` (500) characters; the `nextCursor` of a previous page |
 
 **Flow.**
 
@@ -435,8 +447,8 @@ Redis in both 200 cases: new generation token, `orders:v1:products:<id>` and
 **Responses.** 200 (an empty status gives `{ items: [], nextCursor: null }`);
 400 `VALIDATION_FAILED` for a bad `status` / `limit` / `cursor` length;
 400 `INVALID_CURSOR` for a cursor this API could not have issued (bad base64url or JSON, id
-outside 1..2147483647, invalid timestamp); 401 `UNAUTHORIZED`; 500 `INTERNAL` if an order total
-exceeds 2^53−1 (see below).
+outside 1..2147483647, invalid timestamp); 401 `UNAUTHORIZED`; 503 `SERVICE_UNAVAILABLE` with
+`Retry-After: 1` when the database is unavailable; 500 `INTERNAL` if an order total exceeds 2^53−1 (see below).
 
 **Writes.** Nothing. No cache: every call reads Postgres.
 
@@ -466,7 +478,7 @@ as a bigint; a total above 2^53−1 throws `RangeError` (`toSafeTotalMinor` in
 ```
 
 **Responses.** 200; 400 `VALIDATION_FAILED` (bad id); 401; 404 `NOT_FOUND` with
-`details: { entity: "order" }`; 500 `INTERNAL` if the total exceeds 2^53−1 (`totalMinor` is a
+`details: { entity: "order" }`; 503 / 500 as in section 3; 500 `INTERNAL` also if the total exceeds 2^53−1 (`totalMinor` is a
 bigint summed in SQL, and the repository throws `RangeError` rather than lose precision).
 
 **Writes.** Nothing. Not cached.
@@ -493,7 +505,8 @@ later price change does not alter the order (tested).
        { fromStatus: "CREATED", toStatus: "CONFIRMED", changedAt }, … ]
 ```
 
-**Responses.** 200; 400 `VALIDATION_FAILED`; 401; 404 `NOT_FOUND` `{ entity: "order" }`.
+**Responses.** 200; 400 `VALIDATION_FAILED`; 401; 404 `NOT_FOUND` `{ entity: "order" }`; 503 / 500 as in
+section 3.
 
 **Writes.** Nothing. Not cached.
 
@@ -542,9 +555,11 @@ entry always has `fromStatus: null`: it is written with the order itself.
 | 404 | `NOT_FOUND` `{ entity: "order" }` | no such order |
 | 409 | `INVALID_STATUS_TRANSITION` `{ from, to }` | any move not in `ALLOWED_TRANSITIONS`, including to the same status and anything from `SHIPPED` |
 | 409 | `CONCURRENT_MODIFICATION` | another request changed the status between this request's read and its UPDATE |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else |
 
 **Writes.** On 200: `orders.status` and `updated_at` (the `updated_at` move comes from Prisma's
-`@updatedAt` on `updateMany`; no test pins it), one `order_status_history` row, one
+`@updatedAt` on `updateMany`; pinned in `packages/core/src/modules/orders/services/order-status/index.test.ts`:
+the moved order's `updated_at` falls inside the call, another order's stays, and a forbidden move leaves both), one `order_status_history` row, one
 `outbox_events` row `order.status_changed` (the worker only logs a notification for it). On any
 error: nothing (all in one rolled-back transaction). Redis: nothing.
 
@@ -639,3 +654,16 @@ Around the routes:
 | HTTP app, request id, errors | `packages/core/src/platform/http/` |
 | Cache keys, invalidate | `packages/core/src/modules/catalog/cache/` |
 | Shutdown | `packages/core/src/platform/process/lifecycle/` |
+
+---
+
+## Open points
+
+The gaps noted when this page was first written (a 401 without `WWW-Authenticate`, no readiness probe, no safety net
+for `POST /products`, 500 for an unavailable database, the untested `updated_at` move) were fixed in F1–F23; the
+`GET /products` → 404 test was added after F18. Left open or kept by decision:
+
+- **`POST /products` has no idempotency key.** A retry after a 503 whose outcome is unknown can create the product
+  twice (section 3).
+- **No `GET /products` here, by decision.** Catalogue reads live in public-api; adding them here would be a feature.
+- **No `statement_timeout` on ordinary queries.** Only the `/ready` ping carries one.

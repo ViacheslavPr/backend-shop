@@ -7,7 +7,8 @@ A step-by-step walkthrough of `apps/worker`, to read together with a colleague. 
   (section 5 is the one-picture version of this document).
 - Env variables, how to run, finding and replaying dead events: [worker README](../README.md) (in Russian).
 
-Paths below are relative to `apps/worker/src` unless they start with `packages/`.
+Paths below are relative to `apps/worker/src` unless they start with `packages/`. Every statement was checked
+against the code after fixes F1–F23 (`packages/core/docs/2026-12-12-fixes-plan.md`).
 
 ---
 
@@ -40,7 +41,7 @@ the same transaction as the business change. The worker polls those rows and act
 - **Writers.** Every event goes through `outboxRepository.append(tx, type, payload)` in
   `packages/core/src/modules/outbox/repositories/outbox`. It validates the payload with the
   contract schema *before* the INSERT (a bad payload throws a `ZodError` and the caller's
-  transaction fails) and always writes `version = 1`.
+  transaction fails) and always writes `version = EVENT_VERSION` (1, from `@orders/contracts`).
 - **The row.** `outbox_events` (`packages/core/prisma/schema.prisma`, migrations `..._core`,
   `..._db_clock_keyset` and `..._outbox_retry_and_cleanup`): `id` uuid, `type`, `version`,
   `payload` jsonb, `occurred_at`, `processed_at`, `attempts` (default 0), `last_error`,
@@ -107,6 +108,17 @@ The worker does not check the DB or Redis at startup. If Postgres is down, every
 `outbox batch failed` and the process keeps running (covered by `main.test.ts`).
 The 3 s connect timeout also bounds the wait for a free pool slot: when all 10 connections are busy, a query fails
 after 3 s instead of queueing, so the batch fails and the loop backs off like on any other database error.
+
+### Deploy order
+
+Three migrations of the fixes change what the worker reads or writes. Each must be applied
+(`prisma migrate deploy`) before the code that depends on it:
+
+| Migration | Fix | Order |
+|---|---|---|
+| `20261212190000_order_item_quantity_max` | F1, `order_items.quantity <= MAX_ORDER_QUANTITY` | does not touch the worker. Before applying it to an existing database run `SELECT max(quantity) FROM order_items;`: a row above 10000 makes it fail |
+| `20261212200000_product_created_event`, `20261212200500_product_created_event_validate` | F10, `product.created` | migration → worker → private-api (section 5) |
+| `20261212210000_outbox_retry_and_cleanup` | F11, F13, `next_attempt_at` and the cleanup index | migration → worker and both APIs: the new claim and `markFailed` use `next_attempt_at`, and Prisma's `create` of an outbox row in the APIs returns it; without the column both fail with P2022 |
 
 ### How stop works
 
@@ -280,7 +292,8 @@ FOR UPDATE SKIP LOCKED
 
 1. **Decode** (`events/decode-event`): the row is checked against `EventEnvelope` from
    `@orders/contracts` (uuid id, known type, integer version >= 1, ISO `occurredAt`, payload for
-   that type). Then the version must be exactly `SUPPORTED_EVENT_VERSION = 1`. Either failure
+   that type). Then the version must be exactly `EVENT_VERSION` (1), the same constant from `@orders/contracts`
+  that the writer uses. Either failure
    throws `InvalidEventError`; the message has zod paths and messages only, never payload values.
 2. **Handle** (`events/handle-event`): dispatch by `type` to one handler (section 5).
 3. **Mark** (`outbox/store/mark-event`):
@@ -331,7 +344,7 @@ and can repeat after a rollback (see `PendingLogs` in `types.ts`).
 
 ## 5. The event types
 
-Payload schemas: `packages/contracts/src/events/index.ts`. Every event is written with version 1.
+Payload schemas: `packages/contracts/src/events/index.ts`. Every event is written with version `EVENT_VERSION` (1).
 Each handler reads nothing from the DB and writes only to Redis or the log
 (comment in `events/handle-event`).
 
@@ -436,7 +449,7 @@ delivered in strict order. For example, if an order's `order.created` fails once
 | Cache invalidation | `packages/core/src/modules/catalog/cache/{catalog,invalidate}` |
 | Redis client settings | `packages/core/src/platform/cache/redis-client` |
 | Shutdown handler | `packages/core/src/platform/process/lifecycle/{shutdown,shutdown-deps}` |
-| Table, indexes, CHECKs | `packages/core/prisma/schema.prisma`, `packages/core/prisma/migrations/{*_core,*_outbox_retry_and_cleanup}` |
+| Table, indexes, CHECKs | `packages/core/prisma/schema.prisma`, `packages/core/prisma/migrations/{*_core,*_product_created_event,*_product_created_event_validate,*_outbox_retry_and_cleanup}` |
 | End-to-end process tests (signals, timeouts, DB/Redis down) | `main.test.ts` |
 | Batch, retry, rollback, concurrency, drain tests | `outbox/processing/process-batch/index.test.ts` |
 | Claim SQL, `markProcessed`/`markFailed` tests | `outbox/store/claim-batch/index.test.ts` |
