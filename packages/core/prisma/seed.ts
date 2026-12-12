@@ -1,6 +1,6 @@
-import { hash as hashPassword } from '@node-rs/argon2';
 import { config as loadEnvFile } from 'dotenv';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.ts';
+import { hashPassword } from '../src/modules/auth/services/password.ts';
 import { computeOrderRequestHash } from '../src/modules/orders/entities/order-request-hash.ts';
 import { createPrismaClient } from '../src/platform/db/create-prisma-client.ts';
 import {
@@ -58,7 +58,7 @@ async function createUsersAndProducts(tx: Transaction): Promise<SeededRefs> {
   return { users, products };
 }
 
-/** @node-rs/argon2 defaults to argon2id. */
+/** Hashed exactly as registerUser hashes (argon2id, library defaults, NFC-normalized). */
 async function createUser(tx: Transaction, { email, name, password }: UserSeed): Promise<number> {
   const passwordHash = await hashPassword(password);
   const created = await tx.user.create({ data: { email, name, passwordHash }, select: { id: true } });

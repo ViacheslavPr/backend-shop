@@ -14,7 +14,10 @@ export type { Logger } from 'pino';
 // ---- cache ----
 export { RedisUrl } from './platform/cache/redis-url.ts';
 export { createRedisClient } from './platform/cache/redis-client.ts';
-export type { CacheDeps, CacheLog } from './platform/cache/types.ts';
+export type {
+  CacheDeps,
+  CacheLog,
+} from './platform/cache/types.ts';
 export { readThrough } from './modules/catalog/cache/read-through.cache.ts';
 export { invalidate } from './modules/catalog/cache/invalidate.cache.ts';
 export {
@@ -43,19 +46,59 @@ export {
 } from './shared/errors/domain-errors.ts';
 export { isForeignKeyViolation } from './shared/errors/db-errors.ts';
 export { appendOutboxEvent } from './modules/outbox/index.ts';
-export type { Order, OrderItem, StatusHistoryEntry, User, RegisterUserInput, VerifyCredentialsInput, IssueRefreshTokenInput, IssuedRefreshToken, RotateRefreshTokenInput, RotatedRefreshToken, RevokeRefreshTokenInput, OrderItemRequest, CreateOrderInput, CreateOrderResult, GetOrderInput, GetOrderByIdInput, GetOrderStatusHistoryByIdInput, GetOrderStatusHistoryInput, ListUserOrdersInput, ListOrdersByStatusInput, ChangeOrderStatusInput } from './modules/types.ts';
-export type { GetProductInput, CreateProductInput, UpdateProductPriceInput } from './modules/catalog/index.ts';
-export type { Product } from './modules/catalog/index.ts';
+export type {
+  Order,
+  OrderItem,
+  StatusHistoryEntry,
+  OrderItemRequest,
+  CreateOrderInput,
+  CreateOrderResult,
+  GetOrderInput,
+  GetOrderByIdInput,
+  GetOrderStatusHistoryByIdInput,
+  GetOrderStatusHistoryInput,
+  ListUserOrdersInput,
+  ListOrdersByStatusInput,
+  ChangeOrderStatusInput,
+} from './modules/types.ts';
+export type {
+  RegisterUserInput,
+  VerifyCredentialsInput,
+  IssueRefreshTokenInput,
+  IssuedRefreshToken,
+  RotateRefreshTokenInput,
+  RotatedRefreshToken,
+  RevokeRefreshTokenInput,
+  User,
+} from './modules/auth/index.ts';
+export type {
+  GetProductInput,
+  CreateProductInput,
+  UpdateProductPriceInput,
+  Product,
+} from './modules/catalog/index.ts';
 export type { EventPayload } from './modules/outbox/index.ts';
-export type { Deps, Tx } from './platform/db/types.ts';
-export type { Page, CursorPosition } from './shared/pagination/types.ts';
-export type { DomainErrorCode, NotFoundEntity } from './shared/errors/types.ts';
+export type {
+  Deps,
+  Tx,
+} from './platform/db/types.ts';
+export type {
+  Page,
+  CursorPosition,
+} from './shared/pagination/types.ts';
+export type {
+  DomainErrorCode,
+  NotFoundEntity,
+} from './shared/errors/types.ts';
 export { listProducts, getProduct, createProduct, updateProductPrice } from './modules/catalog/index.ts';
-export { registerUser } from './modules/auth/services/register-user.ts';
-export { verifyCredentials } from './modules/auth/services/verify-credentials.ts';
-export { REFRESH_TOKEN_TTL_MS, issueRefreshToken } from './modules/auth/services/issue-refresh-token.ts';
-export { rotateRefreshToken } from './modules/auth/services/rotate-refresh-token.ts';
-export { revokeRefreshToken } from './modules/auth/services/revoke-refresh-token.ts';
+export {
+  registerUser,
+  verifyCredentials,
+  REFRESH_TOKEN_TTL_MS,
+  issueRefreshToken,
+  rotateRefreshToken,
+  revokeRefreshToken,
+} from './modules/auth/index.ts';
 export { encodeCursor, decodeCursor } from './shared/pagination/cursor.ts';
 export { createOrder } from './modules/orders/services/create/create-order.ts';
 export { getOrder } from './modules/orders/services/read/get-order.ts';

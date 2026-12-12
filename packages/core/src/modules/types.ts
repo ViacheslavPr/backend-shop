@@ -2,14 +2,6 @@ import type { OrderStatus } from '@orders/contracts';
 import type { Prisma } from '../../generated/prisma/client.ts';
 import type { CursorPosition } from '../shared/pagination/types.ts';
 
-/** A registered user as scenarios return it; the password hash never leaves business-logic. */
-export interface User {
-  readonly id: number;
-  readonly email: string;
-  readonly name: string;
-  readonly createdAt: Date;
-}
-
 export interface OrderItem {
   readonly productId: number;
   readonly quantity: number;
@@ -30,64 +22,6 @@ export interface StatusHistoryEntry {
   readonly fromStatus: OrderStatus | null;
   readonly toStatus: OrderStatus;
   readonly changedAt: Date;
-}
-
-export interface IssueRefreshTokenInput {
-  readonly userId: number;
-  readonly now: Date;
-}
-
-export interface IssuedRefreshToken {
-  readonly refreshToken: string;
-  readonly expiresAt: Date;
-}
-
-export interface StoredRefreshToken {
-  readonly id: string;
-  readonly userId: number;
-  readonly familyId: string;
-  readonly expiresAt: Date;
-  readonly revokedAt: Date | null;
-  readonly replacedById: string | null;
-}
-
-export interface NewRefreshToken {
-  readonly userId: number;
-  readonly familyId: string;
-  readonly expiresAt: Date;
-}
-
-export interface FamilyRevocation {
-  readonly familyId: string;
-  readonly now: Date;
-}
-
-export interface RegisterUserInput {
-  /** Already normalized by the RegisterRequest contract; uniqueness is enforced on this value. */
-  readonly email: string;
-  readonly name: string;
-  readonly password: string;
-}
-
-export interface RevokeRefreshTokenInput {
-  readonly refreshToken: string;
-  readonly now: Date;
-}
-
-export interface RotateRefreshTokenInput {
-  readonly refreshToken: string;
-  readonly now: Date;
-}
-
-export interface RotatedRefreshToken {
-  readonly userId: number;
-  readonly refreshToken: string;
-  readonly expiresAt: Date;
-}
-
-export interface VerifyCredentialsInput {
-  readonly email: string;
-  readonly password: string;
 }
 
 export interface ChangeOrderStatusInput {
