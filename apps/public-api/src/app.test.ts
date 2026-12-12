@@ -2,17 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, ReadinessResponse } from '@orders/contracts';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
-import {
-  JSON_CONTENT,
-  UUID_V4,
-  collectRoutes,
-  databaseAnswerOf,
-  expectProblem,
-  expectedDatabaseUnavailable,
-  routeKey,
-  unreachableDatabaseUrl,
-  unreachableRedisUrl,
-} from '@orders/core/testing';
+import { DATABASE_UNAVAILABLE_DETAIL, JSON_CONTENT, PROBLEM_JSON, SERVICE_UNAVAILABLE_CODE, UUID_V4, collectRoutes, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, unreachableDatabaseUrl, unreachableRedisUrl } from '@orders/core/testing';
 import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from './auth/authenticate/index.ts';
 import { signAccessToken } from './auth/access-token/index.ts';
@@ -85,7 +75,7 @@ describe('buildApp on top of createHttpApp', () => {
 
     expect(response.statusCode).toBe(401);
     expect(response.headers['www-authenticate']).toBe(BEARER_CHALLENGE);
-    expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
     expect(response.json()).toEqual({
       type: 'about:blank',
       title: 'Unauthorized',
@@ -296,8 +286,8 @@ describe('every database-backed route answers 503 while PostgreSQL is down (inva
     await withNoDatabase(await unreachableRedisUrl(), async (target) => {
       const response = await target.app.inject({ method: 'GET', url: '/products' });
 
-      const problem = expectProblem(response, 503, 'SERVICE_UNAVAILABLE');
-      expect(problem.detail).toBe('Database unavailable');
+      const problem = expectProblem(response, 503, SERVICE_UNAVAILABLE_CODE);
+      expect(problem.detail).toBe(DATABASE_UNAVAILABLE_DETAIL);
       expect(response.headers['retry-after']).toBe(String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS));
     });
   });

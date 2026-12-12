@@ -4,6 +4,7 @@ import { TokenResponse } from '@orders/contracts';
 import { buildOpenApiDocument } from '../../../../../http.ts';
 import type { ApiDocumentInfo, OperationSpec } from '../../../../../http.ts';
 import { jsonKeyPaths, openApiProblems } from '../../../../../testing/openapi/index.ts';
+import { JSON_CONTENT_TYPE } from '../index.ts';
 
 const INFO: ApiDocumentInfo = { title: 'Components', version: '0.0.1' };
 const INT_MAX = Number.MAX_SAFE_INTEGER;
@@ -46,8 +47,8 @@ describe('buildOpenApiDocument: schemas with meta id become components', () => {
 
     expect(document.components).toStrictEqual({ schemas: { Money: MONEY_OUTPUT_JSON } });
     expect(document.paths).toStrictEqual({
-      '/getPrice': { get: { operationId: 'getPrice', tags: ['things'], summary: 'getPrice', responses: { '200': { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/Money' } } } } } } },
-      '/getOtherPrice': { get: { operationId: 'getOtherPrice', tags: ['things'], summary: 'getOtherPrice', responses: { '200': { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/Money' } } } } } } },
+      '/getPrice': { get: { operationId: 'getPrice', tags: ['things'], summary: 'getPrice', responses: { '200': { description: 'OK', content: { [JSON_CONTENT_TYPE]: { schema: { $ref: '#/components/schemas/Money' } } } } } } },
+      '/getOtherPrice': { get: { operationId: 'getOtherPrice', tags: ['things'], summary: 'getOtherPrice', responses: { '200': { description: 'OK', content: { [JSON_CONTENT_TYPE]: { schema: { $ref: '#/components/schemas/Money' } } } } } } },
     });
   });
 
@@ -69,7 +70,7 @@ describe('buildOpenApiDocument: schemas with meta id become components', () => {
           '200': {
             description: 'OK',
             content: {
-              'application/json': {
+              [JSON_CONTENT_TYPE]: {
                 schema: {
                   type: 'object',
                   properties: { line: { $ref: '#/components/schemas/Line' }, total: { $ref: '#/components/schemas/Money' } },
@@ -123,8 +124,8 @@ describe('buildOpenApiDocument: schemas with meta id become components', () => {
         operationId: 'putAddress',
         tags: ['things'],
         summary: 'putAddress',
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/Address' } } } },
-        responses: { '200': { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/Address' } } } } },
+        requestBody: { required: true, content: { [JSON_CONTENT_TYPE]: { schema: { $ref: '#/components/schemas/Address' } } } },
+        responses: { '200': { description: 'OK', content: { [JSON_CONTENT_TYPE]: { schema: { $ref: '#/components/schemas/Address' } } } } },
       },
     });
   });
@@ -219,7 +220,7 @@ describe('buildOpenApiDocument: property names that look like JSON Schema keywor
       '200': {
         description: 'OK',
         content: {
-          'application/json': {
+          [JSON_CONTENT_TYPE]: {
             schema: {
               type: 'object',
               properties: {
@@ -256,7 +257,7 @@ describe('buildOpenApiDocument: a date-time string carries its format, not the r
     expect(document.paths['/getStamp']?.get?.responses).toStrictEqual({
       '200': {
         description: 'OK',
-        content: { 'application/json': { schema: { type: 'object', properties: { at: DATE_TIME_JSON }, required: ['at'], additionalProperties: false } } },
+        content: { [JSON_CONTENT_TYPE]: { schema: { type: 'object', properties: { at: DATE_TIME_JSON }, required: ['at'], additionalProperties: false } } },
       },
     });
   });
@@ -281,7 +282,7 @@ describe('buildOpenApiDocument: a date-time string carries its format, not the r
     expect(document.paths['/getCode']?.get?.responses).toStrictEqual({
       '200': {
         description: 'OK',
-        content: { 'application/json': { schema: { type: 'object', properties: { code: { type: 'string', pattern: '^[A-Z]{3}$' } }, required: ['code'], additionalProperties: false } } },
+        content: { [JSON_CONTENT_TYPE]: { schema: { type: 'object', properties: { code: { type: 'string', pattern: '^[A-Z]{3}$' } }, required: ['code'], additionalProperties: false } } },
       },
     });
   });
@@ -293,7 +294,7 @@ describe('buildOpenApiDocument: a date-time string carries its format, not the r
       '200': {
         description: 'OK',
         content: {
-          'application/json': {
+          [JSON_CONTENT_TYPE]: {
             schema: { type: 'object', properties: { mail: { type: 'string', format: 'email', pattern: '^[a-z]+@shop\\.test$' } }, required: ['mail'], additionalProperties: false },
           },
         },

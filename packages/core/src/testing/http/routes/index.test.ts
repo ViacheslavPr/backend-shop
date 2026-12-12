@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { collectRoutes, expectedDatabaseUnavailable, routeKey } from './index.ts';
+import { DATABASE_UNAVAILABLE_DETAIL, SERVICE_UNAVAILABLE_CODE } from '../../../platform/http/errors/classify-error/index.ts';
 
 describe('route helpers of the coverage tests', () => {
   it('collectRoutes records every method of every route registered after the call, before ready()', async () => {
@@ -27,8 +28,8 @@ describe('route helpers of the coverage tests', () => {
           type: 'about:blank',
           title: 'Service Unavailable',
           status: 503,
-          code: 'SERVICE_UNAVAILABLE',
-          detail: 'Database unavailable',
+          code: SERVICE_UNAVAILABLE_CODE,
+          detail: DATABASE_UNAVAILABLE_DETAIL,
           instance: '/orders/1',
           requestId: 'req-1',
         },

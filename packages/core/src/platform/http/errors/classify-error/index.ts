@@ -30,10 +30,14 @@ export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, co
 export const DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS = 1;
 const RETRY_AFTER_HEADER = 'retry-after';
 
+/** The code and detail of the 503 for an unavailable database. */
+export const SERVICE_UNAVAILABLE_CODE = 'SERVICE_UNAVAILABLE';
+export const DATABASE_UNAVAILABLE_DETAIL = 'Database unavailable';
+
 const DATABASE_UNAVAILABLE_PROBLEM: ProblemSpec = {
   status: SERVICE_UNAVAILABLE,
-  code: 'SERVICE_UNAVAILABLE',
-  detail: 'Database unavailable',
+  code: SERVICE_UNAVAILABLE_CODE,
+  detail: DATABASE_UNAVAILABLE_DETAIL,
   headers: { [RETRY_AFTER_HEADER]: String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS) },
 };
 

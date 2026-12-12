@@ -202,14 +202,14 @@ describe('redaction', () => {
     const sink = createSink();
     const logger = createLogger({ service: 's', destination: sink.stream });
 
-    logger.info({ tokens: { accessToken: 'acc-secret', refreshToken: 'ref-secret', tokenType: 'Bearer' } }, 'm');
+    logger.info({ tokens: { accessToken: 'acc-secret', refreshToken: 'ref-secret', tokenType: TOKEN_TYPE_BEARER } }, 'm');
 
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
         time: NOW_ISO,
         service: 's',
-        tokens: { accessToken: '[Redacted]', refreshToken: '[Redacted]', tokenType: 'Bearer' },
+        tokens: { accessToken: '[Redacted]', refreshToken: '[Redacted]', tokenType: TOKEN_TYPE_BEARER },
         msg: 'm',
       },
     ]);

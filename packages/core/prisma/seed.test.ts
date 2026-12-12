@@ -7,7 +7,7 @@ import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/inde
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers/index.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { rejectionOf } from '../src/testing/rejection-of/index.ts';
-import { FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';
+import { FIXTURE_PASSWORD_HASH, insertUser } from '../src/testing/users/index.ts';
 import { fixedUuid } from '../src/testing/fixed-uuid/index.ts';
 
 // ---------------------------------------------------------------------------
@@ -319,10 +319,8 @@ const TIE_T1 = new Date('2026-12-07T12:00:00.000Z');
  * id 101 is inserted before id 100, so physical row order disagrees with id order.
  */
 async function insertOrderWithTiedHistory(status: OrderStatus): Promise<number> {
-  const user = await testPrisma.user.create({
-    data: { email: 'tie@example.com', name: 'Ничья', passwordHash: FIXTURE_PASSWORD_HASH },
-  });
-  const order = await testPrisma.order.create({ data: { userId: user.id, status, createdAt: TIE_T0, ...newOrderKeys() } });
+  const userId = await insertUser('tie@example.com', 'Ничья');
+  const order = await testPrisma.order.create({ data: { userId, status, createdAt: TIE_T0, ...newOrderKeys() } });
   await testPrisma.orderStatusHistory.create({
     data: { orderId: order.id, fromStatus: null, toStatus: OrderStatus.CREATED, changedAt: TIE_T0 },
   });
@@ -337,18 +335,16 @@ async function insertOrderWithTiedHistory(status: OrderStatus): Promise<number> 
 
 /** Rows that are not part of the seed; used to prove seed replaces (or, on failure, preserves) them. */
 async function insertForeignData(): Promise<void> {
-  const outsider = await testPrisma.user.create({
-    data: { email: 'outsider@example.com', name: 'Чужой', passwordHash: FIXTURE_PASSWORD_HASH },
-  });
-  await testPrisma.user.create({ data: { email: 'second@example.com', name: 'Второй', passwordHash: FIXTURE_PASSWORD_HASH } });
-  await testPrisma.user.create({ data: { email: 'third@example.com', name: 'Третий', passwordHash: FIXTURE_PASSWORD_HASH } });
+  const outsiderId = await insertUser('outsider@example.com', 'Чужой');
+  await insertUser('second@example.com', 'Второй');
+  await insertUser('third@example.com', 'Третий');
   const product = await testPrisma.product.create({ data: { name: 'Чайник', priceMinor: 100 } });
   await testPrisma.product.create({ data: { name: 'Лампа', priceMinor: 200 } });
   await testPrisma.product.create({ data: { name: 'Кабель', priceMinor: 300 } });
   await testPrisma.product.create({ data: { name: 'Стол', priceMinor: 400 } });
   await testPrisma.order.create({
     data: {
-      userId: outsider.id,
+      userId: outsiderId,
       // The same key as a seed order: seed must replace it, not collide with it.
       idempotencyKey: 'seed-order-1',
       requestHash: 'foreign-request-hash',
@@ -370,7 +366,7 @@ async function insertForeignData(): Promise<void> {
   await testPrisma.refreshToken.create({
     data: {
       id: FOREIGN_TOKEN_ID,
-      userId: outsider.id,
+      userId: outsiderId,
       familyId: FOREIGN_FAMILY_ID,
       tokenHash: 'foreign-token-hash',
       expiresAt: new Date('2020-01-31T00:00:00.000Z'),
@@ -380,7 +376,7 @@ async function insertForeignData(): Promise<void> {
     data: {
       id: FOREIGN_EVENT_ID,
       type: 'order.created',
-      payload: { orderId: 1, userId: outsider.id, totalMinor: 700, items: [] },
+      payload: { orderId: 1, userId: outsiderId, totalMinor: 700, items: [] },
       occurredAt: new Date('2020-01-01T00:00:00.000Z'),
     },
   });
@@ -556,12 +552,10 @@ describe('status invariant: equal changed_at is resolved by id (larger id is las
 
   it('detects a history row whose changed_at goes back relative to a smaller id', async () => {
     // Arrange: id 3 (CONFIRMED→SHIPPED) is earlier in time than id 2 (CREATED→CONFIRMED).
-    const user = await testPrisma.user.create({
-      data: { email: 'back@example.com', name: 'Назад', passwordHash: FIXTURE_PASSWORD_HASH },
-    });
+    const userId = await insertUser('back@example.com', 'Назад');
     const order = await testPrisma.order.create({
       data: {
-        userId: user.id,
+        userId,
         ...newOrderKeys(),
         status: OrderStatus.SHIPPED,
         createdAt: TIE_T0,

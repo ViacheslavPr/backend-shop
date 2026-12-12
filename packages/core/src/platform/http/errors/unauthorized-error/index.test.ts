@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UnauthorizedError } from './index.ts';
+import { TOKEN_TYPE_BEARER } from '@orders/contracts';
 
 describe('UnauthorizedError class', () => {
   it('is an Error named UnauthorizedError with an undefined challenge by default', () => {
@@ -12,6 +13,6 @@ describe('UnauthorizedError class', () => {
   });
 
   it('keeps the given challenge readable', () => {
-    expect(new UnauthorizedError('Bearer').challenge).toBe('Bearer');
+    expect(new UnauthorizedError(TOKEN_TYPE_BEARER).challenge).toBe(TOKEN_TYPE_BEARER);
   });
 });

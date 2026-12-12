@@ -1,10 +1,12 @@
-import { API_KEY_HEADER } from '@orders/contracts';
+import { API_KEY_HEADER, TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { ProblemDetails } from '@orders/contracts';
 import { StrictIdParam, StrictPageQuery, buildOpenApiDocument } from '../../../../http.ts';
 import type { ApiDocumentInfo, OperationSpec } from '../../../../http.ts';
 import { PROBLEM_DETAILS_JSON, jsonKeyPaths, openApiProblems } from '../../../../testing/openapi/index.ts';
+import { JSON_CONTENT_TYPE } from './index.ts';
+import { PROBLEM_CONTENT_TYPE } from '../../errors/problem/index.ts';
 
 const MINIMAL_INFO: ApiDocumentInfo = { title: 'Shop API', version: '1.2.3' };
 const CANONICAL_INTEGER_PATTERN = '^[1-9][0-9]*$';
@@ -227,13 +229,13 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
         summary: 'List things',
         requestBody: {
           required: true,
-          content: { 'application/json': { schema: { type: 'object', properties: { pageSize: { default: 20, type: 'integer', minimum: 1, maximum: 50 } } } } },
+          content: { [JSON_CONTENT_TYPE]: { schema: { type: 'object', properties: { pageSize: { default: 20, type: 'integer', minimum: 1, maximum: 50 } } } } },
         },
         responses: {
           '200': {
             description: 'Saved settings',
             content: {
-              'application/json': {
+              [JSON_CONTENT_TYPE]: {
                 schema: { type: 'object', properties: { pageSize: { default: 20, type: 'integer', minimum: 1, maximum: 50 } }, required: ['pageSize'], additionalProperties: false },
               },
             },
@@ -248,9 +250,9 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
       responses: {
         401: {
           description: 'Unauthorized',
-          contentType: 'application/problem+json',
+          contentType: PROBLEM_CONTENT_TYPE,
           schema: ProblemDetails,
-          headers: { 'WWW-Authenticate': { description: 'Bearer challenge', schema: z.literal('Bearer') } },
+          headers: { 'WWW-Authenticate': { description: 'the auth challenge', schema: z.literal(TOKEN_TYPE_BEARER) } },
           examples: { MISSING_TOKEN: { value: { type: 'about:blank', title: 'Unauthorized', status: 401, code: 'UNAUTHORIZED', requestId: 'req-1' } } },
         },
       },
@@ -266,9 +268,9 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
         responses: {
           '401': {
             description: 'Unauthorized',
-            headers: { 'WWW-Authenticate': { description: 'Bearer challenge', schema: { type: 'string', const: 'Bearer' } } },
+            headers: { 'WWW-Authenticate': { description: 'the auth challenge', schema: { type: 'string', const: TOKEN_TYPE_BEARER } } },
             content: {
-              'application/problem+json': {
+              [PROBLEM_CONTENT_TYPE]: {
                 schema: PROBLEM_DETAILS_JSON,
                 examples: { MISSING_TOKEN: { value: { type: 'about:blank', title: 'Unauthorized', status: 401, code: 'UNAUTHORIZED', requestId: 'req-1' } } },
               },
@@ -293,7 +295,7 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
           '204': { description: 'Deleted' },
           '404': {
             description: 'Missing',
-            content: { 'application/json': { schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } } },
+            content: { [JSON_CONTENT_TYPE]: { schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } } },
           },
         },
       },
@@ -311,7 +313,7 @@ describe('buildOpenApiDocument: the result is plain, valid JSON', () => {
       headers: z.object({ 'idempotency-key': z.string().min(1) }),
       body: z.object({ name: z.string().min(1) }),
       security: [{ bearerAuth: [] }],
-      responses: { 201: { description: 'Created', schema: Thing }, 401: { description: 'Unauthorized', contentType: 'application/problem+json', schema: ProblemDetails } },
+      responses: { 201: { description: 'Created', schema: Thing }, 401: { description: 'Unauthorized', contentType: PROBLEM_CONTENT_TYPE, schema: ProblemDetails } },
     }),
     thingOperation({ method: 'DELETE', path: '/things/{id}', operationId: 'deleteThing', params: StrictIdParam, security: [], responses: { 204: { description: 'Deleted' } } }),
   ];

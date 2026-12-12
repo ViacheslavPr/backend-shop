@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { OrderDto } from '@orders/contracts';
-import { ANNA, BORIS, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT_TYPE, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -35,7 +35,7 @@ app.addHook('preHandler', async (request) => {
 async function postOrder(user: AuthedUser, key: string, deleteMidRequest: boolean): Promise<LightMyRequestResponse> {
   const headers: Record<string, string> = {
     authorization: bearerAuthorization(user.accessToken),
-    'content-type': 'application/json',
+    'content-type': JSON_CONTENT_TYPE,
     'idempotency-key': key,
   };
   if (deleteMidRequest) headers[DELETE_USER_HEADER] = String(user.id);

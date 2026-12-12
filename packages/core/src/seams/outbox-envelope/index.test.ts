@@ -3,9 +3,9 @@ import { EVENT_VERSION, EventEnvelope } from '@orders/contracts';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { changeOrderStatus, createOrder, createProduct, updateProductPrice } from '../../index.ts';
 import { seedProducts } from '../../testing/domain-helpers/index.ts';
-import { IDEMPOTENCY_KEY, insertUser } from '../../testing/order-helpers/index.ts';
+import { IDEMPOTENCY_KEY } from '../../testing/order-helpers/index.ts';
 import { UUID_V4 } from '../../testing/http/index.ts';
-import { ANNA } from '../../testing/users/index.ts';
+import { ANNA, insertUser } from '../../testing/users/index.ts';
 
 // ---------------------------------------------------------------------------
 // FW7 seam: business-logic writes outbox rows; the worker will publish them as contracts'

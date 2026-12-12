@@ -27,8 +27,8 @@ import {
 } from '../../../../testing/domain-helpers/index.ts';
 import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 import { CLOCK_SLACK_MS } from '../../../../testing/timeouts/index.ts';
-import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, historyRows, insertOrder, insertUser, orderRows } from '../../../../testing/order-helpers/index.ts';
-import { ANNA, BORIS } from '../../../../testing/users/index.ts';
+import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, historyRows, insertOrder, orderRows } from '../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS, insertUser } from '../../../../testing/users/index.ts';
 
 const deps = { prisma: testPrisma };
 

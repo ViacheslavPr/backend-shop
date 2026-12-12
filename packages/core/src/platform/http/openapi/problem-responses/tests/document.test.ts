@@ -3,6 +3,7 @@ import { buildOpenApiDocument, problemResponses } from '../../../../../http.ts';
 import type { ApiDocumentInfo, OperationSpec } from '../../../../../http.ts';
 import { PROBLEM_DETAILS_JSON, openApiProblems } from '../../../../../testing/openapi/index.ts';
 import { EXAMPLE_REQUEST_ID } from '../index.ts';
+import { PROBLEM_CONTENT_TYPE } from '../../../errors/problem/index.ts';
 
 const INFO: ApiDocumentInfo = { title: 'Problems', version: '0.0.1' };
 
@@ -31,7 +32,7 @@ describe('problemResponses inside buildOpenApiDocument', () => {
           '400': {
             description: 'Bad Request: INVALID_CURSOR',
             content: {
-              'application/problem+json': {
+              [PROBLEM_CONTENT_TYPE]: {
                 schema: PROBLEM_DETAILS_JSON,
                 examples: { INVALID_CURSOR: { value: { type: 'about:blank', title: 'Bad Request', status: 400, code: 'INVALID_CURSOR', requestId: EXAMPLE_REQUEST_ID } } },
               },
@@ -40,7 +41,7 @@ describe('problemResponses inside buildOpenApiDocument', () => {
           '500': {
             description: 'Internal Server Error: INTERNAL',
             content: {
-              'application/problem+json': {
+              [PROBLEM_CONTENT_TYPE]: {
                 schema: PROBLEM_DETAILS_JSON,
                 examples: { INTERNAL: { value: { type: 'about:blank', title: 'Internal Server Error', status: 500, code: 'INTERNAL', requestId: EXAMPLE_REQUEST_ID } } },
               },

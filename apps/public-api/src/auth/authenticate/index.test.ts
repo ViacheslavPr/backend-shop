@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { InvalidCredentialsError, MS_PER_SECOND } from '@orders/core';
-import { ProblemDetails } from '@orders/contracts';
+import { TOKEN_TYPE_BEARER, ProblemDetails } from '@orders/contracts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../access-token/index.ts';
 import { BEARER_CHALLENGE, authenticate } from './index.ts';
 import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
@@ -78,7 +78,7 @@ afterAll(async () => {
 });
 
 describe('authenticate: accepted credentials', () => {
-  it.each(['Bearer', 'bearer', 'BEARER', 'bEaReR'])('accepts a valid token with scheme %s', async (scheme) => {
+  it.each([TOKEN_TYPE_BEARER, 'bearer', 'BEARER', 'bEaReR'])('accepts a valid token with scheme %s', async (scheme) => {
     const token = await validToken();
 
     const response = await getMe(`${scheme} ${token}`);
@@ -137,7 +137,7 @@ describe('authenticate: rejected credentials', () => {
   });
 
   it.each([
-    ['a non-ASCII token', 'Bearer ТОКЕН'],
+    ['a non-ASCII token', bearerAuthorization('ТОКЕН')],
     ['a 10 KB token', bearerAuthorization('a'.repeat(10_240))],
   ])('rejects %s with the same 401 body', async (_name, authorization) => {
     const response = await getMe(authorization);

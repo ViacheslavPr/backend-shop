@@ -2,8 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { appendOutboxEvent, changeOrderStatus, createOrder, issueRefreshToken } from '../../index.ts';
 import { seedProducts } from '../../testing/domain-helpers/index.ts';
-import { insertOrder, insertUser } from '../../testing/order-helpers/index.ts';
-import { ANNA } from '../../testing/users/index.ts';
+import { insertOrder } from '../../testing/order-helpers/index.ts';
+import { ANNA, insertUser } from '../../testing/users/index.ts';
 import { TEST_NOW } from '../../testing/test-now/index.ts';
 
 // ---------------------------------------------------------------------------

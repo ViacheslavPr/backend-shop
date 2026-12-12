@@ -10,9 +10,9 @@ import {
   withOutboxEventTypeBlocked,
 } from '../../../../../testing/domain-helpers/index.ts';
 import { waitForLockWaiters } from '../../../../../testing/lock-gate/index.ts';
-import { IDEMPOTENCY_KEY, insertUser, itemRows } from '../../../../../testing/order-helpers/index.ts';
+import { IDEMPOTENCY_KEY, itemRows } from '../../../../../testing/order-helpers/index.ts';
 import { TEST_RACE_MS } from '../../../../../testing/timeouts/index.ts';
-import { ANNA } from '../../../../../testing/users/index.ts';
+import { ANNA, insertUser } from '../../../../../testing/users/index.ts';
 
 // ---------------------------------------------------------------------------
 // FW6: updateProductPrice serializes price changes with a row lock that must not conflict with the

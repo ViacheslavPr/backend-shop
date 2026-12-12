@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { FIXTURE_PASSWORD_HASH, rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { insertUser, rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { CreateOrderRequest, EVENT_TYPES, MAX_ORDER_QUANTITY, OrderStatus } from '@orders/contracts';
 
 // Contracts are the single source of truth for statuses, event types and the order quantity limit; these tests pin them to
@@ -82,12 +82,10 @@ describe('EVENT_TYPES <-> CHECK outbox_events_type_check', () => {
 describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
   /** One user, one product, one order without items; returns the ids an order_items row needs. */
   async function arrangeOrder(): Promise<{ orderId: number; productId: number }> {
-    const user = await testPrisma.user.create({
-      data: { email: 'seam@example.com', name: 'Seam', passwordHash: FIXTURE_PASSWORD_HASH },
-    });
+    const userId = await insertUser('seam@example.com', 'Seam');
     const product = await testPrisma.product.create({ data: { name: 'Seam product', priceMinor: 100 } });
     const order = await testPrisma.order.create({
-      data: { userId: user.id, idempotencyKey: 'seam-key', requestHash: 'seam-hash' },
+      data: { userId, idempotencyKey: 'seam-key', requestHash: 'seam-hash' },
     });
     return { orderId: order.id, productId: product.id };
   }

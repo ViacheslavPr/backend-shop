@@ -18,7 +18,7 @@ import { createComponentSchemas } from '../component-schemas/index.ts';
 import { operationParameters } from '../operation-parameters/index.ts';
 
 const OPENAPI_VERSION = '3.1.1';
-const JSON_CONTENT_TYPE = 'application/json';
+export const JSON_CONTENT_TYPE = 'application/json';
 const METHOD_KEYS = { GET: 'get', POST: 'post', PUT: 'put', PATCH: 'patch', DELETE: 'delete' } as const satisfies Record<HttpMethod, OpenApiMethodKey>;
 
 function assertUniqueOperationIds(operations: readonly OperationSpec[]): void {

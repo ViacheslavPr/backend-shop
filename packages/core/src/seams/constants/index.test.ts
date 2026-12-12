@@ -10,7 +10,8 @@ import { describe, expect, it } from 'vitest';
 // in two files is a copy; (e) a known text concept (TEXT_CONCEPTS) is declared only in its owner, and its value under
 // no other name; (f) test code gives the config options of CONFIG_KEYS a name, never a number literal, unless the
 // file and option are in ALLOWED_CONFIG_LITERALS; (g) test code writes no wire name of WIRE_LITERALS (the API key
-// header, the Bearer scheme) as a literal outside the files of ALLOWED_WIRE_LITERALS.
+// header, the Bearer scheme, the JSON and problem+json media types and their matchers) as a literal, unless the
+// file and literal are in ALLOWED_WIRE_LITERALS.
 
 /** Exceptions to rule (a); each entry must say why the copy is unavoidable. */
 const ALLOWED_DUPLICATES: readonly string[] = [];
@@ -36,13 +37,20 @@ const ALLOWED_CONFIG_LITERALS: Readonly<Record<string, string>> = {
   'apps/worker/src/outbox/processing/process-batch/index.test.ts: maxAttempts': 'the attempt limit each case exhausts',
 };
 
-/** Exceptions to rule (g), by file: where the wire name itself is the subject. */
+/** Exceptions to rule (g), by `path: literal`: where the literal itself is the subject. A stale entry fails. */
 const ALLOWED_WIRE_LITERALS: Readonly<Record<string, string>> = {
-  'packages/contracts/src/index.test.ts': 'the owner pin of API_KEY_HEADER and TOKEN_TYPE_BEARER',
-  'apps/public-api/src/auth/authenticate/index.test.ts': 'malformed Authorization values (empty token, two spaces, inner space) are the case inputs',
-  'apps/private-api/src/testing/api-key/index.ts': 'EXPECTED_API_KEY_CHALLENGE is the spec oracle of the challenge text',
-  'packages/core/src/platform/logger/create-logger/index.test.ts': 'a test title names the redacted header path',
-  'packages/core/src/platform/http/openapi/build-document/index.test.ts': "'Bearer challenge' is an OpenAPI description text",
+  "packages/contracts/src/index.test.ts: 'x-api-key'": 'the owner pin of API_KEY_HEADER',
+  "packages/contracts/src/index.test.ts: 'Bearer'": 'the owner pin of TOKEN_TYPE_BEARER',
+  'packages/contracts/src/auth/index.test.ts: "Bearer"': 'a test title naming the literal type',
+  'packages/core/src/platform/logger/create-logger/index.test.ts: "x-api-key"': 'a test title naming the redacted header path',
+  'packages/core/src/testing/http/problem/index.ts: /^application\\/json/': 'the declaration of JSON_CONTENT',
+  'packages/core/src/testing/http/problem/index.ts: /^application\\/problem\\+json/': 'the declaration of PROBLEM_JSON',
+  'apps/private-api/src/testing/api-key/index.ts: "x-api-key"': 'EXPECTED_API_KEY_CHALLENGE, the spec oracle of the challenge text',
+  "apps/public-api/src/auth/authenticate/index.test.ts: 'Bearer'": 'malformed input: the scheme without a token',
+  "apps/public-api/src/auth/authenticate/index.test.ts: 'Bearer '": 'malformed input: the scheme and one space',
+  'apps/public-api/src/auth/authenticate/index.test.ts: `Bearer  ${await validToken()}`': 'malformed input: two spaces',
+  'apps/public-api/src/auth/authenticate/index.test.ts: `Bearer ${await validToken()} `': 'malformed input: a trailing space',
+  "apps/public-api/src/auth/authenticate/index.test.ts: 'Bearer a b'": 'malformed input: a token with an inner space',
 };
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
@@ -96,6 +104,7 @@ const ORDER_HELPERS = `${CORE}testing/order-helpers/index.ts`;
 const FAKE_URLS = `${CORE}testing/env/fake-urls/index.ts`;
 const PROBLEM_HELPERS = `${CORE}testing/http/problem/index.ts`;
 const PROCESS_BATCH = 'apps/worker/src/outbox/processing/process-batch/index.ts';
+const CLASSIFY_ERROR = `${CORE}platform/http/errors/classify-error/index.ts`;
 const BUILD_TEST_APP = 'apps/public-api/src/testing/build-test-app/index.ts';
 
 interface SourceFile {
@@ -237,6 +246,9 @@ const TEXT_CONCEPTS: readonly TextDeclaration[] = [
   { name: 'PROBLEM_CONTENT_TYPE', value: "'application/problem+json'", path: `${CORE}platform/http/errors/problem/index.ts` },
   { name: 'PROBLEM_JSON', value: String.raw`/^application\/problem\+json/`, path: PROBLEM_HELPERS },
   { name: 'JSON_CONTENT', value: String.raw`/^application\/json/`, path: PROBLEM_HELPERS },
+  { name: 'JSON_CONTENT_TYPE', value: "'application/json'", path: `${CORE}platform/http/openapi/build-document/index.ts` },
+  { name: 'DATABASE_UNAVAILABLE_DETAIL', value: "'Database unavailable'", path: CLASSIFY_ERROR },
+  { name: 'SERVICE_UNAVAILABLE_CODE', value: "'SERVICE_UNAVAILABLE'", path: CLASSIFY_ERROR },
   { name: 'TEST_PASSWORD', value: "'correct horse battery'", path: 'apps/public-api/src/testing/auth/index.ts' },
 ];
 
@@ -254,10 +266,14 @@ const CONFIG_KEYS = [
 /** `option: <number literal>` not followed by an operator: `5 * STEP_MS` names its unit and passes. */
 const INLINE_CONFIG_NUMBER = new RegExp(String.raw`\b(${CONFIG_KEYS.join('|')})\s*:\s*(${NUMERIC_EXPRESSION})\s*(?=[,}\n])`, 'g');
 
-/** Wire names a test takes from contracts, never writes (rule g). */
+/** Wire names a test imports, never writes (rule g): each pattern matches the whole literal. */
 const WIRE_LITERALS: readonly { readonly concept: string; readonly pattern: RegExp }[] = [
   { concept: 'API_KEY_HEADER', pattern: /(['"`])x-api-key\1/g },
-  { concept: 'TOKEN_TYPE_BEARER', pattern: /['"`]Bearer /g },
+  { concept: 'TOKEN_TYPE_BEARER', pattern: /(['"`])Bearer(?: [^'"`\n]*)?\1/g },
+  { concept: 'JSON_CONTENT_TYPE', pattern: /(['"`])application\/json\1/g },
+  { concept: 'PROBLEM_CONTENT_TYPE', pattern: /(['"`])application\/problem\+json\1/g },
+  { concept: 'JSON_CONTENT', pattern: /\/\^application\\\/json\//g },
+  { concept: 'PROBLEM_JSON', pattern: /\/\^application\\\/problem\\\+json\//g },
 ];
 
 function tsFilesUnder(dir: string): string[] {
@@ -438,15 +454,23 @@ function inlineConfigLiterals(files: readonly SourceFile[], allowed: Readonly<Re
   return [...sites.filter((site) => !(site in allowed)), ...stale.map((site) => `${site} (allowed, no literal left)`)];
 }
 
-/** Rule (g): `path: literal (use CONCEPT)` for each wire name written as a literal in test code outside `allowed`. */
+/** Every `path: literal` of a wire name written as a literal in test code, with the concept to use instead. */
+function wireLiteralSites(files: readonly SourceFile[]): { readonly site: string; readonly concept: string }[] {
+  return files.filter(isTestCode).flatMap((file) =>
+    WIRE_LITERALS.flatMap(({ concept, pattern }) =>
+      [...file.text.matchAll(pattern)].map(([literal]) => ({ site: `${file.path}: ${literal}`, concept })),
+    ),
+  );
+}
+
+/** Rule (g): wire literals the allow-list does not name, then allow-list entries no literal needs any more. */
 function wireLiterals(files: readonly SourceFile[], allowed: Readonly<Record<string, string>>): string[] {
-  return files
-    .filter((file) => isTestCode(file) && !(file.path in allowed))
-    .flatMap((file) =>
-      WIRE_LITERALS.flatMap(({ concept, pattern }) =>
-        [...file.text.matchAll(pattern)].map(([literal]) => `${file.path}: ${literal} (use ${concept})`),
-      ),
-    );
+  const sites = wireLiteralSites(files);
+  const stale = Object.keys(allowed).filter((site) => !sites.some((found) => found.site === site));
+  return [
+    ...sites.filter(({ site }) => !(site in allowed)).map(({ site, concept }) => `${site} (use ${concept})`),
+    ...stale.map((site) => `${site} (allowed, no literal left)`),
+  ];
 }
 
 function readSources(paths: readonly string[]): SourceFile[] {
@@ -703,25 +727,35 @@ describe('one named source per number (config options in tests)', () => {
 });
 
 describe('one named source per text (wire names in tests)', () => {
-  it('reports the API key header and the Bearer scheme written as literals in test code, not elsewhere', () => {
+  it('reports wire names and media types written as whole literals in test code, not elsewhere', () => {
     const files = [
-      { path: 'apps/w/src/a.test.ts', text: "inject({ headers: { 'x-api-key': KEY, authorization: `Bearer ${token}` } });" },
-      { path: 'apps/w/src/testing/h/index.ts', text: 'const header = "x-api-key";' },
+      { path: 'apps/w/src/a.test.ts', text: "inject({ headers: { 'x-api-key': KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json' } });" },
+      { path: 'apps/w/src/testing/h/index.ts', text: 'const header = "x-api-key";\nexpect(type).toMatch(/^application\\/problem\\+json/);\nconst scheme = \'Bearer\';' },
       { path: 'apps/w/src/auth/index.ts', text: "const HEADER = 'x-api-key';" },
-      { path: 'apps/w/src/b.test.ts', text: "inject({ headers: { [API_KEY_HEADER]: KEY, 'x-api-keys': 1 }, title: 'Bearer' });" },
+      { path: 'apps/w/src/b.test.ts', text: "it('parses application/json bodies with a Bearer token', () => { headers({ [API_KEY_HEADER]: 1, 'x-api-keys': 2 }); });" },
     ];
 
     expect(wireLiterals(files, {})).toEqual([
       "apps/w/src/a.test.ts: 'x-api-key' (use API_KEY_HEADER)",
-      'apps/w/src/a.test.ts: `Bearer  (use TOKEN_TYPE_BEARER)',
+      'apps/w/src/a.test.ts: `Bearer ${token}` (use TOKEN_TYPE_BEARER)',
+      "apps/w/src/a.test.ts: 'application/json' (use JSON_CONTENT_TYPE)",
       'apps/w/src/testing/h/index.ts: "x-api-key" (use API_KEY_HEADER)',
+      "apps/w/src/testing/h/index.ts: 'Bearer' (use TOKEN_TYPE_BEARER)",
+      'apps/w/src/testing/h/index.ts: /^application\\/problem\\+json/ (use PROBLEM_JSON)',
     ]);
   });
 
-  it('skips the files of the allow-list', () => {
-    const file = { path: 'apps/w/src/a.test.ts', text: "const bad = 'Bearer  token';" };
+  it('skips an allowed literal in its file only, and reports an allowed one that is gone', () => {
+    const files = [
+      { path: 'apps/w/src/a.test.ts', text: "const bad = 'Bearer  token';" },
+      { path: 'apps/w/src/b.test.ts', text: "const bad = 'Bearer  token';" },
+    ];
+    const allowed = { "apps/w/src/a.test.ts: 'Bearer  token'": 'malformed input', "apps/w/src/c.test.ts: 'x-api-key'": 'gone' };
 
-    expect(wireLiterals([file], { 'apps/w/src/a.test.ts': 'malformed input is the case' })).toEqual([]);
+    expect(wireLiterals(files, allowed)).toEqual([
+      "apps/w/src/b.test.ts: 'Bearer  token' (use TOKEN_TYPE_BEARER)",
+      "apps/w/src/c.test.ts: 'x-api-key' (allowed, no literal left)",
+    ]);
   });
 
   it('names wire concepts that TEXT_CONCEPTS registers', () => {

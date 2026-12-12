@@ -21,9 +21,10 @@ import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
 import { captureUnavailableDatabaseFailures } from '../../../../testing/db/db-failures/index.ts';
 import { STARTING_UP, TOO_MANY_CLIENTS } from '../../../../testing/db/fake-postgres/index.ts';
 import { TERMINATED_BY_ADMIN } from '../../../../testing/db/terminated-backend/index.ts';
-import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '../classify-error/index.ts';
+import { DATABASE_UNAVAILABLE_DETAIL, DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS, SERVICE_UNAVAILABLE_CODE } from '../classify-error/index.ts';
 import { VALIDATION_FAILED_DETAIL } from '../request-validation-error/index.ts';
 import { PROBLEM_JSON } from '../../../../testing/http/problem/index.ts';
+import { JSON_CONTENT_TYPE } from '../../openapi/build-document/index.ts';
 
 interface DomainCase {
   readonly error: DomainError;
@@ -351,7 +352,7 @@ describe('framework-level errors', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/__test/echo',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': JSON_CONTENT_TYPE },
       payload: '{"broken": ',
     });
 
@@ -373,7 +374,7 @@ describe('framework-level errors', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/__test/echo',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': JSON_CONTENT_TYPE },
       payload,
     });
 
@@ -387,7 +388,7 @@ describe('framework-level errors', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/__test/echo',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': JSON_CONTENT_TYPE },
       payload,
     });
 
@@ -527,8 +528,8 @@ describe('database unavailable', () => {
       type: 'about:blank',
       title: 'Service Unavailable',
       status: 503,
-      code: 'SERVICE_UNAVAILABLE',
-      detail: 'Database unavailable',
+      code: SERVICE_UNAVAILABLE_CODE,
+      detail: DATABASE_UNAVAILABLE_DETAIL,
       instance: url,
       requestId: 'db-down',
     });
@@ -544,7 +545,7 @@ describe('database unavailable', () => {
     const errorLines = lines.filter((line) => line['level'] === LEVEL_ERROR);
     expect(errorLines).toHaveLength(1);
     expect(errorLines[0]).toMatchObject({ msg: 'Unhandled error', err: { message: expect.stringContaining(messageOf(error)) } });
-    expect(lines.filter((line) => line['msg'] === 'Database unavailable')).toEqual([]);
+    expect(lines.filter((line) => line['msg'] === DATABASE_UNAVAILABLE_DETAIL)).toEqual([]);
   });
 
   it('a 500 still carries no Retry-After', async () => {
@@ -600,7 +601,7 @@ describe('Fastify errors keep their 4xx status', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/__test/echo',
-      headers: { 'content-type': 'application/json', 'x-request-id': 'empty-json' },
+      headers: { 'content-type': JSON_CONTENT_TYPE, 'x-request-id': 'empty-json' },
       payload: '',
     });
 

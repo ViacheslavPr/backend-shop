@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { MS_PER_SECOND } from '@orders/core';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
-import { expectProblem, expectUnauthorizedProblem, unreachableDatabaseUrl } from '@orders/core/testing';
+import { DATABASE_UNAVAILABLE_DETAIL, JSON_CONTENT_TYPE, SERVICE_UNAVAILABLE_CODE, expectProblem, expectUnauthorizedProblem, unreachableDatabaseUrl } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../../auth/access-token/index.ts';
 import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
@@ -39,7 +39,7 @@ interface JsonBody {
   readonly payload: string;
 }
 
-const VALID_ORDER: JsonBody = { contentType: 'application/json', payload: '{"items":[{"productId":1,"quantity":1}]}' };
+const VALID_ORDER: JsonBody = { contentType: JSON_CONTENT_TYPE, payload: '{"items":[{"productId":1,"quantity":1}]}' };
 
 const ROUTES: readonly { readonly method: HTTPMethods; readonly url: string; readonly body?: JsonBody }[] = [
   { method: 'GET', url: '/orders' },
@@ -82,8 +82,8 @@ describe('a bad token is refused without a database query (Postgres unreachable)
 
     const response = await send('GET', '/orders', bearerAuthorization(token));
 
-    const problem = expectProblem(response, 503, 'SERVICE_UNAVAILABLE');
-    expect(problem.detail).toBe('Database unavailable');
+    const problem = expectProblem(response, 503, SERVICE_UNAVAILABLE_CODE);
+    expect(problem.detail).toBe(DATABASE_UNAVAILABLE_DETAIL);
     expect(response.headers['retry-after']).toBe(String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS));
   });
 

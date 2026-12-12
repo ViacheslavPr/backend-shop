@@ -1,13 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
 import { API_KEY_HEADER, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page } from '@orders/contracts';
-import { ANNA, BORIS, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, insertOrder, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
-import { insertOrder as insertOrderRow } from '../../../testing/insert-order/index.ts';
 
 const BASE_TIME = Date.parse('2026-01-01T00:00:00.000Z');
 
@@ -25,16 +25,13 @@ async function get(url: string, headers: Record<string, string> = { [API_KEY_HEA
   return app.inject({ method: 'GET', url, headers });
 }
 
-async function insertOrder(userId: number, status: OrderStatus, createdAtOffsetMs: number, unitPriceMinor = 1000): Promise<number> {
-  const createdAt = new Date(BASE_TIME + createdAtOffsetMs);
-  return insertOrderRow(prisma, {
+async function seedOrder(userId: number, status: OrderStatus, createdAtOffsetMs: number, unitPriceMinor = 1000): Promise<number> {
+  return insertOrder({
     userId,
-    productId: ticket,
+    idempotencyKey: randomUUID(),
     status,
-    createdAt,
-    quantity: 1,
-    unitPriceMinor,
-    history: [{ fromStatus: null, toStatus: 'CREATED', changedAt: createdAt }],
+    createdAt: new Date(BASE_TIME + createdAtOffsetMs),
+    items: [{ productId: ticket, quantity: 1, unitPriceMinor }],
   });
 }
 
@@ -62,11 +59,11 @@ afterAll(async () => {
 
 describe('GET /orders?status=', () => {
   it('returns orders of both users in that status, newest first, and not orders in other statuses', async () => {
-    const oldest = await insertOrder(anna, 'CREATED', 1000);
-    const middle = await insertOrder(boris, 'CREATED', 2000);
-    const newest = await insertOrder(anna, 'CREATED', 3000);
-    await insertOrder(boris, 'CONFIRMED', 4000);
-    await insertOrder(anna, 'SHIPPED', 5000);
+    const oldest = await seedOrder(anna, 'CREATED', 1000);
+    const middle = await seedOrder(boris, 'CREATED', 2000);
+    const newest = await seedOrder(anna, 'CREATED', 3000);
+    await seedOrder(boris, 'CONFIRMED', 4000);
+    await seedOrder(anna, 'SHIPPED', 5000);
 
     const result = await listPage('?status=CREATED');
 
@@ -77,7 +74,7 @@ describe('GET /orders?status=', () => {
   });
 
   it('serialises each item as the full OrderDto', async () => {
-    const id = await insertOrder(boris, 'SHIPPED', 1000, 1234);
+    const id = await seedOrder(boris, 'SHIPPED', 1000, 1234);
     const row = await prisma.order.findUniqueOrThrow({ where: { id } });
 
     const result = await listPage('?status=SHIPPED');
@@ -98,7 +95,7 @@ describe('GET /orders?status=', () => {
   });
 
   it('answers { items: [], nextCursor: null } when no order has the status', async () => {
-    await insertOrder(anna, 'CREATED', 1000);
+    await seedOrder(anna, 'CREATED', 1000);
 
     const response = await get('/orders?status=CONFIRMED');
 
@@ -107,9 +104,9 @@ describe('GET /orders?status=', () => {
   });
 
   it('pages 3 orders by 2: two with a cursor, then one with null', async () => {
-    const oldest = await insertOrder(anna, 'CREATED', 1000);
-    const middle = await insertOrder(boris, 'CREATED', 2000);
-    const newest = await insertOrder(anna, 'CREATED', 3000);
+    const oldest = await seedOrder(anna, 'CREATED', 1000);
+    const middle = await seedOrder(boris, 'CREATED', 2000);
+    const newest = await seedOrder(anna, 'CREATED', 3000);
 
     const first = await listPage('?status=CREATED&limit=2');
     const second = await listPage(`?status=CREATED&limit=2&cursor=${first.nextCursor}`);
@@ -123,7 +120,7 @@ describe('GET /orders?status=', () => {
   it('accepts every OrderStatus value', async () => {
     const seeded = new Map<OrderStatus, number>();
     for (const status of OrderStatus.options) {
-      seeded.set(status, await insertOrder(anna, status, 1000));
+      seeded.set(status, await seedOrder(anna, status, 1000));
     }
 
     for (const status of OrderStatus.options) {
@@ -147,7 +144,7 @@ describe('GET /orders: query validation', () => {
     { name: 'empty', query: '?status=' },
     { name: 'repeated', query: '?status=CREATED&status=SHIPPED' },
   ])('rejects status $name with 400 VALIDATION_FAILED', async ({ query }) => {
-    await insertOrder(anna, 'CREATED', 1000);
+    await seedOrder(anna, 'CREATED', 1000);
 
     const response = await get(`/orders${query}`);
 
@@ -185,11 +182,11 @@ describe('GET /orders: query validation', () => {
   });
 
   it('accepts a well-formed cursor: it is a position, so a cursor from CREATED works with SHIPPED', async () => {
-    await insertOrder(anna, 'CREATED', 3000);
-    await insertOrder(anna, 'CREATED', 2000);
-    await insertOrder(boris, 'SHIPPED', 4000);
-    const shippedOlder = await insertOrder(boris, 'SHIPPED', 2500);
-    const shippedOldest = await insertOrder(anna, 'SHIPPED', 1500);
+    await seedOrder(anna, 'CREATED', 3000);
+    await seedOrder(anna, 'CREATED', 2000);
+    await seedOrder(boris, 'SHIPPED', 4000);
+    const shippedOlder = await seedOrder(boris, 'SHIPPED', 2500);
+    const shippedOldest = await seedOrder(anna, 'SHIPPED', 1500);
     const createdFirstPage = await listPage('?status=CREATED&limit=1');
 
     const result = await listPage(`?status=SHIPPED&cursor=${createdFirstPage.nextCursor}`);
@@ -200,7 +197,7 @@ describe('GET /orders: query validation', () => {
   });
 
   it('accepts a cursor at id int4 max (last valid)', async () => {
-    const id = await insertOrder(anna, 'CREATED', 1000);
+    const id = await seedOrder(anna, 'CREATED', 1000);
 
     const result = await listPage(
       `?status=CREATED&cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:01.000000Z', id: INT4_MAX })}`,
@@ -220,7 +217,7 @@ describe('GET /orders: query validation', () => {
 
 describe('GET /orders/:id', () => {
   it("returns the full OrderDto of any user's order", async () => {
-    const id = await insertOrder(boris, 'CONFIRMED', 1000, 777);
+    const id = await seedOrder(boris, 'CONFIRMED', 1000, 777);
     const row = await prisma.order.findUniqueOrThrow({ where: { id } });
 
     const response = await get(`/orders/${id}`);
@@ -237,7 +234,7 @@ describe('GET /orders/:id', () => {
   });
 
   it('keeps the price at the time of ordering after the product price changes', async () => {
-    const id = await insertOrder(anna, 'CREATED', 1000, 1000);
+    const id = await seedOrder(anna, 'CREATED', 1000, 1000);
     await updateProductPrice({ prisma }, { productId: ticket, priceMinor: 9999 });
 
     const response = await get(`/orders/${id}`);
@@ -249,7 +246,7 @@ describe('GET /orders/:id', () => {
   });
 
   it('answers 404 NOT_FOUND with details { entity: "order" } for a missing order', async () => {
-    const id = await insertOrder(anna, 'CREATED', 1000);
+    const id = await seedOrder(anna, 'CREATED', 1000);
 
     const response = await get(`/orders/${id + 1}`);
 
@@ -276,7 +273,7 @@ describe('GET /orders/:id', () => {
 
 describe('GET /orders/:id/history', () => {
   it('returns [{ fromStatus: null, toStatus: CREATED, changedAt }] for a new order', async () => {
-    const id = await insertOrder(boris, 'CREATED', 1000);
+    const id = await seedOrder(boris, 'CREATED', 1000);
     const row = await prisma.orderStatusHistory.findFirstOrThrow({ where: { orderId: id } });
 
     const response = await get(`/orders/${id}/history`);
@@ -288,8 +285,8 @@ describe('GET /orders/:id/history', () => {
   });
 
   it('returns entries in order after a status change and does not mix in another order', async () => {
-    const id = await insertOrder(anna, 'CREATED', 1000);
-    const untouched = await insertOrder(boris, 'CREATED', 2000);
+    const id = await seedOrder(anna, 'CREATED', 1000);
+    const untouched = await seedOrder(boris, 'CREATED', 2000);
     await changeOrderStatus({ prisma }, { orderId: id, toStatus: 'CONFIRMED' });
     const rows = await prisma.orderStatusHistory.findMany({
       where: { orderId: id },
@@ -308,7 +305,7 @@ describe('GET /orders/:id/history', () => {
   });
 
   it('answers 404 NOT_FOUND with details { entity: "order" } for a missing order', async () => {
-    const id = await insertOrder(anna, 'CREATED', 1000);
+    const id = await seedOrder(anna, 'CREATED', 1000);
 
     const response = await get(`/orders/${id + 1}/history`);
 
@@ -334,7 +331,7 @@ describe('order reads require the API key', () => {
     { name: 'GET /orders/:id with an invalid id', url: '/orders/0' },
     { name: 'GET /orders/:id/history', url: '/orders/1/history' },
   ])('answers $name without a key by 401 UNAUTHORIZED', async ({ url }) => {
-    await insertOrder(anna, 'CREATED', 1000);
+    await seedOrder(anna, 'CREATED', 1000);
 
     const response = await get(url, {});
 

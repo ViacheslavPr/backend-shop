@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { API_KEY_HEADER, ProblemDetails, TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { createHttpApp } from '@orders/core/http';
-import { LEVEL_INFO, createLogSink, expectProblem, expectUnauthorizedProblem } from '@orders/core/testing';
+import { JSON_CONTENT_TYPE, LEVEL_INFO, createLogSink, expectProblem, expectUnauthorizedProblem } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
 import { digestApiKey } from '../api-key/index.ts';
@@ -79,7 +79,7 @@ describe('requireApiKey rejects with the exact 401', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/guarded',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': JSON_CONTENT_TYPE },
       payload: '{not json',
     });
 

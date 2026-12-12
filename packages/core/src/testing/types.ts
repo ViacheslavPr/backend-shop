@@ -80,12 +80,21 @@ export interface DbState {
   readonly products: ProductRow[];
 }
 
+/** One status-history row of a fixture order. */
+export interface FixtureHistoryStep {
+  readonly fromStatus: OrderStatus | null;
+  readonly toStatus: OrderStatus;
+  readonly changedAt: Date;
+}
+
 export interface FixtureOrder {
   readonly userId: number;
   readonly idempotencyKey: string;
   readonly createdAt: Date;
   readonly status?: OrderStatus;
   readonly items: readonly OrderItem[];
+  /** The status history; defaults to the one CREATED entry at createdAt. */
+  readonly history?: readonly FixtureHistoryStep[];
 }
 
 export interface ProductRow {

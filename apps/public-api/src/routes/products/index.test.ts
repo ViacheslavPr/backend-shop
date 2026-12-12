@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { INT4_MAX, ProductDto } from '@orders/contracts';
-import { ProblemIssues, truncateAll } from '@orders/core/testing';
+import { JSON_CONTENT, ProblemIssues, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { bearerAuthorization } from '../../testing/auth/index.ts';
@@ -63,7 +63,7 @@ describe('GET /products', () => {
     const response = await app.inject({ method: 'GET', url: '/products' });
 
     expect(response.statusCode).toBe(200);
-    expect(response.headers['content-type']).toMatch(/^application\/json/);
+    expect(response.headers['content-type']).toMatch(JSON_CONTENT);
     expect(bodyOf(response)).toEqual([]);
   });
 

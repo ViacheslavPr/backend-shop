@@ -92,6 +92,8 @@ describe('REFRESH_TOKEN_BYTES', () => {
     expect(REFRESH_TOKEN_BYTES).toBe(32);
     expect(randomBytes(REFRESH_TOKEN_BYTES).toString('base64url')).toMatch(RAW_REFRESH_TOKEN);
     expect('a'.repeat(43)).toMatch(RAW_REFRESH_TOKEN);
+    expect('a'.repeat(42)).not.toMatch(RAW_REFRESH_TOKEN);
+    expect('a'.repeat(44)).not.toMatch(RAW_REFRESH_TOKEN);
   });
 });
 

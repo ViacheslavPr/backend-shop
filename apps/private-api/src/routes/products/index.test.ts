@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { CATALOG_GENERATION_KEY, cachedProduct, cachedProductList, invalidateProductList, productKey, productListKey } from '@orders/core';
 import { API_KEY_HEADER, EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
-import { issuePaths, openTestRedis, truncateAll } from '@orders/core/testing';
+import { JSON_CONTENT_TYPE, issuePaths, openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
@@ -17,7 +17,7 @@ let inspector: Awaited<ReturnType<typeof openTestRedis>>;
 const KEY_HEADERS = { [API_KEY_HEADER]: TEST_API_KEY };
 
 async function post(payload: unknown): Promise<LightMyRequestResponse> {
-  return app.inject({ method: 'POST', url: '/products', headers: { ...KEY_HEADERS, 'content-type': 'application/json' },
+  return app.inject({ method: 'POST', url: '/products', headers: { ...KEY_HEADERS, 'content-type': JSON_CONTENT_TYPE },
     payload: JSON.stringify(payload),
   });
 }
@@ -26,7 +26,7 @@ async function patch(id: string | number, payload: unknown): Promise<LightMyRequ
   return app.inject({
     method: 'PATCH',
     url: `/products/${id}/price`,
-    headers: { ...KEY_HEADERS, 'content-type': 'application/json' },
+    headers: { ...KEY_HEADERS, 'content-type': JSON_CONTENT_TYPE },
     payload: JSON.stringify(payload),
   });
 }

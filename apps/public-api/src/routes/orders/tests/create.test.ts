@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
-import { ANNA, BORIS, expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT, JSON_CONTENT_TYPE, expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
@@ -53,7 +53,7 @@ async function postRaw(options: PostOptions): Promise<LightMyRequestResponse> {
   const key = options.key === undefined ? KEY : options.key;
   const headers: Record<string, string> = {};
   if (options.payload !== undefined) {
-    headers['content-type'] = 'application/json';
+    headers['content-type'] = JSON_CONTENT_TYPE;
   }
   if (token !== null) {
     headers.authorization = bearerAuthorization(token);
@@ -104,7 +104,7 @@ describe('POST /orders: creation', () => {
     ]);
 
     expect(response.statusCode).toBe(201);
-    expect(response.headers['content-type']).toMatch(/^application\/json/);
+    expect(response.headers['content-type']).toMatch(JSON_CONTENT);
     const body = OrderDto.parse(bodyOf(response));
     const order = await prisma.order.findFirstOrThrow({});
     const expectedItems = [

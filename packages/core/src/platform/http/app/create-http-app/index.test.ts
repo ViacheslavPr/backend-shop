@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ProblemDetails } from '@orders/contracts';
 import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
+import { JSON_CONTENT_TYPE } from '../../openapi/build-document/index.ts';
 
 const testApp = buildTestApp();
 const { app } = testApp;
@@ -55,7 +56,7 @@ describe('createHttpApp', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/__test/echo',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': JSON_CONTENT_TYPE },
       payload: JSON.stringify({ a: 1 }),
     });
 

@@ -1,5 +1,5 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '../../../platform/http/errors/classify-error/index.ts';
+import { DATABASE_UNAVAILABLE_DETAIL, DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS, SERVICE_UNAVAILABLE_CODE } from '../../../platform/http/errors/classify-error/index.ts';
 import { SERVICE_UNAVAILABLE } from '../../../platform/http/request/status/index.ts';
 import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '../../types.ts';
 
@@ -36,8 +36,8 @@ export function expectedDatabaseUnavailable(request: DatabaseRouteRequest, reque
     type: 'about:blank',
     title: 'Service Unavailable',
     status: SERVICE_UNAVAILABLE,
-    code: 'SERVICE_UNAVAILABLE',
-    detail: 'Database unavailable',
+    code: SERVICE_UNAVAILABLE_CODE,
+    detail: DATABASE_UNAVAILABLE_DETAIL,
     instance: request.url,
     requestId,
   };

@@ -1,20 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { API_KEY_HEADER, ProductDto, ReadinessResponse } from '@orders/contracts';
-import {
-  JSON_CONTENT,
-  UUID_V4,
-  bodyOf,
-  collectRoutes,
-  databaseAnswerOf,
-  expectProblem,
-  expectedDatabaseUnavailable,
-  routeKey,
-  truncateAll,
-  unreachableDatabaseUrl,
-  unreachableRedisUrl,
-  waitForRedisReady,
-} from '@orders/core/testing';
+import { JSON_CONTENT, JSON_CONTENT_TYPE, UUID_V4, bodyOf, collectRoutes, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, truncateAll, unreachableDatabaseUrl, unreachableRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from './testing/api-key/index.ts';
 import { buildTestApp } from './testing/build-test-app/index.ts';
 import type { TestApp } from './testing/build-test-app/index.ts';
@@ -195,7 +182,7 @@ describe('every registered route except /health and /ready requires the key (inv
     const answers: RouteAnswer[] = [];
     for (const route of guarded) {
       const url = route.url.replace(/:[A-Za-z]+/g, '1');
-      const response = await app.inject({ method: route.method, url, payload: '{}', headers: { 'content-type': 'application/json' } });
+      const response = await app.inject({ method: route.method, url, payload: '{}', headers: { 'content-type': JSON_CONTENT_TYPE } });
       answers.push({ route: routeKey(route), status: response.statusCode, challenge: response.headers['www-authenticate'] });
     }
 

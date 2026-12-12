@@ -23,8 +23,8 @@ import {
   withFailingOutboxInsert,
 } from '../../../../../testing/domain-helpers/index.ts';
 import { CLOCK_SLACK_MS } from '../../../../../testing/timeouts/index.ts';
-import { IDEMPOTENCY_KEY, ORDER_CREATED_AT_ISO, dbState, historyRows, insertOrder, insertUser, itemRows, orderRows } from '../../../../../testing/order-helpers/index.ts';
-import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
+import { IDEMPOTENCY_KEY, ORDER_CREATED_AT_ISO, dbState, historyRows, insertOrder, itemRows, orderRows } from '../../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';
 
 const deps = { prisma: testPrisma };
 

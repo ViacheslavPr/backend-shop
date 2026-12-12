@@ -6,6 +6,7 @@ import {
   LogoutRequest,
   RefreshRequest,
   RegisterRequest,
+  TOKEN_TYPE_BEARER,
   TokenResponse,
 } from '../index.ts';
 import { INT4_MAX } from '../shared/limits/index.ts';
@@ -15,7 +16,7 @@ const VALID_REGISTER = { email: 'anna@example.com', name: 'Anna', password: 'cor
 const VALID_LOGIN = { email: 'anna@example.com', password: 'x' } as const;
 const VALID_TOKENS = {
   accessToken: 'header.payload.signature',
-  tokenType: 'Bearer',
+  tokenType: TOKEN_TYPE_BEARER,
   expiresIn: 900,
   refreshToken: 'r3fr3sh-t0k3n',
   refreshExpiresAt: '2027-01-08T10:00:00.000Z',
@@ -288,7 +289,7 @@ describe('TokenResponse', () => {
   });
 
   it('infers tokenType as the literal "Bearer"', () => {
-    expectTypeOf<TokenResponse['tokenType']>().toEqualTypeOf<'Bearer'>();
+    expectTypeOf<TokenResponse['tokenType']>().toEqualTypeOf<typeof TOKEN_TYPE_BEARER>();
   });
 
   it.each([

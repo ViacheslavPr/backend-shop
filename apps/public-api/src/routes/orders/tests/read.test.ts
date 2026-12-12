@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
 import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
-import { ANNA, BORIS, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT_TYPE, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
 import { expectProblem } from '@orders/core/testing';
@@ -41,7 +41,7 @@ async function postOrder(owner: AuthedUser): Promise<number> {
     headers: {
       authorization: bearerAuthorization(owner.accessToken),
       'idempotency-key': `read-key-${keySeq}`,
-      'content-type': 'application/json',
+      'content-type': JSON_CONTENT_TYPE,
     },
     payload: JSON.stringify({ items: [{ productId: ticket, quantity: 1 }] }),
   });

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@orders/core';
 import { TOKEN_TYPE_BEARER, TokenResponse } from '@orders/contracts';
+import { JSON_CONTENT_TYPE } from '@orders/core/testing';
 
 export interface AuthedUser {
   readonly id: number;
@@ -20,7 +21,7 @@ export async function registerUser(app: FastifyInstance, prisma: PrismaClient, e
     method: 'POST',
     url: '/auth/register',
     payload: JSON.stringify({ email, name: 'Test User', password: TEST_PASSWORD }),
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': JSON_CONTENT_TYPE },
   });
   if (response.statusCode !== 201) {
     throw new Error(`register failed with ${response.statusCode}: ${response.body}`);

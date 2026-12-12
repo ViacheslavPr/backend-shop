@@ -1,13 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { API_KEY_HEADER, INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
-import { ANNA, BORIS, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT_TYPE, insertOrder, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
-import { insertOrder as insertOrderRow } from '../../../testing/insert-order/index.ts';
 
 const CREATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
@@ -40,14 +40,13 @@ let anna = 0;
 let boris = 0;
 let ticket = 0;
 
-async function insertOrder(userId: number, status: OrderStatus): Promise<number> {
-  return insertOrderRow(prisma, {
+async function seedOrder(userId: number, status: OrderStatus): Promise<number> {
+  return insertOrder({
     userId,
-    productId: ticket,
+    idempotencyKey: randomUUID(),
     status,
     createdAt: CREATED_AT,
-    quantity: 2,
-    unitPriceMinor: 1500,
+    items: [{ productId: ticket, quantity: 2, unitPriceMinor: 1500 }],
     history: PRIOR_STEPS[status].map((step, index) => ({ ...step, changedAt: new Date(CREATED_AT.getTime() + index * MS_PER_SECOND) })),
   });
 }
@@ -56,7 +55,7 @@ async function changeStatus(id: string | number, payload: unknown): Promise<Ligh
   return app.inject({
     method: 'POST',
     url: `/orders/${id}/status`,
-    headers: { [API_KEY_HEADER]: TEST_API_KEY, 'content-type': 'application/json' },
+    headers: { [API_KEY_HEADER]: TEST_API_KEY, 'content-type': JSON_CONTENT_TYPE },
     payload: JSON.stringify(payload),
   });
 }
@@ -101,8 +100,8 @@ afterAll(async () => {
 
 describe('POST /orders/:id/status: allowed transitions', () => {
   it('moves CREATED to CONFIRMED: full OrderDto, status and history in the DB, one order.status_changed event', async () => {
-    const id = await insertOrder(boris, 'CREATED');
-    const other = await insertOrder(anna, 'CREATED');
+    const id = await seedOrder(boris, 'CREATED');
+    const other = await seedOrder(anna, 'CREATED');
     const otherBefore = await prisma.order.findUniqueOrThrow({ where: { id: other } });
 
     const response = await changeStatus(id, { toStatus: 'CONFIRMED' });
@@ -144,7 +143,7 @@ describe('POST /orders/:id/status: allowed transitions', () => {
   });
 
   it('then moves CONFIRMED to SHIPPED with a second event', async () => {
-    const id = await insertOrder(anna, 'CREATED');
+    const id = await seedOrder(anna, 'CREATED');
     await changeStatus(id, { toStatus: 'CONFIRMED' });
 
     const response = await changeStatus(id, { toStatus: 'SHIPPED' });
@@ -173,7 +172,7 @@ describe('POST /orders/:id/status: forbidden transitions', () => {
     { from: 'SHIPPED', to: 'CONFIRMED' },
     { from: 'SHIPPED', to: 'SHIPPED' },
   ] as const)('rejects $from -> $to with 409 INVALID_STATUS_TRANSITION and changes nothing', async ({ from, to }) => {
-    const id = await insertOrder(anna, from);
+    const id = await seedOrder(anna, from);
     const before = await dbState();
 
     const response = await changeStatus(id, { toStatus: to });
@@ -188,7 +187,7 @@ describe('POST /orders/:id/status: forbidden transitions', () => {
 
 describe('POST /orders/:id/status: missing order and invalid input', () => {
   it('answers 404 NOT_FOUND with details { entity: "order" } and writes nothing', async () => {
-    const id = await insertOrder(anna, 'CREATED');
+    const id = await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
     const response = await changeStatus(id + 1, { toStatus: 'CONFIRMED' });
@@ -209,7 +208,7 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
     { name: 'abc', id: 'abc' },
     { name: '-1', id: '-1' },
   ])('rejects id $name with 400 VALIDATION_FAILED at [id] and writes nothing', async ({ id }) => {
-    await insertOrder(anna, 'CREATED');
+    await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
     const response = await changeStatus(id, { toStatus: 'CONFIRMED' });
@@ -226,7 +225,7 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
     { name: 'null toStatus', payload: { toStatus: null } },
     { name: 'numeric toStatus', payload: { toStatus: 5 } },
   ])('rejects $name with 400 VALIDATION_FAILED at [toStatus] and changes nothing', async ({ payload }) => {
-    const id = await insertOrder(anna, 'CREATED');
+    const id = await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
     const response = await changeStatus(id, payload);
@@ -237,7 +236,7 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
   });
 
   it('rejects a request without a body with 400 VALIDATION_FAILED and changes nothing', async () => {
-    const id = await insertOrder(anna, 'CREATED');
+    const id = await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
     const response = await app.inject({ method: 'POST', url: `/orders/${id}/status`, headers: { [API_KEY_HEADER]: TEST_API_KEY } });
@@ -248,7 +247,7 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
   });
 
   it('rejects an array body with 400 VALIDATION_FAILED and changes nothing', async () => {
-    const id = await insertOrder(anna, 'CREATED');
+    const id = await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
     const response = await changeStatus(id, []);
@@ -259,7 +258,7 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
   });
 
   it('answers 401 (not 400) to an invalid body and id without a key and changes nothing', async () => {
-    await insertOrder(anna, 'CREATED');
+    await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
     const response = await app.inject({ method: 'POST', url: '/orders/0/status', payload: { toStatus: 'nope' } });
@@ -269,7 +268,7 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
   });
 
   it('answers 401 to a valid change without a key and changes nothing', async () => {
-    const id = await insertOrder(anna, 'CREATED');
+    const id = await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
     const response = await app.inject({ method: 'POST', url: `/orders/${id}/status`, payload: { toStatus: 'CONFIRMED' } });
@@ -281,7 +280,7 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
 
 describe('POST /orders/:id/status: concurrency', () => {
   it('lets exactly one of two concurrent CREATED -> CONFIRMED win; the loser gets a 409 conflict code', async () => {
-    const id = await insertOrder(boris, 'CREATED');
+    const id = await seedOrder(boris, 'CREATED');
 
     const responses = await Promise.all([
       changeStatus(id, { toStatus: 'CONFIRMED' }),
@@ -306,7 +305,7 @@ describe('POST /orders/:id/status: concurrency', () => {
 
 describe('POST /orders/:id/status: seam with the reads', () => {
   it('shows the new history entry and lists the order under the new status after a 200', async () => {
-    const id = await insertOrder(anna, 'CREATED');
+    const id = await seedOrder(anna, 'CREATED');
 
     const changed = await changeStatus(id, { toStatus: 'CONFIRMED' });
     const history = await get(`/orders/${id}/history`);

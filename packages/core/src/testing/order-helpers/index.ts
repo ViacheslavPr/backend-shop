@@ -12,8 +12,6 @@ export const IDEMPOTENCY_KEY = 'key-1';
 /** The created_at order fixtures default to: before TEST_NOW, so "older than now" holds. */
 export const ORDER_CREATED_AT_ISO = '2026-12-01T10:00:00.000Z';
 
-// insertUser lives with the user fixtures; order tests keep importing it from here.
-export { insertUser } from '../users/index.ts';
 
 /** Every orders row (without updated_at), ordered by id. */
 export async function orderRows(): Promise<OrderRow[]> {
@@ -56,7 +54,7 @@ export async function insertOrder(order: FixtureOrder): Promise<number> {
       requestHash: `fixture-hash-${order.idempotencyKey}`,
       status: order.status ?? 'CREATED',
       createdAt: order.createdAt,
-      statusHistory: { create: [{ fromStatus: null, toStatus: 'CREATED', changedAt: order.createdAt }] },
+      statusHistory: { create: [...(order.history ?? [{ fromStatus: null, toStatus: 'CREATED', changedAt: order.createdAt }])] },
     },
     select: { id: true },
   });

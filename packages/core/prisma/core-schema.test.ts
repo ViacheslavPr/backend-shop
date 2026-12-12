@@ -908,7 +908,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
     ]);
   });
 
-  it('package "exports": testing → src/testing/index.ts, testing/prepare → src/testing/prepare.ts; other internals are not exported', () => {
+  it('package "exports": testing → src/testing/index.ts, testing/prepare → src/testing/prepare.ts, testing/global-setup → src/testing/global-setup.ts; other internals are not exported', () => {
     // Arrange: Node's own resolver via package self-reference.
     const script = `
       const resolve = (specifier) => {
@@ -917,6 +917,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
       console.log(JSON.stringify([
         resolve('@orders/core/testing'),
         resolve('@orders/core/testing/prepare'),
+        resolve('@orders/core/testing/global-setup'),
         resolve('@orders/core'),
         resolve('@orders/core/testing/db/db-guard/index.ts'),
         resolve('@orders/core/testing/db/truncate/index.ts'),
@@ -933,6 +934,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
     expect(resolved).toEqual([
       new URL('../src/testing/index.ts', import.meta.url).href,
       new URL('../src/testing/prepare.ts', import.meta.url).href,
+      new URL('../src/testing/global-setup.ts', import.meta.url).href,
       new URL('../src/index.ts', import.meta.url).href,
       'ERR_PACKAGE_PATH_NOT_EXPORTED',
       'ERR_PACKAGE_PATH_NOT_EXPORTED',
@@ -965,21 +967,25 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'BODY_LIMIT_BYTES',
         'BORIS',
         'CACHE_UNAVAILABLE_MESSAGE',
+        'DATABASE_UNAVAILABLE_DETAIL',
         'FAKE_DATABASE_URL',
         'FAKE_REDIS_URL',
         'FIXTURE_PASSWORD_HASH',
         'FORCED_EXIT_MESSAGE',
         'INVALID_ENV_HEADER',
         'JSON_CONTENT',
+        'JSON_CONTENT_TYPE',
         'LEVEL_ERROR',
         'LEVEL_INFO',
         'LEVEL_WARN',
         'LOCAL_REDIS_URL',
+        'PROBLEM_CONTENT_TYPE',
         'PROBLEM_JSON',
         'ProblemIssues',
         'RAW_REFRESH_TOKEN',
         'SECONDS_PER_DAY',
         'SECONDS_PER_HOUR',
+        'SERVICE_UNAVAILABLE_CODE',
         'SHUTTING_DOWN_MESSAGE',
         'TEST_CLI_TIMEOUT_MS',
         'TEST_NOW',
@@ -1006,6 +1012,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'flushTestRedis',
         'freePort',
         'hasExited',
+        'insertOrder',
         'insertUser',
         'isLogLine',
         'issuePaths',

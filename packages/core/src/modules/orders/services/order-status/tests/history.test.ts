@@ -4,8 +4,8 @@ import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
 import { getOrderStatusHistory, getOrderStatusHistoryById } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
-import { ORDER_CREATED_AT_ISO, expectOrderNotFound, insertOrder, insertUser } from '../../../../../testing/order-helpers/index.ts';
-import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
+import { ORDER_CREATED_AT_ISO, expectOrderNotFound, insertOrder } from '../../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';
 
 // Status history reads (services/order-status/): owner-checked and back-office.
 const deps = { prisma: testPrisma };

@@ -14,8 +14,8 @@ import {
 import type { Order, Page, StatusHistoryEntry } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
-import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
-import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, insertOrder, insertUser, seedSafeIntegerBoundaryItems, setCreatedAtExactly } from '../../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';
+import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, insertOrder, seedSafeIntegerBoundaryItems, setCreatedAtExactly } from '../../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
 

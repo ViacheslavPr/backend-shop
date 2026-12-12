@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, OrderDto, ProblemDetails } from '@orders/contracts';
-import { ANNA, BODY_LIMIT_BYTES, BORIS, UNAUTHORIZED_PROBLEM, expectProblem, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
+import { ANNA, BODY_LIMIT_BYTES, BORIS, JSON_CONTENT_TYPE, UNAUTHORIZED_PROBLEM, expectProblem, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { signAccessToken } from '../../../auth/access-token/index.ts';
 import { NEVER_EXISTED_USER_ID, bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/auth/index.ts';
@@ -59,7 +59,7 @@ async function placeOrder(owner: AuthedUser): Promise<number> {
     method: 'POST',
     url: '/orders',
     authorization: bearerAuthorization(owner.accessToken),
-    contentType: 'application/json',
+    contentType: JSON_CONTENT_TYPE,
     idempotencyKey: nextKey(),
     payload: orderBody(),
   });
@@ -123,9 +123,9 @@ interface FrameworkCase {
 
 const FRAMEWORK_CASES: readonly FrameworkCase[] = [
   { name: 'a text/plain body', contentType: 'text/plain', payload: 'x', status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' },
-  { name: 'broken JSON', contentType: 'application/json', payload: '{"items":', status: 400, code: 'BAD_REQUEST' },
-  { name: 'an empty JSON body', contentType: 'application/json', payload: '', status: 400, code: 'BAD_REQUEST' },
-  { name: 'a JSON body of 1 MiB + 1 byte', contentType: 'application/json', payload: OVERSIZED_JSON, status: 413, code: 'PAYLOAD_TOO_LARGE' },
+  { name: 'broken JSON', contentType: JSON_CONTENT_TYPE, payload: '{"items":', status: 400, code: 'BAD_REQUEST' },
+  { name: 'an empty JSON body', contentType: JSON_CONTENT_TYPE, payload: '', status: 400, code: 'BAD_REQUEST' },
+  { name: 'a JSON body of 1 MiB + 1 byte', contentType: JSON_CONTENT_TYPE, payload: OVERSIZED_JSON, status: 413, code: 'PAYLOAD_TOO_LARGE' },
 ];
 
 describe('POST /orders: authentication runs before body parsing (F4)', () => {
@@ -256,7 +256,7 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
       method: 'POST',
       url: '/orders',
       authorization: bearerAuthorization(anna.accessToken),
-      contentType: 'application/json',
+      contentType: JSON_CONTENT_TYPE,
       idempotencyKey: nextKey(),
       payload: orderBody(),
     });
@@ -272,7 +272,7 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
       method: 'POST',
       url: '/orders',
       authorization: bearerAuthorization(anna.accessToken),
-      contentType: 'application/json',
+      contentType: JSON_CONTENT_TYPE,
       payload: JSON.stringify({ items: [] }),
     });
 

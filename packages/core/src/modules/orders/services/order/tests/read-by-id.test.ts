@@ -4,8 +4,8 @@ import { DomainError, getOrderById, getOrderStatusHistoryById } from '../../../.
 import type { Order, StatusHistoryEntry } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
-import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
-import { ORDER_CREATED_AT_ISO, expectOrderNotFound, insertOrder, insertUser, seedSafeIntegerBoundaryItems } from '../../../../../testing/order-helpers/index.ts';
+import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';
+import { ORDER_CREATED_AT_ISO, expectOrderNotFound, insertOrder, seedSafeIntegerBoundaryItems } from '../../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
 
