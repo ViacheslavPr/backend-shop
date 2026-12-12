@@ -178,6 +178,7 @@ apps/<api>/src/testing/
 |---|---|
 | O0 | Решения пользователя и установка зависимостей |
 | O1 | `platform/http/openapi/build-document` и `problem-responses`, типы. Точные JSON-снимки в тестах (inline `toEqual`), проверка конфликтов id, параметры, валидность |
+| O1 ✅ | Сделано: генератор, problem-responses, guards (id у объекта параметров, дубль method+path, рекурсия без id, поля `$id`/`$defs`, date-time без regex). Ревью APPROVE. |
 | O2 | `.meta` на реально используемых схемах: core request-schemas, app request-schemas, контракты запросов и ответов. Тест: у каждой схемы в документе есть id и description, примеры валидны |
 | O3 | public-api: `routes/operations` + тест покрытия + guard ответов и запросов + `code-structure` |
 | O4 | private-api: то же самое |
@@ -196,3 +197,6 @@ apps/<api>/src/testing/
    - `info.version` берётся из `package.json` приложения;
    - `/health` не документируется: это инфраструктура, в тесте покрытия он в исключениях;
    - Redocly lint не подключаем, хватает `@readme/openapi-parser` и наших guard-тестов.
+
+## Заметки по ходу
+- O2: у `format: date-time` больше нет regex, и вместе с ним пропало ограничение «только Z». Поэтому `IsoDateTime` получает description «UTC, ends in Z». Guard ответов в O3 не может полагаться на `format`, чтобы поймать время со смещением.

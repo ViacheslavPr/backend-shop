@@ -3,9 +3,13 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { ProblemDetails } from '@orders/contracts';
 import type { ProblemSpec, SerializedProblem } from '../../types.ts';
 
-const PROBLEM_CONTENT_TYPE = 'application/problem+json';
-const PROBLEM_TYPE = 'about:blank';
+export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
+export const PROBLEM_TYPE = 'about:blank';
 const UNKNOWN_STATUS_TITLE = 'Unknown Status';
+
+export function problemTitle(status: number): string {
+  return STATUS_CODES[status] ?? UNKNOWN_STATUS_TITLE;
+}
 
 function pathOf(url: string): string {
   const queryStart = url.indexOf('?');
@@ -15,8 +19,7 @@ function pathOf(url: string): string {
 export function buildProblem(spec: ProblemSpec, request: FastifyRequest): ProblemDetails {
   return {
     type: PROBLEM_TYPE,
-    // Every status we emit has a Node phrase; the fallback only satisfies the index type.
-    title: STATUS_CODES[spec.status] ?? UNKNOWN_STATUS_TITLE,
+    title: problemTitle(spec.status),
     status: spec.status,
     code: spec.code,
     detail: spec.detail,
