@@ -17,6 +17,7 @@ describe('@orders/core/http entry', () => {
       'CANONICAL_POSITIVE_INTEGER',
       'CREATED',
       'ConfigError',
+      'DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS',
       'HTTP_SHUTDOWN_TIMEOUT_MS',
       'NO_CONTENT',
       'OK',

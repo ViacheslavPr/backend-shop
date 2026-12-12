@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { captureRejection, toDbErrorInfo } from '../../../testing/db/db-error/index.ts';
+import { POOL_SIZE } from '../../../testing/db/db-failures/index.ts';
 import { testDatabaseUrl } from '../../../testing/db/truncate/index.ts';
 import { databaseUrlOnPort } from '../../../testing/db/unreachable-url/index.ts';
 import { startSilentServer } from '../../../testing/http/silent-server/index.ts';
@@ -14,7 +15,6 @@ import type { PrismaClient } from '../../../../generated/prisma/client.ts';
 // transactionMaxWaitMs is how long $transaction waits for a pool connection. The pool of PrismaPg holds
 // 10 connections, so 10 open transactions make the 11th wait; it must fail with P2028 after maxWait.
 
-const POOL_SIZE = 10;
 const SHORT_MAX_WAIT_MS = 300;
 const PRISMA_DEFAULT_MAX_WAIT_MS = 2_000;
 /** Timers may fire slightly before the deadline; the bounds below allow for it. */

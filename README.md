@@ -97,7 +97,8 @@ neither Postgres nor Redis. Readiness: `GET /ready` on both APIs (no auth, outsi
 key check) pings Postgres and Redis on every request. It answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
 catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
-`"database":"down"` when Postgres is down. No Swagger UI or `/openapi.json` is served yet: `buildOpenApiDocument` exists in `@orders/core/http`, wiring it into
+`"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
+`SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of `500`. No Swagger UI or `/openapi.json` is served yet: `buildOpenApiDocument` exists in `@orders/core/http`, wiring it into
 the apps is planned in [the OpenAPI plan](packages/core/docs/2026-12-12-openapi-plan.md).
 
 ## Tests

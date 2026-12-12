@@ -68,12 +68,15 @@ Every name in here is a real file or function. Paths are relative to the repo ro
                                         ApiKey header="x-api-key" in private-api)
                Fastify 4xx          ─► same status (bad JSON 400, text/plain 415, …)
                no route             ─► 404 ROUTE_NOT_FOUND
+               database unavailable ─► 503 SERVICE_UNAVAILABLE + Retry-After: 1 (P1001, P1017,
+                                        full pool, lost connection; logged, never leaked)
                anything else        ─► 500 INTERNAL (logged, never leaked)
                ▼
             application/problem+json  { type: "about:blank", title, status, code, detail?,
                                        instance, requestId, details? }
 ```
 
+- **An unavailable database is 503, not 500.** A failure that a retry may fix (Postgres unreachable, connection reset or lost, no pool slot or transaction start within the wait) answers `SERVICE_UNAVAILABLE` with `Retry-After: 1` and the fixed detail "Database unavailable"; the driver message, which names the host, only goes to the log. Constraint violations, missing rows and expired transactions stay 500. The worker has no HTTP answer to give: it fails the batch and pauses as before. Shapes and list: `isDatabaseUnavailable` in `platform/db/db-errors`, pinned by `testing/db/db-failures`.
 - **Errors have one shape everywhere:** `ProblemDetails` in `packages/contracts/src/shared/problem`. Clients switch on `code`, not on the message text.
 - **The order of the steps matters.** Auth runs in an `onRequest` hook in both APIs, before Fastify parses the body and before `parseRequest`, so a caller without credentials gets 401 rather than 400 / 413 / 415 or a validation error. In public-api only `/orders*` is guarded; on the open routes Fastify still rejects a body that is not JSON (400 / 415) before the handler.
 

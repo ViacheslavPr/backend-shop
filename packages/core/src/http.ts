@@ -13,6 +13,7 @@ export { toOrderDto } from './modules/orders/mappers/order/index.ts';
 export { toPageDto } from './shared/pagination/page-dto/index.ts';
 export { toProductDto } from './modules/catalog/mappers/product/index.ts';
 export { toStatusHistoryEntryDto } from './modules/orders/mappers/status-history/index.ts';
+export { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from './platform/http/errors/classify-error/index.ts';
 export { UnauthorizedError } from './platform/http/errors/unauthorized-error/index.ts';
 export { problemResponses } from './platform/http/openapi/problem-responses/index.ts';
 export { parseRequest } from './platform/http/request/parse-request/index.ts';

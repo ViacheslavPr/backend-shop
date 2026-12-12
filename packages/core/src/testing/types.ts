@@ -178,3 +178,9 @@ export interface Timed<T> {
   readonly result: T;
   readonly elapsedMs: number;
 }
+
+/** A real error some database operation rejected with, named after how it was provoked. */
+export interface CapturedFailure {
+  readonly name: string;
+  readonly error: unknown;
+}

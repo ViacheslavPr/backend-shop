@@ -1,4 +1,5 @@
 import { STATUS_CODES } from 'node:http';
+import { isDatabaseUnavailable } from '../../../db/db-errors/index.ts';
 import { DomainError } from '../../../../shared/errors/domain-errors/index.ts';
 import { DOMAIN_ERROR_STATUS } from '../domain-error-status/index.ts';
 import { RequestValidationError } from '../request-validation-error/index.ts';
@@ -8,6 +9,7 @@ import {
   CLIENT_ERROR_MIN_STATUS,
   INTERNAL_SERVER_ERROR,
   SERVER_ERROR_MIN_STATUS,
+  SERVICE_UNAVAILABLE,
   UNAUTHORIZED,
 } from '../../request/status/index.ts';
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
@@ -19,6 +21,20 @@ const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: 'UNAUTHO
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
 
 export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, code: 'INTERNAL' };
+
+/**
+ * Retry-After of a 503 for an unavailable database. Short: a full pool frees a slot within the 3 s connect timeout and
+ * a restarting Postgres is back in seconds, while /ready (polled by the orchestrator) is what takes an instance out.
+ */
+export const DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS = 1;
+const RETRY_AFTER_HEADER = 'retry-after';
+
+const DATABASE_UNAVAILABLE_PROBLEM: ProblemSpec = {
+  status: SERVICE_UNAVAILABLE,
+  code: 'SERVICE_UNAVAILABLE',
+  detail: 'Database unavailable',
+  headers: { [RETRY_AFTER_HEADER]: String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS) },
+};
 
 const FASTIFY_ERROR_CODE_PREFIX = 'FST_';
 
@@ -86,11 +102,17 @@ function classifyFastifyClientError(error: unknown): ProblemSpec | undefined {
   return { status: error.statusCode, code: toProblemCode(phrase), detail: error.message };
 }
 
+// The driver message names the host and port: the client gets only the fixed detail, the log keeps the original.
+function classifyDatabaseUnavailable(error: unknown): ProblemSpec | undefined {
+  return isDatabaseUnavailable(error) ? DATABASE_UNAVAILABLE_PROBLEM : undefined;
+}
+
 const CLASSIFIERS: readonly Classifier[] = [
   classifyDomainError,
   classifyValidationError,
   classifyUnauthorizedError,
   classifyFastifyClientError,
+  classifyDatabaseUnavailable,
 ];
 
 // Anything no classifier recognises is treated as a bug and hidden behind 500.

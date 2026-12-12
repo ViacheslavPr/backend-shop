@@ -97,6 +97,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'UNPROCESSABLE_ENTITY', value: 422, path: STATUS, unit: HTTP_STATUS },
   { name: 'INTERNAL_SERVER_ERROR', value: 500, path: STATUS, unit: HTTP_STATUS },
   { name: 'SERVICE_UNAVAILABLE', value: 503, path: STATUS, unit: HTTP_STATUS },
+  { name: 'DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS', value: 1, path: `${CORE}platform/http/errors/classify-error/index.ts`, aliases: /RETRY_AFTER/ },
   { name: 'SERVER_ERROR_MIN_STATUS', value: 500, path: STATUS },
   { name: 'MAX_CURSOR_LENGTH', value: 500, path: `${CONTRACTS}shared/pagination/index.ts` },
   { name: 'LAST_ERROR_MAX_LENGTH', value: 500, path: 'apps/worker/src/shared/describe-failure/index.ts' },

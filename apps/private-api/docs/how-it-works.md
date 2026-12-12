@@ -114,8 +114,8 @@ exits 0 on SIGTERM. `GET /health` (liveness) is static: it touches neither the d
 a timed-out database ping leaves behind is dropped by the client's connect timeout (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s,
 `packages/core/src/platform/db/create-prisma-client`), so repeated probes against such a host never fill the pool. The
 same 3 s also bound the wait for a free pool slot: in production, when all 10 connections are busy, a plain query fails
-after 3 s instead of queueing, and the API answers 500 INTERNAL, like any other unavailable-database error today (503
-is planned as F22).
+after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`, like any other
+unavailable-database error (see "Error handler").
 The database is required, Redis only reported:
 
 ```
@@ -219,12 +219,21 @@ completion exits (`createExitGuard`).
 | `RequestValidationError` (from `parseRequest`) | 400 `VALIDATION_FAILED`, `details.issues: [{ path, message }]` |
 | `UnauthorizedError` | 401 `UNAUTHORIZED`, `www-authenticate` set to the error's challenge (`ApiKey header="x-api-key"` here) |
 | Fastify's own `FST_*` 4xx error | that status, `code` derived from the phrase (`UNSUPPORTED_MEDIA_TYPE`, `BAD_REQUEST`, …) |
+| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-errors`) | 503 `SERVICE_UNAVAILABLE`, `detail` "Database unavailable", header `Retry-After: 1`; the original error logged at `error` |
 | anything else | 500 `INTERNAL`, logged at `error`, never described to the client |
 
 Every error body is `ProblemDetails` (`packages/contracts/src/shared/problem`):
 `{ type, title, status, code, detail?, instance (path without query), requestId, details? }`.
 A 500 has no `detail`. `CONCURRENT_MODIFICATION` and `INVALID_CURSOR` carry `details: {}`.
 4xx are logged at `info`, 5xx at `error`.
+
+"Database unavailable" (F22) is a failure a retry may fix: P1001 (refused connection, unknown host), P1017 (connection
+reset), P1008 (socket timeout), a P2010 raw-query error wrapping one of those, P2028 "Unable to start a transaction in
+the given time" (full pool), and the node-postgres errors the adapter passes through unconverted ("timeout exceeded
+when trying to connect", "Connection terminated due to connection timeout", "Connection terminated unexpectedly").
+Constraint violations, P2025, an expired transaction (also P2028) and validation errors stay 500. The full list and
+the reason for `Retry-After: 1` are in `apps/public-api/docs/how-it-works.md`, section 3. Every DB-backed route of this
+app answers 503 while PostgreSQL is down (`app.test.ts`, invariant over the registered routes).
 
 **Parsing rules shared by all routes.** `:id` is `StrictIdParam`: a canonical positive integer
 string (`^[1-9][0-9]*$`) up to 2147483647, so `0`, `01`, `-1`, `abc` and `2147483648` all give

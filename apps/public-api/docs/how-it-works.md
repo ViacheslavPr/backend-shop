@@ -106,8 +106,8 @@ checks neither Postgres nor Redis and always answers `{ "status": "ok" }`.
 a timed-out database ping leaves behind is dropped by the client's connect timeout (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s,
 `packages/core/src/platform/db/create-prisma-client`), so repeated probes against such a host never fill the pool. The
 same 3 s also bound the wait for a free pool slot: in production, when all 10 connections are busy, a plain query fails
-after 3 s instead of queueing, and the API answers 500 INTERNAL, like any other unavailable-database error today (503
-is planned as F22).
+after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`, like any other
+unavailable-database error (see "The error handler" in section 3).
 The database is required, Redis only reported:
 
 ```
@@ -164,7 +164,7 @@ Only the first of "done", "timeout" and "second signal" exits the process.
    | requireUser (onRequest, only /orders*):
    |     1. authenticate(request)  bad or missing token -> 401, no database query
    |     2. userExists(userId)     one read by primary key; missing -> the same 401
-   |                               (Postgres unreachable -> 500 INTERNAL)
+   |                               (Postgres unavailable -> 503 SERVICE_UNAVAILABLE)
    |     3. rememberUser(request, userId)  for the handler (auth/request-user, a WeakMap)
    | body parsing (only application/json):
    |     other content type (incl. text/plain) -> 415 UNSUPPORTED_MEDIA_TYPE
@@ -190,7 +190,8 @@ rather than Fastify's `request.getDecorator<T>`, because that generic returns an
 hidden cast); the WeakMap needs no named type, so `types.ts` is unchanged.
 
 Common errors: every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, and
-every DB-backed endpoint 500 `INTERNAL`. The tables in section 4 do not repeat them.
+every DB-backed endpoint 503 `SERVICE_UNAVAILABLE` (database unavailable) and 500 `INTERNAL`.
+The tables in section 4 do not repeat them.
 
 ### `authenticate` (`apps/public-api/src/auth/authenticate`)
 
@@ -248,6 +249,7 @@ Classifiers run in this order; the first match wins:
 | `RequestValidationError` (from `parseRequest`) | 400 | `VALIDATION_FAILED` | `{ issues: [{ path, message }] }` |
 | `UnauthorizedError` | 401 | `UNAUTHORIZED` | none (`detail` is "Authentication required"); `www-authenticate` if a challenge is set |
 | Fastify's own `FST_*` error with a 4xx status | that status | from the status phrase (`BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`) | none (`detail` is Fastify's message) |
+| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-errors`) | 503 | `SERVICE_UNAVAILABLE` | none; `detail` is "Database unavailable", header `Retry-After: 1` |
 | anything else (including a raw `ZodError`) | 500 | `INTERNAL` | none, and no `detail` either; message and stack are only logged |
 
 Domain statuses used by this app: `NOT_FOUND` 404, `UNKNOWN_PRODUCTS` 422,
@@ -259,9 +261,21 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 `details` and `detail` (their message); it is `{}` when there is no context (`EMAIL_TAKEN`,
 `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`, `REFRESH_TOKEN_REUSED`, `IDEMPOTENCY_CONFLICT`,
 `INVALID_CURSOR`), `{ entity }` for `NOT_FOUND`, `{ productIds }` for `UNKNOWN_PRODUCTS`.
-`VALIDATION_FAILED` carries `details.issues`. `UNAUTHORIZED`, framework errors and 500 have no
+`VALIDATION_FAILED` carries `details.issues`. `UNAUTHORIZED`, framework errors, 503 and 500 have no
 `details`, and a 500 has no `detail`. 4xx are logged at `info`, 5xx at
 `error` with the stack. Every log line of a request carries `reqId`.
+
+"Database unavailable" means the request may succeed when retried, so it is not a bug (F22). It covers, as
+Prisma 7.10 with `@prisma/adapter-pg` surfaces them (shapes pinned by `packages/core/src/testing/db/db-failures`):
+P1001 (refused connection, unknown host), P1017 (connection reset), P1008 (socket timeout), P2010 raw-query errors
+whose driver error is one of those three, P2028 only with "Unable to start a transaction in the given time" (full
+pool), and the plain node-postgres errors the adapter passes through: "timeout exceeded when trying to connect" (pool
+slot wait), "Connection terminated due to connection timeout" and "Connection terminated unexpectedly". Constraint
+violations, P2025, other P2028 (an expired transaction) and validation errors stay 500. The client gets a fixed
+`detail` (the driver message names the host and port); the original error is logged at `error` (`Unhandled error`).
+`Retry-After` is 1 s (`DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS`): a full pool frees a slot within the 3 s connect
+timeout, and taking an instance out of rotation is the job of `/ready`, not of the client's back-off. The cache stays
+fail-soft: Redis down alone changes nothing.
 
 ---
 
@@ -307,7 +321,7 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 | 201 | - | user created, tokens issued |
 | 400 | `VALIDATION_FAILED` | bad email, name empty after trim or > 200, password < 12 or > 128 after NFC, missing field, no body |
 | 409 | `EMAIL_TAKEN` | email already registered (compared after lower-casing), including the loser of two concurrent registrations |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 500 `INTERNAL`) |
+| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** one `users` row and one `refresh_tokens` row, committed together or not at all. No Redis.
 
@@ -353,7 +367,7 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 | 200 | - | credentials match |
 | 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
 | 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 500 `INTERNAL`) |
+| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** one new `refresh_tokens` row (a new family). Every login starts its own family, so
 two devices have independent sessions.
@@ -401,7 +415,7 @@ does not reveal which emails are registered.
 | 401 | `REFRESH_TOKEN_REUSED` | the token was already rotated; the whole family is now revoked |
 | 401 | `INVALID_REFRESH_TOKEN` | unknown token; a token that was never rotated and is revoked (logout or family revocation) or expired (`now >= expires_at`); or the user was deleted (its tokens cascade away). A token that was rotated always gives `REFRESH_TOKEN_REUSED`, even after logout or expiry. |
 | 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 500 `INTERNAL`) |
+| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** `refresh_tokens`: one INSERT and one UPDATE on success; on reuse, an UPDATE of the
 family's active rows. No Redis.
@@ -448,7 +462,7 @@ family's active rows. No Redis.
 |---|---|---|
 | 204 | - | always for a well-formed token: active, already revoked, rotated, or unknown |
 | 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 500 `INTERNAL`) |
+| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** `refresh_tokens.revoked_at` on the family's still-active rows. Earlier revocation
 times are kept.
@@ -483,7 +497,7 @@ times are kept.
  200 ProductDto[]   [{ id, name, priceMinor, createdAt, updatedAt }]
 ```
 
-**Responses:** 200 only (an empty catalogue is `[]`). A database failure is a 500 `INTERNAL`.
+**Responses:** 200 only (an empty catalogue is `[]`). An unavailable database is a 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`; any other database failure a 500 `INTERNAL`.
 
 **Writes:** no tables. Redis: `orders:v1:products:list` on a miss.
 
@@ -589,7 +603,8 @@ on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)`.
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
 | 422 | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending |
 | 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
-| 500 | `INTERNAL` | anything unexpected, e.g. the database is unreachable |
+| 503 | `SERVICE_UNAVAILABLE` | the database is unavailable (unreachable, connection lost, pool full); `Retry-After: 1` |
+| 500 | `INTERNAL` | anything unexpected |
 
 **Writes** (all in one transaction, or none): `orders` (with `idempotency_key`, `request_hash`),
 `order_items` (one per distinct product, with `unit_price_minor` copied from `products`),
