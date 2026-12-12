@@ -65,7 +65,7 @@ the same transaction as the business change. The worker polls those rows and act
 
 | Variable | Range | Default | Used for |
 |---|---|---|---|
-| `POLL_INTERVAL_MS` | 10..60000 | 1000 | pause between the end of one tick and the start of the next |
+| `POLL_INTERVAL_MS` | 10..60000 | 1000 | pause between the end of one tick and the start of the next (longer after failed ticks, see section 3) |
 | `BATCH_SIZE` | 1..100 | 50 | rows claimed per transaction |
 | `MAX_ATTEMPTS` | 1..100 | 10 | failures before an event is dead |
 | `SHUTDOWN_TIMEOUT_MS` | 1..600000 | 35000 | how long a graceful stop may take |
@@ -186,8 +186,14 @@ A batch with a failed event ends the tick. That is deliberate: a bad event at th
 queue must not spin the loop in a hot retry; it waits one poll interval.
 
 **A failed tick.** If `drain` throws (in practice a DB error rolled back the batch), the loop logs
-`outbox batch failed` at error level with a one-line `error` description, and schedules the
-next tick as usual. There is no backoff: it retries every `POLL_INTERVAL_MS`.
+`outbox batch failed` at error level with a one-line `error` description, and backs off: after
+`n` failed ticks in a row the next tick waits `max(poll, min(poll × 2^n, 30 s))`
+(`MAX_FAILURE_BACKOFF_MS`). The wait doubles until it reaches the 30 s cap and then stays there,
+so it never overflows; with `POLL_INTERVAL_MS` above the cap (up to 60000) the wait is simply the
+poll interval, never shorter. One successful tick resets it to `POLL_INTERVAL_MS`. With the
+default poll of 1 s a Postgres outage is retried after 2, 4, 8, 16 s, then every 30 s. `stop()`
+during a backoff wait cancels the pending tick. A batch with a failed *event* is not a failed
+tick: it does not back off.
 
 ```
  time ─────────────────────────────────────────────────────────────────────────►
@@ -200,7 +206,8 @@ next tick as usual. There is no backoff: it retries every `POLL_INTERVAL_MS`.
                                                 └ ends: batch not full
 
  [tick: batch(50, 1 failed)]──wait poll──[tick: ...]     ends: a failure in the batch
- [tick: DB error → log "outbox batch failed"]──wait poll──[tick: ...]
+ [tick: DB error → log "outbox batch failed"]──wait 2×poll──[tick: DB error]──wait 4×poll──► … ≤ 30 s
+ [tick: DB error]──wait 4×poll──[tick: ok]──wait poll──[tick: ...]        success resets the wait
 
  stop() during a tick:  ...batch(50 full) │abort│ → current batch finishes → no new tick
 ```
@@ -365,7 +372,7 @@ Each handler reads nothing from the DB and writes only to Redis or the log
 |---|---|---|
 | Bad payload or version != 1 | `InvalidEventError`; `attempts + 1`, `last_error` set, `next_attempt_at` pushed back; the rest of the batch goes on; the tick ends after this batch. Retried after each pause until dead (about 17 minutes with the defaults): a bad payload never fixes itself. The DB CHECK already rejects unknown types, and writers validate the payload with Zod. So in practice this means a payload written by hand, or a version-2 row from a newer writer. An unknown type would need the CHECK changed first. | `warn` `outbox event failed`, later `error` `outbox event dead`; `last_error` like `InvalidEventError: unsupported event version 2 for order.created` |
 | Redis down | Order events still process. Each `product.price_changed` fails at once (no offline queue) or after 200 ms, `attempts + 1`, and is not claimed again until its pause ends: 2 s, then 4, 8, ... 512 s. With the defaults an event dies only after its tenth failure, about 17 minutes into the outage; a shorter outage is ridden out and the event is processed once Redis is back (`main.test.ts` checks that a 100 ms poll does not retry inside the first pause). Stale cache entries live until their 60 s TTL meanwhile, unless the API's own invalidation succeeded. | `warn` `redis connection error` from the client; `outbox event failed` / `dead` with an ioredis message in `last_error` |
-| DB down mid-batch | A failed query rolls the batch back, `attempts` unchanged. If COMMIT itself is lost, the batch either committed or rolled back; in both cases it is safe because delivery is at-least-once. Next tick tries again, forever, without backoff. Redis work and notification lines already done are repeated on the retry. | `error` `outbox batch failed` every tick (password not logged, tested) |
+| DB down mid-batch | A failed query rolls the batch back, `attempts` unchanged. If COMMIT itself is lost, the batch either committed or rolled back; in both cases it is safe because delivery is at-least-once. Ticks keep retrying with backoff: the wait doubles from `2 × POLL_INTERVAL_MS` up to 30 s (never below the poll interval) and drops back to the poll interval after the first successful tick. Redis work and notification lines already done are repeated on the retry. | `error` `outbox batch failed` every failed tick, at most every max(POLL_INTERVAL_MS, 30 s) (password not logged, tested) |
 | Two workers running | `SKIP LOCKED`: each claims different rows, no waiting, no event handled by both in the same round (tested with two concurrent batches). Global order is no longer strict: worker B may process newer events while A holds older ones. | Nothing special; both log normally |
 | Crash after handling, before commit | Rows unlock, nothing was marked, `attempts` unchanged. The next claim handles them again: the invalidation runs twice and the notification line is logged twice. This is at-least-once delivery. A crash loop never counts as an attempt, so such events never go dead. | Duplicate `notification: ...` lines with the same `eventId` |
 | Event reaches max attempts | The last failure logs `error` `outbox event dead`; the claim filter skips it from then on. It stays unprocessed and stays in the partial index; the cleanup never deletes it. Replay: see the README (reset `attempts` and `next_attempt_at`). | `outbox event dead` line; `processed_at IS NULL AND attempts >= MAX_ATTEMPTS` in SQL |
@@ -384,7 +391,7 @@ delivered in strict order. For example, if an order's `order.created` fails once
 | Process entry, wiring, signals | `main.ts` |
 | Env schema and limits | `config/index.ts` |
 | Shared types (`OutboxRow`, `PendingLogs`, `Handlers`) | `types.ts` |
-| setTimeout chain, start/stop | `outbox/processing/worker-loop` |
+| setTimeout chain, start/stop, failure backoff | `outbox/processing/worker-loop` |
 | Cleanup schedule, batch loop, DELETE SQL | `outbox/processing/cleanup-schedule`, `outbox/processing/cleanup`, `outbox/store/delete-processed` |
 | Repeat batches until empty | `outbox/processing/drain` |
 | One batch, 30 s transaction, log queue | `outbox/processing/process-batch` |
@@ -405,4 +412,4 @@ delivered in strict order. For example, if an order's `order.created` fails once
 | Claim SQL, `markProcessed`/`markFailed` tests | `outbox/store/claim-batch/index.test.ts` |
 | Retry pause boundaries (attempts 1, 9, 10, 100) | `outbox/store/mark-event/index.test.ts` |
 | Cleanup SQL, batches, abort | `outbox/store/delete-processed/index.test.ts`, `outbox/processing/cleanup/index.test.ts` |
-| Loop start/stop, Postgres-down ticks, cleanup scheduling | `outbox/processing/worker-loop/index.test.ts` |
+| Loop start/stop, Postgres-down ticks, failure backoff, cleanup scheduling | `outbox/processing/worker-loop/index.test.ts` |

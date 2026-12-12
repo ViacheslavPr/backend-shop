@@ -117,6 +117,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'TEST_TX_TIMEOUT_MS', value: 20_000, path: TIMEOUTS },
   { name: 'TEST_TIMEOUT_MS', value: 30_000, path: SHARED_VITEST_OPTIONS },
   { name: 'BATCH_TRANSACTION_TIMEOUT_MS', value: 30_000, path: 'apps/worker/src/outbox/processing/process-batch/index.ts' },
+  { name: 'MAX_FAILURE_BACKOFF_MS', value: 30_000, path: 'apps/worker/src/outbox/processing/worker-loop/index.ts' },
   { name: 'DEFAULT_SHUTDOWN_TIMEOUT_MS', value: 35_000, path: WORKER_CONFIG },
   { name: 'HOOK_TIMEOUT_MS', value: 60_000, path: SHARED_VITEST_OPTIONS },
   { name: 'MAX_POLL_INTERVAL_MS', value: 60_000, path: WORKER_CONFIG },
