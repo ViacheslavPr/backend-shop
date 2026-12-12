@@ -2,7 +2,8 @@ import { MAX_ERROR_STATUS, MIN_ERROR_STATUS, ProblemDetails } from '@orders/cont
 import type { ResponseExample, ResponseSpec } from '../../types.ts';
 import { PROBLEM_CONTENT_TYPE, PROBLEM_TYPE, problemTitle } from '../../errors/problem/index.ts';
 
-const EXAMPLE_REQUEST_ID = '00000000-0000-4000-8000-000000000000';
+/** The requestId of every documented problem example: a fixed UUID v4, so the document is stable. */
+export const EXAMPLE_REQUEST_ID = '00000000-0000-4000-8000-000000000000';
 
 function assertProblemCodes(status: number, codes: readonly string[]): void {
   if (!Number.isInteger(status) || status < MIN_ERROR_STATUS || status > MAX_ERROR_STATUS) {

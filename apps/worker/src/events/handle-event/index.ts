@@ -1,29 +1,36 @@
 import { invalidateProductListOrThrow, invalidateProductOrThrow } from '@orders/core';
+import { EVENT_TYPE } from '@orders/contracts';
 import type { EventEnvelope, EventType } from '@orders/contracts';
 import type { EventByType, Handlers, WorkerDeps } from '../../types.ts';
+
+/** What the notification handlers log; a real notifier would send these instead. */
+export const NOTIFICATION_MESSAGE = {
+  orderCreated: 'notification: order created',
+  orderStatusChanged: 'notification: order status changed',
+} as const;
 
 // Handlers read no DB and write only logs/Redis, so at-least-once redelivery is safe.
 // Notification logs carry ids and numbers only: no email, name or other PII.
 const handlers = {
-  'product.price_changed': async ({ redis }, event) => {
+  [EVENT_TYPE.productPriceChanged]: async ({ redis }, event) => {
     await invalidateProductOrThrow(redis, event.payload.productId);
   },
   // A new product changes only the list: a missing product is never cached, so there is no product key to drop.
-  'product.created': async ({ redis }) => {
+  [EVENT_TYPE.productCreated]: async ({ redis }) => {
     await invalidateProductListOrThrow(redis);
   },
-  'order.created': async ({ logger }, event) => {
+  [EVENT_TYPE.orderCreated]: async ({ logger }, event) => {
     const { orderId, userId, totalMinor, items } = event.payload;
     logger.info(
       { notification: event.type, eventId: event.id, orderId, userId, totalMinor, itemCount: items.length },
-      'notification: order created',
+      NOTIFICATION_MESSAGE.orderCreated,
     );
   },
-  'order.status_changed': async ({ logger }, event) => {
+  [EVENT_TYPE.orderStatusChanged]: async ({ logger }, event) => {
     const { orderId, userId, fromStatus, toStatus } = event.payload;
     logger.info(
       { notification: event.type, eventId: event.id, orderId, userId, fromStatus, toStatus },
-      'notification: order status changed',
+      NOTIFICATION_MESSAGE.orderStatusChanged,
     );
   },
 } satisfies Handlers;

@@ -7,6 +7,7 @@ import { CATALOG_GENERATION_KEY, createRedisClient, invalidateProduct, productKe
 import { flushTestRedis, testRedisUrl } from '../../../../testing/redis/index.ts';
 import { SANITIZED_ERROR, plainClient, recordingLog, rejectionOf, waitReady } from '../../../../testing/redis/redis/index.ts';
 import { productFixture } from '../../../../testing/redis/product/index.ts';
+import { CACHE_UNAVAILABLE_MESSAGE } from '../cache-unavailable/index.ts';
 
 const KEY = productKey(7);
 const TTL_SECONDS = 30;
@@ -276,7 +277,7 @@ describe('readThrough: Redis unavailable', () => {
     expect(result).toEqual(STALE);
     expect(load).toHaveBeenCalledTimes(1);
     expect(log.entries).toEqual([
-      { context: { err: SANITIZED_ERROR, op: 'read', key: KEY }, message: 'cache unavailable' },
+      { context: { err: SANITIZED_ERROR, op: 'read', key: KEY }, message: CACHE_UNAVAILABLE_MESSAGE },
     ]);
   });
 
@@ -315,7 +316,7 @@ describe('readThrough: Redis unavailable', () => {
       expect(log.entries).toEqual([
         {
           context: { err: { ...SANITIZED_ERROR, message: 'Command timed out' }, op: 'read', key: KEY },
-          message: 'cache unavailable',
+          message: CACHE_UNAVAILABLE_MESSAGE,
         },
       ]);
     } finally {
@@ -336,7 +337,7 @@ describe('readThrough: write failure', () => {
     // Assert
     expect(result).toEqual(STALE);
     expect(log.entries).toEqual([
-      { context: { err: SANITIZED_ERROR, op: 'write', key: KEY }, message: 'cache unavailable' },
+      { context: { err: SANITIZED_ERROR, op: 'write', key: KEY }, message: CACHE_UNAVAILABLE_MESSAGE },
     ]);
     expect(await inspector.exists(KEY)).toBe(0);
     expect(JSON.stringify(log.entries)).not.toContain('Product 7');

@@ -1,4 +1,5 @@
 import { INT4_MAX } from '@orders/contracts';
+import { INITIAL_ORDER_STATUS } from '../../entities/order-status/index.ts';
 import type { OrderItem } from '../../entities/order/index.ts';
 import type { CanonicalOrderRequest, CurrentOrderStatus, OrderStatusChange } from '../../types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
@@ -43,7 +44,7 @@ export const orderRepository = {
         idempotencyKey: request.idempotencyKey,
         requestHash: request.requestHash,
         items: { create: [...items] },
-        statusHistory: { create: { fromStatus: null, toStatus: 'CREATED' } },
+        statusHistory: { create: { fromStatus: null, toStatus: INITIAL_ORDER_STATUS } },
       },
       select: { id: true },
     });

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
-import { INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
+import { API_KEY_HEADER, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
@@ -22,7 +22,7 @@ let boris = 0;
 let ticket = 0;
 let keySeq = 0;
 
-async function get(url: string, headers: Record<string, string> = { 'x-api-key': TEST_API_KEY }): Promise<LightMyRequestResponse> {
+async function get(url: string, headers: Record<string, string> = { [API_KEY_HEADER]: TEST_API_KEY }): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'GET', url, headers });
 }
 

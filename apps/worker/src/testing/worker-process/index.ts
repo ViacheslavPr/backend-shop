@@ -3,13 +3,12 @@ import { testRedisUrl } from '@orders/core/testing';
 import { testDatabaseUrl } from '@orders/core/testing';
 import { TEST_POLL_MS, TEST_PROCESS_WAIT_MS, parseLogLines, startServiceProcess } from '@orders/core/testing';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
+import { STARTED_MESSAGE } from '../../shared/service/index.ts';
 
 type ServiceExit = Awaited<ServiceProcess['exited']>;
 
 const PACKAGE_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 const ENTRY = 'src/main.ts';
-
-export const READY_MESSAGE = 'worker started';
 
 const started: ServiceProcess[] = [];
 
@@ -69,7 +68,7 @@ export async function waitForLines(
 }
 
 export async function waitForReady(running: ServiceProcess): Promise<void> {
-  await waitForLines(running, (lines) => lines.some((line) => line['msg'] === READY_MESSAGE), READY_MESSAGE);
+  await waitForLines(running, (lines) => lines.some((line) => line['msg'] === STARTED_MESSAGE), STARTED_MESSAGE);
 }
 
 /** Resolves the exit, or fails with the output if the process is still alive after `timeoutMs`. */

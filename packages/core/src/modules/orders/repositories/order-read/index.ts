@@ -35,6 +35,8 @@ function toFilterSql(filter: OrderListFilter): Prisma.Sql {
   return 'userId' in filter ? Prisma.sql`o.user_id = ${filter.userId}` : Prisma.sql`o.status = ${filter.status}::order_status`;
 }
 
+// position_created_at is the cursor's createdAt: its to_char format is the SQL side of UTC_MICROSECONDS_FORMAT in
+// shared/pagination/cursor; the two are kept in step by the read tests that page through equal timestamps.
 /**
  * Orders matching `filter`, newest first by (created_at DESC, id DESC), with items and the total summed in SQL
  * as bigint. Accepts a client or a transaction.

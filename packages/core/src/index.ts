@@ -13,6 +13,7 @@ export type { Logger } from 'pino';
 // ---- cache ----
 export { RedisUrl } from './platform/cache/redis-url/index.ts';
 export { REDIS_COMMAND_TIMEOUT_MS, createRedisClient } from './platform/cache/redis-client/index.ts';
+export { NON_ERROR_NAME } from './platform/cache/loggable-error/index.ts';
 export { CACHE_PING_TIMEOUT_MS, pingCache } from './platform/cache/ping-cache/index.ts';
 export type {
   CacheDeps,
@@ -30,6 +31,7 @@ export {
   invalidateProductListOrThrow,
 } from './modules/catalog/cache/catalog/index.ts';
 export { CATALOG_GENERATION_KEY, productKey, productListKey } from './modules/catalog/cache/catalog-keys/index.ts';
+export { CACHE_UNAVAILABLE_MESSAGE } from './modules/catalog/cache/cache-unavailable/index.ts';
 
 // ---- domain: modules and shared ----
 export {

@@ -15,6 +15,7 @@ import {
 import { invalidateOrThrow } from './index.ts';
 import { flushTestRedis, testRedisUrl } from '../../../../testing/redis/index.ts';
 import { SANITIZED_ERROR, plainClient, recordingLog, rejectionOf, waitReady } from '../../../../testing/redis/redis/index.ts';
+import { CACHE_UNAVAILABLE_MESSAGE } from '../cache-unavailable/index.ts';
 
 const opened: Redis[] = [];
 function track(redis: Redis): Redis {
@@ -153,7 +154,7 @@ describe('invalidate: failures never throw', () => {
     expect(log.entries).toEqual([
       {
         context: { err: SANITIZED_ERROR, op: 'invalidate', keys: [productKey(1), productListKey()] },
-        message: 'cache unavailable',
+        message: CACHE_UNAVAILABLE_MESSAGE,
       },
     ]);
     expect(await inspector.mget(productListKey(), productKey(1))).toEqual(['list', 'one']);
@@ -226,7 +227,7 @@ describe('invalidateOrThrow', () => {
     // Assert
     expect(error).toBeInstanceOf(Error);
     expect(error).toMatchObject({ message: "Stream isn't writeable and enableOfflineQueue options is false" });
-    expect(downLog.entries.filter((entry) => entry.message === 'cache unavailable')).toEqual([]);
+    expect(downLog.entries.filter((entry) => entry.message === CACHE_UNAVAILABLE_MESSAGE)).toEqual([]);
     expect(await inspector.mget(productListKey(), productKey(1))).toEqual(['list', 'one']);
     expect(await inspector.get(CATALOG_GENERATION_KEY)).toBeNull();
   });
@@ -288,7 +289,7 @@ describe('invalidateProductListOrThrow', () => {
     // Assert
     expect(error).toBeInstanceOf(Error);
     expect(error).toMatchObject({ message: "Stream isn't writeable and enableOfflineQueue options is false" });
-    expect(downLog.entries.filter((entry) => entry.message === 'cache unavailable')).toEqual([]);
+    expect(downLog.entries.filter((entry) => entry.message === CACHE_UNAVAILABLE_MESSAGE)).toEqual([]);
     expect(await inspector.mget(productListKey(), productKey(1), productKey(2))).toEqual(['list', 'one', 'two']);
     expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('token-a');
   });
@@ -344,7 +345,7 @@ describe('per-command EXEC failure (EXEC succeeds, a queued command fails)', () 
           op: 'invalidate',
           keys: [productKey(1)],
         },
-        message: 'cache unavailable',
+        message: CACHE_UNAVAILABLE_MESSAGE,
       },
     ]);
   });

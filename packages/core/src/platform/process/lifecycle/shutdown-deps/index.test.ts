@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildShutdownDeps, createShutdownHandler } from '../../../../http.ts';
 import type { ShutdownApp, ShutdownClients } from '../../../../http.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
+import { CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECT_FAILED_MESSAGE } from '../shutdown/index.ts';
 
 const TIMEOUT_MS = 1234;
-const CACHE_FAILED = 'failed to disconnect cache';
-const DATABASE_FAILED = 'failed to disconnect database';
 
 interface Recorded {
   readonly events: string[];
@@ -145,7 +144,7 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
     await shutdown.run();
 
     expect(recorded.events).toEqual(['app.close', 'redis.disconnect', 'prisma.$disconnect']);
-    expect(recorded.errors).toEqual([[CACHE_FAILED, 'redis down']]);
+    expect(recorded.errors).toEqual([[CACHE_DISCONNECT_FAILED_MESSAGE, 'redis down']]);
     expect(shutdown.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
@@ -156,7 +155,7 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
     await shutdown.run();
 
     expect(recorded.events).toEqual(['app.close', 'redis.disconnect', 'prisma.$disconnect']);
-    expect(recorded.errors).toEqual([[DATABASE_FAILED, 'prisma down']]);
+    expect(recorded.errors).toEqual([[DATABASE_DISCONNECT_FAILED_MESSAGE, 'prisma down']]);
     expect(shutdown.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
@@ -172,8 +171,8 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
     await shutdown.run();
 
     expect(recorded.errors).toEqual([
-      [CACHE_FAILED, 'redis down'],
-      [DATABASE_FAILED, 'prisma down'],
+      [CACHE_DISCONNECT_FAILED_MESSAGE, 'redis down'],
+      [DATABASE_DISCONNECT_FAILED_MESSAGE, 'prisma down'],
     ]);
     expect(shutdown.exitCodes).toEqual([EXIT_FAILURE]);
   });

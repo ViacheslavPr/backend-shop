@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ProblemDetails } from '@orders/contracts';
 import { problemResponses } from '../../../../http.ts';
+import { EXAMPLE_REQUEST_ID } from './index.ts';
 
 const PROBLEM_JSON = 'application/problem+json';
-const EXAMPLE_REQUEST_ID = '00000000-0000-4000-8000-000000000000';
 
 function example(status: number, title: string, code: string): { readonly value: ProblemDetails } {
   return { value: { type: 'about:blank', title, status, code, requestId: EXAMPLE_REQUEST_ID } };

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.ts';
 import { hashPassword } from '../src/modules/auth/services/password/index.ts';
 import { computeOrderRequestHash } from '../src/modules/orders/index.ts';
+import { TRUNCATE_ALL_TABLES_SQL } from '../src/platform/db/all-tables/index.ts';
 import { createPrismaClient } from '../src/platform/db/create-prisma-client/index.ts';
 import type { Tx } from '../src/platform/db/types.ts';
 import {
@@ -42,7 +43,7 @@ export async function seed(prisma: PrismaClient): Promise<SeedResult> {
 }
 
 async function clearAllTables(tx: Tx): Promise<void> {
-  await tx.$executeRaw`TRUNCATE users, products, orders, order_items, order_status_history, outbox_events, refresh_tokens RESTART IDENTITY CASCADE`;
+  await tx.$executeRawUnsafe(TRUNCATE_ALL_TABLES_SQL);
 }
 
 async function createUsersAndProducts(tx: Tx): Promise<SeededRefs> {

@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { sha256Hex } from '../../../../shared/sha256-hex/index.ts';
 import type { FamilyRevocation, NewRefreshToken, StoredRefreshToken } from '../../types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
 
@@ -6,7 +7,7 @@ const TOKEN_BYTES = 32;
 
 /** Only the SHA-256 of a token is stored, so a database leak does not leak usable tokens. */
 function hashRefreshToken(refreshToken: string): string {
-  return createHash('sha256').update(refreshToken).digest('hex');
+  return sha256Hex(refreshToken);
 }
 
 async function lockFamily(tx: Tx, familyId: string): Promise<void> {

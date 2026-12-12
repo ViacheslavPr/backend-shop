@@ -7,6 +7,8 @@ export {
   LogoutRequest,
   TokenResponse,
   MAX_USER_NAME_LENGTH,
+  PASSWORD_NORMAL_FORM,
+  TOKEN_TYPE_BEARER,
 } from './auth/index.ts';
 export { ProductDto, CreateProductRequest, UpdateProductPriceRequest, MAX_PRODUCT_NAME_LENGTH } from './catalog/index.ts';
 export {
@@ -30,12 +32,14 @@ export {
 export { IdParam } from './shared/params/index.ts';
 export { ReadinessResponse } from './health/index.ts';
 export { INT4_MAX } from './shared/limits/index.ts';
+export { API_KEY_HEADER } from './shared/headers/index.ts';
 export { ProblemDetails, MIN_ERROR_STATUS, MAX_ERROR_STATUS } from './shared/problem/index.ts';
 export {
   OrderCreatedPayload,
   OrderStatusChangedPayload,
   ProductPriceChangedPayload,
   ProductCreatedPayload,
+  EVENT_TYPE,
   EVENT_TYPES,
   EVENT_VERSION,
   eventPayloadSchemas,

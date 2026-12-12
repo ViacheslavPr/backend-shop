@@ -7,6 +7,7 @@ import type { TestEnv } from '@orders/core/testing';
 import { BATCH_TRANSACTION_TIMEOUT_MS } from '../outbox/processing/process-batch/index.ts';
 import { MAX_RETRY_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS } from '../outbox/store/mark-event/index.ts';
 import { DEFAULT_SHUTDOWN_TIMEOUT_MS, MAX_BATCH_SIZE, loadConfig } from './index.ts';
+import { INVALID_ENV_HEADER } from '@orders/core/process';
 
 const DB_URL = 'postgresql://u:secret-pass@127.0.0.1:5433/orders_test';
 const REDIS = 'redis://127.0.0.1:6380/0';
@@ -141,7 +142,7 @@ describe('bounded integer variables', () => {
     const lines = configErrorMessage({ ...BASE, [name]: value }).split('\n');
 
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toBe('Invalid environment variables:');
+    expect(lines[0]).toBe(INVALID_ENV_HEADER);
     expect(lines[1]).toMatch(new RegExp(`^ {2}${name}: `));
   });
 
@@ -151,7 +152,7 @@ describe('bounded integer variables', () => {
   it.each(FORMAT_CASES)('%s rejects non-digit value %j naming only that variable', (name, value) => {
     const message = configErrorMessage({ ...BASE, [name]: value });
 
-    expect(message).toBe(['Invalid environment variables:', `  ${name}: must contain digits only`].join('\n'));
+    expect(message).toBe([INVALID_ENV_HEADER, `  ${name}: must contain digits only`].join('\n'));
   });
 
   it('reports each invalid variable on its own line in one error', () => {

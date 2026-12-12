@@ -7,7 +7,7 @@ import { testPrisma, truncateAll } from '@orders/core/testing';
 import { freePort } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { decodeEvent } from '../decode-event/index.ts';
-import { handleEvent } from './index.ts';
+import { handleEvent, NOTIFICATION_MESSAGE } from './index.ts';
 import { buildTestWorker } from '../../testing/build-test-worker/index.ts';
 import { claimOfType } from '../../testing/claimed-events/index.ts';
 import { flushRedis } from '../../testing/redis/index.ts';
@@ -162,7 +162,7 @@ describe('handleEvent notifications', () => {
       {
         level: LEVEL_INFO,
         service: 'worker-test',
-        msg: 'notification: order created',
+        msg: NOTIFICATION_MESSAGE.orderCreated,
         notification: 'order.created',
         eventId: envelope.id,
         orderId,
@@ -209,7 +209,7 @@ describe('handleEvent notifications', () => {
       {
         level: LEVEL_INFO,
         service: 'worker-test',
-        msg: 'notification: order status changed',
+        msg: NOTIFICATION_MESSAGE.orderStatusChanged,
         notification: 'order.status_changed',
         eventId: envelope.id,
         orderId,
@@ -232,8 +232,8 @@ describe('handleEvent notifications', () => {
 
     // Assert
     const output = worker.rawLines.join('');
-    expect(output).toContain('notification: order created');
-    expect(output).toContain('notification: order status changed');
+    expect(output).toContain(NOTIFICATION_MESSAGE.orderCreated);
+    expect(output).toContain(NOTIFICATION_MESSAGE.orderStatusChanged);
     expect(output).not.toContain(EMAIL);
     expect(output).not.toContain(USER_NAME);
     expect(output.toLowerCase()).not.toContain('password');

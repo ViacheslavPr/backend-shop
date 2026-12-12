@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { CATALOG_GENERATION_KEY, CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
+import { CACHE_UNAVAILABLE_MESSAGE, CATALOG_GENERATION_KEY, CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
 import { INT4_MAX, ProductDto } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
@@ -212,8 +212,8 @@ describe('with an unavailable Redis', () => {
     expect(response.statusCode).toBe(200);
     expect(bodyOf(response)).toEqual(expected);
     const requestId = response.headers['x-request-id'];
-    const warnings = logLines().filter((line) => line['msg'] === 'cache unavailable' && line['reqId'] === requestId);
-    expect(warnings).toEqual([expect.objectContaining({ level: LEVEL_WARN, msg: 'cache unavailable', op: 'read', reqId: requestId })]);
+    const warnings = logLines().filter((line) => line['msg'] === CACHE_UNAVAILABLE_MESSAGE && line['reqId'] === requestId);
+    expect(warnings).toEqual([expect.objectContaining({ level: LEVEL_WARN, msg: CACHE_UNAVAILABLE_MESSAGE, op: 'read', reqId: requestId })]);
   });
 
   it('answers GET /products/:id from the database and logs the warn with the request id', async () => {
@@ -226,7 +226,7 @@ describe('with an unavailable Redis', () => {
     expect(response.statusCode).toBe(200);
     expect(bodyOf(response)).toEqual(first);
     const requestId = response.headers['x-request-id'];
-    const warnings = logLines().filter((line) => line['msg'] === 'cache unavailable' && line['reqId'] === requestId);
+    const warnings = logLines().filter((line) => line['msg'] === CACHE_UNAVAILABLE_MESSAGE && line['reqId'] === requestId);
     expect(warnings).toEqual([expect.objectContaining({ level: LEVEL_WARN, op: 'read', reqId: requestId })]);
   });
 
@@ -272,7 +272,7 @@ describe('when the Redis client is disconnected in the middle of the app life', 
       expect(ProductDto.parse(bodyOf(one)).priceMinor).toBe(4242);
       const requestId = list.headers['x-request-id'];
       expect(
-        own.logLines().filter((line) => line['msg'] === 'cache unavailable' && line['reqId'] === requestId),
+        own.logLines().filter((line) => line['msg'] === CACHE_UNAVAILABLE_MESSAGE && line['reqId'] === requestId),
       ).toEqual([expect.objectContaining({ level: LEVEL_WARN, op: 'read', reqId: requestId })]);
     } finally {
       await own.close();

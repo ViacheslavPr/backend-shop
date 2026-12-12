@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
+  EVENT_TYPE,
   EVENT_TYPES,
   EVENT_VERSION,
   EventEnvelope,
@@ -40,6 +41,16 @@ describe('EVENT_VERSION', () => {
 });
 
 describe('EVENT_TYPES', () => {
+  it('EVENT_TYPE names every event type, and EVENT_TYPES lists exactly those, in that order', () => {
+    expect(EVENT_TYPE).toEqual({
+      orderCreated: 'order.created',
+      orderStatusChanged: 'order.status_changed',
+      productPriceChanged: 'product.price_changed',
+      productCreated: 'product.created',
+    });
+    expect(EVENT_TYPES).toEqual(Object.values(EVENT_TYPE));
+  });
+
   it('lists exactly the three event types of spec §5 and product.created (F10)', () => {
     expect(EVENT_TYPES).toEqual(['order.created', 'order.status_changed', 'product.price_changed', 'product.created']);
   });

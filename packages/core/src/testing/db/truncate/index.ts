@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../../../../generated/prisma/client.ts';
+import { TRUNCATE_ALL_TABLES_SQL } from '../../../platform/db/all-tables/index.ts';
 import { createPrismaClient } from '../../../platform/db/create-prisma-client/index.ts';
 import { assertConnectedTo, resolveTestDatabaseName } from '../db-guard/index.ts';
 import { devDatabaseUrl, requireEnv } from '../test-env/index.ts';
@@ -32,5 +33,5 @@ async function verifyLiveDatabase(): Promise<void> {
 export async function truncateAll(): Promise<void> {
   liveDatabaseVerified ??= verifyLiveDatabase();
   await liveDatabaseVerified;
-  await testPrisma.$executeRaw`TRUNCATE users, products, orders, order_items, order_status_history, outbox_events, refresh_tokens RESTART IDENTITY CASCADE`;
+  await testPrisma.$executeRawUnsafe(TRUNCATE_ALL_TABLES_SQL);
 }

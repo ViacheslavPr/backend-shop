@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { waitForRedisReady } from '@orders/core/testing';
+import { NON_ERROR_NAME } from '@orders/core';
 import { LAST_ERROR_MAX_LENGTH, describeFailure } from './index.ts';
 import { buildTestWorker } from '../../testing/build-test-worker/index.ts';
 
@@ -35,11 +36,11 @@ describe('describeFailure format', () => {
   });
 
   it.each([
-    { label: 'string', value: 'x', expected: 'NonError: x' },
-    { label: 'number', value: 42, expected: 'NonError: 42' },
-    { label: 'null', value: null, expected: 'NonError: null' },
-    { label: 'undefined', value: undefined, expected: 'NonError: undefined' },
-    { label: 'plain object', value: { a: 1 }, expected: 'NonError: [object Object]' },
+    { label: 'string', value: 'x', expected: `${NON_ERROR_NAME}: x` },
+    { label: 'number', value: 42, expected: `${NON_ERROR_NAME}: 42` },
+    { label: 'null', value: null, expected: `${NON_ERROR_NAME}: null` },
+    { label: 'undefined', value: undefined, expected: `${NON_ERROR_NAME}: undefined` },
+    { label: 'plain object', value: { a: 1 }, expected: `${NON_ERROR_NAME}: [object Object]` },
   ])('describes a thrown $label as NonError', ({ value, expected }) => {
     // Act
     const text = describeFailure(value);
@@ -78,7 +79,7 @@ describe('describeFailure single line', () => {
     const text = describeFailure('a\nb');
 
     // Assert
-    expect(text).toBe('NonError: a b');
+    expect(text).toBe(`${NON_ERROR_NAME}: a b`);
   });
 });
 
@@ -98,7 +99,7 @@ describe('describeFailure unprintable values', () => {
     const text = describeFailure(value);
 
     // Assert
-    expect(text).toBe('NonError: <unprintable>');
+    expect(text).toBe(`${NON_ERROR_NAME}: <unprintable>`);
   });
 });
 
@@ -118,7 +119,7 @@ describe('describeFailure errors with throwing accessors', () => {
     const text = describeFailure(withThrowingGetter(property));
 
     // Assert
-    expect(text).toBe('NonError: <unprintable>');
+    expect(text).toBe(`${NON_ERROR_NAME}: <unprintable>`);
   });
 });
 
@@ -167,7 +168,7 @@ describe('describeFailure length limit', () => {
     const text = describeFailure('s'.repeat(2000));
 
     // Assert
-    expect(text).toBe(`NonError: ${'s'.repeat(LAST_ERROR_MAX_LENGTH - 'NonError: '.length)}`);
+    expect(text).toBe(`${NON_ERROR_NAME}: ${'s'.repeat(LAST_ERROR_MAX_LENGTH - `${NON_ERROR_NAME}: `.length)}`);
   });
 
   it('does not split an emoji that straddles the cut: the result stays well-formed', () => {

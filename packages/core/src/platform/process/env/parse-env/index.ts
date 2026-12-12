@@ -1,9 +1,12 @@
 import type { z } from 'zod';
 import { ConfigError } from '../config-error/index.ts';
 
+/** First line of every ConfigError message; one `  NAME: reason` line per invalid variable follows. */
+export const INVALID_ENV_HEADER = 'Invalid environment variables:';
+
 function formatIssues(error: z.ZodError): string {
   const lines = error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
-  return ['Invalid environment variables:', ...lines].join('\n');
+  return [INVALID_ENV_HEADER, ...lines].join('\n');
 }
 
 /** Parses the environment with the given schema; every invalid variable is reported in one ConfigError. */

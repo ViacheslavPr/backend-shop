@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ProblemDetails } from '@orders/contracts';
+import { API_KEY_HEADER, ProblemDetails } from '@orders/contracts';
 import { createHttpApp } from '@orders/core/http';
 import { LEVEL_INFO, createLogSink, expectProblem } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
@@ -40,7 +40,7 @@ beforeEach(() => {
 
 describe('requireApiKey accepts', () => {
   it('the exact key', async () => {
-    const response = await app.inject({ method: 'GET', url: '/guarded', headers: { 'x-api-key': KEY } });
+    const response = await app.inject({ method: 'GET', url: '/guarded', headers: { [API_KEY_HEADER]: KEY } });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ secret: 'ok' });
@@ -60,12 +60,12 @@ describe('requireApiKey rejects with the exact 401', () => {
 
   it.each<[string, Record<string, string | string[]>]>([
     ['no header', {}],
-    ['an empty header', { 'x-api-key': '' }],
-    ['a wrong key of the same length', { 'x-api-key': lastChanged }],
-    ['a shorter key', { 'x-api-key': KEY.slice(0, -1) }],
-    ['a longer key', { 'x-api-key': `${KEY}x` }],
-    ['the key in upper case when it has lower-case letters', { 'x-api-key': KEY.toUpperCase() }],
-    ['the header repeated (node joins it into "key, key")', { 'x-api-key': [KEY, KEY] }],
+    ['an empty header', { [API_KEY_HEADER]: '' }],
+    ['a wrong key of the same length', { [API_KEY_HEADER]: lastChanged }],
+    ['a shorter key', { [API_KEY_HEADER]: KEY.slice(0, -1) }],
+    ['a longer key', { [API_KEY_HEADER]: `${KEY}x` }],
+    ['the key in upper case when it has lower-case letters', { [API_KEY_HEADER]: KEY.toUpperCase() }],
+    ['the header repeated (node joins it into "key, key")', { [API_KEY_HEADER]: [KEY, KEY] }],
     ['the key in the Authorization header instead', { authorization: `Bearer ${KEY}` }],
   ])('%s', async (_name, headers) => {
     const response = await app.inject({ method: 'GET', url: '/guarded', headers: { ...headers, 'x-request-id': 'req-401' } });
@@ -103,7 +103,7 @@ describe('requireApiKey with a body', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/guarded',
-      headers: { 'x-api-key': KEY, 'content-type': 'text/plain' },
+      headers: { [API_KEY_HEADER]: KEY, 'content-type': 'text/plain' },
       payload: 'x',
     });
 
@@ -139,8 +139,8 @@ describe('routes outside the guarded plugin', () => {
 
 describe('logging', () => {
   it('never writes the key into the log after a 200 and a 401', async () => {
-    await app.inject({ method: 'GET', url: '/guarded', headers: { 'x-api-key': KEY } });
-    await app.inject({ method: 'GET', url: '/guarded', headers: { 'x-api-key': `${KEY}-wrong` } });
+    await app.inject({ method: 'GET', url: '/guarded', headers: { [API_KEY_HEADER]: KEY } });
+    await app.inject({ method: 'GET', url: '/guarded', headers: { [API_KEY_HEADER]: `${KEY}-wrong` } });
 
     const text = sink.rawLines.join('');
     expect(text).not.toBe('');
@@ -157,10 +157,10 @@ describe('logging', () => {
   });
 
   it('redacts an x-api-key request header passed to the logger (seam with the core logger)', () => {
-    logger.info({ req: { headers: { 'x-api-key': KEY } } }, 'probe');
+    logger.info({ req: { headers: { [API_KEY_HEADER]: KEY } } }, 'probe');
 
     const probe = sink.logLines().filter((line) => line['msg'] === 'probe');
-    expect(probe).toEqual([expect.objectContaining({ req: { headers: { 'x-api-key': '[Redacted]' } } })]);
+    expect(probe).toEqual([expect.objectContaining({ req: { headers: { [API_KEY_HEADER]: '[Redacted]' } } })]);
     expect(sink.rawLines.join('')).not.toContain(KEY);
   });
 });

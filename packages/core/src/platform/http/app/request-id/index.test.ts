@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UUID_V4 } from '../../../../testing/http/index.ts';
 import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
+import { MAX_REQUEST_ID_LENGTH } from './index.ts';
 
 const testApp = buildTestApp();
 const { app, rawLines, logLines } = testApp;
@@ -16,6 +17,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await testApp.close();
+});
+
+describe('MAX_REQUEST_ID_LENGTH', () => {
+  it('is 128: the literal is pinned here once, the cases below take it from the code', () => {
+    expect(MAX_REQUEST_ID_LENGTH).toBe(128);
+  });
 });
 
 describe('requestId generation', () => {
@@ -41,7 +48,7 @@ describe('requestId taken from the incoming header', () => {
     ['all allowed punctuation', 'a.b_c-D.9'],
     ['UUID', '0b8f3c0e-6a43-4f6e-9a77-3f3c1d2f9a11'],
     ['1 character (shortest valid)', 'x'],
-    ['128 characters (longest valid)', 'a'.repeat(128)],
+    ['128 characters (longest valid)', 'a'.repeat(MAX_REQUEST_ID_LENGTH)],
   ])('keeps a valid incoming id: %s', async (_name, incoming) => {
     const result = await getHealth({ 'x-request-id': incoming });
 
@@ -54,7 +61,7 @@ describe('invalid incoming requestId is replaced', () => {
   it.each([
     ['contains a space', 'abc def'],
     ['contains a newline', 'abc\ndef'],
-    ['129 characters (first too long)', 'a'.repeat(129)],
+    ['129 characters (first too long)', 'a'.repeat(MAX_REQUEST_ID_LENGTH + 1)],
     ['empty string', ''],
     ['contains a slash', 'abc/def'],
     ['contains a non-ASCII letter', 'abcé'],

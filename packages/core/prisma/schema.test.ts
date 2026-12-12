@@ -1077,6 +1077,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
     expect(Object.keys(entry).toSorted()).toEqual([
       'ALLOWED_TRANSITIONS',
       'CACHE_PING_TIMEOUT_MS',
+      'CACHE_UNAVAILABLE_MESSAGE',
       'CATALOG_GENERATION_KEY',
       'CATALOG_TTL_SECONDS',
       'ConcurrentModificationError',
@@ -1094,6 +1095,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'MS_PER_HOUR',
       'MS_PER_MINUTE',
       'MS_PER_SECOND',
+      'NON_ERROR_NAME',
       'NotFoundError',
       'OrderStatus',
       'Prisma',

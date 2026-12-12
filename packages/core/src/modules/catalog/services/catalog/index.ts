@@ -1,3 +1,4 @@
+import { EVENT_TYPE } from '@orders/contracts';
 import { NotFoundError } from '../../../../shared/errors/domain-errors/index.ts';
 import { outboxRepository } from '../../../outbox/index.ts';
 import { productRepository } from '../../repositories/product/index.ts';
@@ -24,7 +25,7 @@ export async function createProduct(deps: Deps, input: CreateProductInput): Prom
 
 async function createInTx(tx: Tx, input: CreateProductInput): Promise<Product> {
   const product = await productRepository.create(tx, input);
-  await outboxRepository.append(tx, 'product.created', { productId: product.id });
+  await outboxRepository.append(tx, EVENT_TYPE.productCreated, { productId: product.id });
   return product;
 }
 
@@ -44,7 +45,7 @@ async function updatePriceInTx(tx: Tx, input: UpdateProductPriceInput): Promise<
     return current;
   }
   const updated = await productRepository.updatePrice(tx, current.id, input.priceMinor);
-  await outboxRepository.append(tx, 'product.price_changed', {
+  await outboxRepository.append(tx, EVENT_TYPE.productPriceChanged, {
     productId: current.id,
     oldPriceMinor: current.priceMinor,
     newPriceMinor: updated.priceMinor,

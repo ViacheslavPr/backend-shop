@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
-import { INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
+import { API_KEY_HEADER, INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
 import { truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
@@ -64,13 +64,13 @@ async function changeStatus(id: string | number, payload: unknown): Promise<Ligh
   return app.inject({
     method: 'POST',
     url: `/orders/${id}/status`,
-    headers: { 'x-api-key': TEST_API_KEY, 'content-type': 'application/json' },
+    headers: { [API_KEY_HEADER]: TEST_API_KEY, 'content-type': 'application/json' },
     payload: JSON.stringify(payload),
   });
 }
 
 async function get(url: string): Promise<LightMyRequestResponse> {
-  return app.inject({ method: 'GET', url, headers: { 'x-api-key': TEST_API_KEY } });
+  return app.inject({ method: 'GET', url, headers: { [API_KEY_HEADER]: TEST_API_KEY } });
 }
 
 function issuePaths(response: LightMyRequestResponse): (string | number)[][] {
@@ -254,7 +254,7 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
     const id = await insertOrder(anna, 'CREATED');
     const before = await dbState();
 
-    const response = await app.inject({ method: 'POST', url: `/orders/${id}/status`, headers: { 'x-api-key': TEST_API_KEY } });
+    const response = await app.inject({ method: 'POST', url: `/orders/${id}/status`, headers: { [API_KEY_HEADER]: TEST_API_KEY } });
 
     expectProblem(response, 400, 'VALIDATION_FAILED');
     expect(issuePaths(response)).toEqual([[]]);

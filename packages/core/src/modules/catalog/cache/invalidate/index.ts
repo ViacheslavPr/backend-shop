@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Redis } from 'ioredis';
+import { CACHE_UNAVAILABLE_MESSAGE } from '../cache-unavailable/index.ts';
 import { CATALOG_GENERATION_KEY } from '../catalog-keys/index.ts';
 import { toLoggableError } from '../../../../platform/cache/loggable-error/index.ts';
 import type { CacheDeps } from '../../../../platform/cache/types.ts';
@@ -22,7 +23,7 @@ export async function invalidate(deps: CacheDeps, keys: readonly string[]): Prom
   try {
     await invalidateOrThrow(deps.redis, keys);
   } catch (error: unknown) {
-    deps.log.warn({ err: toLoggableError(error), op: 'invalidate', keys }, 'cache unavailable');
+    deps.log.warn({ err: toLoggableError(error), op: 'invalidate', keys }, CACHE_UNAVAILABLE_MESSAGE);
   }
 }
 

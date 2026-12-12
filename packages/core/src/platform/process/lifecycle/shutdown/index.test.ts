@@ -1,13 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createShutdownHandler } from '../../../../http.ts';
 import type { ShutdownDeps } from '../../../../http.ts';
-import { disconnectSafely } from './index.ts';
+import { CACHE_DISCONNECT_FAILED_MESSAGE, CLOSE_FAILED_MESSAGE, DATABASE_DISCONNECT_FAILED_MESSAGE, disconnectSafely } from './index.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '../../env/env-schemas/index.ts';
-
-const CACHE_FAILED = 'failed to disconnect cache';
-const DATABASE_FAILED = 'failed to disconnect database';
-const CLOSE_FAILED = 'failed to close server';
 
 type Event =
   | 'closeApp'
@@ -158,7 +154,7 @@ describe('failures during shutdown', () => {
 
     await h.handler('SIGTERM');
 
-    expect(errorLines(h.errorCalls)).toEqual([[CLOSE_FAILED, 'close boom']]);
+    expect(errorLines(h.errorCalls)).toEqual([[CLOSE_FAILED_MESSAGE, 'close boom']]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
     expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
@@ -168,7 +164,7 @@ describe('failures during shutdown', () => {
 
     await h.handler('SIGTERM');
 
-    expect(errorLines(h.errorCalls)).toEqual([[CACHE_FAILED, 'cache boom']]);
+    expect(errorLines(h.errorCalls)).toEqual([[CACHE_DISCONNECT_FAILED_MESSAGE, 'cache boom']]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
     expect(h.databaseDisconnects()).toBe(1);
     expect(h.exitCodes).toEqual([EXIT_FAILURE]);
@@ -183,7 +179,7 @@ describe('failures during shutdown', () => {
 
     await h.handler('SIGTERM');
 
-    expect(errorLines(h.errorCalls)).toEqual([[CACHE_FAILED, 'cache sync boom']]);
+    expect(errorLines(h.errorCalls)).toEqual([[CACHE_DISCONNECT_FAILED_MESSAGE, 'cache sync boom']]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
     expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
@@ -193,7 +189,7 @@ describe('failures during shutdown', () => {
 
     await h.handler('SIGTERM');
 
-    expect(errorLines(h.errorCalls)).toEqual([[DATABASE_FAILED, 'database boom']]);
+    expect(errorLines(h.errorCalls)).toEqual([[DATABASE_DISCONNECT_FAILED_MESSAGE, 'database boom']]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
     expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
@@ -204,8 +200,8 @@ describe('failures during shutdown', () => {
     await h.handler('SIGTERM');
 
     expect(errorLines(h.errorCalls)).toEqual([
-      [CACHE_FAILED, 'cache boom'],
-      [DATABASE_FAILED, 'database boom'],
+      [CACHE_DISCONNECT_FAILED_MESSAGE, 'cache boom'],
+      [DATABASE_DISCONNECT_FAILED_MESSAGE, 'database boom'],
     ]);
     expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
@@ -220,9 +216,9 @@ describe('failures during shutdown', () => {
     await h.handler('SIGTERM');
 
     expect(errorLines(h.errorCalls)).toEqual([
-      [CLOSE_FAILED, 'close boom'],
-      [CACHE_FAILED, 'cache boom'],
-      [DATABASE_FAILED, 'database boom'],
+      [CLOSE_FAILED_MESSAGE, 'close boom'],
+      [CACHE_DISCONNECT_FAILED_MESSAGE, 'cache boom'],
+      [DATABASE_DISCONNECT_FAILED_MESSAGE, 'database boom'],
     ]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']);
   });
@@ -265,8 +261,8 @@ describe('disconnectSafely', () => {
     );
 
     expect(result).toBe(false);
-    expect(h.events).toEqual(['disconnectCache', `error:${CACHE_FAILED}`, 'disconnectDatabase']);
-    expect(errorLines(h.errorCalls)).toEqual([[CACHE_FAILED, 'cache sync boom']]);
+    expect(h.events).toEqual(['disconnectCache', `error:${CACHE_DISCONNECT_FAILED_MESSAGE}`, 'disconnectDatabase']);
+    expect(errorLines(h.errorCalls)).toEqual([[CACHE_DISCONNECT_FAILED_MESSAGE, 'cache sync boom']]);
   });
 
   it('reports failure when only the database rejects, after the cache was disconnected', async () => {
@@ -275,7 +271,7 @@ describe('disconnectSafely', () => {
     const result = await disconnectSafely(h.deps({ disconnectDatabase: rejectsWith('database boom') }));
 
     expect(result).toBe(false);
-    expect(errorLines(h.errorCalls)).toEqual([[DATABASE_FAILED, 'database boom']]);
+    expect(errorLines(h.errorCalls)).toEqual([[DATABASE_DISCONNECT_FAILED_MESSAGE, 'database boom']]);
     expect(h.events.filter((event) => !event.startsWith('error:'))).toEqual(['disconnectCache', 'disconnectDatabase']);
   });
 });

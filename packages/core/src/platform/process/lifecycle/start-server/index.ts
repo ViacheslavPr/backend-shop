@@ -5,7 +5,7 @@ import { disconnectSafely } from '../shutdown/index.ts';
 import type { ListenAddress, ShutdownDeps, ShutdownHandler } from '../../types.ts';
 
 const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
-const START_FAILED_MESSAGE = 'failed to start server';
+export const START_FAILED_MESSAGE = 'failed to start server';
 
 function exitOnConfigError(error: unknown): never {
   if (!(error instanceof ConfigError)) throw error;

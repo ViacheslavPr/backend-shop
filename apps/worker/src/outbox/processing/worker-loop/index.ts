@@ -8,6 +8,8 @@ const FIRST_TICK_DELAY_MS = 0;
 /** Longest wait after consecutive failed ticks, unless the poll interval itself is longer. */
 export const MAX_FAILURE_BACKOFF_MS = 30_000;
 const BACKOFF_FACTOR = 2;
+/** Logged when a whole tick fails (claim, commit or Redis); the loop backs off and retries. */
+export const BATCH_FAILED_MESSAGE = 'outbox batch failed';
 
 /**
  * Polls the outbox with a single setTimeout chain (further start() calls are no-ops). A failed tick is logged and
@@ -30,7 +32,7 @@ export function createWorkerLoop(deps: WorkerDeps, settings: WorkerSettings, sch
       await drain(deps, settings, stopping.signal);
       nextDelayMs = settings.pollIntervalMs;
     } catch (error: unknown) {
-      deps.logger.error({ error: describeFailure(error) }, 'outbox batch failed');
+      deps.logger.error({ error: describeFailure(error) }, BATCH_FAILED_MESSAGE);
       nextDelayMs = Math.min(nextDelayMs * BACKOFF_FACTOR, backoffCeilingMs);
     }
     scheduleTick(nextDelayMs);

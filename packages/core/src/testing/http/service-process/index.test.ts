@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { startServiceProcess } from './index.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../../../platform/process/lifecycle/exit-codes/index.ts';
+import { INVALID_ENV_HEADER } from '../../../platform/process/env/parse-env/index.ts';
 
 const FIXTURE_DIR = fileURLToPath(new URL('../fixtures/service/', import.meta.url));
 
@@ -12,7 +13,7 @@ describe('startServiceProcess', () => {
     const exit = await running.exited;
 
     expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
-    expect(running.output()).toContain('Invalid environment variables:');
+    expect(running.output()).toContain(INVALID_ENV_HEADER);
     expect(running.output()).toContain('DATABASE_URL');
     expect(running.output()).toContain('PORT');
   });
@@ -39,7 +40,7 @@ describe('startServiceProcess', () => {
 
     expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     expect(running.output()).toContain('fixture main DATABASE_URL,LOG_LEVEL,SHUTDOWN_TIMEOUT_MS');
-    expect(running.output()).not.toContain('Invalid environment variables');
+    expect(running.output()).not.toContain(INVALID_ENV_HEADER);
   });
 
   it('reports a missing entry script as a failed process, not a silent success', async () => {

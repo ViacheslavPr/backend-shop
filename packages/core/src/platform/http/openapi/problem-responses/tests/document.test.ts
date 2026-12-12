@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { buildOpenApiDocument, problemResponses } from '../../../../../http.ts';
 import type { ApiDocumentInfo, OperationSpec } from '../../../../../http.ts';
 import { PROBLEM_DETAILS_JSON, openApiProblems } from '../../../../../testing/openapi/index.ts';
+import { EXAMPLE_REQUEST_ID } from '../index.ts';
 
 const INFO: ApiDocumentInfo = { title: 'Problems', version: '0.0.1' };
-const EXAMPLE_REQUEST_ID = '00000000-0000-4000-8000-000000000000';
 
 describe('problemResponses inside buildOpenApiDocument', () => {
   function listWithProblems(): OperationSpec {

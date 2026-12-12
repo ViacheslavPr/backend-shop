@@ -10,6 +10,7 @@ import {
 } from '../../../../http.ts';
 import { BASE_DEFAULT_PORT, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
 import type { TestEnv } from '../../../../testing/types.ts';
+import { INVALID_ENV_HEADER } from '../parse-env/index.ts';
 
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
 
@@ -159,7 +160,7 @@ describe('minBytesSecretSchema', () => {
   it('rejects one byte below the minimum, naming the variable with the pinned message', () => {
     const message = secretMessage('k'.repeat(MIN_BYTES - 1));
 
-    expect(message).toEqual(['Invalid environment variables:', '  SESSION_KEY: must be at least 8 bytes'].join('\n'));
+    expect(message).toEqual([INVALID_ENV_HEADER, '  SESSION_KEY: must be at least 8 bytes'].join('\n'));
   });
 
   it('never puts the rejected value into the message', () => {
@@ -199,7 +200,7 @@ describe('minBytesSecretSchema', () => {
 
     const message = configErrorMessage(() => parseEnv(schema, { OTHER_NAME: 'x' }));
 
-    expect(message).toEqual(['Invalid environment variables:', '  OTHER_NAME: must be at least 32 bytes'].join('\n'));
+    expect(message).toEqual([INVALID_ENV_HEADER, '  OTHER_NAME: must be at least 32 bytes'].join('\n'));
   });
 });
 
@@ -259,7 +260,7 @@ describe('processEnvShape', () => {
   it.each([['0'], ['600001'], [''], ['1e3'], [' 5']])('rejects SHUTDOWN_TIMEOUT_MS %j naming it only, whatever the default', (value) => {
     const message = configErrorMessage(() => parseProcess({ DATABASE_URL: DB_URL, SHUTDOWN_TIMEOUT_MS: value }));
 
-    expect(message).toContain('Invalid environment variables:\n  SHUTDOWN_TIMEOUT_MS: ');
+    expect(message).toContain(`${INVALID_ENV_HEADER}\n  SHUTDOWN_TIMEOUT_MS: `);
     expect(message.split('\n')).toHaveLength(2);
   });
 

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { CATALOG_GENERATION_KEY, cachedProduct, cachedProductList, invalidateProductList, productKey, productListKey } from '@orders/core';
-import { EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProblemDetails, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
+import { API_KEY_HEADER, EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProblemDetails, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../testing/api-key/index.ts';
@@ -15,7 +15,7 @@ const testApp = buildTestApp();
 const { app, prisma } = testApp;
 let inspector: Awaited<ReturnType<typeof openTestRedis>>;
 
-const KEY_HEADERS = { 'x-api-key': TEST_API_KEY };
+const KEY_HEADERS = { [API_KEY_HEADER]: TEST_API_KEY };
 
 function issuePaths(response: LightMyRequestResponse): (string | number)[][] {
   const problem = ProblemDetails.parse(bodyOf(response));

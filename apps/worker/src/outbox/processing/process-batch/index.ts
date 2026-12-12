@@ -8,6 +8,10 @@ import { markFailed, markProcessed } from '../../store/mark-event/index.ts';
 
 // Prisma's default is too short: the worst case is MAX_BATCH_SIZE events each waiting out the Redis command timeout.
 export const BATCH_TRANSACTION_TIMEOUT_MS = 30_000;
+/** Logged when a handler fails and the event will be retried. */
+export const EVENT_FAILED_MESSAGE = 'outbox event failed';
+/** Logged when a handler fails for the last allowed attempt: the event is dead. */
+export const EVENT_DEAD_MESSAGE = 'outbox event dead';
 
 async function recordFailure(context: EventContext, row: OutboxRow, error: unknown): Promise<void> {
   const lastError = describeFailure(error);
@@ -15,8 +19,8 @@ async function recordFailure(context: EventContext, row: OutboxRow, error: unkno
   const fields = { eventId: row.id, type: row.type, attempts, lastError };
   context.logs.push(
     attempts < context.maxAttempts
-      ? { level: 'warn', fields, message: 'outbox event failed' }
-      : { level: 'error', fields, message: 'outbox event dead' },
+      ? { level: 'warn', fields, message: EVENT_FAILED_MESSAGE }
+      : { level: 'error', fields, message: EVENT_DEAD_MESSAGE },
   );
 }
 

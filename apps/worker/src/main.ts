@@ -4,9 +4,10 @@ import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, loadCo
 import { createLogger } from '@orders/core';
 import { loadConfig } from './config/index.ts';
 import { createWorkerLoop } from './outbox/processing/worker-loop/index.ts';
+import { SERVICE_NAME, STARTED_MESSAGE } from './shared/service/index.ts';
 
 const config = loadConfigOrExit(() => loadConfig(process.env));
-const logger = createLogger({ service: 'worker', level: config.logLevel });
+const logger = createLogger({ service: SERVICE_NAME, level: config.logLevel });
 const prisma = createPrismaClient(config.databaseUrl);
 const redis = createRedisClient(config.redisUrl, logger);
 const deps = { prisma, redis, logger };
@@ -23,4 +24,4 @@ handleShutdownSignals(
   createShutdownHandler(buildShutdownDeps({ close: () => loop.stop(), log: logger }, { redis, prisma }, config.shutdownTimeoutMs)),
 );
 loop.start();
-logger.info(settings, 'worker started');
+logger.info(settings, STARTED_MESSAGE);

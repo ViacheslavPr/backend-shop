@@ -1,3 +1,4 @@
+import { API_KEY_HEADER } from '@orders/contracts';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { ProblemDetails } from '@orders/contracts';
@@ -59,7 +60,7 @@ describe('buildOpenApiDocument: document level', () => {
   it('describes an api-key scheme in a header', () => {
     const info: ApiDocumentInfo = {
       ...MINIMAL_INFO,
-      securitySchemes: { apiKeyAuth: { type: 'apiKey', in: 'header', name: 'x-api-key', description: 'Service key' } },
+      securitySchemes: { apiKeyAuth: { type: 'apiKey', in: 'header', name: API_KEY_HEADER, description: 'Service key' } },
       security: [{ apiKeyAuth: [] }],
     };
 
@@ -69,7 +70,7 @@ describe('buildOpenApiDocument: document level', () => {
       openapi: '3.1.1',
       info: { title: 'Shop API', version: '1.2.3' },
       paths: {},
-      components: { schemas: {}, securitySchemes: { apiKeyAuth: { type: 'apiKey', in: 'header', name: 'x-api-key', description: 'Service key' } } },
+      components: { schemas: {}, securitySchemes: { apiKeyAuth: { type: 'apiKey', in: 'header', name: API_KEY_HEADER, description: 'Service key' } } },
       security: [{ apiKeyAuth: [] }],
     });
   });

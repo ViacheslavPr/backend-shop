@@ -1,4 +1,5 @@
 import { hash, verify } from '@node-rs/argon2';
+import { PASSWORD_NORMAL_FORM } from '@orders/contracts';
 
 /**
  * argon2id hash (library defaults) of a random throwaway string. Verifying against it for an unknown email
@@ -25,7 +26,7 @@ export async function isPasswordValid(passwordHash: string, password: string): P
 
 // The same visible password can arrive as composed (NFC) or decomposed (NFD) code points depending on the client.
 function normalizePassword(password: string): string {
-  return password.normalize('NFC');
+  return password.normalize(PASSWORD_NORMAL_FORM);
 }
 
 function treatUndecodableHashAsMismatch(error: unknown): false {

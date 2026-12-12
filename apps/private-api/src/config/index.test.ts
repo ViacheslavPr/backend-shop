@@ -6,6 +6,7 @@ import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@ord
 import type { TestEnv } from '@orders/core/testing';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { loadConfig } from './index.ts';
+import { INVALID_ENV_HEADER } from '@orders/core/process';
 
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
 const REDIS = 'redis://127.0.0.1:6380/0';
@@ -69,7 +70,7 @@ describe('PRIVATE_API_KEY', () => {
 
     const message = configErrorMessage({ ...BASE, PRIVATE_API_KEY: value });
 
-    expect(message).toBe(['Invalid environment variables:', '  PRIVATE_API_KEY: must be at least 32 bytes'].join('\n'));
+    expect(message).toBe([INVALID_ENV_HEADER, '  PRIVATE_API_KEY: must be at least 32 bytes'].join('\n'));
     expect(message).not.toContain(value);
   });
 
@@ -93,7 +94,7 @@ describe('PRIVATE_API_KEY', () => {
   ])('rejects %s with the printable-ASCII message and without the value', (_name, value) => {
     const message = configErrorMessage({ ...BASE, PRIVATE_API_KEY: value });
 
-    expect(message).toBe(['Invalid environment variables:', '  PRIVATE_API_KEY: must contain printable ASCII only'].join('\n'));
+    expect(message).toBe([INVALID_ENV_HEADER, '  PRIVATE_API_KEY: must contain printable ASCII only'].join('\n'));
   });
 
   it('rejects 16 Cyrillic characters (32 bytes) because they are not ASCII', () => {

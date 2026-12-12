@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import * as contracts from './index.ts';
 
 const EXPECTED_RUNTIME_EXPORTS = [
+  'API_KEY_HEADER',
   'ChangeOrderStatusRequest',
   'CreateOrderRequest',
   'CreateProductRequest',
   'DEFAULT_PAGE_LIMIT',
+  'EVENT_TYPE',
   'EVENT_TYPES',
   'EVENT_VERSION',
   'Email',
@@ -31,6 +33,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'OrderStatus',
   'OrderStatusChangedPayload',
   'OrderStatusHistoryEntryDto',
+  'PASSWORD_NORMAL_FORM',
   'PageQuery',
   'ProblemDetails',
   'ProductCreatedPayload',
@@ -39,6 +42,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'ReadinessResponse',
   'RefreshRequest',
   'RegisterRequest',
+  'TOKEN_TYPE_BEARER',
   'TokenResponse',
   'UpdateProductPriceRequest',
   'eventPayloadSchemas',
@@ -56,6 +60,11 @@ describe('@orders/contracts public API', () => {
 
   it('MAX_ORDER_QUANTITY is 10000, the most of one product an order may hold (per line and summed per productId)', () => {
     expect(contracts.MAX_ORDER_QUANTITY).toBe(10000);
+  });
+
+  // The wire strings below are pinned here once, as literals from the specs; every other file imports them.
+  it('the wire strings: Bearer token type (RFC 6750), NFC password form, x-api-key header', () => {
+    expect([contracts.TOKEN_TYPE_BEARER, contracts.PASSWORD_NORMAL_FORM, contracts.API_KEY_HEADER]).toEqual(['Bearer', 'NFC', 'x-api-key']);
   });
 
   it('package.json exposes only ./src/index.ts and depends at runtime on zod alone', async () => {

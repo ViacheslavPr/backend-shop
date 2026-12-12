@@ -1,5 +1,6 @@
 import type { OrderStatus } from '@orders/contracts';
 import type { DomainErrorCode, NotFoundEntity } from '../types.ts';
+import { DOMAIN_ERROR_CODE } from '../domain-error-code/index.ts';
 
 /** Base of every business-rule failure; `code` is the stable string apps map to HTTP. */
 export abstract class DomainError extends Error {
@@ -14,7 +15,7 @@ export abstract class DomainError extends Error {
 }
 
 export class NotFoundError extends DomainError {
-  readonly code = 'NOT_FOUND';
+  readonly code = DOMAIN_ERROR_CODE.notFound;
   readonly entity: NotFoundEntity;
   get details(): { readonly entity: NotFoundEntity } {
     return { entity: this.entity };
@@ -27,7 +28,7 @@ export class NotFoundError extends DomainError {
 }
 
 export class UnknownProductsError extends DomainError {
-  readonly code = 'UNKNOWN_PRODUCTS';
+  readonly code = DOMAIN_ERROR_CODE.unknownProducts;
   readonly productIds: readonly number[];
   get details(): { readonly productIds: readonly number[] } {
     return { productIds: this.productIds };
@@ -41,7 +42,7 @@ export class UnknownProductsError extends DomainError {
 }
 
 export class IdempotencyConflictError extends DomainError {
-  readonly code = 'IDEMPOTENCY_CONFLICT';
+  readonly code = DOMAIN_ERROR_CODE.idempotencyConflict;
   readonly details = {};
 
   constructor() {
@@ -50,7 +51,7 @@ export class IdempotencyConflictError extends DomainError {
 }
 
 export class InvalidStatusTransitionError extends DomainError {
-  readonly code = 'INVALID_STATUS_TRANSITION';
+  readonly code = DOMAIN_ERROR_CODE.invalidStatusTransition;
   readonly from: OrderStatus;
   readonly to: OrderStatus;
   get details(): { readonly from: OrderStatus; readonly to: OrderStatus } {
@@ -65,7 +66,7 @@ export class InvalidStatusTransitionError extends DomainError {
 }
 
 export class ConcurrentModificationError extends DomainError {
-  readonly code = 'CONCURRENT_MODIFICATION';
+  readonly code = DOMAIN_ERROR_CODE.concurrentModification;
   readonly details = {};
 
   constructor() {
@@ -74,7 +75,7 @@ export class ConcurrentModificationError extends DomainError {
 }
 
 export class EmailTakenError extends DomainError {
-  readonly code = 'EMAIL_TAKEN';
+  readonly code = DOMAIN_ERROR_CODE.emailTaken;
   readonly details = {};
 
   constructor() {
@@ -83,7 +84,7 @@ export class EmailTakenError extends DomainError {
 }
 
 export class InvalidCredentialsError extends DomainError {
-  readonly code = 'INVALID_CREDENTIALS';
+  readonly code = DOMAIN_ERROR_CODE.invalidCredentials;
   readonly details = {};
 
   constructor() {
@@ -92,7 +93,7 @@ export class InvalidCredentialsError extends DomainError {
 }
 
 export class InvalidRefreshTokenError extends DomainError {
-  readonly code = 'INVALID_REFRESH_TOKEN';
+  readonly code = DOMAIN_ERROR_CODE.invalidRefreshToken;
   readonly details = {};
 
   constructor() {
@@ -101,7 +102,7 @@ export class InvalidRefreshTokenError extends DomainError {
 }
 
 export class RefreshTokenReusedError extends DomainError {
-  readonly code = 'REFRESH_TOKEN_REUSED';
+  readonly code = DOMAIN_ERROR_CODE.refreshTokenReused;
   readonly details = {};
 
   constructor() {
@@ -110,7 +111,7 @@ export class RefreshTokenReusedError extends DomainError {
 }
 
 export class InvalidCursorError extends DomainError {
-  readonly code = 'INVALID_CURSOR';
+  readonly code = DOMAIN_ERROR_CODE.invalidCursor;
   readonly details = {};
 
   constructor() {

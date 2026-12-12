@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { CACHE_UNAVAILABLE_MESSAGE } from '../cache-unavailable/index.ts';
 import { CATALOG_GENERATION_KEY } from '../catalog-keys/index.ts';
 import { toLoggableError } from '../../../../platform/cache/loggable-error/index.ts';
 import type { CacheDeps } from '../../../../platform/cache/types.ts';
@@ -38,7 +39,7 @@ async function readSnapshot(deps: CacheDeps, key: string): Promise<Snapshot | un
     const [generation, entry] = await deps.redis.mget(CATALOG_GENERATION_KEY, key);
     return { generation: generation ?? ABSENT_GENERATION, entry: entry ?? null };
   } catch (error: unknown) {
-    deps.log.warn({ err: toLoggableError(error), op: 'read', key }, 'cache unavailable');
+    deps.log.warn({ err: toLoggableError(error), op: 'read', key }, CACHE_UNAVAILABLE_MESSAGE);
     return undefined;
   }
 }
@@ -60,7 +61,7 @@ async function deleteCorruptEntry(deps: CacheDeps, key: string): Promise<void> {
   try {
     await deps.redis.del(key);
   } catch (error: unknown) {
-    deps.log.warn({ err: toLoggableError(error), op: 'delete', key }, 'cache unavailable');
+    deps.log.warn({ err: toLoggableError(error), op: 'delete', key }, CACHE_UNAVAILABLE_MESSAGE);
   }
 }
 
@@ -89,16 +90,16 @@ async function storeIfGenerationUnchanged<T>(
   write: PendingWrite<T>,
 ): Promise<void> {
   try {
+    const keys = [CATALOG_GENERATION_KEY, spec.key];
     await deps.redis.eval(
       SET_IF_GENERATION_UNCHANGED,
-      2,
-      CATALOG_GENERATION_KEY,
-      spec.key,
+      keys.length,
+      ...keys,
       write.generation,
       JSON.stringify(write.value),
       spec.ttlSeconds,
     );
   } catch (error: unknown) {
-    deps.log.warn({ err: toLoggableError(error), op: 'write', key: spec.key }, 'cache unavailable');
+    deps.log.warn({ err: toLoggableError(error), op: 'write', key: spec.key }, CACHE_UNAVAILABLE_MESSAGE);
   }
 }

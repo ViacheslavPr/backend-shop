@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '../../../../shared/sha256-hex/index.ts';
 import type { OrderItemRequest } from '../order/index.ts';
 
 /**
@@ -9,5 +9,5 @@ export function computeOrderRequestHash(items: readonly OrderItemRequest[]): str
   const canonical = items
     .map(({ productId, quantity }) => ({ productId, quantity }))
     .toSorted((left, right) => left.productId - right.productId);
-  return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
+  return sha256Hex(JSON.stringify(canonical));
 }

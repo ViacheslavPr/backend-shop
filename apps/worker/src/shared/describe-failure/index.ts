@@ -1,5 +1,6 @@
+import { NON_ERROR_NAME } from '@orders/core';
+
 export const LAST_ERROR_MAX_LENGTH = 500;
-const NON_ERROR_NAME = 'NonError';
 const UNPRINTABLE = '<unprintable>';
 const LINE_BREAKS = /\r?\n|\r/g;
 // With the u flag a complete pair is one code point, so this matches only a pair cut in half.

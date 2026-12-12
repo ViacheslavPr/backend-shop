@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { testDatabaseUrl, testPrisma, truncateAll } from '@orders/core/testing';
 import { LEVEL_ERROR, LEVEL_INFO, TEST_WAIT_MS, freePort } from '@orders/core/testing';
-import { MAX_FAILURE_BACKOFF_MS, createWorkerLoop } from './index.ts';
+import { BATCH_FAILED_MESSAGE, MAX_FAILURE_BACKOFF_MS, createWorkerLoop } from './index.ts';
 import { MAX_POLL_INTERVAL_MS } from '../../../config/index.ts';
 import type { WorkerLoop } from '../../../types.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
@@ -80,7 +80,7 @@ function lockTimeoutDatabaseUrl(): string {
 }
 
 function failedTicks(worker: TestWorker): Record<string, unknown>[] {
-  return worker.logLines().filter((line) => line['msg'] === 'outbox batch failed');
+  return worker.logLines().filter((line) => line['msg'] === BATCH_FAILED_MESSAGE);
 }
 
 async function pause(ms: number): Promise<void> {

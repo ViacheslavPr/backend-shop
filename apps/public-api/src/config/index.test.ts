@@ -6,6 +6,7 @@ import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@ord
 import type { TestEnv } from '@orders/core/testing';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { loadConfig } from './index.ts';
+import { INVALID_ENV_HEADER } from '@orders/core/process';
 
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/orders_test';
 const SECRET = 'a'.repeat(32);
@@ -74,7 +75,7 @@ describe('base variables are wired through baseEnvShape(3000)', () => {
 
     expect(message).toEqual(
       [
-        'Invalid environment variables:',
+        INVALID_ENV_HEADER,
         '  PORT: Too small: expected number to be >=1',
         '  DATABASE_URL: Invalid input: expected string, received undefined',
         '  LOG_LEVEL: Invalid input',
@@ -85,7 +86,7 @@ describe('base variables are wired through baseEnvShape(3000)', () => {
   it('reports a short JWT_SECRET with the pinned message and without the value', () => {
     const message = configErrorMessage({ DATABASE_URL: DB_URL, REDIS_URL: REDIS, JWT_SECRET: 'short-secret-value' });
 
-    expect(message).toEqual(['Invalid environment variables:', '  JWT_SECRET: must be at least 32 bytes'].join('\n'));
+    expect(message).toEqual([INVALID_ENV_HEADER, '  JWT_SECRET: must be at least 32 bytes'].join('\n'));
   });
 });
 

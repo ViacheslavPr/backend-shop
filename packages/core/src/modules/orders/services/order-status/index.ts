@@ -1,3 +1,4 @@
+import { EVENT_TYPE } from '@orders/contracts';
 import type { OrderStatus } from '@orders/contracts';
 import { ConcurrentModificationError, NotFoundError } from '../../../../shared/errors/domain-errors/index.ts';
 import { outboxRepository } from '../../../outbox/index.ts';
@@ -26,7 +27,7 @@ async function changeStatusInTx(tx: Tx, input: ChangeOrderStatusInput): Promise<
   assertTransitionAllowed(current.status, toStatus);
   await updateStatusIfUnchanged(tx, input, current.status);
   await orderStatusRepository.append(tx, { orderId, fromStatus: current.status, toStatus });
-  await outboxRepository.append(tx, 'order.status_changed', {
+  await outboxRepository.append(tx, EVENT_TYPE.orderStatusChanged, {
     orderId,
     userId: current.userId,
     fromStatus: current.status,

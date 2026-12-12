@@ -1,3 +1,4 @@
+import { API_KEY_HEADER } from '@orders/contracts';
 import { pino } from 'pino';
 import type { Logger } from 'pino';
 import type { CreateLoggerOptions, LogLevel } from '../types.ts';
@@ -8,7 +9,7 @@ const DEFAULT_LEVEL: LogLevel = 'info';
 
 const REDACT_PATHS = [
   'req.headers.authorization',
-  'req.headers["x-api-key"]',
+  `req.headers["${API_KEY_HEADER}"]`,
   '*.password',
   '*.token',
   '*.refreshToken',

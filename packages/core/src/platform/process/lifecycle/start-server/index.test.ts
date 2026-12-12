@@ -4,14 +4,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { LEVEL_ERROR, UUID_V4, freePort, isLogLine, startServiceProcess, waitForHealth } from '../../../../testing/http/index.ts';
 import { TEST_PROCESS_WAIT_MS } from '../../../../testing/timeouts/index.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
+import { CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECT_FAILED_MESSAGE } from '../shutdown/index.ts';
+import { START_FAILED_MESSAGE } from './index.ts';
 import type { LogLine, ServiceProcess } from '../../../../testing/http/index.ts';
+import { INVALID_ENV_HEADER } from '../../env/parse-env/index.ts';
 
 const FIXTURE_DIR = fileURLToPath(new URL('../../../../testing/http/fixtures/service/', import.meta.url));
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/never_connected';
 const TOKEN = 'fixture-token-ok';
 const CACHE_DISCONNECTED = 'fixture cache disconnected';
 const DATABASE_DISCONNECTED = 'fixture database disconnected';
-const CACHE_FAILED = 'failed to disconnect cache';
 const CACHE_FAILS = { FIXTURE_CACHE_DISCONNECT_FAILS: '1' };
 
 const started: ServiceProcess[] = [];
@@ -62,7 +64,7 @@ async function takenPort<T>(use: (port: number) => Promise<T>): Promise<T> {
 
 /** The disconnect-related messages, in the order they were logged. */
 function disconnectMessages(lines: readonly LogLine[]): unknown[] {
-  const wanted: unknown[] = [CACHE_DISCONNECTED, DATABASE_DISCONNECTED, CACHE_FAILED, 'failed to disconnect database'];
+  const wanted: unknown[] = [CACHE_DISCONNECTED, DATABASE_DISCONNECTED, CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECT_FAILED_MESSAGE];
   return lines.map((line) => line['msg']).filter((msg) => wanted.includes(msg));
 }
 
@@ -107,8 +109,8 @@ describe('service started from http-kit pieces', () => {
 
     expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     const lines = jsonLines(running.output());
-    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_FAILED, DATABASE_DISCONNECTED]);
-    const failure = lines.find((line) => line['msg'] === CACHE_FAILED);
+    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECTED]);
+    const failure = lines.find((line) => line['msg'] === CACHE_DISCONNECT_FAILED_MESSAGE);
     expect(failure?.['level']).toBe(LEVEL_ERROR);
     expect(JSON.stringify(failure)).toContain('fixture cache disconnect failed');
     expect(await canBind(port)).toBe(true);
@@ -136,7 +138,7 @@ describe('service started from http-kit pieces', () => {
     });
 
     const errors = lines.filter((line) => line['level'] === LEVEL_ERROR);
-    expect(errors.map((line) => line['msg'])).toEqual(['failed to start server']);
+    expect(errors.map((line) => line['msg'])).toEqual([START_FAILED_MESSAGE]);
     expect(JSON.stringify(errors)).toContain('EADDRINUSE');
     expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, DATABASE_DISCONNECTED]);
   });
@@ -152,8 +154,8 @@ describe('service started from http-kit pieces', () => {
     });
 
     const errors = lines.filter((line) => line['level'] === LEVEL_ERROR);
-    expect(errors.map((line) => line['msg'])).toEqual(['failed to start server', CACHE_FAILED]);
-    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_FAILED, DATABASE_DISCONNECTED]);
+    expect(errors.map((line) => line['msg'])).toEqual([START_FAILED_MESSAGE, CACHE_DISCONNECT_FAILED_MESSAGE]);
+    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECTED]);
   });
 });
 
@@ -166,7 +168,7 @@ describe('loadConfigOrExit', () => {
 
     expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain(
-      'Invalid environment variables:\n  DATABASE_URL: Invalid input: expected string, received undefined',
+      `${INVALID_ENV_HEADER}\n  DATABASE_URL: Invalid input: expected string, received undefined`,
     );
     expect(await canBind(port)).toBe(true);
   });

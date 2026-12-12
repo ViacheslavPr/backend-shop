@@ -1,6 +1,7 @@
 import type { LoggableError } from '../types.ts';
 
-const NON_ERROR_NAME = 'NonError';
+/** The name a thrown value that is not an Error is logged and stored under. */
+export const NON_ERROR_NAME = 'NonError';
 
 export function toLoggableError(error: unknown): LoggableError {
   if (!(error instanceof Error)) {

@@ -6,7 +6,7 @@ import { testPrisma, truncateAll } from '@orders/core/testing';
 import { freePort } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { drain } from '../drain/index.ts';
-import { processBatch } from './index.ts';
+import { EVENT_DEAD_MESSAGE, EVENT_FAILED_MESSAGE, processBatch } from './index.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
 import type { TestWorker } from '../../../testing/build-test-worker/index.ts';
 import { flushRedis } from '../../../testing/redis/index.ts';
@@ -14,6 +14,7 @@ import { insertRawEvent, makeRetriesDue, readOutbox } from '../../../testing/out
 import type { OutboxRowSnapshot } from '../../../testing/outbox-rows/index.ts';
 import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '@orders/core/testing';
 import { EVENT_VERSION } from '@orders/contracts';
+import { NOTIFICATION_MESSAGE } from '../../../events/handle-event/index.ts';
 
 const businessDeps = { prisma: testPrisma };
 const worker = buildTestWorker();
@@ -159,7 +160,7 @@ describe('processBatch success', () => {
       {
         level: LEVEL_INFO,
         service: 'worker-test',
-        msg: 'notification: order created',
+        msg: NOTIFICATION_MESSAGE.orderCreated,
         notification: 'order.created',
         eventId: created?.id,
         orderId: order.id,
@@ -170,7 +171,7 @@ describe('processBatch success', () => {
       {
         level: LEVEL_INFO,
         service: 'worker-test',
-        msg: 'notification: order status changed',
+        msg: NOTIFICATION_MESSAGE.orderStatusChanged,
         notification: 'order.status_changed',
         eventId: changed?.id,
         orderId: order.id,
@@ -245,9 +246,9 @@ describe('processBatch mixed batch and retry', () => {
       first.id,
       last.id,
     ]);
-    const warnings = linesWithMessage(worker, 'outbox event failed');
+    const warnings = linesWithMessage(worker, EVENT_FAILED_MESSAGE);
     expect(warnings).toEqual([expect.objectContaining({ level: LEVEL_WARN, eventId: bad.id, attempts: 1 })]);
-    expect(linesWithMessage(worker, 'outbox event dead')).toEqual([]);
+    expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([]);
   });
 
   it('retries only the failed event on the next batch', async () => {
@@ -266,7 +267,7 @@ describe('processBatch mixed batch and retry', () => {
     expect(result).toEqual({ claimed: 1, failed: 1 });
     expect(await readOutbox()).toEqual([processed(first), failedOnce(bad, 2, UNSUPPORTED_VERSION_ERROR), processed(last)]);
     expect(notificationEventIds(worker)).toEqual([]);
-    expect(linesWithMessage(worker, 'outbox event failed')).toEqual([
+    expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([
       expect.objectContaining({ level: LEVEL_WARN, eventId: bad.id, attempts: 2 }),
     ]);
   });
@@ -318,10 +319,10 @@ describe('processBatch attempts cap', () => {
     // Assert
     expect(second).toEqual({ claimed: 1, failed: 1 });
     expect(await readOutbox()).toEqual([failedOnce(bad, 2, UNSUPPORTED_VERSION_ERROR)]);
-    expect(linesWithMessage(worker, 'outbox event failed')).toEqual([
+    expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([
       expect.objectContaining({ level: LEVEL_WARN, eventId: bad.id, attempts: 1 }),
     ]);
-    expect(linesWithMessage(worker, 'outbox event dead')).toEqual([
+    expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([
       expect.objectContaining({
         level: LEVEL_ERROR,
         eventId: bad.id,
@@ -352,8 +353,8 @@ describe('processBatch attempts cap', () => {
     // Assert
     expect(result).toEqual({ claimed: 1, failed: 1 });
     expect(await readOutbox()).toEqual([failedOnce(bad, 1, UNSUPPORTED_VERSION_ERROR)]);
-    expect(linesWithMessage(worker, 'outbox event failed')).toEqual([]);
-    expect(linesWithMessage(worker, 'outbox event dead')).toEqual([
+    expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([]);
+    expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([
       expect.objectContaining({ level: LEVEL_ERROR, eventId: bad.id, type: 'order.created', attempts: 1, lastError: UNSUPPORTED_VERSION_ERROR }),
     ]);
   });
@@ -370,8 +371,8 @@ describe('processBatch attempts cap', () => {
 
     // Assert
     expect(await readOutbox()).toEqual([failedOnce(bad, 2, UNSUPPORTED_VERSION_ERROR)]);
-    expect(linesWithMessage(worker, 'outbox event dead')).toEqual([]);
-    expect(linesWithMessage(worker, 'outbox event failed')).toHaveLength(2);
+    expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([]);
+    expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toHaveLength(2);
   });
 });
 
@@ -470,8 +471,8 @@ describe('processBatch database errors', () => {
       expect(error).toBeInstanceOf(Error);
       expect(error).toHaveProperty('message', expect.stringContaining('forced failure for second outbox event'));
       expect(await readOutbox()).toEqual([first, second]);
-      expect(linesWithMessage(worker, 'outbox event failed')).toEqual([]);
-      expect(linesWithMessage(worker, 'outbox event dead')).toEqual([]);
+      expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([]);
+      expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([]);
     } finally {
       await dropFailingUpdateTrigger();
     }
@@ -502,8 +503,8 @@ describe('processBatch failure logs and rollback', () => {
       // Assert: everything rolled back, nothing reported about the rolled-back batch
       expect(error).toHaveProperty('message', expect.stringContaining('forced failure for second outbox event'));
       expect(await readOutbox()).toEqual([dyingBefore, later]);
-      expect(linesWithMessage(worker, 'outbox event failed')).toEqual([]);
-      expect(linesWithMessage(worker, 'outbox event dead')).toEqual([]);
+      expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([]);
+      expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([]);
     } finally {
       await dropFailingUpdateTrigger();
     }
@@ -514,10 +515,10 @@ describe('processBatch failure logs and rollback', () => {
     // Assert
     expect(result).toEqual({ claimed: 2, failed: 1 });
     expect(await readOutbox()).toEqual([failedOnce(dying, 2, UNSUPPORTED_VERSION_ERROR), processed(later)]);
-    expect(linesWithMessage(worker, 'outbox event dead')).toEqual([
+    expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([
       expect.objectContaining({ level: LEVEL_ERROR, eventId: dying.id, type: 'order.created', attempts: 2, lastError: UNSUPPORTED_VERSION_ERROR }),
     ]);
-    expect(linesWithMessage(worker, 'outbox event failed')).toEqual([]);
+    expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([]);
   });
 });
 

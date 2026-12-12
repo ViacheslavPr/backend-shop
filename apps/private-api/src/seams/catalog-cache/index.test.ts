@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createRedisClient, productKey, productListKey } from '@orders/core';
 import { testRedisUrl, waitForRedisReady } from '@orders/core/testing';
-import { ProductDto } from '@orders/contracts';
+import { API_KEY_HEADER, ProductDto } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
 import { bodyOf } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
@@ -73,7 +73,7 @@ describe('private-api writes become visible through public-api immediately', () 
     const patched = await privateApp.app.inject({
       method: 'PATCH',
       url: `/products/${product.id}/price`,
-      headers: { 'x-api-key': TEST_API_KEY },
+      headers: { [API_KEY_HEADER]: TEST_API_KEY },
       payload: { priceMinor: 555 },
     });
 
@@ -92,7 +92,7 @@ describe('private-api writes become visible through public-api immediately', () 
     const created = await privateApp.app.inject({
       method: 'POST',
       url: '/products',
-      headers: { 'x-api-key': TEST_API_KEY },
+      headers: { [API_KEY_HEADER]: TEST_API_KEY },
       payload: { name: 'Brand new', priceMinor: 4200 },
     });
 

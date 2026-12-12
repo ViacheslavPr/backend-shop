@@ -1,11 +1,11 @@
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 import type { ExitGuard, ShutdownDeps, ShutdownHandler, ShutdownLog } from '../../types.ts';
 
-const SHUTTING_DOWN_MESSAGE = 'shutting down';
-const FORCED_EXIT_MESSAGE = 'forcing exit before shutdown completed';
-const CLOSE_FAILED_MESSAGE = 'failed to close server';
-const CACHE_DISCONNECT_FAILED_MESSAGE = 'failed to disconnect cache';
-const DATABASE_DISCONNECT_FAILED_MESSAGE = 'failed to disconnect database';
+export const SHUTTING_DOWN_MESSAGE = 'shutting down';
+export const FORCED_EXIT_MESSAGE = 'forcing exit before shutdown completed';
+export const CLOSE_FAILED_MESSAGE = 'failed to close server';
+export const CACHE_DISCONNECT_FAILED_MESSAGE = 'failed to disconnect cache';
+export const DATABASE_DISCONNECT_FAILED_MESSAGE = 'failed to disconnect database';
 const TIMEOUT_REASON = 'shutdown timeout';
 
 /** Runs one shutdown step, logs its failure (a synchronous throw included) and reports whether it succeeded. */

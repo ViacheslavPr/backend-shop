@@ -1,3 +1,4 @@
+import { EVENT_TYPE } from '@orders/contracts';
 import { isUniqueViolation } from '../../../../platform/db/db-errors/index.ts';
 import { IdempotencyConflictError, NotFoundError, UnknownProductsError } from '../../../../shared/errors/domain-errors/index.ts';
 import { findProductPrices } from '../../../catalog/index.ts';
@@ -79,7 +80,7 @@ async function insertOrder(tx: Tx, request: CanonicalOrderRequest): Promise<Orde
   const id = await orderRepository.create(tx, request, items);
   const order = await orderReadRepository.getExisting(tx, id);
   const { userId, totalMinor } = order;
-  await outboxRepository.append(tx, 'order.created', { orderId: id, userId, totalMinor, items: [...order.items] });
+  await outboxRepository.append(tx, EVENT_TYPE.orderCreated, { orderId: id, userId, totalMinor, items: [...order.items] });
   return order;
 }
 

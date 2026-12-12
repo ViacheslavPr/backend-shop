@@ -1,3 +1,4 @@
+import { API_KEY_HEADER } from '@orders/contracts';
 import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../../../index.ts';
@@ -104,14 +105,14 @@ describe('redaction', () => {
     const sink = createSink();
     const logger = createLogger({ service: 's', destination: sink.stream });
 
-    logger.info({ req: { headers: { 'x-api-key': 'key-123', 'x-request-id': 'r-9' } } }, 'm');
+    logger.info({ req: { headers: { [API_KEY_HEADER]: 'key-123', 'x-request-id': 'r-9' } } }, 'm');
 
     expect(sink.lines()).toEqual([
       {
         level: LEVEL_INFO,
         time: '2026-01-02T03:04:05.678Z',
         service: 's',
-        req: { headers: { 'x-api-key': '[Redacted]', 'x-request-id': 'r-9' } },
+        req: { headers: { [API_KEY_HEADER]: '[Redacted]', 'x-request-id': 'r-9' } },
         msg: 'm',
       },
     ]);

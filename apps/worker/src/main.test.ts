@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import { productKey, productListKey } from '@orders/core';
 import { waitForRedisReady } from '@orders/core/testing';
-import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
+import { EXIT_FAILURE, EXIT_SUCCESS, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '@orders/core/process';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
 import type { ServiceProcess } from '@orders/core/testing';
@@ -23,6 +23,8 @@ import {
   waitForReady,
 } from './testing/worker-process/index.ts';
 import { waitUntil } from './testing/wait-until/index.ts';
+import { BATCH_FAILED_MESSAGE } from './outbox/processing/worker-loop/index.ts';
+import { SERVICE_NAME, STARTED_MESSAGE } from './shared/service/index.ts';
 
 const businessDeps = { prisma: testPrisma };
 const helper = buildTestWorker();
@@ -111,11 +113,11 @@ describe('worker process end to end', () => {
     expect(await helper.redis.get(productListKey())).toBeNull();
     expect(await helper.redis.get(productKey(product.id + 1))).toBe('other-product');
     expect(running.output()).not.toContain('buyer@example.com');
-    const [shuttingDown] = linesWithMessage(running, 'shutting down');
-    expect(shuttingDown).toMatchObject({ signal: 'SIGTERM', service: 'worker' });
-    expect(linesWithMessage(running, 'worker started')).toEqual([
+    const [shuttingDown] = linesWithMessage(running, SHUTTING_DOWN_MESSAGE);
+    expect(shuttingDown).toMatchObject({ signal: 'SIGTERM', service: SERVICE_NAME });
+    expect(linesWithMessage(running, STARTED_MESSAGE)).toEqual([
       expect.objectContaining({
-        service: 'worker',
+        service: SERVICE_NAME,
         pollIntervalMs: 100,
         batchSize: 50,
         maxAttempts: 10,
@@ -138,7 +140,7 @@ describe('worker process signals', () => {
 
     // Assert
     expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
-    expect(linesWithMessage(running, 'shutting down')).toEqual([expect.objectContaining({ signal, service: 'worker' })]);
+    expect(linesWithMessage(running, SHUTTING_DOWN_MESSAGE)).toEqual([expect.objectContaining({ signal, service: SERVICE_NAME })]);
   });
 });
 
@@ -153,7 +155,7 @@ describe('worker process configuration errors', () => {
     // Assert
     expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     expect(running.output()).toContain('DATABASE_URL');
-    expect(linesWithMessage(running, 'worker started')).toEqual([]);
+    expect(linesWithMessage(running, STARTED_MESSAGE)).toEqual([]);
   });
 
   it.each(['0', '101', 'many'])('exits 1 naming BATCH_SIZE for the invalid value %s', async (value) => {
@@ -166,7 +168,7 @@ describe('worker process configuration errors', () => {
     // Assert
     expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     expect(running.output()).toContain('BATCH_SIZE');
-    expect(linesWithMessage(running, 'worker started')).toEqual([]);
+    expect(linesWithMessage(running, STARTED_MESSAGE)).toEqual([]);
   });
 
   it.each(['1', '100'])('starts with the boundary BATCH_SIZE %s', async (value) => {
@@ -177,7 +179,7 @@ describe('worker process configuration errors', () => {
     await waitForReady(running);
 
     // Assert
-    expect(linesWithMessage(running, 'worker started')).toEqual([expect.objectContaining({ batchSize: Number(value) })]);
+    expect(linesWithMessage(running, STARTED_MESSAGE)).toEqual([expect.objectContaining({ batchSize: Number(value) })]);
     expect(await sigterm(running)).toEqual({ code: EXIT_SUCCESS, signal: null });
   });
 
@@ -206,7 +208,7 @@ describe('worker process with unavailable dependencies', () => {
     await waitForReady(running);
     await waitForLines(
       running,
-      (lines) => lines.filter((line) => line['msg'] === 'outbox batch failed').length >= 2,
+      (lines) => lines.filter((line) => line['msg'] === BATCH_FAILED_MESSAGE).length >= 2,
       'two failed batches',
     );
     const stillRunning = running.child.exitCode === null && running.child.signalCode === null;
@@ -266,7 +268,7 @@ describe('worker process shutdown with an in-flight batch', () => {
 
     // Act
     running.child.kill('SIGTERM');
-    await waitForLines(running, (lines) => lines.some((line) => line['msg'] === 'shutting down'), 'shutting down');
+    await waitForLines(running, (lines) => lines.some((line) => line['msg'] === SHUTTING_DOWN_MESSAGE), SHUTTING_DOWN_MESSAGE);
     const whileLocked = await stateAfter(running, GRACE_MS);
     await lock.release();
     lock = undefined;
@@ -295,7 +297,7 @@ describe('worker process shutdown with an in-flight batch', () => {
 
     // Assert
     expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
-    expect(linesWithMessage(running, 'forcing exit before shutdown completed')).toEqual([
+    expect(linesWithMessage(running, FORCED_EXIT_MESSAGE)).toEqual([
       expect.objectContaining({ reason: 'shutdown timeout' }),
     ]);
     const [row] = await readOutbox();
@@ -310,7 +312,7 @@ describe('worker process shutdown with an in-flight batch', () => {
     await waitForReady(running);
     await waitForBlockedClaim();
     running.child.kill('SIGTERM');
-    await waitForLines(running, (lines) => lines.some((line) => line['msg'] === 'shutting down'), 'shutting down');
+    await waitForLines(running, (lines) => lines.some((line) => line['msg'] === SHUTTING_DOWN_MESSAGE), SHUTTING_DOWN_MESSAGE);
 
     // Act
     running.child.kill('SIGTERM');
@@ -320,7 +322,7 @@ describe('worker process shutdown with an in-flight batch', () => {
 
     // Assert
     expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
-    expect(linesWithMessage(running, 'forcing exit before shutdown completed')).toEqual([
+    expect(linesWithMessage(running, FORCED_EXIT_MESSAGE)).toEqual([
       expect.objectContaining({ reason: 'second SIGTERM' }),
     ]);
     const [row] = await readOutbox();
