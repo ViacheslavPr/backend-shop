@@ -3,7 +3,7 @@ import { TEST_RACE_MS, testPrisma, truncateAll } from '@orders/core/testing';
 import { claimBatch } from './index.ts';
 import { markFailed, markProcessed } from '../mark-event/index.ts';
 import type { OutboxRow } from '../../../types.ts';
-import { insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
+import { insertRawEvent, makeRetriesDue, readOutbox, setNextAttemptIn } from '../../../testing/outbox-rows/index.ts';
 import { EVENT_VERSION } from '@orders/contracts';
 
 const T1 = new Date('2026-01-01T10:00:00.000Z');
@@ -106,6 +106,62 @@ describe('claimBatch filters', () => {
 
     // Assert
     expect(rows.map((r) => r.id)).toEqual(expected);
+  });
+});
+
+describe('claimBatch retry pause (next_attempt_at)', () => {
+  it('skips an event whose next_attempt_at is still ahead and claims one whose next_attempt_at has passed', async () => {
+    // Arrange
+    await seed(ID_1, T1, 1, 1);
+    await setNextAttemptIn(ID_1, 60);
+    await seed(ID_2, T2, 2, 1);
+    await setNextAttemptIn(ID_2, -0.001);
+
+    // Act
+    const rows = await claim(LIMITS);
+
+    // Assert
+    expect(rows).toEqual([row(ID_2, T2, 2, 1)]);
+  });
+
+  it('still orders due events by (occurred_at, id), not by next_attempt_at', async () => {
+    // Arrange: the older event became due later
+    await seed(ID_1, T1, 1, 1);
+    await setNextAttemptIn(ID_1, -1);
+    await seed(ID_2, T2, 2, 1);
+    await setNextAttemptIn(ID_2, -60);
+
+    // Act
+    const rows = await claim(LIMITS);
+
+    // Assert
+    expect(rows).toEqual([row(ID_1, T1, 1, 1), row(ID_2, T2, 2, 1)]);
+  });
+
+  it('a just-failed event is not claimed again until its pause ends', async () => {
+    // Arrange
+    await seed(ID_1, T1, 1);
+    await testPrisma.$transaction((tx) => markFailed(tx, ID_1, 'Error: boom'));
+
+    // Act
+    const whilePaused = await claim(LIMITS);
+    await makeRetriesDue();
+    const afterPause = await claim(LIMITS);
+
+    // Assert
+    expect(whilePaused).toEqual([]);
+    expect(afterPause).toEqual([row(ID_1, T1, 1, 1)]);
+  });
+
+  it('a new event is claimable at once: next_attempt_at defaults to the insert time', async () => {
+    // Arrange
+    await seed(ID_1, T1, 1);
+
+    // Act
+    const rows = await claim(LIMITS);
+
+    // Assert
+    expect(rows).toEqual([row(ID_1, T1, 1)]);
   });
 });
 

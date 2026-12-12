@@ -5,6 +5,7 @@ import { REDIS_COMMAND_TIMEOUT_MS } from '@orders/core';
 import { configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
 import { BATCH_TRANSACTION_TIMEOUT_MS } from '../outbox/processing/process-batch/index.ts';
+import { MAX_RETRY_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS } from '../outbox/store/mark-event/index.ts';
 import { DEFAULT_SHUTDOWN_TIMEOUT_MS, MAX_BATCH_SIZE, loadConfig } from './index.ts';
 
 const DB_URL = 'postgresql://u:secret-pass@127.0.0.1:5433/orders_test';
@@ -24,7 +25,9 @@ describe('loadConfig defaults', () => {
       shutdownTimeoutMs: DEFAULT_SHUTDOWN_TIMEOUT_MS,
       pollIntervalMs: 1000,
       batchSize: 50,
-      maxAttempts: 5,
+      maxAttempts: 10,
+      outboxRetentionHours: 168,
+      outboxCleanupIntervalMs: 3_600_000,
     });
   });
 
@@ -37,6 +40,8 @@ describe('loadConfig defaults', () => {
         POLL_INTERVAL_MS: '250',
         BATCH_SIZE: '7',
         MAX_ATTEMPTS: '3',
+        OUTBOX_RETENTION_HOURS: '24',
+        OUTBOX_CLEANUP_INTERVAL_MS: '120000',
       }),
     ).toEqual({
       databaseUrl: DB_URL,
@@ -46,6 +51,8 @@ describe('loadConfig defaults', () => {
       pollIntervalMs: 250,
       batchSize: 7,
       maxAttempts: 3,
+      outboxRetentionHours: 24,
+      outboxCleanupIntervalMs: 120_000,
     });
   });
 
@@ -82,6 +89,18 @@ describe('SHUTDOWN_TIMEOUT_MS', () => {
   });
 });
 
+describe('MAX_ATTEMPTS default', () => {
+  it('is 10: nine pauses of 2, 4, ... 512 s keep a failing event alive for about 17 minutes', () => {
+    const { maxAttempts } = loadConfig(BASE);
+    const pausesSeconds = Array.from({ length: maxAttempts - 1 }, (_, index) =>
+      Math.min(RETRY_BASE_DELAY_SECONDS * 2 ** index, MAX_RETRY_DELAY_SECONDS),
+    );
+
+    expect(maxAttempts).toBe(10);
+    expect(pausesSeconds.reduce((sum, pause) => sum + pause, 0)).toBe(1022);
+  });
+});
+
 describe('BATCH_SIZE upper bound', () => {
   it('is the largest batch whose Redis commands, all timing out, still end inside the batch transaction', () => {
     expect(loadConfig({ ...BASE, BATCH_SIZE: String(MAX_BATCH_SIZE) }).batchSize).toBe(MAX_BATCH_SIZE);
@@ -95,6 +114,8 @@ describe('bounded integer variables', () => {
     ['POLL_INTERVAL_MS', 10, 60_000],
     ['BATCH_SIZE', 1, 100],
     ['MAX_ATTEMPTS', 1, 100],
+    ['OUTBOX_RETENTION_HOURS', 1, 8760],
+    ['OUTBOX_CLEANUP_INTERVAL_MS', 60_000, 86_400_000],
   ] as const;
   const ACCEPTED_CASES = BOUNDS.flatMap(([name, min, max]) => [
     [name, String(min), min],
@@ -104,7 +125,13 @@ describe('bounded integer variables', () => {
     [name, String(min - 1)],
     [name, String(max + 1)],
   ] as const);
-  const FIELD = { POLL_INTERVAL_MS: 'pollIntervalMs', BATCH_SIZE: 'batchSize', MAX_ATTEMPTS: 'maxAttempts' } as const;
+  const FIELD = {
+    POLL_INTERVAL_MS: 'pollIntervalMs',
+    BATCH_SIZE: 'batchSize',
+    MAX_ATTEMPTS: 'maxAttempts',
+    OUTBOX_RETENTION_HOURS: 'outboxRetentionHours',
+    OUTBOX_CLEANUP_INTERVAL_MS: 'outboxCleanupIntervalMs',
+  } as const;
 
   it.each(ACCEPTED_CASES)('%s=%s is accepted as %d', (name, value, numeric) => {
     expect(loadConfig({ ...BASE, [name]: value })[FIELD[name]]).toBe(numeric);
@@ -184,8 +211,10 @@ describe('.env.example seam', () => {
       LOG_LEVEL: 'info',
       POLL_INTERVAL_MS: '1000',
       BATCH_SIZE: '50',
-      MAX_ATTEMPTS: '5',
+      MAX_ATTEMPTS: '10',
       SHUTDOWN_TIMEOUT_MS: '35000',
+      OUTBOX_RETENTION_HOURS: '168',
+      OUTBOX_CLEANUP_INTERVAL_MS: '3600000',
     });
     expect(loadConfig(env)).toEqual({
       databaseUrl: 'postgresql://orders:orders@localhost:5433/orders',
@@ -194,7 +223,9 @@ describe('.env.example seam', () => {
       shutdownTimeoutMs: DEFAULT_SHUTDOWN_TIMEOUT_MS,
       pollIntervalMs: 1000,
       batchSize: 50,
-      maxAttempts: 5,
+      maxAttempts: 10,
+      outboxRetentionHours: 168,
+      outboxCleanupIntervalMs: 3_600_000,
     });
   });
 

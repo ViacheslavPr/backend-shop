@@ -42,6 +42,7 @@ const TIMEOUTS = `${CORE}testing/timeouts/index.ts`;
 const TIME = `${CORE}shared/time/index.ts`;
 const REDIS_CLIENT = `${CORE}platform/cache/redis-client/index.ts`;
 const WORKER_CONFIG = 'apps/worker/src/config/index.ts';
+const MARK_EVENT = 'apps/worker/src/outbox/store/mark-event/index.ts';
 
 interface SourceFile {
   readonly path: string;
@@ -102,6 +103,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'MS_PER_SECOND', value: 1_000, path: TIME },
   { name: 'CLOCK_SLACK_MS', value: 1_000, path: TIMEOUTS },
   { name: 'DEFAULT_POLL_INTERVAL_MS', value: 1_000, path: WORKER_CONFIG },
+  { name: 'CLEANUP_BATCH_SIZE', value: 1_000, path: 'apps/worker/src/outbox/store/delete-processed/index.ts' },
   { name: 'REDIS_CONNECT_TIMEOUT_MS', value: 1_000, path: REDIS_CLIENT },
   { name: 'SECONDS_PER_HOUR', value: 3_600, path: TIME, isDistinctive: true },
   { name: 'SECONDS_PER_DAY', value: 86_400, path: TIME, isDistinctive: true },
@@ -118,6 +120,13 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'DEFAULT_SHUTDOWN_TIMEOUT_MS', value: 35_000, path: WORKER_CONFIG },
   { name: 'HOOK_TIMEOUT_MS', value: 60_000, path: SHARED_VITEST_OPTIONS },
   { name: 'MAX_POLL_INTERVAL_MS', value: 60_000, path: WORKER_CONFIG },
+  { name: 'MIN_OUTBOX_CLEANUP_INTERVAL_MS', value: 60_000, path: WORKER_CONFIG },
+  { name: 'DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS', value: 3_600_000, path: WORKER_CONFIG },
+  { name: 'DEFAULT_MAX_ATTEMPTS', value: 10, path: WORKER_CONFIG },
+  { name: 'DEFAULT_OUTBOX_RETENTION_HOURS', value: 168, path: WORKER_CONFIG },
+  { name: 'MAX_OUTBOX_RETENTION_HOURS', value: 8_760, path: WORKER_CONFIG },
+  { name: 'RETRY_BASE_DELAY_SECONDS', value: 2, path: MARK_EVENT },
+  { name: 'MAX_RETRY_DELAY_SECONDS', value: 600, path: MARK_EVENT },
   { name: 'LOCK_HOLD_LIMIT_MS', value: 60_000, path: 'apps/worker/src/testing/outbox-lock/index.ts' },
   { name: 'BASE_DEFAULT_PORT', value: 3_000, path: `${CORE}testing/env/parse-base/index.ts` },
   { name: 'DEFAULT_PORT', value: 3_000, path: 'apps/public-api/src/config/index.ts' },

@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '@orders/core/testing';
-import { LEVEL_ERROR, TEST_WAIT_MS, freePort } from '@orders/core/testing';
+import { LEVEL_ERROR, LEVEL_INFO, TEST_WAIT_MS, freePort } from '@orders/core/testing';
 import { createWorkerLoop } from './index.ts';
 import type { WorkerLoop } from '../../../types.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
 import type { TestWorker } from '../../../testing/build-test-worker/index.ts';
 import { blockedOutboxQueries, holdOutboxLock } from '../../../testing/outbox-lock/index.ts';
 import type { OutboxLock } from '../../../testing/outbox-lock/index.ts';
-import { insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
+import { countOutbox, insertProcessedEvents, insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
+import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';
 import { waitUntil } from '../../../testing/wait-until/index.ts';
+import { EXPIRED_AGE_SECONDS, TEST_RETENTION_HOURS } from '../../../testing/retention/index.ts';
 
 const POLL_INTERVAL_MS = 50;
+const CLEANUP_INTERVAL_MS = 250;
 const SECRET_PASSWORD = 'pw-must-not-leak-9f3a';
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -27,6 +30,22 @@ function startLoop(worker: TestWorker): WorkerLoop {
   track(worker, loop);
   loop.start();
   return loop;
+}
+
+function startCleanupLoop(worker: TestWorker): WorkerLoop {
+  const loop = createWorkerLoop(worker.deps, {
+    ...worker.settings,
+    pollIntervalMs: POLL_INTERVAL_MS,
+    outboxRetentionHours: TEST_RETENTION_HOURS,
+    outboxCleanupIntervalMs: CLEANUP_INTERVAL_MS,
+  });
+  track(worker, loop);
+  loop.start();
+  return loop;
+}
+
+function cleanupLines(worker: TestWorker, msg: string): Record<string, unknown>[] {
+  return worker.logLines().filter((line) => line['msg'] === msg);
 }
 
 function createdPayload(orderId: number): { orderId: number; userId: number; totalMinor: number; items: [] } {
@@ -224,5 +243,117 @@ describe('worker loop stop()', () => {
 
     // Assert
     await expect(stopped).resolves.toBeUndefined();
+  });
+});
+
+describe('worker loop outbox cleanup', () => {
+  it('runs the first cleanup one interval after start(), not at start', async () => {
+    // Arrange
+    await insertProcessedEvents(1, EXPIRED_AGE_SECONDS);
+    const worker = buildTestWorker();
+    const startedAt = Date.now();
+
+    // Act
+    startCleanupLoop(worker);
+    await waitUntil(async () => (await countOutbox()) === 0, { timeoutMs: TEST_WAIT_MS, what: 'expired event deleted' });
+
+    // Assert
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(CLEANUP_INTERVAL_MS);
+    const [firstRun] = cleanupLines(worker, 'outbox cleanup finished');
+    expect(firstRun).toMatchObject({ level: LEVEL_INFO, deleted: 1 });
+  });
+
+  it('keeps running every interval: an event that expires later is deleted by a later run', async () => {
+    // Arrange
+    await insertProcessedEvents(1, EXPIRED_AGE_SECONDS);
+    const worker = buildTestWorker();
+    startCleanupLoop(worker);
+    await waitUntil(async () => (await countOutbox()) === 0, { timeoutMs: TEST_WAIT_MS, what: 'first expired event deleted' });
+
+    // Act
+    await insertProcessedEvents(2, EXPIRED_AGE_SECONDS);
+    await waitUntil(async () => (await countOutbox()) === 0, { timeoutMs: TEST_WAIT_MS, what: 'later expired events deleted' });
+
+    // Assert
+    expect(cleanupLines(worker, 'outbox cleanup finished').map((line) => line['deleted'])).toEqual(expect.arrayContaining([1, 2]));
+  });
+
+  it('never deletes an unprocessed event', async () => {
+    // Arrange
+    // attempts above maxAttempts: a dead event, never claimed and never processed
+    const pending = await insertRawEvent({ type: 'order.created', payload: {}, attempts: 100 });
+    const worker = buildTestWorker();
+
+    // Act
+    startCleanupLoop(worker);
+    await waitUntil(() => Promise.resolve(cleanupLines(worker, 'outbox cleanup finished').length >= 1), {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'one cleanup run',
+    });
+
+    // Assert
+    expect(await readOutbox()).toEqual([pending]);
+  });
+
+  it('logs "outbox cleanup failed" while Postgres is unreachable and keeps scheduling runs', async () => {
+    // Arrange
+    const closedPort = await freePort();
+    const worker = buildTestWorker({ databaseUrl: `postgresql://orders:${SECRET_PASSWORD}@127.0.0.1:${closedPort}/orders` });
+
+    // Act
+    const loop = startCleanupLoop(worker);
+    await waitUntil(() => Promise.resolve(cleanupLines(worker, 'outbox cleanup failed').length >= 2), {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'two failed cleanups',
+    });
+    await loop.stop();
+
+    // Assert
+    for (const line of cleanupLines(worker, 'outbox cleanup failed')) {
+      expect(line['level']).toBe(LEVEL_ERROR);
+      expect(line['error']).toEqual(expect.any(String));
+    }
+    expect(worker.rawLines.join('')).not.toContain(SECRET_PASSWORD);
+  });
+
+  it('stop() before the first interval cancels the cleanup: nothing is deleted afterwards', async () => {
+    // Arrange
+    await insertProcessedEvents(1, EXPIRED_AGE_SECONDS);
+    const worker = buildTestWorker();
+    const loop = startCleanupLoop(worker);
+
+    // Act
+    await loop.stop();
+    await pause(CLEANUP_INTERVAL_MS * 2);
+
+    // Assert
+    expect(await countOutbox()).toBe(1);
+    expect(cleanupLines(worker, 'outbox cleanup finished')).toEqual([]);
+  });
+
+  it('stop() during a cleanup waits for the running batch, then starts no further batch', async () => {
+    // Arrange: a held table lock blocks the worker's claim and then the cleanup's first DELETE
+    await insertProcessedEvents(2 * CLEANUP_BATCH_SIZE + 1, EXPIRED_AGE_SECONDS);
+    lock = await holdOutboxLock();
+    const worker = buildTestWorker();
+    const loop = startCleanupLoop(worker);
+    await waitUntil(async () => (await blockedOutboxQueries()) >= 2, { timeoutMs: TEST_WAIT_MS, what: 'claim and cleanup blocked' });
+
+    // Act
+    let stopResolved = false;
+    const stopping = (async (): Promise<void> => {
+      await loop.stop();
+      stopResolved = true;
+    })();
+    await pause(POLL_INTERVAL_MS * 4);
+    const resolvedWhileLocked = stopResolved;
+    await lock.release();
+    lock = undefined;
+    await stopping;
+
+    // Assert
+    expect(resolvedWhileLocked).toBe(false);
+    expect(await countOutbox()).toBe(CLEANUP_BATCH_SIZE + 1);
+    expect(cleanupLines(worker, 'outbox cleanup finished').map((line) => line['deleted'])).toEqual([CLEANUP_BATCH_SIZE]);
   });
 });

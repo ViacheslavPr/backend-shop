@@ -114,7 +114,14 @@ describe('worker process end to end', () => {
     const [shuttingDown] = linesWithMessage(running, 'shutting down');
     expect(shuttingDown).toMatchObject({ signal: 'SIGTERM', service: 'worker' });
     expect(linesWithMessage(running, 'worker started')).toEqual([
-      expect.objectContaining({ service: 'worker', pollIntervalMs: 100, batchSize: 50, maxAttempts: 5 }),
+      expect.objectContaining({
+        service: 'worker',
+        pollIntervalMs: 100,
+        batchSize: 50,
+        maxAttempts: 10,
+        outboxRetentionHours: 168,
+        outboxCleanupIntervalMs: 3_600_000,
+      }),
     ]);
   });
 });
@@ -211,7 +218,7 @@ describe('worker process with unavailable dependencies', () => {
     expect(running.output()).not.toContain(SECRET_PASSWORD);
   });
 
-  it('with Redis down still handles order.created, and counts a failed attempt for product.price_changed', async () => {
+  it('with Redis down still handles order.created, and counts one failed attempt for product.price_changed, then pauses its retry', async () => {
     // Arrange
     const redisUrl = await closedPortUrl('redis', '', '/0');
     const created = await insertCreated(1);
@@ -232,12 +239,16 @@ describe('worker process with unavailable dependencies', () => {
       },
       { timeoutMs: TEST_PROCESS_WAIT_MS, what: 'created processed and price_changed attempted' },
     );
+    // Several 100 ms polls pass, all inside the first 2 s retry pause.
+    const afterPolls = await stateAfter(running, GRACE_MS);
     const exit = await sigterm(running);
 
     // Assert
+    expect(afterPolls).toBe('running');
     expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     const rows = await readOutbox();
     const pricedRow = rows.find((row) => row.id === priced.id);
+    expect(pricedRow?.attempts).toBe(1);
     expect(pricedRow?.processedAt).toBeNull();
     expect(pricedRow?.lastError).toEqual(expect.any(String));
     expect(rows.find((row) => row.id === created)?.processedAt).toEqual(expect.any(Date));

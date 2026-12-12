@@ -10,7 +10,13 @@ const logger = createLogger({ service: 'worker', level: config.logLevel });
 const prisma = createPrismaClient(config.databaseUrl);
 const redis = createRedisClient(config.redisUrl, logger);
 const deps = { prisma, redis, logger };
-const settings = { pollIntervalMs: config.pollIntervalMs, batchSize: config.batchSize, maxAttempts: config.maxAttempts };
+const settings = {
+  pollIntervalMs: config.pollIntervalMs,
+  batchSize: config.batchSize,
+  maxAttempts: config.maxAttempts,
+  outboxRetentionHours: config.outboxRetentionHours,
+  outboxCleanupIntervalMs: config.outboxCleanupIntervalMs,
+};
 const loop = createWorkerLoop(deps, settings);
 
 handleShutdownSignals(

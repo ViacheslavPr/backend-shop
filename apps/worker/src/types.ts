@@ -15,10 +15,15 @@ export interface WorkerConfig extends ProcessConfig {
   readonly pollIntervalMs: number;
   readonly batchSize: number;
   readonly maxAttempts: number;
+  readonly outboxRetentionHours: number;
+  readonly outboxCleanupIntervalMs: number;
 }
 
+/** What the outbox cleanup schedule receives. */
+export type CleanupSettings = Pick<WorkerConfig, 'outboxRetentionHours' | 'outboxCleanupIntervalMs'>;
+
 /** What the polling loop receives. */
-export type WorkerSettings = Pick<WorkerConfig, 'pollIntervalMs' | 'batchSize' | 'maxAttempts'>;
+export type WorkerSettings = Pick<WorkerConfig, 'pollIntervalMs' | 'batchSize' | 'maxAttempts'> & CleanupSettings;
 
 export interface WorkerLoop {
   readonly start: () => void;

@@ -218,6 +218,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
       { table: 'outbox_events', column: 'attempts', ...int4, nullable: 'NO', columnDefault: '0' },
       { table: 'outbox_events', column: 'id', ...uuid, nullable: 'NO', columnDefault: 'gen_random_uuid()' },
       { table: 'outbox_events', column: 'last_error', ...text, nullable: 'YES', columnDefault: null },
+      { table: 'outbox_events', column: 'next_attempt_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
       { table: 'outbox_events', column: 'occurred_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
       { table: 'outbox_events', column: 'payload', ...jsonb, nullable: 'NO', columnDefault: null },
       { table: 'outbox_events', column: 'processed_at', ...tstz, nullable: 'YES', columnDefault: null },
@@ -310,7 +311,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
     ]);
   });
 
-  it('indexes: partial unprocessed index on outbox, UNIQUE token_hash, (user_id) and (family_id) on refresh_tokens', async () => {
+  it('indexes: partial unprocessed and processed indexes on outbox, UNIQUE token_hash, (user_id) and (family_id) on refresh_tokens', async () => {
     // Act
     const rows = await testPrisma.$queryRaw<{ name: string; definition: string }[]>`
       SELECT indexname::text AS name, indexdef AS definition
@@ -321,6 +322,11 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
     // Assert
     expect(rows).toEqual([
       { name: 'outbox_events_pkey', definition: 'CREATE UNIQUE INDEX outbox_events_pkey ON public.outbox_events USING btree (id)' },
+      {
+        name: 'outbox_events_processed_at_idx',
+        definition:
+          'CREATE INDEX outbox_events_processed_at_idx ON public.outbox_events USING btree (processed_at) WHERE (processed_at IS NOT NULL)',
+      },
       {
         name: 'outbox_events_unprocessed_idx',
         definition:
@@ -342,24 +348,27 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
     ]);
   });
 
-  it('the partial index predicate is exactly processed_at IS NULL (pg_index.indpred)', async () => {
+  it.each([
+    ['outbox_events_unprocessed_idx', '(processed_at IS NULL)'],
+    ['outbox_events_processed_at_idx', '(processed_at IS NOT NULL)'],
+  ])('the partial index %s has exactly the predicate %s (pg_index.indpred)', async (index, predicate) => {
     // Act
     const rows = await testPrisma.$queryRaw<{ predicate: string | null; unique: boolean }[]>`
       SELECT pg_get_expr(i.indpred, i.indrelid) AS predicate, i.indisunique AS "unique"
       FROM pg_index i
       JOIN pg_class c ON c.oid = i.indexrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relname = 'outbox_events_unprocessed_idx'`;
+      WHERE n.nspname = 'public' AND c.relname = ${index}`;
 
     // Assert
-    expect(rows).toEqual([{ predicate: '(processed_at IS NULL)', unique: false }]);
+    expect(rows).toEqual([{ predicate, unique: false }]);
   });
 });
 
 // ---------------------------------------------------------------------------
 
 describe('outbox_events: defaults and payload', () => {
-  it('a row with only type and payload gets a v4 uuid, version 1, attempts 0, occurred_at now(), nothing processed', async () => {
+  it('a row with only type and payload gets a v4 uuid, version 1, attempts 0, occurred_at and next_attempt_at now(), nothing processed', async () => {
     // Arrange
     const before = Date.now();
 
@@ -370,12 +379,14 @@ describe('outbox_events: defaults and payload', () => {
     const stored = await testPrisma.outboxEvent.findUniqueOrThrow({ where: { id: created.id } });
     expect(stored.id).toMatch(UUID_V4);
     expect(Math.abs(stored.occurredAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
-    expect({ ...stored, id: 'checked', occurredAt: 'checked' }).toEqual({
+    expect(Math.abs(stored.nextAttemptAt.getTime() - before)).toBeLessThanOrEqual(CLOCK_SLACK_MS);
+    expect({ ...stored, id: 'checked', occurredAt: 'checked', nextAttemptAt: 'checked' }).toEqual({
       id: 'checked',
       type: 'order.created',
       version: EVENT_VERSION,
       payload: { orderId: 7 },
       occurredAt: 'checked',
+      nextAttemptAt: 'checked',
       processedAt: null,
       attempts: 0,
       lastError: null,
