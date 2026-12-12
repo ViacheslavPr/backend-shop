@@ -79,7 +79,6 @@ inside core:  modules → platform → shared → contracts
 - Only `*.test.ts` files and files inside a `testing/` folder may import from `testing/`.
 - Code reachable from `src/process.ts` and `src/index.ts` must not load Fastify at runtime.
 - Exceptions, both deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password.ts`) so seeded data is produced the same way.
-- The rules are written down in `.dependency-cruiser.cjs` (not active until typescript 7.1; see its header).
 
 ## Tests live next to the code
 - `foo.ts` is tested by `foo.test.ts` in the same folder.

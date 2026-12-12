@@ -91,7 +91,7 @@ apps/<app>/src/  server.ts|main.ts  app.ts  config.ts  types.ts  auth/  routes/ 
 - `modules/types.ts` удаляется (всё разнесено по модулям).
 
 ### Задача 2.6 — проверка границ
-- **Статус (выполнено частично):** `dependency-cruiser@18.9.1` установлен в корень, правила лежат в `.dependency-cruiser.cjs`. Скрипта `lint:deps` нет: dependency-cruiser не читает typescript 7.0.x (нужно <7.0 или ≥7.1, а 7.1 пока только RC) и при этом проверяет 0 файлов и сообщает «нарушений нет». Решение пользователя: ждать стабильного TS 7.1, потом добавить скрипт (команда записана в шапке конфига) и прогнать правила впервые.
+- **Решение пользователя:** без dependency-cruiser (с typescript 7.0 он не работает). Границы держат ревью и аудит `structure-keeper`.
 - Добавить `dependency-cruiser` (версию проверить `npm view`) и скрипт `pnpm lint:deps` с правилами из `code-structure` → «Import directions». Нужна новая зависимость — согласовать перед установкой.
 - Тест «the testing entry exports exactly the documented runtime API» (`prisma/core-schema.test.ts`) теперь проверяет `testing/db/index.ts` — переименовать в «the db testing barrel …» или направить на публичный entry.
 - Удалить раздел «Migration status» из `code-structure`, если аудит `structure-keeper` чистый.
