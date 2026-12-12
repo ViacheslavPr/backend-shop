@@ -9,30 +9,34 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 
 ```
    Shop users (web/mobile)                     Back office (internal tools)
-            │  HTTPS, Bearer JWT                          │  HTTPS, x-api-key
-            ▼                                             ▼
-   ┌──────────────────┐                         ┌───────────────────┐
-   │  apps/public-api │                         │ apps/private-api  │
-   │  auth, products, │                         │ products (write), │
-   │  my orders       │                         │ all orders,status │
-   └───┬──────────┬───┘                         └───┬───────────┬───┘
-       │ reads    │ read-through                    │ writes    │ invalidate
-       │ writes   │ cache                           │           │ cache keys
-       ▼          ▼                                 ▼           ▼
-   ┌───────────────────────────── PostgreSQL ─────────────────────────┐   ┌────────┐
-   │ users, refresh_tokens, products, orders, order_items,            │   │ Redis  │
-   │ order_status_history, outbox_events                              │   │ cache  │
-   └───────────────────────────────┬──────────────────────────────────┘   └───▲────┘
-                                   │ polls outbox_events                      │
-                           ┌───────▼────────┐   invalidates product cache     │
-                           │  apps/worker   ├─────────────────────────────────┘
-                           │  outbox loop   ├──► logs "notification: …" (stand-in for email/push)
-                           └────────────────┘
+            │ HTTPS, Bearer JWT                            │ HTTPS, x-api-key
+            ▼                                              ▼
+   ┌────────────────────┐                      ┌──────────────────────┐
+   │  apps/public-api   │                      │  apps/private-api    │
+   │  auth, products,   │                      │  products (write),   │
+   │  my orders         │                      │  all orders, status  │
+   └───┬───────────┬────┘                      └────┬────────────┬────┘
+       │ reads,    │ read-through         invalidate │            │ reads,
+       │ writes    │ cache                cache keys │            │ writes
+       │           │        ┌─────────────┐          │            │
+       │           └───────►│    Redis    │◄─────────┘            │
+       │                    │    cache    │◄─── worker (below)    │
+       │                    └─────────────┘                       │
+       ▼                                                          ▼
+   ┌──────────────────────────── PostgreSQL ─────────────────────────┐
+   │ users, refresh_tokens, products, orders, order_items,           │
+   │ order_status_history, outbox_events                             │
+   └──────────────────────────────┬──────────────────────────────────┘
+                                  │ polls outbox_events
+                          ┌───────▼────────┐
+                          │  apps/worker   ├──► Redis: invalidates the product cache
+                          │  outbox loop   ├──► logs "notification: …" (stand-in for email/push)
+                          └────────────────┘
 ```
 
 - **Three processes, one database.** Every app uses `@orders/core` for business rules, and `@orders/contracts` holds the Zod shapes of every request, response and event.
-- **The apps contain no business rules.** A route only parses the request, calls a core service, and maps the result to a DTO.
-- **Redis is only a cache.** If Redis is down, reads fall back to Postgres and log a warning. Nothing fails.
+- **The APIs contain no business rules.** A route only parses the request, calls a core service, and maps the result to a DTO. The worker is the exception: it owns the outbox loop, including its own claim/mark SQL and the retry rules.
+- **Redis is only a cache.** If Redis is down, API reads fall back to Postgres and API invalidations only log a warning, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` event is retried and, after `MAX_ATTEMPTS` (default 5), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
 
 ---
 
@@ -41,28 +45,35 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 ```
  request ──► Fastify (createHttpApp, packages/core/src/platform/http/app/create-http-app)
                │
-               ├─ request-id: take valid x-request-id from the client, or generate a UUID
-               │              → echoed back in the response header and in every log line
+               ├─ request-id: keep the client's x-request-id if it matches ^[A-Za-z0-9._-]{1,128}$,
+               │              otherwise generate a UUID → echoed in the x-request-id response
+               │              header and as reqId in every log line of that request
+               ├─ private-api only: x-api-key onRequest hook on the whole scope (before body parsing)
+               ├─ Fastify parses the body: not JSON → 400, wrong content-type → 415
                ▼
             route handler (apps/<api>/src/routes/<name>/index.ts)
-               │ 1. authenticate      public: Bearer JWT (15 min)   private: x-api-key hook on the whole scope
+               │ 1. authenticate      only routes that need it; public-api: Bearer JWT (15 min)
                │ 2. parseRequest(Schema, request.body | query | params | headers)   ← Zod, from contracts/core
                │ 3. call a service    createOrder(deps, input) …                    ← @orders/core
                │ 4. map               toOrderDto(order)                             ← contract shape
                ▼
-            200/201 JSON
+            200/201 JSON, 204 empty (logout)
                ╳  anything thrown
                ▼
             error handler (platform/http/errors/error-handler)
-               DomainError ─► status from DOMAIN_ERROR_STATUS (404, 409, 422, …)
-               Zod error   ─► 400 VALIDATION_FAILED with details.issues
-               unknown     ─► 500 INTERNAL (logged, never leaked)
+               DomainError          ─► DOMAIN_ERROR_STATUS (400, 401, 404, 409, 422)
+               parseRequest failure ─► 400 VALIDATION_FAILED with details.issues
+               UnauthorizedError    ─► 401 UNAUTHORIZED (+ WWW-Authenticate: Bearer in public-api)
+               Fastify 4xx          ─► same status (bad JSON 400, text/plain 415, …)
+               no route             ─► 404 ROUTE_NOT_FOUND
+               anything else        ─► 500 INTERNAL (logged, never leaked)
                ▼
-            application/problem+json  { type, title, status, code, requestId, details? }
+            application/problem+json  { type: "about:blank", title, status, code, detail?,
+                                       instance, requestId, details? }
 ```
 
 - **Errors have one shape everywhere:** `ProblemDetails` in `packages/contracts/src/shared/problem`. Clients switch on `code`, not on the message text.
-- **The order of the steps matters.** Auth runs before parsing, so a caller without credentials gets 401, never 400.
+- **The order of the steps matters.** Auth runs before `parseRequest`, so a caller without credentials gets 401 rather than a validation error. In public-api a body that is not JSON at all is rejected by Fastify first (400 / 415); in private-api the key hook runs before even that.
 
 ---
 
@@ -72,26 +83,27 @@ Every name in here is a real file or function. Paths are relative to the repo ro
  POST /orders   Authorization: Bearer …   Idempotency-Key: k1   { items: [{productId, quantity}] }
    │
    ▼  createOrder (packages/core/src/modules/orders/services/order)
-   │  merge duplicate productIds, compute requestHash of the items
+   │  no Idempotency-Key header → 400 (checked in the route)
+   │  merge duplicate productIds, compute requestHash (SHA-256 of the sorted items)
    │
    │  ┌──────────────────────── one DB transaction ───────────────────────────┐
    │  │ order with (userId, k1) exists?                                       │
-   │  │   ├─ yes, same requestHash      → return it, replayed = true  ──► 200 │
+   │  │   ├─ yes, same requestHash      → return it as it is now      ──► 200 │
    │  │   ├─ yes, different requestHash → IdempotencyConflictError    ──► 409 │
    │  │   └─ no:                                                              │
-   │  │        user exists?                         no → 401 (deleted user)   │
+   │  │        user exists?            no → NotFound(user) → route: 401        │
    │  │        snapshot current prices of products  missing → 422             │
    │  │        INSERT order + order_items (prices frozen in the order)        │
    │  │        history: null → CREATED                                        │
    │  │        outbox: order.created                                          │
-   │  └────────────────────────────────────────────────── commit ──► 201 ────┘
+   │  └────────────────────────────────────────────────── commit ──► 201 ─────┘
    │
-   └─ two identical requests at the same moment?
+   └─ two requests with the same key at the same moment?
         the loser hits UNIQUE(user_id, idempotency_key) → re-reads the winner's order
         → same hash: 200 replay   different hash: 409
 ```
 
-- **Retries are safe.** A client may resend the same request with the same key any number of times and gets one order.
+- **Retries are safe.** A client may resend the same request with the same key any number of times and gets one order. The replay returns the order as it is now, so it may already be CONFIRMED.
 - **Prices are copied into `order_items`.** A later price change never alters an existing order.
 - **The order, its history and its event are written in one transaction.** Either all three exist or none does.
 
@@ -107,9 +119,11 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 ```
 
 ```
- POST /orders/:id/status  (private-api)  { status: "CONFIRMED" }
+ POST /orders/:id/status  (private-api)  { toStatus: "CONFIRMED" }
    │  changeOrderStatus (modules/orders/services/order-status), one transaction:
-   │   read current status ─► allowed? ─► UPDATE … WHERE status = <what we read>
+   │   read current status (missing → 404)
+   │     ─► allowed? (no → 409 INVALID_STATUS_TRANSITION)
+   │     ─► UPDATE … WHERE status = <what we read>
    │                                         │
    │                          0 rows updated ┤ order gone      → 404
    │                                         └ status changed  → 409 CONCURRENT_MODIFICATION
@@ -119,7 +133,7 @@ Every name in here is a real file or function. Paths are relative to the repo ro
  200 order
 ```
 
-- **Two operators click "confirm" at the same time.** One wins. The other gets 409 and does not write a second history row.
+- **Two operators click "confirm" at the same time.** One wins. The other gets 409 (`CONCURRENT_MODIFICATION`, or `INVALID_STATUS_TRANSITION` if it read the status after the winner committed) and writes no second history row.
 - **Allowed moves:** `ALLOWED_TRANSITIONS` in `modules/orders/entities/order-status`.
 
 ---
@@ -127,7 +141,8 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 ## 5. Events: transactional outbox → worker
 
 ```
-  any service transaction                     apps/worker (every pollInterval)
+  createOrder, changeOrderStatus,             apps/worker: full batches back to back,
+  updateProductPrice (each in its own tx)     then waits pollInterval
  ┌────────────────────────────┐             ┌──────────────────────────────────────────────┐
  │ business rows              │             │ BEGIN                                        │
  │ + INSERT outbox_events     │  commit     │ SELECT … WHERE processed_at IS NULL          │
@@ -149,11 +164,12 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 
 - **Why an outbox?** The event is saved in the same transaction as the change. If the change commits, the event is guaranteed to exist. There is no "saved the order but lost the message" case.
 - **Delivery is at least once.** An event can run twice, so handlers must be safe to repeat: they only write logs or delete cache keys.
+- **The loop.** While batches come back full and clean, the worker takes the next one at once; it waits `pollInterval` only after a short or failed batch. Each batch is its own transaction.
 - **Many workers can run side by side.** `SKIP LOCKED` keeps two workers from taking the same event.
 
 ---
 
-## 6. Product cache and why it never serves a stale price for long
+## 6. Product cache: how a stale price is kept out
 
 ```
  public-api  GET /products/:id                         private-api  PATCH /products/:id/price
@@ -175,6 +191,8 @@ Every name in here is a real file or function. Paths are relative to the repo ro
   3. A stores the old price back into the cache.
 
   The generation token changed in step 2, so A's store in step 3 is refused.
+- **Worst case.** If Redis is unreachable for both the API and the worker, a cached price stays at most 60 s (the cache TTL).
+- **An unchanged price** writes no UPDATE and no outbox event, so only the API invalidation runs. A missing product → 404 before any invalidation.
 - **Invalidation happens twice.** The API does it right after the write. The worker does it again from the event, in case the API's attempt failed because Redis was down.
 
 ---
@@ -183,26 +201,30 @@ Every name in here is a real file or function. Paths are relative to the repo ro
 
 ```
  POST /auth/login {email, password}
-   verifyCredentials: argon2id; unknown email and wrong password look identical (same error, same time)
+   verifyCredentials: argon2id; unknown email and wrong password look identical
+   (same error, comparable time: a dummy hash is verified for unknown emails)
    ▼
-   access token  = JWT, 15 min, stateless            refresh token = random, stored in DB,
-                                                     family F1, expires 30 days after login
+   access token  = JWT, 15 min, stateless            refresh token = 32 random bytes; only its
+                                                     SHA-256 is stored in the DB;
+                                                     new family F1 per login/register, 30 days
 ```
 
 ```
  POST /auth/refresh  with R1                               (one transaction, row locked)
    R1 active?            → issue R2 (same family F1, same expiry), mark R1 "replaced by R2"
    R1 already replaced?  → REUSE: someone has a stolen copy → revoke the whole family F1 → 401
-   R1 expired/revoked?   → 401
+   R1 unknown/expired/revoked? → 401 INVALID_REFRESH_TOKEN
 
    family F1:  R1 ──replaced──► R2 ──replaced──► R3 (active)
                 ▲
-                └── presented again = theft signal → F1 revoked, every device of that login must log in again
+                └── presented again = theft signal → F1 revoked: that one login's session is over
+                                       (user and thief alike); other logins are unaffected
 
  POST /auth/logout with any token of F1 → revoke F1 (unknown token: still 204, reveals nothing)
 ```
 
 - **Rotation never extends the 30 days.** A login lives at most 30 days, however often it refreshes.
+- **Access tokens are stateless.** One already issued stays valid for up to 15 min after logout or reuse detection.
 
 ---
 
@@ -214,15 +236,16 @@ packages/contracts      Zod shapes only (HTTP + events). Also used by the fronte
 packages/core
   src/modules/<catalog|auth|orders|outbox>/
         services/<name>/       business rules, owns the transaction
-        repositories/<name>/   the only code that talks SQL / Prisma
+        repositories/<name>/   the only module code that talks SQL / Prisma
         entities/<name>/       domain types + pure rules (e.g. ALLOWED_TRANSITIONS)
         mappers/<name>/        entity → DTO
         cache/<name>/          cache keys + read-through / invalidate
-  src/platform/             Fastify app, errors, logger, db client, env, shutdown (no business words)
+  src/platform/             Fastify app, errors, logger, db client, redis client, env, shutdown
   src/shared/               domain errors, pagination cursor
   src/seams/                tests of joints between modules
         ▲
-apps/public-api  apps/private-api  apps/worker      wiring only: config, routes, auth, loop
+apps/public-api  apps/private-api   wiring only: config, routes, auth
+apps/worker                        the outbox loop, incl. its own claim/mark SQL on outbox_events
 
  module edges:   orders ──► catalog ──► outbox
                  orders ──────────────► outbox          auth → nothing
