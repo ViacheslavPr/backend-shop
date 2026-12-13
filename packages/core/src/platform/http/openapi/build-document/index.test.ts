@@ -281,6 +281,27 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
     expect(document.components.schemas).toStrictEqual({ ProblemDetails: PROBLEM_DETAILS_JSON });
   });
 
+  it('marks a response header required when its spec says so, and leaves the flag out otherwise', () => {
+    const operation = thingOperation({
+      responses: {
+        200: {
+          description: 'The things',
+          headers: { 'Retry-After': { description: 'always sent', required: true, schema: z.literal('1') }, 'x-trace': { description: 'sometimes sent', schema: z.string() } },
+        },
+      },
+    });
+
+    const document = buildOpenApiDocument(MINIMAL_INFO, [operation]);
+
+    expect(document.paths['/things']?.get?.responses['200']).toStrictEqual({
+      description: 'The things',
+      headers: {
+        'Retry-After': { description: 'always sent', required: true, schema: { type: 'string', const: '1' } },
+        'x-trace': { description: 'sometimes sent', schema: { type: 'string' } },
+      },
+    });
+  });
+
   it('gives a response without a schema no content, so a 204 has no body', () => {
     const operation = thingOperation({ method: 'DELETE', responses: { 204: { description: 'Deleted' }, 404: { description: 'Missing', schema: z.object({ id: z.string() }) } } });
 

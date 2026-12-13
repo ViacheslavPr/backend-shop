@@ -179,8 +179,10 @@ apps/<api>/src/testing/
 | O0 | Решения пользователя и установка зависимостей |
 | O1 | `platform/http/openapi/build-document` и `problem-responses`, типы. Точные JSON-снимки в тестах (inline `toEqual`), проверка конфликтов id, параметры, валидность |
 | O1 ✅ | Сделано: генератор, problem-responses, guards (id у объекта параметров, дубль method+path, рекурсия без id, поля `$id`/`$defs`, date-time без regex). Ревью APPROVE. |
+| O2 ✅ | Сделано: `.meta` (id, description, examples) на схемах контрактов, которые используют роуты; `OrderPageDto`; `limit`/`id` с `x-minimum`/`x-maximum`/`x-default` (Zod выбрасывает `default` и `examples` из input JSON трансформа); `openApiSchemaGaps`, `openApiExampleFailures`. |
 | O2 | `.meta` на реально используемых схемах: core request-schemas, app request-schemas, контракты запросов и ответов. Тест: у каждой схемы в документе есть id и description, примеры валидны |
 | O3 | public-api: `routes/operations` + тест покрытия + guard ответов и запросов + `code-structure` |
+| O3 ✅ | Сделано, см. «Заметки по ходу». |
 | O4 | private-api: то же самое |
 | O5 | `docs-routes`: в public-api Swagger UI на `/docs` и JSON на `/openapi.json`; в private-api только `/openapi.json` под `x-api-key` |
 | O6 | README и правило «новый роут = новая операция» в `code-structure` |
@@ -200,3 +202,12 @@ apps/<api>/src/testing/
 
 ## Заметки по ходу
 - O2: у `format: date-time` больше нет regex, и вместе с ним пропало ограничение «только Z». Поэтому `IsoDateTime` получает description «UTC, ends in Z». Guard ответов в O3 не может полагаться на `format`, чтобы поймать время со смещением.
+- O3, решения:
+  - `/ready` документируется (200/503 `ReadinessResponse`, `security: []`): это проба с контрактом. `/health` не документируется, в исключениях покрытия и guard.
+  - `x-request-id`: необязательный заголовок запроса и обязательный заголовок каждого ответа (`withRequestId`). Объект заголовков операции новый, но его поля — те же экземпляры, что в `parseRequest`.
+  - 503 `SERVICE_UNAVAILABLE` с обязательным `Retry-After` у каждой операции, которая ходит в БД (`serverProblemResponses`); 401 bearer-операций с обязательным `WWW-Authenticate`.
+  - Guard нашёл расхождение: у `password` в input JSON был `maxLength: 128`, а граница считается после NFC. Теперь пароль — pipe, границы в `x-minLength`/`x-maxLength`.
+  - Guard ловит и неописанные query-параметры у 2xx. Заголовки не проверяются: клиенты и прокси шлют много лишних.
+  - Тесты, которые регистрируют свои роуты (`/__test/*`), передают их в `buildTestApp({ testRoutes })`.
+  - Ошибки фреймворка (`frameworkErrors`: битый URL → 400 `BAD_REQUEST`, параметр длиннее `maxParamLength` → 414 `URI_TOO_LONG`) отвечают до хуков, guard их не видит. Их коды описаны в `PATH_PARAMETER_PROBLEMS` и закреплены тестом `problem-responses/tests/framework-errors` на реальном приложении.
+  - Сознательные исключения guard: `server.test.ts` (процессы); в `seams/catalog-cache` public-приложение строится через `buildApp` пакета `@orders/public-api/app`, его документ этому пакету не экспортирован, guard стоит только на private-приложении.

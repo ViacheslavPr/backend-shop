@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { IsoDateTime } from '../shared/limits/index.ts';
 
 export const MAX_USER_NAME_LENGTH = 200;
-const MIN_NEW_PASSWORD_LENGTH = 12;
-const MAX_PASSWORD_LENGTH = 128;
+export const MIN_NEW_PASSWORD_LENGTH = 12;
+export const MIN_LOGIN_PASSWORD_LENGTH = 1;
+export const MAX_PASSWORD_LENGTH = 128;
 const MAX_REFRESH_TOKEN_LENGTH = 512;
 /** Length is counted on the NFC form, so the two spellings of one password get the same limits and the same hash input. */
 export const PASSWORD_NORMAL_FORM = 'NFC';
@@ -18,12 +19,25 @@ export const Email = z
   .meta({ description: 'E-mail address; surrounding spaces are trimmed and letters lower-cased before use', format: 'email', examples: ['buyer@example.com'] });
 export type Email = z.infer<typeof Email>;
 
+// The pipe keeps the bounds out of the input JSON schema: JSON Schema would count code points as sent, while the
+// bounds apply to the NFC form, which may be shorter (a decomposed "é" is two code points, one after NFC).
+function password(minLength: number): z.ZodType<string> {
+  return z
+    .string()
+    .pipe(z.string().normalize(PASSWORD_NORMAL_FORM).min(minLength).max(MAX_PASSWORD_LENGTH))
+    .meta({
+      description: `${String(minLength)}-${String(MAX_PASSWORD_LENGTH)} characters, counted after NFC normalisation (x-minLength / x-maxLength).`,
+      'x-minLength': minLength,
+      'x-maxLength': MAX_PASSWORD_LENGTH,
+    });
+}
+
 const RefreshToken = z.string().min(1).max(MAX_REFRESH_TOKEN_LENGTH).meta({ description: 'Opaque refresh token from a TokenResponse' });
 
 export const RegisterRequest = z.object({
   email: Email,
   name: z.string().trim().min(1).max(MAX_USER_NAME_LENGTH),
-  password: z.string().normalize(PASSWORD_NORMAL_FORM).min(MIN_NEW_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
+  password: password(MIN_NEW_PASSWORD_LENGTH),
 }).meta({
   id: 'RegisterRequest',
   description: 'A new account. The password length is counted on its NFC form.',
@@ -33,7 +47,7 @@ export type RegisterRequest = z.infer<typeof RegisterRequest>;
 
 export const LoginRequest = z.object({
   email: Email,
-  password: z.string().normalize(PASSWORD_NORMAL_FORM).min(1).max(MAX_PASSWORD_LENGTH),
+  password: password(MIN_LOGIN_PASSWORD_LENGTH),
 }).meta({
   id: 'LoginRequest',
   description: 'Credentials of an existing account.',

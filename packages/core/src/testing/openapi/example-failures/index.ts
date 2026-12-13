@@ -1,4 +1,5 @@
 import type { ExampleCheck } from '../../types.ts';
+import { isJsonObject } from '../../../platform/http/openapi/json-object/index.ts';
 import { createDocumentValidator } from '../document-validator/index.ts';
 
 const EXAMPLES_KEY = 'examples';
@@ -6,10 +7,6 @@ const EXAMPLES_KEY = 'examples';
 const EXAMPLE_MAP_OWNERS: ReadonlySet<string> = new Set(['content', 'parameters', 'headers']);
 // Maps of schemas by name: a key named `examples` under them is a schema, not the keyword.
 const SCHEMA_MAPS: ReadonlySet<string> = new Set(['properties', 'patternProperties', '$defs', 'schemas']);
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function locationOf(pointer: readonly string[]): string {
   return `/${pointer.join('/')}`;
@@ -25,8 +22,8 @@ function mapExamples(ownerPointer: readonly string[], examples: Readonly<Record<
   return Object.entries(examples).map(([name, example]) => ({
     location: locationOf([...ownerPointer, EXAMPLES_KEY, name]),
     schemaPointer: [...ownerPointer, 'schema'],
-    hasValue: isRecord(example) && 'value' in example,
-    value: isRecord(example) ? example.value : undefined,
+    hasValue: isJsonObject(example) && 'value' in example,
+    value: isJsonObject(example) ? example.value : undefined,
   }));
 }
 
@@ -34,7 +31,7 @@ function examplesAt(pointer: readonly string[], examples: unknown): readonly Exa
   if (Array.isArray(examples)) {
     return schemaExamples(pointer, examples);
   }
-  return isRecord(examples) && EXAMPLE_MAP_OWNERS.has(pointer.at(-2) ?? '') ? mapExamples(pointer, examples) : [];
+  return isJsonObject(examples) && EXAMPLE_MAP_OWNERS.has(pointer.at(-2) ?? '') ? mapExamples(pointer, examples) : [];
 }
 
 function isExamplesKeyword(pointer: readonly string[], key: string): boolean {
@@ -45,7 +42,7 @@ function collectExamples(node: unknown, pointer: readonly string[]): readonly Ex
   if (Array.isArray(node)) {
     return node.flatMap((child: unknown, index) => collectExamples(child, [...pointer, String(index)]));
   }
-  if (!isRecord(node)) {
+  if (!isJsonObject(node)) {
     return [];
   }
   return Object.entries(node).flatMap(([key, child]) =>

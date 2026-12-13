@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
-import type { FastifyInstance, HTTPMethods } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
+import type { OpenApiDocument, OpenApiOperation, OpenApiParameter } from '../platform/http/types.ts';
 import type { OrderStatus } from '@orders/contracts';
 import type { OrderItem } from '../modules/orders/index.ts';
 import type { CacheLog } from '../platform/cache/types.ts';
@@ -266,4 +267,32 @@ export interface ExampleCheck {
   /** False for an Example Object with no inline `value` (`externalValue`, `$ref`): nothing to check, so it fails. */
   readonly hasValue: boolean;
   readonly value: unknown;
+}
+
+/** What the OpenAPI guard checks a test app against. */
+export interface OpenApiGuardOptions {
+  readonly document: OpenApiDocument;
+  /** Routes the document leaves out on purpose, as `METHOD /fastify/url` (e.g. `GET /health`). */
+  readonly undocumentedRoutes: readonly string[];
+}
+
+/** One request and its response, as the guard sees them in onSend. */
+export interface GuardedExchange {
+  readonly validator: DocumentValidator;
+  readonly request: FastifyRequest;
+  readonly reply: FastifyReply;
+  readonly body: string;
+  readonly label: string;
+}
+
+/** A documented operation the exchange was routed to, with its JSON pointer in the document. */
+export interface GuardedOperation {
+  readonly operation: OpenApiOperation;
+  readonly pointer: readonly string[];
+}
+
+/** A documented parameter and its index in the operation's `parameters`, which its JSON pointer needs. */
+export interface IndexedParameter {
+  readonly parameter: OpenApiParameter;
+  readonly index: number;
 }

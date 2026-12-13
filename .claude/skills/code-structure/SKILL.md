@@ -59,12 +59,16 @@ core/src/
 ├── platform/                                   technical plumbing, no business words; each file is a unit folder
 │   ├── db/  cache/  logger/                    platform/db/db-errors/index.ts, platform/cache/redis-client/index.ts, …
 │   ├── http/{app,errors,request,openapi}/<name>/   platform/http/errors/error-handler/index.ts, openapi/build-document/, …
+│   │                                           (openapi/: build-document, component-schemas, operation-parameters,
+│   │                                            problem-responses, common-headers, package-version, json-object)
 │   └── process/{env,lifecycle}/<name>/
 ├── shared/                                     small code every module uses
 │   ├── errors/<name>/      domain errors (no Prisma)
 │   └── pagination/<name>/  cursor, page DTO
 ├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts)
-└── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/
+└── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/,
+                                                testing/openapi/<name>/ (openapi-guard, guard-request-check, schema-gaps,
+                                                example-failures, document-validator, expected JSON of shared schemas)
 packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
 - A module has only the inner folders it needs (`outbox` has just `repositories/`). An empty folder is never created.
@@ -82,9 +86,15 @@ apps/<app>/src/
 ├── auth/<name>/            auth hooks of this app
 ├── routes/<name>/          route plugins (routes/orders/, routes/products/) + routes/request-schemas/;
 │                           several route test files → routes/orders/tests/create.test.ts, read.test.ts
+├── routes/operations/      the OpenAPI description of every route (OperationSpec list + the document), built from
+│                           the same Zod instances the handlers pass to parseRequest; its test checks coverage (onRoute)
 ├── seams/<name>/           tests that span apps or packages (private-api: seams/catalog-cache/)
-└── testing/<name>/         test helpers of this app
+└── testing/<name>/         test helpers of this app; testing/openapi-guard/ attaches the OpenAPI guard in
+                            build-test-app, testing/openapi-violations/ is the Vitest setup file asserting after each
+                            test that the guard recorded nothing
 ```
+A new route is a new operation in `routes/operations/`: the coverage test fails until it is described, and the guard
+checks every response of the route tests against the document.
 The worker keeps its loop units under `src/outbox/{processing,store}/<name>/`, `src/events/<name>/` and its small helpers under `src/shared/<name>/`. Apps hold no business rules: a route parses the request, calls a service from `@orders/core`, maps the result with a mapper.
 
 ## Import directions
@@ -117,8 +127,8 @@ inside core:  modules → platform → shared → contracts
 ## Pinned paths — never move outside an approved plan
 A file whose path is written outside its own imports:
 - entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `prisma/seed.ts`;
-- paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`include`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
-- paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level.
+- paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
+- paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level (`routes/operations/` reads the app's `package.json` this way for `info.version`).
 
 ## Public API
 Other packages and apps import only `@orders/<pkg>` and the subpaths listed in its `package.json` `exports`. A restructure must not change the names exported by any entry.

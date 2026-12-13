@@ -33,6 +33,7 @@ function assertUniqueOperationIds(operations: readonly OperationSpec[]): void {
 function toHeader(header: ResponseHeaderSpec, components: ComponentSchemas): OpenApiHeader {
   return {
     ...(header.description === undefined ? {} : { description: header.description }),
+    ...(header.required === undefined ? {} : { required: header.required }),
     schema: components.toJson(header.schema, 'output'),
   };
 }

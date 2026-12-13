@@ -9,6 +9,7 @@ import type { LogLine } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import { buildApp } from '../../app.ts';
 import type { AppDeps } from '../../app.ts';
+import { attachDocumentGuard } from '../openapi-guard/index.ts';
 
 export const TEST_JWT_SECRET = 'test-secret-test-secret-test-secret-0123456789';
 /** A valid secret that is not TEST_JWT_SECRET: a token signed with it must be refused. */
@@ -36,9 +37,12 @@ export interface TestAppOverrides extends Partial<Pick<AppDeps, 'jwtSecret' | 'n
   readonly redisUrl?: string;
   // Defaults to the test database; a closed port simulates an unreachable Postgres.
   readonly databaseUrl?: string;
+  // Routes the test registers itself (`GET /__test/me`): the OpenAPI guard leaves them out.
+  readonly testRoutes?: readonly string[];
 }
 
-// Builds the app on the test database with a log sink and a fixed clock unless overridden.
+// Builds the app on the test database with a log sink and a fixed clock unless overridden; every response is checked
+// against the OpenAPI document (testing/openapi-violations asserts after each test that nothing was recorded).
 export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
   const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl, { transactionMaxWaitMs: TEST_WAIT_MS });
   const sink = createLogSink();
@@ -51,6 +55,7 @@ export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
     jwtSecret: overrides.jwtSecret ?? TEST_JWT_SECRET,
     now: overrides.now ?? ((): Date => TEST_NOW),
   });
+  attachDocumentGuard(app, overrides.testRoutes);
   return {
     app,
     prisma,

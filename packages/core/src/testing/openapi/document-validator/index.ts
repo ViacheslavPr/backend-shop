@@ -2,21 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { registerSchema, unregisterSchema, validate } from '@hyperjump/json-schema/openapi-3-1';
 import type { Validator } from '@hyperjump/json-schema/openapi-3-1';
 import type { DocumentValidator, JsonValue } from '../../types.ts';
+import { isJsonObject } from '../../../platform/http/openapi/json-object/index.ts';
 
 const OPENAPI_31_DIALECT = 'https://spec.openapis.org/oas/3.1/dialect/base';
 const DOCUMENT_BASE_URI = 'https://orders.test/openapi/';
 export const NOT_JSON = 'value is not JSON (a function, undefined, bigint or a non-finite number inside)';
 export const NOT_A_DOCUMENT = 'An OpenAPI document must be a JSON object';
 
-function isJsonRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isJsonValue(value: unknown): value is JsonValue {
   if (Array.isArray(value)) {
     return value.every(isJsonValue);
   }
-  if (isJsonRecord(value)) {
+  if (isJsonObject(value)) {
     return Object.values(value).every(isJsonValue);
   }
   return value === null || typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));

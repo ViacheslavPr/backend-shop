@@ -14,7 +14,7 @@ import {
 } from '../../request/status/index.ts';
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
 
-const VALIDATION_FAILED_CODE = 'VALIDATION_FAILED';
+export const VALIDATION_FAILED_CODE = 'VALIDATION_FAILED';
 
 const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: 'UNAUTHORIZED', detail: 'Authentication required' };
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
@@ -89,7 +89,7 @@ function isClientStatus(status: number): boolean {
 }
 
 // "I'm a Teapot" -> IM_A_TEAPOT: apostrophes vanish, other non-alphanumeric runs become one '_'.
-function toProblemCode(phrase: string): string {
+export function toProblemCode(phrase: string): string {
   return phrase
     .toUpperCase()
     .replaceAll("'", '')

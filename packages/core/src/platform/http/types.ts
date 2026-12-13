@@ -50,8 +50,16 @@ export type SecurityRequirement = Readonly<Record<string, readonly string[]>>;
 
 export interface ResponseHeaderSpec {
   readonly description?: string;
+  /** True when every response of this status carries the header. */
+  readonly required?: boolean;
   readonly schema: ZodType;
 }
+
+/** Status -> the error codes a problem of that status may carry. */
+export type ProblemCodesByStatus = Readonly<Record<number, readonly string[]>>;
+
+/** Status -> the headers every problem of that status carries. */
+export type ProblemHeadersByStatus = Readonly<Record<number, Readonly<Record<string, ResponseHeaderSpec>>>>;
 
 export interface ResponseExample {
   readonly value: unknown;
@@ -139,6 +147,7 @@ export interface OpenApiMediaType {
 
 export interface OpenApiHeader {
   readonly description?: string;
+  readonly required?: boolean;
   readonly schema: JsonSchema;
 }
 

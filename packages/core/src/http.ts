@@ -1,4 +1,6 @@
 export { buildOpenApiDocument } from './platform/http/openapi/build-document/index.ts';
+export { REQUEST_ID_RESPONSE_HEADER, RETRY_AFTER_RESPONSE_HEADER, withRequestId } from './platform/http/openapi/common-headers/index.ts';
+export { packageVersion } from './platform/http/openapi/package-version/index.ts';
 export { createHttpApp } from './platform/http/app/create-http-app/index.ts';
 export { ConfigError } from './platform/process/env/config-error/index.ts';
 export {
@@ -15,7 +17,7 @@ export { toProductDto } from './modules/catalog/mappers/product/index.ts';
 export { toStatusHistoryEntryDto } from './modules/orders/mappers/status-history/index.ts';
 export { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from './platform/http/errors/classify-error/index.ts';
 export { UnauthorizedError } from './platform/http/errors/unauthorized-error/index.ts';
-export { problemResponses } from './platform/http/openapi/problem-responses/index.ts';
+export { JSON_BODY_PROBLEMS, PATH_PARAMETER_PROBLEMS, combineProblemCodes, problemResponses, serverProblemResponses } from './platform/http/openapi/problem-responses/index.ts';
 export { parseRequest } from './platform/http/request/parse-request/index.ts';
 export { CANONICAL_POSITIVE_INTEGER, StrictIdParam, StrictPageQuery } from './platform/http/request/request-schemas/index.ts';
 export { CREATED, NO_CONTENT, OK } from './platform/http/request/status/index.ts';
@@ -28,6 +30,7 @@ export type {
   HttpMethod,
   OpenApiDocument,
   OperationSpec,
+  ResponseHeaderSpec,
   ResponseSpec,
   SecurityRequirement,
   SecurityScheme,
