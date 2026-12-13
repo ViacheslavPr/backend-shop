@@ -2,16 +2,14 @@ import { MS_PER_SECOND } from '../../../shared/time/index.ts';
 import { testDatabaseUrl, testPrisma } from '../truncate/index.ts';
 import { withClient } from '../with-client/index.ts';
 import { deferred } from '../../deferred/index.ts';
-import { TEST_TX_TIMEOUT_MS, TEST_WAIT_MS } from '../../timeouts/index.ts';
+import { TEST_STATEMENT_TIMEOUT_MS, TEST_TX_TIMEOUT_MS, TEST_WAIT_MS } from '../../timeouts/index.ts';
 import type { CapturedFailure } from '../../types.ts';
 import { rejectionOf } from '../../rejection-of/index.ts';
 
 /** What Postgres tells a statement it cancelled because it ran past statement_timeout (SQLSTATE 57014). */
 export const STATEMENT_TIMEOUT_MESSAGE = 'canceling statement due to statement timeout';
-/** The victim client's statement timeout: short, so the capture costs a fraction of a second. */
-const VICTIM_STATEMENT_TIMEOUT_MS = 100;
 /** Far past the timeout: only the server-side cancel can end the sleep. */
-const SLEEP_SECONDS = (VICTIM_STATEMENT_TIMEOUT_MS * 20) / MS_PER_SECOND;
+const SLEEP_SECONDS = (TEST_STATEMENT_TIMEOUT_MS * 20) / MS_PER_SECOND;
 
 async function sleepPastTimeoutFailure(): Promise<CapturedFailure> {
   return withClient(
@@ -21,7 +19,7 @@ async function sleepPastTimeoutFailure(): Promise<CapturedFailure> {
       const error = await rejectionOf(prisma.$executeRaw`SELECT pg_sleep(${SLEEP_SECONDS})`);
       return { name: 'statement timeout, raw query', error };
     },
-    { statementTimeoutMs: VICTIM_STATEMENT_TIMEOUT_MS },
+    { statementTimeoutMs: TEST_STATEMENT_TIMEOUT_MS },
   );
 }
 
@@ -43,7 +41,7 @@ async function lockWaitPastTimeoutFailure(): Promise<CapturedFailure> {
     return await withClient(
       testDatabaseUrl,
       async (prisma) => ({ name: 'statement timeout, model query waiting on a lock', error: await rejectionOf(prisma.user.findMany()) }),
-      { statementTimeoutMs: VICTIM_STATEMENT_TIMEOUT_MS },
+      { statementTimeoutMs: TEST_STATEMENT_TIMEOUT_MS },
     );
   } finally {
     release.resolve();

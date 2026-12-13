@@ -23,11 +23,7 @@ const EXIT_OK = 0;
 const EXIT_FAILED = 1;
 
 function existingDir(root: string, folder: string): boolean {
-  try {
-    return statSync(join(root, folder)).isDirectory();
-  } catch {
-    return false;
-  }
+  return statSync(join(root, folder), { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 
 /** The folders cruised under `root`, relative to it: the fixed ones and `apps/<app>/src`, those that exist. */
