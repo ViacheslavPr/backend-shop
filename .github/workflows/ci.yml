@@ -1,5 +1,8 @@
-# Main pipeline: the repository-wide checks, the shared packages and the migration image, then the whole compose stack
-# smoke-tested. Each service has its own CI in apps/<app>/.github/ci/, triggered by .github/workflows/<app>.yml.
+# The whole CI in one workflow (GitHub runs workflows only from .github/workflows/):
+# - repo: repository-wide checks, the shared packages and the migration image;
+# - service (<app>): one job per folder of apps/, found automatically; tsc, Vitest and the image of that app, skipped
+#   when the change does not affect it (pnpm's dependency graph, .github/actions/affected);
+# - smoke: the whole compose stack.
 name: ci
 
 on:
@@ -41,7 +44,7 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Import rules and root scripts
-        # dependency-cruiser over every package and app, then scripts/ type-checked and tested (with the CI layout guard).
+        # dependency-cruiser over every package and app, then scripts/ type-checked and tested.
         run: |
           pnpm lint:deps
           pnpm tsc:scripts
@@ -62,6 +65,71 @@ jobs:
         with:
           name: migrate
           dockerfile: docker/migrate/Dockerfile
+
+  apps:
+    name: list services
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: list
+        # Every folder of apps/ with a package.json is a service: a new app gets its CI job without editing this file.
+        run: |
+          set -euo pipefail
+          matrix="$(for manifest in apps/*/package.json; do
+            jq -c --arg app "$(basename "$(dirname "$manifest")")" '{app: $app, package: .name}' "$manifest"
+          done | jq -cs .)"
+          echo "services: $matrix"
+          if [ "$matrix" = "[]" ]; then echo "::error::no app with a package.json under apps/"; exit 1; fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  service:
+    name: service (${{ matrix.app }})
+    needs: apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.apps.outputs.matrix) }}
+    env:
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: affected
+        uses: ./.github/actions/affected
+        with:
+          package: ${{ matrix.package }}
+
+      - if: steps.affected.outputs.run == 'true'
+        uses: ./.github/actions/setup
+
+      - name: tsc
+        if: steps.affected.outputs.run == 'true'
+        run: pnpm --filter "$PACKAGE" run tsc
+
+      - name: vitest
+        if: steps.affected.outputs.run == 'true'
+        run: pnpm --filter "$PACKAGE" run test
+
+      - name: Stop PostgreSQL and Redis
+        if: always() && steps.affected.outputs.run == 'true'
+        run: docker compose down
+
+      - if: steps.affected.outputs.run == 'true'
+        uses: ./.github/actions/image
+        with:
+          name: ${{ matrix.app }}
+          dockerfile: apps/${{ matrix.app }}/Dockerfile
 
   smoke:
     name: compose smoke

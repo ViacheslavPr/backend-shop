@@ -13,11 +13,3 @@ export interface ScriptRun {
   readonly stdout: string;
 }
 
-/** A one-app repository built by the service-ci test: whether the app has its CI, its trigger text, extra workflows. */
-export interface ServiceCiFixture {
-  readonly ci: boolean;
-  /** The trigger's text; undefined leaves the file out. */
-  readonly trigger: string | undefined;
-  /** Workflow paths from the repository root to add besides ci.yml and the trigger. */
-  readonly extraWorkflows?: readonly string[];
-}

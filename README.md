@@ -174,40 +174,32 @@ docker compose --profile apps stop                # graceful: worker gets 40 s, 
 
 ## CI
 
-Every service owns its CI, in `apps/<app>/.github/ci/action.yml`: `tsc` and Vitest for that app
-against `docker compose up postgres redis` (the same services and ports as locally, with
-`packages/core/.env.example` as `.env`), then its image (no push). GitHub runs workflows only from the
-root `.github/workflows/`, so each app has a trigger there that only says when to run its CI.
-All workflows have read-only permissions and every action is pinned to a commit SHA
-(`.github/dependabot.yml` proposes updates weekly). A newer push cancels a running pull request run;
-runs on `main` always finish.
+The whole CI is one workflow, `.github/workflows/ci.yml` (push to `main`, every pull request), with read-only
+permissions and every action pinned to a commit SHA (`.github/dependabot.yml` proposes updates weekly). A newer
+push cancels a running pull request run; runs on `main` always finish.
 
 ```
-apps/<app>/.github/ci/action.yml   the service's CI: tsc, Vitest, image
-.github/workflows/<app>.yml        trigger (push to main, every pull request): job affected, then
-                                   apps/<app>/.github/ci only when affected says run=true
-.github/workflows/ci.yml           main pipeline (push to main, every pull request)
-.github/actions/affected/          shared: does this change affect a package? (below)
-.github/actions/setup/             shared: pnpm, Node, install, PostgreSQL and Redis, Prisma client
-.github/actions/image/             shared: build one image; only main writes the layer cache
+.github/workflows/ci.yml     repo, service (<app>) per app, smoke
+.github/actions/setup/       pnpm, Node, install, PostgreSQL and Redis, Prisma client
+.github/actions/image/       build one image (no push); only main writes the layer cache
+.github/actions/affected/    does this change affect a package? (below)
 ```
+
+- `repo`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint:deps`; `tsc` and tests of
+  `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the `migrate` image.
+- `service (<app>)`: one job per folder of `apps/` with a `package.json`, found at run time, so a new app gets its
+  job without editing the workflow. `tsc` and Vitest for that app against `docker compose up postgres redis` (the
+  same services and ports as locally, with `packages/core/.env.example` as `.env`), then its image. Skipped when
+  the change does not affect the app.
+- `smoke`: starts the whole compose stack with CI-only dummy secrets and checks `/ready` on both APIs, that
+  `migrate` exited 0 and that the worker is running.
 
 Affected detection uses pnpm's dependency graph, not path lists. `.github/actions/affected` diffs against the pull
 request's base commit or the commit before the push (none: run). A shared file (listed only there: lockfile, root
-manifests, toolchain, `docker/**`, `.github/actions/**`) runs every app, and a change to an app's own trigger runs only
-that app. Otherwise an app runs when `pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a
-public-api change also runs private-api.
-
-- `ci.yml`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint:deps`,
-  `tsc` and tests of `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the
-  `migrate` image. Then a smoke job starts the whole compose stack with CI-only dummy secrets and checks
-  `/ready` on both APIs, that `migrate` exited 0 and that the worker is running. The smoke job builds
-  every image itself and does not wait for the app workflows, so read every check on a pull request.
-- `.github/dependabot.yml` lists `/` and each `.github/actions/<name>`: Dependabot reads only the
-  directories it is given, so a new shared action must be added there.
-- `scripts/service-ci` fails `pnpm test:scripts` when an app has no `.github/ci/action.yml`, when its
-  trigger is missing or does not call it, when `.github/workflows/` holds anything but `ci.yml` and the
-  app triggers, and when there is no app at all.
+manifests, toolchain, `docker/**`, `.github/actions/**`, `ci.yml`) runs every app. Otherwise an app runs when
+`pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the
+worker. Dependabot reads only the directories it is given, so a new shared action must be added to
+`.github/dependabot.yml`.
 
 ## Project layout and conventions
 
