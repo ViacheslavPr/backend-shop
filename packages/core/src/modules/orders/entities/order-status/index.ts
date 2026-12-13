@@ -5,6 +5,7 @@ import { InvalidStatusTransitionError } from '../../../../shared/errors/domain-e
 export const INITIAL_ORDER_STATUS = OrderStatus.enum.CREATED;
 
 /** The order lifecycle as data: each status maps to the statuses it may move to; SHIPPED is final. */
+// Lives in the entity, not in @orders/contracts, because no client reads it; it moves to contracts only once one does.
 export const ALLOWED_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   CREATED: ['CONFIRMED'],
   CONFIRMED: ['SHIPPED'],
