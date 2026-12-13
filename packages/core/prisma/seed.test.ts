@@ -9,9 +9,12 @@ import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { rejectionOf } from '../src/testing/rejection-of/index.ts';
 import { FIXTURE_PASSWORD_HASH, insertUser } from '../src/testing/users/index.ts';
 import { fixedUuid } from '../src/testing/fixed-uuid/index.ts';
+import { PRODUCTS, USERS } from './seed-data.ts';
 
 // ---------------------------------------------------------------------------
-// Expected seed data — copied verbatim from task-2-brief.md (data table) and spec §6.
+// Expected seed data. One rule: values the test only compares (names, emails, passwords) come from seed-data.ts,
+// their one source; values the expected arithmetic is built on (prices, quantities, dates, item snapshots, totals,
+// request hashes) are written out from the spec as the oracle, so a changed seed price fails here.
 // Ids are deterministic because seed truncates with RESTART IDENTITY.
 // ---------------------------------------------------------------------------
 
@@ -28,14 +31,14 @@ const EXPECTED_RESULT = {
 } as const satisfies SeedResult;
 
 const EXPECTED_USERS = [
-  { id: ANNA, email: 'anna@example.com', name: 'Анна' },
-  { id: BORIS, email: 'boris@example.com', name: 'Борис' },
+  { id: ANNA, email: USERS.anna.email, name: USERS.anna.name },
+  { id: BORIS, email: USERS.boris.email, name: USERS.boris.name },
 ] as const;
 
 const EXPECTED_PRODUCTS = [
-  { id: KEYBOARD, name: 'Клавиатура', priceMinor: 499000 },
-  { id: MOUSE, name: 'Мышь', priceMinor: 249000 },
-  { id: MONITOR, name: 'Монитор', priceMinor: 2499000 },
+  { id: KEYBOARD, name: PRODUCTS.keyboard.name, priceMinor: 499000 },
+  { id: MOUSE, name: PRODUCTS.mouse.name, priceMinor: 249000 },
+  { id: MONITOR, name: PRODUCTS.monitor.name, priceMinor: 2499000 },
 ] as const;
 
 /**
@@ -72,10 +75,10 @@ const EXPECTED_ORDERS = [
   },
 ] as const;
 
-/** Dev-only passwords from spec §5 / task brief; seed stores only their argon2id hashes. */
+/** Dev-only passwords; seed stores only their argon2id hashes. */
 const DEV_PASSWORDS = [
-  { userId: ANNA, password: 'anna-dev-password', otherPassword: 'boris-dev-password' },
-  { userId: BORIS, password: 'boris-dev-password', otherPassword: 'anna-dev-password' },
+  { userId: ANNA, password: USERS.anna.password, otherPassword: USERS.boris.password },
+  { userId: BORIS, password: USERS.boris.password, otherPassword: USERS.anna.password },
 ] as const;
 
 /** PHC string of argon2id: $argon2id$v=19$m=<mem>,t=<time>,p=<par>$<salt>$<hash> (base64 without padding). */
@@ -319,7 +322,7 @@ const TIE_T1 = new Date('2026-12-07T12:00:00.000Z');
  * id 101 is inserted before id 100, so physical row order disagrees with id order.
  */
 async function insertOrderWithTiedHistory(status: OrderStatus): Promise<number> {
-  const userId = await insertUser('tie@example.com', 'Ничья');
+  const userId = await insertUser('tie@example.com', 'Tie');
   const order = await testPrisma.order.create({ data: { userId, status, createdAt: TIE_T0, ...newOrderKeys() } });
   await testPrisma.orderStatusHistory.create({
     data: { orderId: order.id, fromStatus: null, toStatus: OrderStatus.CREATED, changedAt: TIE_T0 },
@@ -335,13 +338,13 @@ async function insertOrderWithTiedHistory(status: OrderStatus): Promise<number> 
 
 /** Rows that are not part of the seed; used to prove seed replaces (or, on failure, preserves) them. */
 async function insertForeignData(): Promise<void> {
-  const outsiderId = await insertUser('outsider@example.com', 'Чужой');
-  await insertUser('second@example.com', 'Второй');
-  await insertUser('third@example.com', 'Третий');
-  const product = await testPrisma.product.create({ data: { name: 'Чайник', priceMinor: 100 } });
-  await testPrisma.product.create({ data: { name: 'Лампа', priceMinor: 200 } });
-  await testPrisma.product.create({ data: { name: 'Кабель', priceMinor: 300 } });
-  await testPrisma.product.create({ data: { name: 'Стол', priceMinor: 400 } });
+  const outsiderId = await insertUser('outsider@example.com', 'Outsider');
+  await insertUser('second@example.com', 'Second');
+  await insertUser('third@example.com', 'Third');
+  const product = await testPrisma.product.create({ data: { name: 'Kettle', priceMinor: 100 } });
+  await testPrisma.product.create({ data: { name: 'Lamp', priceMinor: 200 } });
+  await testPrisma.product.create({ data: { name: 'Cable', priceMinor: 300 } });
+  await testPrisma.product.create({ data: { name: 'Table', priceMinor: 400 } });
   await testPrisma.order.create({
     data: {
       userId: outsiderId,
@@ -552,7 +555,7 @@ describe('status invariant: equal changed_at is resolved by id (larger id is las
 
   it('detects a history row whose changed_at goes back relative to a smaller id', async () => {
     // Arrange: id 3 (CONFIRMED→SHIPPED) is earlier in time than id 2 (CREATED→CONFIRMED).
-    const userId = await insertUser('back@example.com', 'Назад');
+    const userId = await insertUser('back@example.com', 'Back');
     const order = await testPrisma.order.create({
       data: {
         userId,
@@ -619,9 +622,9 @@ describe('seed: price snapshot', () => {
     );
     expect(await readItems()).toEqual(EXPECTED_ITEMS);
     expect(await readProducts()).toEqual([
-      { id: KEYBOARD, name: 'Клавиатура', priceMinor: 499000 },
-      { id: MOUSE, name: 'Мышь', priceMinor: 249000 },
-      { id: MONITOR, name: 'Монитор', priceMinor: 3000000 },
+      { id: KEYBOARD, name: PRODUCTS.keyboard.name, priceMinor: 499000 },
+      { id: MOUSE, name: PRODUCTS.mouse.name, priceMinor: 249000 },
+      { id: MONITOR, name: PRODUCTS.monitor.name, priceMinor: 3000000 },
     ]);
   });
 
@@ -648,9 +651,9 @@ describe('seed: price snapshot', () => {
         { orderId: 3, productId: MONITOR, quantity: 2, unitPriceMinor: 2499001 },
       ]);
       expect(await readProducts()).toEqual([
-        { id: KEYBOARD, name: 'Клавиатура', priceMinor: 499001 },
-        { id: MOUSE, name: 'Мышь', priceMinor: 249000 },
-        { id: MONITOR, name: 'Монитор', priceMinor: 2499001 },
+        { id: KEYBOARD, name: PRODUCTS.keyboard.name, priceMinor: 499001 },
+        { id: MOUSE, name: PRODUCTS.mouse.name, priceMinor: 249000 },
+        { id: MONITOR, name: PRODUCTS.monitor.name, priceMinor: 2499001 },
       ]);
     } finally {
       await testPrisma.$executeRawUnsafe('DROP TRIGGER IF EXISTS seed_test_price_probe ON products');
@@ -714,8 +717,8 @@ describe('seed: credentials and idempotency keys (migration №2)', () => {
     const hashes = await readPasswordHashes();
     expect(hashes.map(({ id }) => id)).toEqual([ANNA, BORIS]);
     expect(hashes.map(({ passwordHash }) => ARGON2ID_PHC.test(passwordHash))).toEqual([true, true]);
-    expect(hashes.map(({ passwordHash }) => passwordHash)).not.toContain('anna-dev-password');
-    expect(hashes.map(({ passwordHash }) => passwordHash)).not.toContain('boris-dev-password');
+    expect(hashes.map(({ passwordHash }) => passwordHash)).not.toContain(USERS.anna.password);
+    expect(hashes.map(({ passwordHash }) => passwordHash)).not.toContain(USERS.boris.password);
   });
 
   it.each(DEV_PASSWORDS)(
@@ -815,15 +818,15 @@ describe('seed: atomicity', () => {
 
     // Assert: none of the seed rows are present, so "nothing of seed" in the atomicity test is meaningful.
     expect(await readUsers()).toEqual([
-      { id: 1, email: 'outsider@example.com', name: 'Чужой' },
-      { id: 2, email: 'second@example.com', name: 'Второй' },
-      { id: 3, email: 'third@example.com', name: 'Третий' },
+      { id: 1, email: 'outsider@example.com', name: 'Outsider' },
+      { id: 2, email: 'second@example.com', name: 'Second' },
+      { id: 3, email: 'third@example.com', name: 'Third' },
     ]);
     expect(await readProducts()).toEqual([
-      { id: 1, name: 'Чайник', priceMinor: 100 },
-      { id: 2, name: 'Лампа', priceMinor: 200 },
-      { id: 3, name: 'Кабель', priceMinor: 300 },
-      { id: 4, name: 'Стол', priceMinor: 400 },
+      { id: 1, name: 'Kettle', priceMinor: 100 },
+      { id: 2, name: 'Lamp', priceMinor: 200 },
+      { id: 3, name: 'Cable', priceMinor: 300 },
+      { id: 4, name: 'Table', priceMinor: 400 },
     ]);
   });
 });
@@ -862,7 +865,7 @@ describe('getOrderTotalMinor', () => {
   ): Promise<number> {
     const user = await testPrisma.user.upsert({
       where: { email: 'total@example.com' },
-      create: { email: 'total@example.com', name: 'Итог', passwordHash: FIXTURE_PASSWORD_HASH },
+      create: { email: 'total@example.com', name: 'Total', passwordHash: FIXTURE_PASSWORD_HASH },
       update: {},
     });
     const order = await testPrisma.order.create({ data: { userId: user.id, ...newOrderKeys() }, select: { id: true } });
@@ -974,7 +977,7 @@ describe('getOrderTotalMinor', () => {
 
   it('does not overflow int4: monitor ×1000 @2499000 → 2499000000n', async () => {
     // Arrange
-    const orderId = await createOrderWithItems([{ name: 'Монитор', quantity: 1000, unitPriceMinor: 2499000 }]);
+    const orderId = await createOrderWithItems([{ name: 'Monitor', quantity: 1000, unitPriceMinor: 2499000 }]);
 
     // Act
     const result = await getOrderTotalMinor(testPrisma, orderId);

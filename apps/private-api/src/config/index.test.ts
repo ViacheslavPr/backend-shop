@@ -95,6 +95,7 @@ describe('PRIVATE_API_KEY', () => {
   });
 
   it('rejects 16 Cyrillic characters (32 bytes) because they are not ASCII', () => {
+    // Non-ASCII on purpose: Cyrillic letters are two UTF-8 bytes each, so 16 of them reach 32 bytes without being ASCII.
     const value = 'ключ'.repeat(4);
 
     const message = configErrorMessage({ ...BASE, PRIVATE_API_KEY: value });

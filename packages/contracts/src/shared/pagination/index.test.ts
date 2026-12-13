@@ -31,6 +31,7 @@ describe('IdempotencyKey', () => {
     ['a newline', 'order-1\n'],
     ['DEL (0x7F)', 'order-1\u007F'],
     ['a NUL byte', 'order-1\u0000'],
+    // Non-ASCII on purpose: the key allows printable ASCII only.
     ['Cyrillic letters', 'заказ-1'],
     ['an emoji', 'order-🎁'],
     ['a non-breaking space', 'order 1'],

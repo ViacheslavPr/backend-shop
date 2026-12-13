@@ -2,8 +2,9 @@
 # Build context is the repository root:
 #   docker build -f apps/public-api/Dockerfile -t orders-lab/public-api .
 
-# Pinned by digest. The Node version must start with the version in .nvmrc (ci.yml checks it).
-ARG NODE_IMAGE=node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
+# Latest Node 26 on Alpine (floating major tag, no digest: every build takes the newest 26.x).
+# The major must match .nvmrc (ci.yml checks it).
+ARG NODE_IMAGE=node:26-alpine
 
 # --- pnpm at the exact package.json "packageManager" version, plus every workspace manifest -----------------------
 FROM ${NODE_IMAGE} AS manifests

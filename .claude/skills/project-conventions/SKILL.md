@@ -13,7 +13,7 @@ description: Orders Lab monorepo conventions — packages and apps, where files 
   Folder rules: `code-structure`.
 - **Everything that belongs to one app/package lives inside it**: Dockerfile, `.env.example`, README, docs, specs/plans. Tests sit in the unit folder of the code they test (`code-structure`).
 - Root holds only monorepo-wide files: `compose.yaml`, `pnpm-workspace.yaml`, `package.json`, `.nvmrc`, `.gitignore`, `tsconfig.base.json`, `vitest.shared.mts` (Vitest options every package and app shares), `README.md`, `.dockerignore` (every image builds from the root), `.env.docker.example` (fake compose secrets, copied to the gitignored root `.env`), `.github/` (GitHub runs workflows only from `.github/workflows/`: `ci.yml`, one `<app>.yml` per app, the reusable `_service.yml`; `dependabot.yml`), `.claude/`.
-- Dockerfiles: `apps/<app>/Dockerfile` per app, `packages/core/Dockerfile` for the migration image; build context is the repo root. A new app gets its Dockerfile, a service in `compose.yaml` (profile `apps`), an `<app>.yml` workflow and an entry in `ci.yml`'s image list.
+- Dockerfiles: `apps/<app>/Dockerfile` per app, `docker/migrate/Dockerfile` for the migration image (a job, not a service), `docker/postgres/initdb/` for the local Postgres init scripts; build context is the repo root. A new app gets its Dockerfile, a service in `compose.yaml` (profile `apps`), an `<app>.yml` workflow and an entry in `ci.yml`'s image list.
 - The orders DB is shared by all apps → schema, migrations, seed live in `packages/core/prisma/`.
 - The restructure is applied (old packages merged into `packages/core`, services split from repositories, one folder per unit); see `code-structure` → Migration status.
 

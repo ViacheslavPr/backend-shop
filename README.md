@@ -42,8 +42,8 @@ delivers at least once.
 |---|---|---|
 | `packages/contracts` (`@orders/contracts`) | Zod 4 schemas and inferred types for HTTP and events; depends only on `zod` | [README](packages/contracts/README.md) |
 | `packages/core` (`@orders/core`) | modules (catalog, auth, orders, outbox), platform, shared, Prisma schema, migrations, seed, test helpers | [README](packages/core/README.md), [system walkthrough](packages/core/docs/system-walkthrough.md) |
-| `apps/public-api` | customer API: `/auth/*`, `/products*`, `/orders*` | [how it works](apps/public-api/docs/how-it-works.md) |
-| `apps/private-api` | staff API behind `x-api-key`: products, all orders, status changes | [how it works](apps/private-api/docs/how-it-works.md) |
+| `apps/public-api` | customer API: `/auth/*`, `/products*`, `/orders*` | [README](apps/public-api/README.md), [how it works](apps/public-api/docs/how-it-works.md) |
+| `apps/private-api` | staff API behind `x-api-key`: products, all orders, status changes | [README](apps/private-api/README.md), [how it works](apps/private-api/docs/how-it-works.md) |
 | `apps/worker` | outbox worker: `order.created`, `order.status_changed`, `product.price_changed`, `product.created`; deletes old processed events | [README](apps/worker/README.md), [how it works](apps/worker/docs/how-it-works.md) |
 
 ## Requirements
@@ -144,8 +144,8 @@ pnpm --filter @orders/public-api exec tsc --noEmit
 
 Every deployable has its own Dockerfile; the build context is always the repository root:
 `apps/public-api/Dockerfile`, `apps/private-api/Dockerfile`, `apps/worker/Dockerfile` and
-`packages/core/Dockerfile` (the migration image: `prisma migrate deploy`, nothing else). Images run
-TypeScript directly on Node 26 (base image pinned by digest, its version must start with `.nvmrc`)
+`docker/migrate/Dockerfile` (the migration image: `prisma migrate deploy`, nothing else). Images run
+TypeScript directly on Node 26 (base image `node:26-alpine`: always the latest Node 26, its major must match `.nvmrc`)
 as the non-root `node` user, with production dependencies only and no npm. The Prisma CLI is a
 devDependency of `@orders/core` and ships only in the migration image.
 
@@ -213,6 +213,10 @@ apps/worker/src/          main.ts, config/, outbox/, events/
   `EVENT_VERSION` live in `@orders/contracts`) and tests import it instead of copying the literal.
   `packages/core/src/seams/constants/index.test.ts` scans `packages/` and `apps/` and fails on a
   duplicate.
+- **English only:** code, comments, docs and data are in English. `packages/core/src/seams/english-only/index.test.ts`
+  fails on Cyrillic in any tracked file outside its allow-list of deliberate test inputs.
+- **Every app has a README** documenting every env variable its config schema declares
+  (`packages/core/src/seams/service-readmes/index.test.ts`).
 - Full rules: `.claude/skills/code-structure` and `.claude/skills/project-conventions`.
 
 ## Deploy notes
@@ -258,8 +262,8 @@ apps/worker/src/          main.ts, config/, outbox/, events/
 
 - [System walkthrough](packages/core/docs/system-walkthrough.md): the big picture, requests,
   idempotent orders, the status machine, the outbox, the cache, tokens, code layout.
-- [public-api: how it works](apps/public-api/docs/how-it-works.md)
-- [private-api: how it works](apps/private-api/docs/how-it-works.md)
+- [public-api README](apps/public-api/README.md) and [how it works](apps/public-api/docs/how-it-works.md)
+- [private-api README](apps/private-api/README.md) and [how it works](apps/private-api/docs/how-it-works.md)
 - [worker: how it works](apps/worker/docs/how-it-works.md) and [worker README](apps/worker/README.md)
 - [@orders/core README](packages/core/README.md), [@orders/contracts README](packages/contracts/README.md)
 - Plans: [core restructure](packages/core/docs/2026-12-12-core-restructure-plan.md),

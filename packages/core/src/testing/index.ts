@@ -11,7 +11,16 @@ export {
   unreachableDatabaseUrl,
 } from './db/index.ts';
 export type { DbErrorInfo } from './db/index.ts';
-export { FAKE_DATABASE_URL, FAKE_REDIS_URL, LOCAL_REDIS_URL, configErrorMessage, readEnvExample } from './env/index.ts';
+export {
+  FAKE_DATABASE_URL,
+  FAKE_REDIS_URL,
+  LOCAL_REDIS_URL,
+  compareReadmeWithSchema,
+  configErrorMessage,
+  envNamesOf,
+  readEnvExample,
+  readmeDefaults,
+} from './env/index.ts';
 export {
   flushTestRedis,
   prepareTestRedis,

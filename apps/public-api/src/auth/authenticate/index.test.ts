@@ -138,6 +138,7 @@ describe('authenticate: rejected credentials', () => {
   });
 
   it.each([
+    // Non-ASCII on purpose: Cyrillic is outside Latin-1, and such a token must get the same 401 as any bad token.
     ['a non-ASCII token', bearerAuthorization('ТОКЕН')],
     ['a 10 KB token', bearerAuthorization('a'.repeat(10_240))],
   ])('rejects %s with the same 401 body', async (_name, authorization) => {

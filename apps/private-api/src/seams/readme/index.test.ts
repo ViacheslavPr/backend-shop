@@ -1,0 +1,22 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
+import { compareReadmeWithSchema, readmeDefaults } from '@orders/core/testing';
+import { DEFAULT_PORT, EnvSchema } from '../../config/index.ts';
+
+// The README's Configuration table and the config schema cannot drift: same variables, and the defaults the code
+// names as constants are the ones the README states.
+const README = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8');
+
+describe('README and config', () => {
+  it('documents exactly the variables EnvSchema reads, no more and no fewer', () => {
+    expect(compareReadmeWithSchema(README, EnvSchema)).toEqual({ undocumented: [], stale: [] });
+  });
+
+  it.each([
+    ['PORT', DEFAULT_PORT],
+    ['SHUTDOWN_TIMEOUT_MS', HTTP_SHUTDOWN_TIMEOUT_MS],
+  ])('states the code default of %s', (name, value) => {
+    expect(readmeDefaults(README)[name]).toBe(String(value));
+  });
+});

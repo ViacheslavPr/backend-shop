@@ -29,7 +29,7 @@ const MIN_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_MINUTE;
 export const DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_HOUR;
 const MAX_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_DAY;
 
-const EnvSchema = z.object({
+export const EnvSchema = z.object({
   ...processEnvShape(DEFAULT_SHUTDOWN_TIMEOUT_MS),
   REDIS_URL: RedisUrl,
   POLL_INTERVAL_MS: boundedIntegerSchema(MIN_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS).default(DEFAULT_POLL_INTERVAL_MS),

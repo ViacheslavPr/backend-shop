@@ -304,3 +304,21 @@ export interface IndexedParameter {
   readonly parameter: OpenApiParameter;
   readonly index: number;
 }
+
+/** What the README helpers need of a service's env schema: a Zod object exposes its keys as `shape`. */
+export interface EnvSchemaShape {
+  readonly shape: Readonly<Record<string, unknown>>;
+}
+
+/** One row of a service README's Configuration table. */
+export interface ReadmeConfigRow {
+  readonly name: string;
+  /** The default cell without backticks; `-` when the variable has no default. */
+  readonly defaultValue: string;
+}
+
+/** Schema keys the README does not document, and README rows the schema does not declare. */
+export interface ReadmeSchemaComparison {
+  readonly undocumented: readonly string[];
+  readonly stale: readonly string[];
+}
