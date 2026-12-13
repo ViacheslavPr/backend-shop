@@ -17,6 +17,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'INT4_MIN',
   'IdParam',
   'IdempotencyKey',
+  'IdempotencyKeyHeader',
   'LoginRequest',
   'LogoutRequest',
   'MAX_CURSOR_LENGTH',

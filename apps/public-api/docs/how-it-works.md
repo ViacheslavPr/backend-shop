@@ -913,7 +913,7 @@ Routes are in `apps/public-api/src/routes/`; services in `packages/core/src/modu
 | `POST /auth/logout` | `routes/auth/index.ts` | `auth/services/refresh-token` `revokeRefreshToken` | `routes/auth/index.test.ts` |
 | `GET /products` | `routes/products/index.ts` | `catalog/services/catalog` `listProducts`, `catalog/cache/catalog` `cachedProductList` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts` |
 | `GET /products/:id` | `routes/products/index.ts` | `catalog/services/catalog` `getProduct`, `catalog/cache/catalog` `cachedProduct` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts` |
-| `POST /orders` | `routes/orders/index.ts` (+ `routes/request-schemas`) | `orders/services/order` `createOrder` | `routes/orders/tests/create.test.ts` |
+| `POST /orders` | `routes/orders/index.ts` (+ `IdempotencyKeyHeader` of `@orders/contracts`) | `orders/services/order` `createOrder` | `routes/orders/tests/create.test.ts` |
 | `GET /orders` | `routes/orders/index.ts` | `orders/services/order` `listUserOrders` | `routes/orders/tests/read.test.ts` |
 | `GET /orders/:id` | `routes/orders/index.ts` | `orders/services/order` `getOrder` | `routes/orders/tests/read.test.ts` |
 | `GET /orders/:id/history` | `routes/orders/index.ts` | `orders/services/order-status` `getOrderStatusHistory` | `routes/orders/tests/read.test.ts` |

@@ -299,7 +299,8 @@ in public-api.
 ### 4.2 `POST /products`: create a product
 
 **Input.** Header `x-api-key`; `content-type: application/json`; optional header `Idempotency-Key`
-(`OptionalIdempotencyKeyHeader`, `apps/private-api/src/routes/request-schemas`): when sent, 1 to
+(`OptionalIdempotencyKeyHeader` in `apps/private-api/src/routes/request-schemas`: `IdempotencyKeyHeader.partial()` of
+`@orders/contracts`, the one schema public-api's `POST /orders` uses too): when sent, 1 to
 `MAX_IDEMPOTENCY_KEY_LENGTH` (200) printable ASCII characters (`0x21`-`0x7E`), the same rule as public-api's
 `POST /orders`. It is optional so that back-office clients that never sent it keep the old behaviour: without it every
 request creates a product. Body `CreateProductRequest`:

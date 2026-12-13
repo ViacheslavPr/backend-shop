@@ -20,6 +20,12 @@ export interface PendingWrite<T> {
   readonly value: T;
 }
 
+/** What a create-product request asks for: the fields its idempotency hash covers. */
+export interface ProductRequestFields {
+  readonly name: string;
+  readonly priceMinor: number;
+}
+
 export interface CreateProductInput {
   readonly name: string;
   readonly priceMinor: number;
@@ -34,9 +40,7 @@ export interface CreateProductResult {
 }
 
 /** A keyed create-product request with its canonical hash, as the service and repository pass it around. */
-export interface KeyedProductRequest {
-  readonly name: string;
-  readonly priceMinor: number;
+export interface KeyedProductRequest extends ProductRequestFields {
   readonly idempotencyKey: string;
   readonly requestHash: string;
 }

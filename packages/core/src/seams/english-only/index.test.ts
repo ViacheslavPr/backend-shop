@@ -65,10 +65,6 @@ const ALLOWED_CYRILLIC: Readonly<Record<string, AllowedCyrillic>> = {
     reason: 'a non-ASCII Idempotency-Key header is rejected with 400',
     runs: [KLYUCH],
   },
-  'apps/public-api/src/routes/request-schemas/index.test.ts': {
-    reason: 'a non-ASCII Idempotency-Key header is rejected by the request schema',
-    runs: [KLYUCH],
-  },
   'packages/contracts/src/auth/index.test.ts': {
     reason: 'name limits count characters, not bytes (200/201 two-byte letters); Unicode names are accepted',
     runs: [ANNA_RU, ZHE_UPPER, ZHE_UPPER],

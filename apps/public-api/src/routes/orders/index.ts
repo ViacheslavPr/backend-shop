@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { createOrder, getOrder, getOrderStatusHistory, listUserOrders, NotFoundError } from '@orders/core';
 import type { CreateOrderInput, CreateOrderResult } from '@orders/core';
-import { CreateOrderRequest } from '@orders/contracts';
+import { CreateOrderRequest, IdempotencyKeyHeader } from '@orders/contracts';
 import type { OrderDto, OrderStatusHistoryEntryDto } from '@orders/contracts';
 import {
   CREATED,
@@ -18,7 +18,6 @@ import type { PageDto } from '@orders/core/http';
 import type { AppDeps } from '../../types.ts';
 import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
 import { authenticatedUser } from '../../auth/request-user/index.ts';
-import { IdempotencyKeyHeader } from '../request-schemas/index.ts';
 
 function isDeletedUser(error: unknown): boolean {
   return error instanceof NotFoundError && error.entity === 'user';

@@ -1,5 +1,5 @@
 import { sha256Hex } from '../../../../shared/sha256-hex/index.ts';
-import type { ProductRequestFields } from '../product/index.ts';
+import type { ProductRequestFields } from '../../types.ts';
 
 /**
  * Canonical idempotency hash of a create-product request: SHA-256 (hex) of JSON `{name, priceMinor}` in that key order.
