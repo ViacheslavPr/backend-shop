@@ -88,6 +88,7 @@ describe('RegisterRequest', () => {
   it.each([
     ['1 char', 'A'],
     ['200 chars', str(200)],
+    // Non-ASCII on purpose: two-byte letters show the limit counts characters, not bytes; the emoji name is Unicode.
     ['200 Cyrillic chars', str(200, 'Ж')],
     ['unicode with emoji', 'Анна 🌸'],
     ['200 chars after trimming padding', `  ${str(200)}  `],
@@ -101,6 +102,7 @@ describe('RegisterRequest', () => {
     ['empty', '', 'too_small'],
     ['whitespace only', '    ', 'too_small'],
     ['201 chars', str(201), 'too_big'],
+    // Non-ASCII on purpose: one two-byte letter over the character limit.
     ['201 Cyrillic chars', str(201, 'Ж'), 'too_big'],
   ])('rejects name that is %s', (_case, name, code) => {
     expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, name })).toEqual([{ code, path: ['name'] }]);

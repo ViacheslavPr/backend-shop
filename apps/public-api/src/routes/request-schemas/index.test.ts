@@ -21,6 +21,7 @@ describe('IdempotencyKeyHeader', () => {
     ['201 characters', 'k'.repeat(MAX_IDEMPOTENCY_KEY_LENGTH + 1)],
     ['inner space', 'a b'],
     ['joined duplicate header', 'a, b'],
+    // Non-ASCII on purpose: the key allows printable ASCII only.
     ['non-ASCII', 'ключ'],
     ['array', ['a', 'b']],
   ])('rejects a key that is %s with an issue on the idempotency-key path', (_name, key) => {

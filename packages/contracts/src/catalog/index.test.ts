@@ -72,6 +72,7 @@ describe('CreateProductRequest', () => {
   it.each([
     ['1 char (min)', 'T'],
     ['200 chars (max)', str(200)],
+    // Non-ASCII on purpose: two-byte letters show the limit counts characters, not bytes; the emoji name is Unicode.
     ['200 Cyrillic chars', str(200, 'Ч')],
     ['unicode with emoji', 'Чай улун 🍵'],
   ])('accepts name of %s', (_case, name) => {
@@ -81,6 +82,7 @@ describe('CreateProductRequest', () => {
   it.each([
     ['empty', '', 'too_small'],
     ['201 chars', str(201), 'too_big'],
+    // Non-ASCII on purpose: one two-byte letter over the character limit.
     ['201 Cyrillic chars', str(201, 'Ч'), 'too_big'],
     ['a number', 7, 'invalid_type'],
   ])('rejects name that is %s', (_case, name, code) => {

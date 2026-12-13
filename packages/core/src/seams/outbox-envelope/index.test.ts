@@ -59,7 +59,7 @@ let anna = 0;
 beforeEach(async () => {
   await truncateAll();
   await seedProducts([KEYBOARD, MOUSE]);
-  anna = await insertUser(ANNA.email, 'Anna');
+  anna = await insertUser(ANNA.email, ANNA.name);
 });
 
 afterAll(async () => {

@@ -37,7 +37,7 @@ describe('updateProductPrice ↔ createOrder on the same product', () => {
   it('createOrder completes at the committed price while a price change of that product holds its lock', async () => {
     // Arrange
     await seedProducts([KEYBOARD]);
-    const anna = await insertUser(ANNA.email, 'Anna');
+    const anna = await insertUser(ANNA.email, ANNA.name);
 
     // Act: the price change locks and updates the product, then stays open (its outbox insert is held);
     // meanwhile an order for the same product is placed.

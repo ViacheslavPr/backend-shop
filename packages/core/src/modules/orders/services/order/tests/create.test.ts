@@ -51,7 +51,7 @@ let boris = 0;
 
 async function arrangeCatalog(): Promise<void> {
   await seedProducts([KEYBOARD, MOUSE, MONITOR]);
-  anna = await insertUser(ANNA.email, 'Anna');
+  anna = await insertUser(ANNA.email, ANNA.name);
   boris = await insertUser(BORIS.email, 'Boris');
 }
 
@@ -252,7 +252,7 @@ describe('createOrder: totals are summed exactly beyond int4', () => {
 
   beforeEach(async () => {
     await seedProducts([CHEAP, FREE, MAX, MAX_2]);
-    anna = await insertUser(ANNA.email, 'Anna');
+    anna = await insertUser(ANNA.email, ANNA.name);
   });
 
   it.each([

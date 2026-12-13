@@ -37,7 +37,7 @@ describe('migration №3: timestamp defaults are the statement-time DB clock (cl
     const result = await testPrisma.$transaction(async (tx): Promise<DefaultedTimestamps> => {
       await tx.$executeRaw`SELECT pg_sleep(0.005)`;
       const [user] = await tx.$queryRaw<{ id: number }[]>`
-        INSERT INTO users (email, name, password_hash) VALUES (${ANNA.email}, 'Anna', 'h') RETURNING id`;
+        INSERT INTO users (email, name, password_hash) VALUES (${ANNA.email}, ${ANNA.name}, 'h') RETURNING id`;
       const userId = user?.id ?? 0;
       const [order] = await tx.$queryRaw<{ id: number; after: boolean; equals: boolean }[]>`
         INSERT INTO orders (user_id, updated_at, idempotency_key, request_hash)
