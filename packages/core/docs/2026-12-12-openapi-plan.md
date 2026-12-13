@@ -214,7 +214,7 @@ apps/<api>/src/testing/
   - The guard also flags undocumented query parameters on a 2xx. Request headers are not checked, since clients and proxies send many the API never reads; response headers are checked (see the follow-ups after O4).
   - Framework errors (`frameworkErrors`: an undecodable URL → 400 `BAD_REQUEST`, a parameter over `maxParamLength` → 414 `URI_TOO_LONG`) are answered before any hook, so the guard never sees them. Their codes are in `PATH_PARAMETER_PROBLEMS` and pinned by `problem-responses/tests/framework-errors` against a real app.
   - Tests that register their own routes (`/__test/*`) pass them to `buildTestApp({ testRoutes })`.
-  - Deliberate guard exceptions: `server.test.ts` (child processes); in `seams/catalog-cache` the public app is built through `@orders/public-api/app`, which does not export its document, so only the private app there is guarded.
+  - Deliberate guard exceptions: `server.test.ts` (child processes); in `seams/catalog-cache` the public app is built through `@orders/public-api/app`, which does not export its document, so only the private app there is guarded. (Superseded 2026-12-13: the seam is gone; `routes/products/tests/cache-contract.test.ts` asserts the Redis state a private-api write leaves without building public-api; `@orders/public-api` has no `exports` any more.)
 - O4, decisions:
   - private-api: `/ready` is open (`security: []`), the rest is under `apiKeyAuth`; the 401 has a required `WWW-Authenticate: ApiKey header="x-api-key"`, checked against the spec literal `EXPECTED_API_KEY_CHALLENGE`.
   - `auth/require-api-key` attaches the guard; its own routes are test routes; `/ready` and the 404 answers there are checked against the document.

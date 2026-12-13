@@ -136,9 +136,11 @@ module.exports = {
     },
     {
       name: 'apps-import-no-other-app',
-      comment: 'Except seams/ tests, which exist to span apps (private-api seams/catalog-cache drives public-api).',
+      comment:
+        'Tests included: apps meet only through @orders/core (e.g. the catalog cache keys), so each app tests its ' +
+        'side of that contract alone.',
       severity: 'error',
-      from: { path: '^apps/([^/]+)/', pathNot: '^apps/[^/]+/src/seams/' },
+      from: { path: '^apps/([^/]+)/' },
       to: { path: '^apps/', pathNot: '^apps/$1/' },
     },
     {

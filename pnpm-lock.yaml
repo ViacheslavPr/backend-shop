@@ -216,9 +216,6 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@orders/public-api':
-        specifier: workspace:*
-        version: link:../public-api
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

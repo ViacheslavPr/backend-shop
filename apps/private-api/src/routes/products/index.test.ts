@@ -296,37 +296,7 @@ describe('cache invalidation after a committed write', () => {
     return state;
   }
 
-  it('POST 201 drops the list key, keeps both product keys, changes the generation', async () => {
-    const primed = await prime();
-
-    const response = await post({ name: 'New', priceMinor: 1 });
-
-    expect(response.statusCode).toBe(201);
-    expect(await redisState([productListKey(), productKey(primed.a.id), productKey(primed.b.id)])).toEqual({
-      [productListKey()]: null,
-      [productKey(primed.a.id)]: primed.stored[productKey(primed.a.id)],
-      [productKey(primed.b.id)]: primed.stored[productKey(primed.b.id)],
-    });
-    const generation = await inspector.get(CATALOG_GENERATION_KEY);
-    expect(generation).not.toBeNull();
-    expect(generation).not.toBe(primed.generation);
-  });
-
-  it('PATCH 200 drops the list key and that product key, keeps the other product, changes the generation', async () => {
-    const primed = await prime();
-
-    const response = await patch(primed.a.id, { priceMinor: 300 });
-
-    expect(response.statusCode).toBe(200);
-    expect(await redisState([productListKey(), productKey(primed.a.id), productKey(primed.b.id)])).toEqual({
-      [productListKey()]: null,
-      [productKey(primed.a.id)]: null,
-      [productKey(primed.b.id)]: primed.stored[productKey(primed.b.id)],
-    });
-    const generation = await inspector.get(CATALOG_GENERATION_KEY);
-    expect(generation).not.toBeNull();
-    expect(generation).not.toBe(primed.generation);
-  });
+  // The state a successful POST and PATCH leave (the contract with public-api) is asserted in tests/cache-contract.test.ts.
 
   it('PATCH with the same price still invalidates (cheap, branch-free)', async () => {
     const primed = await prime();
