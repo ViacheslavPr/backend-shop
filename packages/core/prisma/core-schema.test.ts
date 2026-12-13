@@ -1007,6 +1007,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'createTracker',
         'databaseAnswerOf',
         'deferred',
+        'expectNoOpenApiViolations',
         'expectProblem',
         'expectUnauthorizedProblem',
         'expectedDatabaseUnavailable',

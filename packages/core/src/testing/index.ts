@@ -84,6 +84,7 @@ export {
   PAGE_CURSOR_JSON,
   PAGE_LIMIT_JSON,
   attachOpenApiGuard,
+  expectNoOpenApiViolations,
   openApiExampleFailures,
   openApiProblems,
   openApiSchemaGaps,

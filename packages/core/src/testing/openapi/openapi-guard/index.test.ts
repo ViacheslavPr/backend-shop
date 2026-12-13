@@ -7,7 +7,7 @@ import type { OpenApiDocument, OperationSpec } from '../../../http.ts';
 import { buildTestApp } from '../../http/test-app/index.ts';
 import { JSON_CONTENT_TYPE } from '../../../platform/http/openapi/build-document/index.ts';
 import { PROBLEM_CONTENT_TYPE } from '../../../platform/http/errors/problem/index.ts';
-import { attachOpenApiGuard, takeOpenApiViolations } from './index.ts';
+import { OPENAPI_VIOLATIONS_MESSAGE, attachOpenApiGuard, expectNoOpenApiViolations, takeOpenApiViolations } from './index.ts';
 
 const Thing = z.object({ id: z.int(), name: z.string() }).meta({ id: 'Thing', description: 'A thing' });
 const NewThing = z.object({ name: z.string().min(1) }).meta({ id: 'NewThing', description: 'A new thing' });
@@ -202,5 +202,27 @@ describe('attachOpenApiGuard: a guard that cannot check', () => {
     }
 
     expect(takeOpenApiViolations()).toEqual([expect.stringMatching(/^GET \/broken -> 200: guard failed: \S/)]);
+  });
+});
+
+describe('expectNoOpenApiViolations: the shared after-test check', () => {
+  it('passes when nothing was recorded', () => {
+    expect(() => expectNoOpenApiViolations()).not.toThrow();
+  });
+
+  it('fails naming every recorded violation, then leaves the record empty', async () => {
+    await app.inject({ method: 'GET', url: '/undocumented' });
+
+    let failure: unknown;
+    try {
+      expectNoOpenApiViolations();
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain(OPENAPI_VIOLATIONS_MESSAGE);
+    expect((failure as Error).message).toContain('GET /undocumented -> 200: route GET /undocumented is not in the document');
+    expect(takeOpenApiViolations()).toEqual([]);
   });
 });

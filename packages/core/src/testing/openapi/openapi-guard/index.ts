@@ -20,6 +20,16 @@ export function takeOpenApiViolations(): readonly string[] {
   return violations.splice(0);
 }
 
+export const OPENAPI_VIOLATIONS_MESSAGE = 'responses or requests the OpenAPI document does not describe';
+
+/** Empties the record and throws listing every violation in it; the apps' Vitest setup files call it after each test. */
+export function expectNoOpenApiViolations(): void {
+  const recorded = takeOpenApiViolations();
+  if (recorded.length > 0) {
+    throw new Error(`${OPENAPI_VIOLATIONS_MESSAGE}:\n${recorded.join('\n')}`);
+  }
+}
+
 /** `/orders/:id` as the document writes it: `/orders/{id}`. */
 export function toOpenApiPath(fastifyUrl: string): string {
   return fastifyUrl.replace(FASTIFY_PARAMETER, '{$1}');
