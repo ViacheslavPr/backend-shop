@@ -1,4 +1,5 @@
-import type { ClaimLimits, OutboxRow, RawOutboxRow, Tx } from '../../../types.ts';
+import type { Tx } from '@orders/core';
+import type { ClaimLimits, OutboxRow, RawOutboxRow } from '../../../types.ts';
 import { toOutboxRow } from '../outbox-row/index.ts';
 
 /** Locks the oldest unprocessed events whose retry pause is over; rows locked by another worker are skipped, not waited for. */

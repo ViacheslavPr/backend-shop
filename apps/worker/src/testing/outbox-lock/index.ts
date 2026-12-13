@@ -1,5 +1,5 @@
 import { deferred, testPrisma } from '@orders/core/testing';
-import type { Tx } from '../../types.ts';
+import type { Tx } from '@orders/core';
 import type { OutboxLock, WaitingCount } from '../types.ts';
 
 const LOCK_HOLD_LIMIT_MS = 60_000;

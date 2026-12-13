@@ -1,5 +1,5 @@
 import type { Logger, Prisma, PrismaClient, createRedisClient } from '@orders/core';
-import type { LogLine, ServiceProcess } from '@orders/core/testing';
+import type { LogLine } from '@orders/core/testing';
 import type { TickScheduler, WorkerSettings } from '../types.ts';
 
 export interface TestWorkerOverrides {
@@ -70,4 +70,3 @@ export interface RawEventInput {
   readonly attempts?: number;
 }
 
-export type ServiceExit = Awaited<ServiceProcess['exited']>;

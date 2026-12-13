@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT, JSON_CONTENT_TYPE, expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
-import type { AuthedUser } from '../../../testing/types.ts';
+import type { AuthedUser, OrderWriteCounts } from '../../../testing/types.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
@@ -18,13 +18,6 @@ const HALF_MAX_QUANTITY = MAX_ORDER_QUANTITY / 2;
 interface Item {
   readonly productId: number;
   readonly quantity: number;
-}
-
-interface Snapshot {
-  readonly orders: number;
-  readonly items: number;
-  readonly history: number;
-  readonly events: number;
 }
 
 let user: AuthedUser;
@@ -64,7 +57,7 @@ async function postRaw(options: PostOptions): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'POST', url: '/orders', headers, payload: options.payload });
 }
 
-async function snapshot(): Promise<Snapshot> {
+async function snapshot(): Promise<OrderWriteCounts> {
   return {
     orders: await prisma.order.count(),
     items: await prisma.orderItem.count(),
@@ -73,7 +66,7 @@ async function snapshot(): Promise<Snapshot> {
   };
 }
 
-const NOTHING: Snapshot = { orders: 0, items: 0, history: 0, events: 0 };
+const NOTHING: OrderWriteCounts = { orders: 0, items: 0, history: 0, events: 0 };
 
 async function createProduct(name: string, priceMinor: number): Promise<number> {
   return (await prisma.product.create({ data: { name, priceMinor } })).id;

@@ -9,6 +9,19 @@ export interface AuthedUser {
   readonly accessToken: string;
 }
 
+/** Row counts of every table a POST /orders writes: a write that is refused leaves them unchanged. */
+export interface OrderWriteCounts {
+  readonly orders: number;
+  readonly items: number;
+  readonly history: number;
+  readonly events: number;
+}
+
+/** {@link OrderWriteCounts} plus the users table, for requests that might also touch a user. */
+export interface OrderAndUserWriteCounts extends OrderWriteCounts {
+  readonly users: number;
+}
+
 export interface PublicApiTestApp {
   readonly app: FastifyInstance;
   readonly prisma: PrismaClient;

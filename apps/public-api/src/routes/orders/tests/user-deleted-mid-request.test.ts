@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { OrderDto } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT_TYPE, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
-import type { AuthedUser } from '../../../testing/types.ts';
+import type { AuthedUser, OrderWriteCounts } from '../../../testing/types.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 
@@ -13,13 +13,6 @@ const DELETE_USER_HEADER = 'x-test-delete-user';
 
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
-
-interface WriteSnapshot {
-  readonly orders: number;
-  readonly items: number;
-  readonly history: number;
-  readonly events: number;
-}
 
 let anna: AuthedUser;
 let boris: AuthedUser;
@@ -43,7 +36,7 @@ async function postOrder(user: AuthedUser, key: string, deleteMidRequest: boolea
   return app.inject({ method: 'POST', url: '/orders', headers, payload });
 }
 
-async function writeSnapshot(): Promise<WriteSnapshot> {
+async function writeSnapshot(): Promise<OrderWriteCounts> {
   return {
     orders: await prisma.order.count(),
     items: await prisma.orderItem.count(),

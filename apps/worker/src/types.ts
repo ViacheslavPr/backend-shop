@@ -1,7 +1,6 @@
 import type { Redis } from 'ioredis';
 import type { EventEnvelope, EventType } from '@orders/contracts';
-import type { Prisma, PrismaClient } from '@orders/core';
-import type { Logger } from '@orders/core';
+import type { Logger, PrismaClient, Tx } from '@orders/core';
 import type { ProcessConfig } from '@orders/core/process';
 
 export interface WorkerDeps {
@@ -36,8 +35,6 @@ export interface Schedule {
 
 /** The outbox polling loop: a schedule of ticks. */
 export type WorkerLoop = Schedule;
-
-export type Tx = Prisma.TransactionClient;
 
 /** Raw outbox row: type and version are not validated yet. */
 export interface OutboxRow {

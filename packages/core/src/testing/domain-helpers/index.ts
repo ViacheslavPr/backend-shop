@@ -3,7 +3,7 @@ import { EVENT_VERSION, INT4_MAX } from '@orders/contracts';
 import type { EventType } from '@orders/contracts';
 import { testPrisma } from '../db/truncate/index.ts';
 import { checkViolation } from '../db/schema-helpers/index.ts';
-import type { LockGate, OutboxRow, ProductRow } from '../types.ts';
+import type { LockGate, OutboxRowState, ProductRow } from '../types.ts';
 import { lockGateOf } from '../lock-gate/index.ts';
 import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 
@@ -28,7 +28,7 @@ export async function productRows(): Promise<ProductRow[]> {
 }
 
 /** Every outbox_events row (without id/occurred_at), in insertion order. */
-export async function outboxRows(): Promise<OutboxRow[]> {
+export async function outboxRows(): Promise<OutboxRowState[]> {
   return testPrisma.outboxEvent.findMany({
     orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
     select: { type: true, version: true, payload: true, processedAt: true, attempts: true, lastError: true },
@@ -36,7 +36,7 @@ export async function outboxRows(): Promise<OutboxRow[]> {
 }
 
 /** The outbox row a freshly appended event must produce: EVENT_VERSION, unprocessed, no attempts. */
-export function pendingEvent(type: string, payload: unknown): OutboxRow {
+export function pendingEvent(type: string, payload: unknown): OutboxRowState {
   return { type, version: EVENT_VERSION, payload, processedAt: null, attempts: 0, lastError: null };
 }
 

@@ -936,11 +936,12 @@ Cross-cutting:
 
 ---
 
-## Open points
+## Decisions and known limits
 
-The open points found while writing this page (401 after 415/400/413, deleted users reading orders until the token
+The gaps found while writing this page (401 after 415/400/413, deleted users reading orders until the token
 expired, a register split over two writes, the password length counted before NFC, the summed quantity not bounded,
-no readiness probe, 500 for an unavailable database) were fixed in F1–F23. What is left is a decision or still open:
+no readiness probe, 500 for an unavailable database) were fixed in F1–F23. What follows is decided behaviour and its
+known limits:
 
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family. By design: a grace window would weaken the theft

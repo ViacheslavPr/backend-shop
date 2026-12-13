@@ -1,4 +1,4 @@
-import type { Tx } from '../../../types.ts';
+import type { Tx } from '@orders/core';
 
 /** Pause after the first failure; each further failure doubles it. */
 export const RETRY_BASE_DELAY_SECONDS = 2;

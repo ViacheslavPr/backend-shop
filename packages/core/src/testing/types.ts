@@ -76,7 +76,7 @@ export interface DbState {
   readonly orders: OrderRow[];
   readonly items: ItemRow[];
   readonly history: HistoryRow[];
-  readonly outbox: OutboxRow[];
+  readonly outbox: OutboxRowState[];
   readonly products: ProductRow[];
 }
 
@@ -97,6 +97,27 @@ export interface FixtureOrder {
   readonly history?: readonly FixtureHistoryStep[];
 }
 
+/** A users row as a test reads it back: every column. */
+export interface UserRow {
+  readonly id: number;
+  readonly email: string;
+  readonly name: string;
+  readonly passwordHash: string;
+  readonly createdAt: Date;
+}
+
+/** A refresh_tokens row as a test reads it back: every column. */
+export interface RefreshTokenRow {
+  readonly id: string;
+  readonly userId: number;
+  readonly familyId: string;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+  readonly createdAt: Date;
+  readonly revokedAt: Date | null;
+  readonly replacedById: string | null;
+}
+
 export interface ProductRow {
   readonly id: number;
   readonly name: string;
@@ -105,7 +126,7 @@ export interface ProductRow {
   readonly updatedAt: Date;
 }
 
-export interface OutboxRow {
+export interface OutboxRowState {
   readonly type: string;
   readonly version: number;
   readonly payload: unknown;

@@ -14,6 +14,7 @@ import type { User } from '../../../../index.ts';
 import { rejectionReason } from '../../../../testing/settlements/index.ts';
 import { raceBehindUncommittedUser } from '../../../../testing/lock-races/index.ts';
 import { ANNA, BORIS } from '../../../../testing/users/index.ts';
+import type { UserRow } from '../../../../testing/types.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -30,14 +31,6 @@ const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Z
 
 /** password_hash marker that migration #2 wrote into pre-existing users (progress ledger ruling). */
 const LEGACY_PASSWORD_HASH = '!legacy-no-password';
-
-interface UserRow {
-  readonly id: number;
-  readonly email: string;
-  readonly name: string;
-  readonly passwordHash: string;
-  readonly createdAt: Date;
-}
 
 /** Every users row (all columns), ordered by id. */
 async function userRows(): Promise<UserRow[]> {
