@@ -55,8 +55,9 @@ the same transaction as the business change. The worker polls those rows and act
   - Partial index `outbox_events_unprocessed_idx` on `(occurred_at, id) WHERE processed_at IS NULL`:
     the claim query's order. `next_attempt_at` is not in it: pending rows are few, and the claim
     reads and locks their heap rows anyway. Paused and dead rows stay in this index too, so a long
-    outage with thousands of paused rows makes each claim scan past them; acceptable, since pauses
-    end within `MAX_ATTEMPTS` failures and the cleanup never deletes dead rows (replay or delete them).
+    outage with thousands of paused rows makes each claim scan past them. Acceptable: a paused row is
+    claimed again once its pause ends, so it leaves the index when it is processed or goes dead; a dead
+    row stays in the index until it is replayed or deleted by hand, since the cleanup never deletes it.
   - Partial index `outbox_events_processed_at_idx` on `(processed_at) WHERE processed_at IS NOT
     NULL`: what the cleanup searches.
 - **The worker deletes old processed rows.** Every `OUTBOX_CLEANUP_INTERVAL_MS` (default 1 hour)
@@ -113,12 +114,12 @@ after 3 s instead of queueing, so the batch fails and the loop backs off like on
 
 ### Deploy order
 
-Three migrations of the fixes change what the worker reads or writes. Each must be applied
-(`prisma migrate deploy`) before the code that depends on it:
+Three migrations of the fixes have a deploy order; the last two change what the worker reads or
+writes. Each must be applied (`prisma migrate deploy`) before the code that depends on it:
 
 | Migration | Fix | Order |
 |---|---|---|
-| `20261212190000_order_item_quantity_max`, `20261213120000_order_item_quantity_max_not_valid` | F1, `order_items.quantity <= MAX_ORDER_QUANTITY` | does not touch the worker. The CHECK is `NOT VALID`: new lines are checked, older lines above 10000 are kept, so it never fails on existing data; the second file converts a database that applied the first, validating version of the first file |
+| `20261212190000_order_item_quantity_max`, `20261213120000_order_item_quantity_max_not_valid` | F1, `order_items.quantity <= MAX_ORDER_QUANTITY` | does not touch the worker. The CHECK is `NOT VALID`: new lines are checked, older lines above 10000 are kept, so it never fails on existing data; the second file converts a database that had applied the earlier, validating version of the first file |
 | `20261212200000_product_created_event`, `20261212200500_product_created_event_validate` | F10, `product.created` | migration → worker → private-api (section 5) |
 | `20261212210000_outbox_retry_and_cleanup` | F11, F13, `next_attempt_at` and the cleanup index | migration → worker and both APIs: the new claim and `markFailed` use `next_attempt_at`, and Prisma's `create` of an outbox row in the APIs returns it; without the column both fail with P2022 |
 
@@ -429,7 +430,7 @@ Each handler reads nothing from the DB and writes only to Redis or the log
 |---|---|---|
 | Bad payload or version != 1 | `InvalidEventError`; `attempts + 1`, `last_error` set, `next_attempt_at` pushed back; the rest of the batch goes on; the tick ends after this batch. Retried after each pause until dead (about 17 minutes with the defaults): a bad payload never fixes itself. The DB CHECK already rejects unknown types, and writers validate the payload with Zod. So in practice this means a payload written by hand, or a version-2 row from a newer writer. An unknown type would need the CHECK changed first. | `warn` `outbox event failed`, later `error` `outbox event dead`; `last_error` like `InvalidEventError: unsupported event version 2 for order.created` |
 | Redis down | Order events still process. Each `product.created` / `product.price_changed` fails at once (no offline queue) or after 200 ms, `attempts + 1`, and is not claimed again until its pause ends: 2 s, then 4, 8, ... 512 s. With the defaults an event dies only after its tenth failure, about 17 minutes into the outage; a shorter outage is ridden out and the event is processed once Redis is back (`main.test.ts` checks that a 100 ms poll does not retry inside the first pause). Stale cache entries live until their 60 s TTL meanwhile, unless the API's own invalidation succeeded. | `warn` `redis connection error` from the client; `outbox event failed` / `dead` with an ioredis message in `last_error` |
-| DB down mid-batch | A failed query rolls the batch back, `attempts` unchanged. If COMMIT itself is lost, the batch either committed or rolled back; in both cases it is safe because delivery is at-least-once. Ticks keep retrying with backoff: the wait doubles from `2 × POLL_INTERVAL_MS` up to 30 s (never below the poll interval) and drops back to the poll interval after the first successful tick. Redis work and notification lines already done are repeated on the retry. | `error` `outbox batch failed` every failed tick, at most every max(POLL_INTERVAL_MS, 30 s) (password not logged, tested) |
+| DB down mid-batch | A failed query rolls the batch back, `attempts` unchanged. If COMMIT itself is lost, the batch either committed or rolled back; in both cases it is safe because delivery is at-least-once. Ticks keep retrying with backoff: the wait doubles from `2 × POLL_INTERVAL_MS` up to 30 s (never below the poll interval) and drops back to the poll interval after the first successful tick. Redis work and notification lines already done are repeated on the retry. | `error` `outbox batch failed` on every failed tick; ticks are spaced by the current backoff, at most max(POLL_INTERVAL_MS, 30 s) apart (password not logged, tested) |
 | Two workers running | `SKIP LOCKED`: each claims different rows, no waiting, no event handled by both in the same round (tested with two concurrent batches). Global order is no longer strict: worker B may process newer events while A holds older ones. | Nothing special; both log normally |
 | Crash after handling, before commit | Rows unlock, nothing was marked, `attempts` unchanged. The next claim handles them again: the invalidation runs twice and the notification line is logged twice. This is at-least-once delivery. A crash loop never counts as an attempt, so such events never go dead. | Duplicate `notification: ...` lines with the same `eventId` |
 | Event reaches max attempts | The last failure logs `error` `outbox event dead`; the claim filter skips it from then on. It stays unprocessed and stays in the partial index; the cleanup never deletes it. Replay: see the README (reset `attempts` and `next_attempt_at`). | `outbox event dead` line; `processed_at IS NULL AND attempts >= MAX_ATTEMPTS` in SQL |

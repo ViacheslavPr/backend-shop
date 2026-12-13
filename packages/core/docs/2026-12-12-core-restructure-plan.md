@@ -15,8 +15,8 @@ This is a refactor: behaviour, export signatures, SQL and test assertions do not
 | Microservices: no | at the current size they bring three databases, a broker and eventual consistency with no benefit |
 | Inside `core`: `modules/<module>/{services,repositories,entities,mappers,cache}` | clear to someone coming from the frontend; a module = a feature folder |
 | `platform/` is technical code (db, cache, http, process, logger), `shared/` is code shared by modules (errors, pagination) | `platform` knows no business words and does not import `modules` |
-| Tests next to the code: `foo.ts` + `foo.test.ts`, helpers in `src/testing/` | easier to find a test, and you can see what is not covered |
-| Role suffixes: `.service.ts`, `.repository.ts`, `.entity.ts`, `.mapper.ts`, `.cache.ts`, `.contracts.ts` | the file's role is visible from its name |
+| Tests next to the code: `foo.ts` + `foo.test.ts`, helpers in `src/testing/` (superseded by Task 2.8: one folder per unit) | easier to find a test, and you can see what is not covered |
+| Role suffixes: `.service.ts`, `.repository.ts`, `.entity.ts`, `.mapper.ts`, `.cache.ts`, `.contracts.ts` (superseded by Task 2.8: the folder name carries no suffix) | the file's role is visible from its name |
 | The service owns the transaction and passes `tx` to the repositories | writing the order and the outbox event stay atomic |
 | Services are functions `(deps, input)`; a repository is an object `<name>Repository` with methods `(tx, …)` | no classes and no DI container |
 | HTTP error handling lives in `platform/http/errors` and is wired in `createHttpApp` | one place for both APIs |
@@ -24,6 +24,8 @@ This is a refactor: behaviour, export signatures, SQL and test assertions do not
 The rules are written down in `.claude/skills/code-structure`, `typescript-rules`, `project-conventions`, `safe-refactor`, `safe-execution`, `real-tests` and in the agents.
 
 ## Target structure
+
+Superseded by Task 2.8: every unit is now a folder (`<unit>/index.ts` + `index.test.ts`), with no role suffix. The file names below are the layout before 2.8.
 
 ```
 packages/contracts/src/{auth,catalog,orders,events,shared}/<name>.contracts.ts (+ .test.ts)
@@ -42,7 +44,7 @@ apps/<app>/src/  server.ts|main.ts  app.ts  config.ts  types.ts  auth/  routes/ 
 
 ## Phase 1: merging the packages (done)
 
-- The script `.superpowers/migration/migrate.mjs`, driven by the map `map.mjs`: moves files and recalculates all paths (`import`, `export … from`, `new URL(…, import.meta.url)`).
+- A one-off script, driven by a move map, moved the files and recalculated all paths (`import`, `export … from`, `new URL(…, import.meta.url)`). Like the other migration scripts it was a one-off tool and is not kept in the repo.
 - Baseline before the move: 81 test files, 1903 tests, all green; the full list of test names and of the exports of each entry.
 - After: 81 / 1903, all green, `tsc` clean in 5 packages. Exports of `@orders/core` = the union of the old `database`, `logger`, `cache`, `business-logic`; `/http` = the old `http-kit`; `/process` = the old `http-kit/process`.
 - Changed assertions (public API of the old packages, meaning kept): 8 tests in `prisma/schema.test.ts`, `prisma/core-schema.test.ts`, `prisma/seed.test.ts`, `src/process.test.ts`. 37 tests renamed (package names in the titles).
@@ -50,6 +52,8 @@ apps/<app>/src/  server.ts|main.ts  app.ts  config.ts  types.ts  auth/  routes/ 
 ## Phase 2: modules: services / repositories / entities
 
 Each task is one module. After each one: `tsc`, all tests (count and names equal to the previous step), review, commit.
+
+Superseded by Task 2.8: the `.service.ts` / `foo.ts` + `foo.test.ts` file names in tasks 2.2-2.5 were replaced with one folder per unit.
 
 The Phase 1 review (APPROVE after fixes) found import-direction violations that were not in the original plan. They have been added to tasks 2.0, 2.1, 2.3, 2.6.
 
@@ -80,7 +84,7 @@ The Phase 1 review (APPROVE after fixes) found import-direction violations that 
 - `issue`/`rotate`/`revoke-refresh-token` → `services/refresh-token.service.ts`.
 - `repositories/refresh-token-store.ts` → `repositories/refresh-token.repository.ts`; user queries → `repositories/user.repository.ts`.
 - `User` → `entities/user.entity.ts`.
-- `prisma/seed.ts` hashes passwords through `modules/auth/services/password.ts` (remove the second argon2 configuration). This changes the seed's behaviour only if the parameters differ: compare them first, and if they differ, stop and ask.
+- Done: `prisma/seed.ts` hashes passwords through `modules/auth/services/password` (remove the second argon2 configuration). This changes the seed's behaviour only if the parameters differ: compare them first, and if they differ, stop and ask.
 
 ### Task 2.5: orders
 - `services/create/*` → `services/order.service.ts` (create + replay + merge items); if over 200 lines, `services/create/`.
@@ -102,12 +106,12 @@ The audit after 2.5 returned NOT CLEAN. What was done:
 - **A2.** Types moved to their proper places. The process config, env shape and shutdown moved from `platform/http/types.ts` to `platform/process/types.ts`. The test helper types (`LogLine`, `LogSink`, `ServiceExit`, `ServiceProcess`, `ServiceProcessOptions`) and `DbErrorInfo` from `prisma/types.ts` moved to `src/testing/types.ts`. `EventType` from `contracts/src/types.ts` moved next to `EVENT_TYPES` in `events/event.contracts.ts`, and `contracts/src/types.ts` was deleted. In the seed the type `Transaction` was replaced with `Tx`. `computeOrderRequestHash` takes `OrderItemRequest[]`.
 - **A3 (tests).** Mixed imports of the form `import { a, type B }` were split into a separate `import type` (12 files). The status history blocks moved to `order-status.service.history.test.ts` (test names unchanged). `contracts-seam.test.ts` and `db-clock.test.ts` moved to `prisma/`; the first now imports `@orders/contracts`. The outbox envelope test was renamed to `outbox.repository.envelope.test.ts`. Exported test helper types were gathered in `src/testing/types.ts` (in contracts, `IssueSummary`), the duplicate `ItemRow` was removed, and the local schema test types with a different shape got a prefix (`SchemaProductRow`, `SchemaHistoryRow`, `SchemaUserRow`, `SchemaTokenRow`). The outbox test uses `Tx`. The static check "no Fastify in /process" now also looks at `platform/process/types.ts` (+1 test, 958 in total).
 - **A4 (repeat audit).** `outbox.repository.envelope.test.ts` → `prisma/outbox-envelope.test.ts` (a seam test for outbox ↔ contracts; it calls the services of three modules). `testing/http/testing-helpers.test.ts` → `http.test.ts`. `GateEnding`, `ColumnRow` (was in two tests) and `OrderKeys` moved to `testing/types.ts`. `GateRollback` was extracted to `testing/gate-rollback.ts`. `newOrderKeys` was extracted to `order-helpers.ts`; in Vitest each file is isolated, so the counter behaves like the previous two copies. Added `NewUser` to `auth/types.ts`. In `refreshTokenRepository.insert` the client is named `db`. `FixtureOrder.items` uses `OrderItem[]`.
-- **Flaky test (not fixed, outside the refactor):** `changeOrderStatus: concurrency …` sometimes fails with "Timed out waiting for 2 backends blocked on a lock" (`waitForLockWaiters`, 10 s). It failed once at step 2.2 and once at A4, both times under parallel load; reruns are green. Fix it as a separate task.
+- **Flaky test (fixed later, in F15 `7c14a06`):** `changeOrderStatus: concurrency …` sometimes failed with "Timed out waiting for 2 backends blocked on a lock" (`waitForLockWaiters`, 10 s). It failed once at step 2.2 and once at A4, both times under parallel load; reruns were green.
 - **Deviation from 2.5, accepted:** `order-request-hash.entity.ts` stays a separate file (it has its own test and the seed uses it). `orderRepository.userExists` reads `users` inside orders, because there is no orders → auth link.
 
-## Task 2.8: every unit in its own folder (user's decision 2026-12-12)
+### Task 2.8: every unit in its own folder (user's decision 2026-12-12)
 - Rule: a unit is a folder named without the role suffix, with `index.ts` and `index.test.ts` inside. If there are many tests, the extra files go in `<unit>/tests/<flow>.test.ts`. Seam tests between modules go in `src/seams/<name>/index.test.ts`.
-- Applied to contracts, core and the three apps. The script `.superpowers/migration/folder-map.py` builds the old → new move map, and `move-files.mjs` moves the files and fixes the paths in imports and in `new URL(…, import.meta.url)`.
+- Applied to contracts, core and the three apps. One-off scripts built the old → new move map, moved the files and fixed the paths in imports and in `new URL(…, import.meta.url)`; they are not kept in the repo.
 - Only entries, `types.ts` and the pinned `testing/` files remain as flat files.
 - The tests `prisma/{outbox-envelope,db-clock,contracts-seam}` moved to `src/seams/`. `env.test.ts` was split: the `parseEnv error format` block is now in `parse-env/index.test.ts`, the rest in `env-schemas/index.test.ts`.
 - In the apps, route tests are split by route: `routes/orders/tests/{create,read,change-status}.test.ts`; the private-api test `catalog-cache-seam` moved to `seams/catalog-cache/`.

@@ -63,7 +63,8 @@ pnpm --filter @orders/worker tsc
 Docker: the image is built from `apps/worker/Dockerfile` with the repository root as the build context. With compose,
 the settings come from `apps/worker/.env.example` (including `SHUTDOWN_TIMEOUT_MS=35000`), with `DATABASE_URL` and
 `REDIS_URL` replaced by the compose network addresses. The worker needs no secret from the root `.env`, but
-`docker compose --profile apps up` starts the APIs too, and they do (`cp .env.docker.example .env`).
+`docker compose --profile apps up` starts the APIs too, and they need their secrets from it
+(`cp .env.docker.example .env`).
 
 ```sh
 cp .env.docker.example .env                          # once; fake values, replace them

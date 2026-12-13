@@ -6,7 +6,7 @@ Each task follows the cycle: test-writer (failing tests first) → code-writer �
 
 ## Tasks
 
-The plan passed review (CHANGES REQUIRED). The fixes below are already in. All tasks are done; the status and commits are in the last column.
+The plan's review returned CHANGES REQUIRED; the requested changes are already in the tasks below. All tasks are done; the status and commits are in the last column.
 
 | # | Problem | Solution | Status |
 |---|---|---|---|
@@ -48,7 +48,7 @@ The items below are security and design decisions, not defects. Each one is reco
 - **Lowering `MAX_ATTEMPTS` silently buries events.** This behaviour is described in the README.
 
 ## Outside this plan, since done
-- Done: the "Migration status" section of `code-structure` is removed; the fifth `structure-keeper` audit (`ec40cf1`) left one blocking finding, fixed in the commit that removed the section.
+- Done: the "Migration status" section of `code-structure` is removed; the fifth `structure-keeper` audit, run on `ec40cf1` (the fourth audit's fixes), left one blocking finding, fixed in the commit that removed the section (`dad9120`).
 - Done: `statement_timeout` on every connection (F7 had set one only on the ping): `14fbd17`, `817ee0c`, `e39deb0` (see the core restructure plan, "Resolved questions").
 - Done: `lint:deps` with `dependency-cruiser` and `@swc/core`, both approved by the user (`b2d411d`); tighter rules with a fixture tree per rule (`a998df7`).
 - Done: the testing-entry test was renamed to "the db testing barrel (src/testing/db) exports exactly its documented runtime API" (`3711eb3`).
@@ -56,4 +56,4 @@ The items below are security and design decisions, not defects. Each one is reco
 - Tests (checked in F18): the `updated_at` shift on a status change is pinned in `modules/orders/services/order-status/index.test.ts` (the moment falls inside the call; it does not change for a neighbouring order or on a forbidden transition). `GET /products` in private-api → 404 was pinned after F18 in `apps/private-api/src/app.test.ts`: `GET` and `HEAD` for `/products` and `/products/<id of an existing product>`, with and without a key, answer 404 `ROUTE_NOT_FOUND` without `www-authenticate` (the not-found handler hangs on the root, outside the guard).
 
 ## Order
-Actual, by commits: F16 → F17 → F15 → F8+F14 → F3+F4+F5 → F2+F6 → F1 → F19 → F12 → F11+F13 (one migration) → F10 (then combined with the F11 pause) → F7+F9 → F20 → F23 → F22 → F18. All tasks in the plan are done.
+Actual, by commits: F16 → F17 → F15 → F8+F14 → F3+F4+F5 → F2+F6 → F1 → F19 → F12 → F11+F13 (one migration) → F10 (then combined with the F11 pause) → F7+F9 → F20 → F23 → F22 → F18, with F21 on its own branch from `0fd361b`, finished after the F22 merge (`4357613`). All tasks in the plan are done.
