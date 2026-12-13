@@ -196,3 +196,33 @@ describe('lint-deps script', () => {
     expect(result.stdout).toContain('platform-never-imports-modules');
   });
 });
+
+/** The repository's own fixture folders (installed packages under node_modules/ carry fixtures of their own). */
+const FIXTURE_PATHSPECS = ['scripts', 'packages/*/src', 'packages/*/prisma', 'apps/*/src'].map((root) => `:(glob)${root}/**/fixtures/**`);
+
+function gitFiles(args: readonly string[]): readonly string[] {
+  const result = spawnSync('git', ['ls-files', ...args, '--', ...FIXTURE_PATHSPECS], { cwd: REPOSITORY, encoding: 'utf8' });
+  if (result.status !== 0) {
+    throw new Error(`git ls-files failed: ${result.stderr}`);
+  }
+  return result.stdout.split('\n').filter(Boolean);
+}
+
+describe('fixture trees', () => {
+  // A fixture git ignores (a generated/ or node_modules/ folder inside one) passes locally and is missing in CI's
+  // checkout: lint-deps' Prisma rules once lost their generated client that way. Every fixture file must be committed.
+  it('are committed: no file under a fixtures/ folder of the repository is ignored or untracked', () => {
+    // Act + Assert
+    expect({
+      ignored: gitFiles(['--others', '--ignored', '--exclude-standard']),
+      untracked: gitFiles(['--others', '--exclude-standard']),
+    }).toEqual({ ignored: [], untracked: [] });
+  });
+
+  it('cover the lint-deps fixtures, the files of which git tracks', () => {
+    // Act + Assert
+    expect(gitFiles([]).filter((file) => file.startsWith('scripts/lint-deps/fixtures/rules/prisma-only-in-repositories-and-platform-db/packages/core/generated/'))).toEqual([
+      'scripts/lint-deps/fixtures/rules/prisma-only-in-repositories-and-platform-db/packages/core/generated/prisma/client.ts',
+    ]);
+  });
+});

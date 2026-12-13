@@ -8,3 +8,6 @@ generated/
 .idea/
 graphify-out/
 .vitest/
+
+# Test fixtures are data the tests need in every checkout: never ignored (a fixture may hold a generated/ folder).
+!scripts/lint-deps/fixtures/**/generated/
