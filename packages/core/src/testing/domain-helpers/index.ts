@@ -3,7 +3,7 @@ import { EVENT_VERSION, INT4_MAX } from '@orders/contracts';
 import type { EventType } from '@orders/contracts';
 import { testPrisma } from '../db/truncate/index.ts';
 import { checkViolation } from '../db/schema-helpers/index.ts';
-import type { IssueSummary, LockGate, OutboxRowState, ProductRow, ProductSeed } from '../types.ts';
+import type { IssueSummary, LockGate, OutboxRowState, ProductRow, SeededProductRow } from '../types.ts';
 import { lockGateOf } from '../lock-gate/index.ts';
 import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 
@@ -12,7 +12,7 @@ export const SEEDED_AT = new Date('2026-01-15T10:00:00.000Z');
 
 /** Inserts products with explicit ids and created_at = updated_at = SEEDED_AT. */
 export async function seedProducts(
-  products: readonly ProductSeed[],
+  products: readonly SeededProductRow[],
 ): Promise<void> {
   await testPrisma.product.createMany({
     data: products.map((product) => ({ ...product, createdAt: SEEDED_AT, updatedAt: SEEDED_AT })),

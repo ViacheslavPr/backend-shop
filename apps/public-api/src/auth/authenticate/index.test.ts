@@ -7,6 +7,7 @@ import { BEARER_CHALLENGE, authenticate } from './index.ts';
 import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 import { LEVEL_INFO, PROBLEM_JSON, UNAUTHORIZED_PROBLEM, UUID_V4 } from '@orders/core/testing';
 import { NEVER_EXISTED_USER_ID, bearerAuthorization } from '../../testing/auth/index.ts';
+import type { AuthorizationCase } from '../../testing/types.ts';
 
 const USER_ID = 42;
 
@@ -37,12 +38,7 @@ function bodyWithoutRequestId(body: unknown): Record<string, unknown> {
 
 const EXPECTED_UNAUTHORIZED = { ...UNAUTHORIZED_PROBLEM, instance: '/__test/me' };
 
-interface RejectedCase {
-  readonly name: string;
-  readonly authorization: () => Promise<string | undefined>;
-}
-
-const REJECTED_CASES: readonly RejectedCase[] = [
+const REJECTED_CASES: readonly AuthorizationCase[] = [
   { name: 'no Authorization header', authorization: async () => undefined },
   { name: 'empty header value', authorization: async () => '' },
   { name: 'scheme only', authorization: async () => 'Bearer' },

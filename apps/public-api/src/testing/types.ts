@@ -9,6 +9,12 @@ export interface AuthedUser {
   readonly accessToken: string;
 }
 
+/** A named way to send (or omit) the Authorization header: a test case of a request that must be refused. */
+export interface AuthorizationCase {
+  readonly name: string;
+  readonly authorization: () => Promise<string | undefined>;
+}
+
 /** Row counts of every table a POST /orders writes: a write that is refused leaves them unchanged. */
 export interface OrderWriteCounts {
   readonly orders: number;

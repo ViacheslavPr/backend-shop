@@ -7,6 +7,7 @@ import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../../auth/access-token/index.ts';
 import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
 import { bearerAuthorization } from '../../../testing/auth/index.ts';
+import type { AuthorizationCase } from '../../../testing/types.ts';
 
 // The app's Prisma client points at a closed port: any database query fails at once with a connection error.
 // A request that still answers 401 therefore never asked the database (F5: JWT first, then the user lookup).
@@ -15,12 +16,7 @@ const { app } = testApp;
 
 const SIGNED_USER_ID = 1;
 
-interface Credential {
-  readonly name: string;
-  readonly authorization: () => Promise<string | undefined>;
-}
-
-const BAD_CREDENTIALS: readonly Credential[] = [
+const BAD_CREDENTIALS: readonly AuthorizationCase[] = [
   { name: 'no Authorization header', authorization: async () => undefined },
   { name: 'a malformed token', authorization: async () => bearerAuthorization('not-a-jwt') },
   {

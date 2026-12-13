@@ -226,7 +226,7 @@ export interface ProductKeyRow {
 }
 
 /** A product as a test seeds it: id, name and price (the timestamps are set by the seeding helper). */
-export type ProductSeed = Pick<ProductRow, 'id' | 'name' | 'priceMinor'>;
+export type SeededProductRow = Pick<ProductRow, 'id' | 'name' | 'priceMinor'>;
 
 /** A history row without its generated id: what a test compares across runs. */
 export type HistoryRowWithoutId = Omit<HistoryRow, 'id'>;
@@ -235,6 +235,18 @@ export type HistoryRowWithoutId = Omit<HistoryRow, 'id'>;
 export interface LabelledCursorPosition {
   readonly label: string;
   readonly position: CursorPosition;
+}
+
+/** An index name and its definition (pg_indexes), as schema tests read the indexes of one table. */
+export type IndexNameDefinitionRow = Omit<IndexDefinitionRow, 'table'>;
+
+/** A users row without its password hash and timestamps, as schema and seed tests compare it. */
+export type UserIdentityRow = Pick<UserRow, 'id' | 'email' | 'name'>;
+
+/** A repository file read by a seam test: its path from the repository root and its text. */
+export interface RepositoryFile {
+  readonly path: string;
+  readonly text: string;
 }
 
 /** The status and parsed body of an HTTP answer. */

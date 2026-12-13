@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { RepositoryFile } from '../../testing/types.ts';
 
 // The repository is English only (user's rule). Cyrillic may appear only where it is the input a test is about
 // (byte length vs character length, non-ASCII rejection, Unicode round trips). Every such file is listed in
@@ -19,11 +20,6 @@ interface AllowedCyrillic {
   readonly reason: string;
   /** Every Cyrillic run (`/\p{Script=Cyrillic}+/gu`) of the file, sorted. */
   readonly runs: readonly string[];
-}
-
-interface RepositoryFile {
-  readonly path: string;
-  readonly text: string;
 }
 
 const KLYUCH = '\u043a\u043b\u044e\u0447';

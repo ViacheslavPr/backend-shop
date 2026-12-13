@@ -9,6 +9,7 @@ import { drain } from '../drain/index.ts';
 import { EVENT_DEAD_MESSAGE, EVENT_FAILED_MESSAGE, processBatch } from './index.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
 import type { OutboxRowSnapshot, TestWorker } from '../../../testing/types.ts';
+import type { BatchResult } from '../../../types.ts';
 import { flushRedis } from '../../../testing/redis/index.ts';
 import { insertRawEvent, makeRetriesDue, readOutbox } from '../../../testing/outbox-rows/index.ts';
 import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '@orders/core/testing';
@@ -527,7 +528,7 @@ describe('processBatch concurrency', () => {
   it('skips rows locked by another transaction and claims only the free ones', async () => {
     // Arrange
     const [one, two, three, four] = [await seedValid(1), await seedValid(2), await seedValid(3), await seedValid(4)];
-    let result: { claimed: number; failed: number } | undefined;
+    let result: BatchResult | undefined;
 
     // Act: hold the two oldest rows locked while a batch runs
     await testPrisma.$transaction(async (tx) => {

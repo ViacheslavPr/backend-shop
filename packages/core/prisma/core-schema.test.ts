@@ -6,7 +6,7 @@ import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
 import { prepareTestDatabase, testDatabaseUrl, testPrisma, toDbErrorInfo, truncateAll } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, runTsx, runTsxAsConsumer, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
-import type { ColumnRow, ConstraintColumnsRow, ForeignKeyRow, IndexDefinitionRow } from '../src/testing/types.ts';
+import type { ColumnRow, ConstraintColumnsRow, ForeignKeyRow, IndexDefinitionRow, IndexNameDefinitionRow } from '../src/testing/types.ts';
 import { rejectionOf } from '../src/testing/rejection-of/index.ts';
 import { UUID_V4 } from '../src/testing/http/index.ts';
 import { ANNA, BORIS, insertUser } from '../src/testing/users/index.ts';
@@ -274,7 +274,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
 
   it('indexes: partial unprocessed and processed indexes on outbox, UNIQUE token_hash, (user_id) and (family_id) on refresh_tokens', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<{ name: string; definition: string }[]>`
+    const rows = await testPrisma.$queryRaw<IndexNameDefinitionRow[]>`
       SELECT indexname::text AS name, indexdef AS definition
       FROM pg_indexes
       WHERE schemaname = 'public' AND tablename::text IN ('outbox_events', 'refresh_tokens')

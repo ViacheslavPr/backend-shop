@@ -7,7 +7,16 @@ import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/inde
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import type { ItemRow } from '../src/testing/types.ts';
 import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
-import type { ColumnRow, ConstraintColumnsRow, ForeignKeyRow, IndexDefinitionRow, ProductKeyRow } from '../src/testing/types.ts';
+import type {
+  ColumnRow,
+  ConstraintColumnsRow,
+  ForeignKeyRow,
+  IndexDefinitionRow,
+  IndexNameDefinitionRow,
+  ProductKeyRow,
+  SeededProductRow,
+  UserIdentityRow,
+} from '../src/testing/types.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';
@@ -22,16 +31,6 @@ const TIMESTAMP_STEP_MS = 50;
 // Arrange helpers (real rows through the real client, no mocks)
 // ---------------------------------------------------------------------------
 
-interface SchemaUserRow {
-  readonly id: number;
-  readonly email: string;
-  readonly name: string;
-}
-interface SchemaProductRow {
-  readonly id: number;
-  readonly name: string;
-  readonly priceMinor: number;
-}
 interface SchemaHistoryRow {
   readonly orderId: number;
   readonly fromStatus: OrderStatus | null;
@@ -50,14 +49,14 @@ async function readOrderStatusEnumLabels(): Promise<string[]> {
 
 /** users.password_hash is plain text to the database; hashing is business-logic's job. */
 
-async function createUser(email: string = ANNA.email, name: string = ANNA.name): Promise<SchemaUserRow> {
+async function createUser(email: string = ANNA.email, name: string = ANNA.name): Promise<UserIdentityRow> {
   return testPrisma.user.create({
     data: { email, name, passwordHash: FIXTURE_PASSWORD_HASH },
     select: { id: true, email: true, name: true },
   });
 }
 
-async function createProduct(name: string, priceMinor: number): Promise<SchemaProductRow> {
+async function createProduct(name: string, priceMinor: number): Promise<SeededProductRow> {
   return testPrisma.product.create({
     data: { name, priceMinor },
     select: { id: true, name: true, priceMinor: true },
@@ -69,11 +68,11 @@ async function createOrderId(userId: number): Promise<number> {
   return order.id;
 }
 
-async function readUsers(): Promise<SchemaUserRow[]> {
+async function readUsers(): Promise<UserIdentityRow[]> {
   return testPrisma.user.findMany({ select: { id: true, email: true, name: true }, orderBy: { id: 'asc' } });
 }
 
-async function readProducts(): Promise<SchemaProductRow[]> {
+async function readProducts(): Promise<SeededProductRow[]> {
   return testPrisma.product.findMany({ select: { id: true, name: true, priceMinor: true }, orderBy: { id: 'asc' } });
 }
 
@@ -1037,7 +1036,7 @@ describe('physical schema', () => {
 
   it('stage-1 table indexes (incl. the idempotency UNIQUE and the migration №3 keyset indexes) exist with the exact definitions', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<{ name: string; definition: string }[]>`
+    const rows = await testPrisma.$queryRaw<IndexNameDefinitionRow[]>`
       SELECT indexname::text AS name, indexdef AS definition
       FROM pg_indexes
       WHERE schemaname = 'public' AND tablename::text IN ('users', 'products', 'orders', 'order_items', 'order_status_history')

@@ -5,7 +5,7 @@ import { ANNA, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE, hasExited, waitForRed
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import { testPrisma, truncateAll } from '@orders/core/testing';
 import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
-import type { ServiceProcess } from '@orders/core/testing';
+import type { ServiceExit, ServiceProcess } from '@orders/core/testing';
 import { buildTestWorker } from './testing/build-test-worker/index.ts';
 import { blockedOutboxQueries, holdOutboxLock } from './testing/outbox-lock/index.ts';
 import type { OutboxLock } from './testing/types.ts';
@@ -72,7 +72,7 @@ async function closedPortUrl(scheme: string, credentials: string, path: string):
   return `${scheme}://${credentials}127.0.0.1:${await freePort()}${path}`;
 }
 
-async function sigterm(running: ServiceProcess): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+async function sigterm(running: ServiceProcess): Promise<ServiceExit> {
   running.child.kill('SIGTERM');
   return exitWithin(running, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 }

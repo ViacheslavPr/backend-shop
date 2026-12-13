@@ -31,6 +31,8 @@ services/order/
 
 No other packages. A new package needs a second real consumer and the user's approval.
 
+The root `scripts/` folder (repository tooling, not a package) follows the same unit-folder layout: one folder per unit (`index.ts`, `index.test.ts`, its `fixtures/` if any) and one `scripts/types.ts` for every named type.
+
 ## `packages/contracts/src`
 ```
 contracts/src/
@@ -136,8 +138,8 @@ inside core:  modules → platform → shared → contracts
 
 ## Pinned paths — never move outside an approved plan
 A file whose path is written outside its own imports:
-- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `apps/<api>/src/openapi-update.ts`, `prisma/seed.ts`;
-- paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
+- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `apps/<api>/src/openapi-update.ts`, `prisma/seed.ts`; the root `package.json` scripts `scripts/lint-deps/index.ts` and `scripts/open-items/index.ts`;
+- paths in tool configs: `.dependency-cruiser.cjs` (loaded by path from `scripts/lint-deps/index.ts` and its test), `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
 - paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level (`routes/operations/` reads the app's `package.json` this way for `info.version` and names the committed `apps/<api>/openapi.json` as `OPENAPI_FILE`; the Docker images keep each app's `package.json` at that path).
 
 ## Public API
