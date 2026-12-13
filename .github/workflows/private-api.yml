@@ -1,0 +1,36 @@
+# private-api only: runs when the app, a shared package or the toolchain changes; tests the app and builds its image.
+name: private-api
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - apps/private-api/**
+      # Its catalog-cache seam test drives public-api too.
+      - apps/public-api/**
+      - packages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .nvmrc
+      - tsconfig.base.json
+      - vitest.shared.mts
+      - .dockerignore
+      - .github/workflows/private-api.yml
+      - .github/workflows/_service.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  private-api:
+    uses: ./.github/workflows/_service.yml
+    with:
+      filter: '@orders/private-api'
+      images: '[{"name": "private-api", "dockerfile": "apps/private-api/Dockerfile"}]'

@@ -121,6 +121,35 @@ pnpm --filter @orders/public-api exec tsc --noEmit
 - Test files in a package run sequentially (`fileParallelism: false`) and truncate the shared test
   database between tests.
 
+## Docker
+
+Every deployable has its own Dockerfile; the build context is always the repository root:
+`apps/public-api/Dockerfile`, `apps/private-api/Dockerfile`, `apps/worker/Dockerfile` and
+`packages/core/Dockerfile` (the migration image: `prisma migrate deploy`, nothing else). Images run
+TypeScript directly on Node 26 as the non-root `node` user, with production dependencies only.
+
+```sh
+docker compose up -d                              # postgres + redis only, as before
+docker compose --profile apps up -d --build       # + migrate, public-api, private-api, worker
+PUBLIC_API_PORT=3100 PRIVATE_API_PORT=3101 docker compose --profile apps up -d --build
+docker compose --profile apps stop                # graceful: worker gets 40 s, APIs 15 s
+```
+
+`migrate` runs once against the `orders` database; the apps start after it exits 0 and Redis is
+healthy. `JWT_SECRET` and `PRIVATE_API_KEY` in `compose.yaml` are dev-only defaults (the same as the
+`.env.example` files) and can be overridden from the shell; never reuse them anywhere real.
+
+## CI
+
+GitHub Actions in `.github/workflows/`, all with read-only permissions; a newer push cancels a
+running workflow on the same ref:
+
+- `ci.yml` (push to `main`, every pull request): `tsc` and Vitest for every package and app against
+  PostgreSQL 19 and Redis 8.12 service containers, then builds all four images (no push).
+- `public-api.yml`, `private-api.yml`, `worker.yml`: only when that app, `packages/**`, the
+  lockfile or the toolchain changes; `tsc` and Vitest for that app, then its image.
+- `_service.yml`: the reusable workflow all of them call.
+
 ## Project layout and conventions
 
 ```

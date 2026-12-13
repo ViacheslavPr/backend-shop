@@ -1,0 +1,112 @@
+# Reusable: type-check and test a set of workspace packages, then build their Docker images (no push).
+# Called by ci.yml (everything) and by public-api.yml, private-api.yml, worker.yml (one app each).
+name: service
+
+on:
+  workflow_call:
+    inputs:
+      filter:
+        description: pnpm --filter selector of the packages to check; empty checks every package.
+        type: string
+        default: ''
+      images:
+        description: 'JSON array of {"name": ..., "dockerfile": ...} to build from the repository root.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tsc + vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # Same images as compose.yaml.
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: orders
+          POSTGRES_PASSWORD: orders
+          POSTGRES_DB: orders
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U orders"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:8.12-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Throwaway CI service containers. Tests use only TEST_DATABASE_URL (orders_test) and TEST_REDIS_URL (DB 15);
+      # the dev URLs are set so the test guards can prove the test targets differ from them.
+      DATABASE_URL: postgresql://orders:orders@localhost:5432/orders
+      TEST_DATABASE_URL: postgresql://orders:orders@localhost:5432/orders_test
+      REDIS_URL: redis://localhost:6379/0
+      TEST_REDIS_URL: redis://localhost:6379/15
+      FILTER: ${{ inputs.filter }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Version from package.json "packageManager".
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Create orders_test
+        # The same script the compose postgres runs on first start (service containers cannot mount it).
+        run: docker exec -i "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U orders -d orders < packages/core/docker/initdb/01-create-test-db.sql
+
+      - name: Prisma generate
+        run: pnpm --filter @orders/core db:generate
+
+      - name: Test env file
+        # The testing helpers load packages/core/.env and fail if it is missing; variables set above win, so empty.
+        run: touch packages/core/.env
+
+      - name: tsc
+        run: |
+          if [ -n "$FILTER" ]; then pnpm --filter "$FILTER" run tsc; else pnpm -r run tsc; fi
+
+      - name: vitest
+        # One package at a time: every package shares orders_test and Redis DB 15.
+        run: |
+          if [ -n "$FILTER" ]; then pnpm --filter "$FILTER" --workspace-concurrency=1 run test; else pnpm -r --workspace-concurrency=1 run test; fi
+
+  image:
+    name: image ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.images) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build ${{ matrix.name }}
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          tags: orders-lab/${{ matrix.name }}:ci
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

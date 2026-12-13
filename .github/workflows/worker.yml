@@ -1,0 +1,34 @@
+# worker only: runs when the app, a shared package or the toolchain changes; tests the app and builds its image.
+name: worker
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - apps/worker/**
+      - packages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .nvmrc
+      - tsconfig.base.json
+      - vitest.shared.mts
+      - .dockerignore
+      - .github/workflows/worker.yml
+      - .github/workflows/_service.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    uses: ./.github/workflows/_service.yml
+    with:
+      filter: '@orders/worker'
+      images: '[{"name": "worker", "dockerfile": "apps/worker/Dockerfile"}]'

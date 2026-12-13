@@ -1,0 +1,26 @@
+# Main pipeline: every package type-checked and tested, every image built.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: ./.github/workflows/_service.yml
+    with:
+      images: >-
+        [
+          {"name": "migrate", "dockerfile": "packages/core/Dockerfile"},
+          {"name": "public-api", "dockerfile": "apps/public-api/Dockerfile"},
+          {"name": "private-api", "dockerfile": "apps/private-api/Dockerfile"},
+          {"name": "worker", "dockerfile": "apps/worker/Dockerfile"}
+        ]
