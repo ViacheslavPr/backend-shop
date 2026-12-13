@@ -12,8 +12,8 @@ function operation(overrides: Partial<OperationSpec>): OperationSpec {
 }
 
 describe('withRequestId', () => {
-  it('refuses an operation that already declares the x-request-id header parameter', () => {
-    expect(() => withRequestId(operation({ headers: z.object({ [REQUEST_ID_HEADER]: KEY_FIELD }) }))).toThrow(
+  it.each([REQUEST_ID_HEADER, 'X-Request-Id'])('refuses an operation that already declares the x-request-id header parameter (as %s)', (name) => {
+    expect(() => withRequestId(operation({ headers: z.object({ [name]: KEY_FIELD }) }))).toThrow(
       new Error(`createThing already declares the ${REQUEST_ID_HEADER} header parameter`),
     );
   });

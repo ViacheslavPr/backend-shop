@@ -4,11 +4,12 @@ import { createLogger } from '../../../../logger/create-logger/index.ts';
 import { createLogSink } from '../../../../../testing/http/log-sink/index.ts';
 import { collectRoutes, routeCollector, routeKey } from '../../../../../testing/http/routes/index.ts';
 import { LIVENESS_ROUTES } from '../../health/index.ts';
+import type { RouteCollector } from '../../../../../testing/types.ts';
 
-function newApp(onRoute?: ReturnType<typeof routeCollector>['onRoute']): ReturnType<typeof createHttpApp> {
+function newApp(onRoute: RouteCollector['onRoute']): ReturnType<typeof createHttpApp> {
   const logger = createLogger({ service: 'on-route-test', level: 'info', destination: createLogSink().destination });
   const readiness = { database: async () => true, cache: async () => true };
-  return createHttpApp(onRoute === undefined ? { logger, readiness } : { logger, readiness, onRoute });
+  return createHttpApp({ logger, readiness, onRoute });
 }
 
 describe('createHttpApp onRoute: sees every route, whatever adds it and when', () => {

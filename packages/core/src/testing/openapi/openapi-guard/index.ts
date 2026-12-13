@@ -5,7 +5,9 @@ import type { DocumentValidator, GuardedExchange, GuardedOperation, OpenApiGuard
 import { isJsonObject } from '../../../platform/http/openapi/json-object/index.ts';
 import { createDocumentValidator } from '../document-validator/index.ts';
 import { requestViolations } from '../guard-request-check/index.ts';
+import { REQUEST_ID_HEADER } from '../../../platform/http/app/request-id/index.ts';
 
+const CONTENT_TYPE_HEADER = 'content-type';
 const PROBLEM_DETAILS_POINTER: readonly string[] = ['components', 'schemas', 'ProblemDetails'];
 const FASTIFY_PARAMETER = /:([A-Za-z0-9_]+)/g;
 const STATUS_CLASS_SIZE = 100;
@@ -19,11 +21,11 @@ const violations: string[] = [];
 export const TEST_ROUTE_PREFIX = '/__test';
 
 /**
- * The headers Fastify itself has set when onSend runs: content-type on any answer; `connection: close` and, from its
- * default error handler, content-length on a request whose body it could not read. Only these may go undocumented;
- * the rest (date, keep-alive, content-length of a normal answer) are written after onSend, so the guard never sees them.
+ * The headers a createHttpApp app has set when onSend runs that no operation documents: content-type, and
+ * `connection: close` on a request whose body Fastify could not read (x-request-id is documented by withRequestId).
+ * The rest (content-length, date, keep-alive) are written after onSend, so the guard never sees them.
  */
-export const TRANSPORT_HEADERS: readonly string[] = ['connection', 'content-length', 'content-type'];
+export const TRANSPORT_HEADERS: readonly string[] = ['connection', 'content-type'];
 
 /** The violations recorded since the last call; the record is emptied. */
 export function takeOpenApiViolations(): readonly string[] {
@@ -67,11 +69,17 @@ function parseJson(text: string): { readonly isJson: boolean; readonly value: un
   }
 }
 
-function undocumentedHeaderViolations(exchange: GuardedExchange, response: OpenApiResponse): readonly string[] {
-  const documented = new Set([...TRANSPORT_HEADERS, ...Object.keys(response.headers ?? {}).map((name) => name.toLowerCase())]);
+function undocumentedHeaderViolations(exchange: GuardedExchange, allowed: readonly string[]): readonly string[] {
+  const documented = new Set(allowed.map((name) => name.toLowerCase()));
   return Object.keys(exchange.reply.getHeaders())
     .filter((name) => !documented.has(name.toLowerCase()))
     .map((name) => `${exchange.label}: header ${name} is not documented`);
+}
+
+// A response without content has no media type to announce: content-type is allowed only beside a documented body.
+function allowedHeaders(response: OpenApiResponse): readonly string[] {
+  const transport = response.content === undefined ? TRANSPORT_HEADERS.filter((name) => name !== CONTENT_TYPE_HEADER) : TRANSPORT_HEADERS;
+  return [...transport, ...Object.keys(response.headers ?? {})];
 }
 
 async function headerViolations(exchange: GuardedExchange, responsePointer: readonly string[], response: OpenApiResponse): Promise<readonly string[]> {
@@ -83,7 +91,7 @@ async function headerViolations(exchange: GuardedExchange, responsePointer: read
     const isValid = await exchange.validator.isValid([...responsePointer, 'headers', name, 'schema'], String(value));
     return isValid ? [] : [`${exchange.label}: header ${name} does not match the document`];
   });
-  return [...(await Promise.all(checks)).flat(), ...undocumentedHeaderViolations(exchange, response)];
+  return [...(await Promise.all(checks)).flat(), ...undocumentedHeaderViolations(exchange, allowedHeaders(response))];
 }
 
 // Problem examples are keyed by code: a code without an example is a code the document does not list.
@@ -107,7 +115,9 @@ async function contentViolations(exchange: GuardedExchange, mediaPointer: readon
     return [`${exchange.label}: body is not JSON`];
   }
   const isValid = await exchange.validator.isValid([...mediaPointer, 'schema'], parsed.value);
-  return [...(isValid ? [] : [`${exchange.label}: body does not match the document`]), ...codeViolations(exchange, examples, parsed.value)];
+  // Only problem examples are keyed by code; a success response may name its examples freely.
+  const codes = mediaTypeOf(exchange.reply) === PROBLEM_CONTENT_TYPE ? codeViolations(exchange, examples, parsed.value) : [];
+  return [...(isValid ? [] : [`${exchange.label}: body does not match the document`]), ...codes];
 }
 
 async function bodyViolations(exchange: GuardedExchange, responsePointer: readonly string[], response: OpenApiResponse): Promise<readonly string[]> {
@@ -145,7 +155,11 @@ async function unroutedViolations(exchange: GuardedExchange): Promise<readonly s
   const mediaViolations = mediaType === PROBLEM_CONTENT_TYPE ? [] : [`${exchange.label}: content-type ${mediaType} is not documented (${PROBLEM_CONTENT_TYPE})`];
   const parsed = parseJson(exchange.body);
   const isValid = parsed.isJson && (await exchange.validator.isValid(PROBLEM_DETAILS_POINTER, parsed.value));
-  return [...mediaViolations, ...(isValid ? [] : [`${exchange.label}: body does not match the document`])];
+  return [
+    ...mediaViolations,
+    ...(isValid ? [] : [`${exchange.label}: body does not match the document`]),
+    ...undocumentedHeaderViolations(exchange, [...TRANSPORT_HEADERS, REQUEST_ID_HEADER]),
+  ];
 }
 
 function documentedOperation(options: OpenApiGuardOptions, method: string, routeUrl: string): GuardedOperation | undefined {
@@ -169,9 +183,22 @@ async function exchangeViolations(exchange: GuardedExchange, options: OpenApiGua
   return target === undefined ? [`${exchange.label}: route ${method} ${routeUrl} is not in the document`] : operationViolations(exchange, target);
 }
 
+function splitRouteKey(route: string): readonly [string, string] {
+  const [method = '', url = ''] = route.split(' ');
+  return [method, url];
+}
+
+// A documented operation listed as undocumented would silently lose every check.
+function assertUndocumented(options: OpenApiGuardOptions, route: string): void {
+  const [method, url] = splitRouteKey(route);
+  if (documentedOperation(options, method, url) !== undefined) {
+    throw new Error(`Undocumented route ${route} is in the document: the guard would skip it`);
+  }
+}
+
 // `GET /__test/me`: a documented route, or one outside the prefix, would let a test hide what the app really serves.
 function assertTestRoute(options: OpenApiGuardOptions, route: string): void {
-  const [method = '', url = ''] = route.split(' ');
+  const [method, url] = splitRouteKey(route);
   if (documentedOperation(options, method, url) !== undefined) {
     throw new Error(`Test route ${route} is in the document: a test may not hide it`);
   }
@@ -198,6 +225,9 @@ async function recordViolations(exchange: GuardedExchange, options: OpenApiGuard
  * onSend would turn the response into a 500. Call before `ready()`, so the routes registered later inherit the hook.
  */
 export function attachOpenApiGuard(app: FastifyInstance, options: OpenApiGuardOptions): void {
+  for (const route of options.undocumentedRoutes) {
+    assertUndocumented(options, route);
+  }
   for (const route of options.testRoutes ?? []) {
     assertTestRoute(options, route);
   }

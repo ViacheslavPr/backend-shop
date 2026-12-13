@@ -10,6 +10,7 @@
     "start": "node --env-file-if-exists=.env src/server.ts",
     "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "test": "vitest run",
+    "openapi:update": "node src/openapi-update.ts",
     "tsc": "tsc --noEmit"
   },
   "dependencies": {

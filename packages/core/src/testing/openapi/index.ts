@@ -7,7 +7,6 @@ export { PAGE_CURSOR_JSON, PAGE_LIMIT_JSON, STRICT_ID_JSON } from './request-par
 export {
   OPENAPI_VIOLATIONS_MESSAGE,
   TEST_ROUTE_PREFIX,
-  TRANSPORT_HEADERS,
   attachOpenApiGuard,
   expectNoOpenApiViolations,
   takeOpenApiViolations,

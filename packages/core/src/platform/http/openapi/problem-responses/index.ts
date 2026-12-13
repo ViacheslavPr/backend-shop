@@ -78,7 +78,7 @@ export function problemResponses(codesByStatus: ProblemCodesByStatus, headersByS
   return Object.fromEntries(Object.entries(codesByStatus).map(([status, codes]) => [status, problemResponse(Number(status), codes, headersByStatus[Number(status)])]));
 }
 
-// 500 and 503 are serverProblemResponses' own: a caller's codes or headers for them would be silently replaced.
+// 500 and 503 are serverProblemResponses' own: it sets their codes and the 503 header, and does not merge a caller's.
 function assertNotServerStatus(what: string, byStatus: Readonly<Record<number, unknown>>): void {
   const taken = [INTERNAL_SERVER_ERROR, SERVICE_UNAVAILABLE].find((status) => status in byStatus);
   if (taken !== undefined) {

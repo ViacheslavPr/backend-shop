@@ -5,6 +5,7 @@ import {
   MAX_ORDER_QUANTITY,
   OrderDto,
   OrderItemDto,
+  OrderStatusHistoryDto,
   OrderStatusHistoryEntryDto,
 } from '../../index.ts';
 import { INT4_MAX } from '../../shared/limits/index.ts';
@@ -275,5 +276,30 @@ describe('ChangeOrderStatusRequest', () => {
 
   it.each([['confirmed'], ['PAID'], [''], [null]])('rejects toStatus %j', (toStatus) => {
     expect(issuesOf(ChangeOrderStatusRequest, { toStatus })).toEqual([{ code: 'invalid_value', path: ['toStatus'] }]);
+  });
+});
+
+describe('OrderStatusHistoryDto', () => {
+  it.each([
+    ['an empty history', []],
+    ['two entries, oldest first', [{ fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP }, { fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: '2026-12-09T10:05:00.000Z' }]],
+  ])('accepts %s unchanged', (_case, history) => {
+    expect(parseOk(OrderStatusHistoryDto, history)).toEqual(history);
+  });
+
+  it('drops a field the contract does not have, like OrderStatusHistoryEntryDto', () => {
+    const entry = { fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP };
+
+    expect(parseOk(OrderStatusHistoryDto, [{ ...entry, actor: 'admin' }])).toEqual([entry]);
+  });
+
+  it('rejects an invalid entry, naming its index', () => {
+    expect(issuesOf(OrderStatusHistoryDto, [{ fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP }, { fromStatus: 'CREATED', toStatus: null, changedAt: ISO_TIMESTAMP }])).toEqual([
+      { code: 'invalid_value', path: [1, 'toStatus'] },
+    ]);
+  });
+
+  it('rejects a single entry that is not in an array', () => {
+    expect(issuesOf(OrderStatusHistoryDto, { fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP })).toEqual([{ code: 'invalid_type', path: [] }]);
   });
 });

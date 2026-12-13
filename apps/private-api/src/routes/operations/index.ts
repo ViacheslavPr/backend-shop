@@ -18,6 +18,7 @@ import {
   StrictIdParam,
   buildOpenApiDocument,
   combineProblemCodes,
+  docsRouteKeys,
   packageVersion,
   problemResponses,
   serverProblemResponses,
@@ -27,8 +28,11 @@ import type { ApiDocumentInfo, OpenApiDocument, OperationSpec, ProblemCodesBySta
 import { API_KEY_CHALLENGE } from '../../auth/require-api-key/index.ts';
 import { StatusPageQuery } from '../request-schemas/index.ts';
 
-/** Routes the document leaves out: /health is infrastructure (liveness), not API. */
-export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES];
+/** Routes the document leaves out: /health is infrastructure (liveness), the docs routes serve the document itself. */
+export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES, ...docsRouteKeys(false)];
+
+/** The committed document (`pnpm openapi:update` writes it; a test keeps it equal to the generated one). */
+export const OPENAPI_FILE = new URL('../../../openapi.json', import.meta.url);
 
 
 const API_KEY_CHALLENGE_HEADER: Readonly<Record<string, ResponseHeaderSpec>> = {

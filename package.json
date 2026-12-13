@@ -13,6 +13,7 @@
     "db:deploy": "pnpm --filter @orders/core db:deploy",
     "db:reset": "pnpm --filter @orders/core db:reset",
     "db:seed": "pnpm --filter @orders/core db:seed",
+    "openapi:update": "pnpm --filter @orders/public-api --filter @orders/private-api openapi:update",
     "test": "pnpm -r --workspace-concurrency=1 test"
   }
 }

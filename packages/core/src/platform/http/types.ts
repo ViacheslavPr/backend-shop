@@ -190,3 +190,9 @@ export interface OpenApiDocument {
   };
   readonly security?: readonly SecurityRequirement[];
 }
+
+export interface DocsRoutesOptions {
+  readonly document: OpenApiDocument;
+  /** Swagger UI on /docs besides the JSON (public API); the private API serves the JSON only. */
+  readonly ui: boolean;
+}

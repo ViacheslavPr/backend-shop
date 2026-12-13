@@ -1,12 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChangeOrderStatusRequest, CreateProductRequest, UpdateProductPriceRequest } from '@orders/contracts';
-import { JSON_BODY_PROBLEMS, LIVENESS_ROUTES, PATH_PARAMETER_PROBLEMS, StrictIdParam } from '@orders/core/http';
+import { DOCS_UI_PATH, JSON_BODY_PROBLEMS, LIVENESS_ROUTES, OPENAPI_JSON_PATH, PATH_PARAMETER_PROBLEMS, docsRouteKeys, documentFileDrift, StrictIdParam } from '@orders/core/http';
 import type { OperationSpec } from '@orders/core/http';
 import { openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
-import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
+import { API_KEY_HEADER } from '@orders/contracts';
+import { expectUnauthorizedProblem } from '@orders/core/testing';
+import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { StatusPageQuery } from '../request-schemas/index.ts';
-import { PRIVATE_API_OPERATIONS, UNDOCUMENTED_ROUTES, privateApiDocument } from './index.ts';
+import { OPENAPI_FILE, PRIVATE_API_OPERATIONS, UNDOCUMENTED_ROUTES, privateApiDocument } from './index.ts';
 
 const testApp = buildTestApp();
 const registeredRoutes = testApp.routes;
@@ -30,23 +33,15 @@ describe('PRIVATE_API_OPERATIONS covers the app (onRoute)', () => {
     expect(documented.map((route) => `${route.method} ${toOpenApiPath(route.url)}`).sort()).toEqual(PRIVATE_API_OPERATIONS.map((spec) => `${spec.method} ${spec.path}`).sort());
   });
 
-  it('sees a route added directly on the root, which a collector attached after buildApp would miss', async () => {
-    const probe = buildTestApp();
-    probe.app.post('/sneaky', async () => ({}));
-    await probe.app.ready();
-    await probe.close();
-
-    expect(probe.routes.map(routeKey)).toContain('POST /sneaky');
-  });
-
   it('sees HEAD only where Fastify adds it, beside each GET', () => {
-    const heads = registeredRoutes.filter((route) => route.method === 'HEAD').map((route) => route.url);
+    const api = registeredRoutes.filter((route) => !UNDOCUMENTED_ROUTES.includes(routeKey(route)));
+    const heads = api.filter((route) => route.method === 'HEAD').map((route) => route.url);
 
-    expect(heads.sort()).toEqual(registeredRoutes.filter((route) => route.method === 'GET').map((route) => route.url).sort());
+    expect(heads.sort()).toEqual(api.filter((route) => route.method === 'GET').map((route) => route.url).sort());
   });
 
-  it('leaves out only the liveness probe', () => {
-    expect(UNDOCUMENTED_ROUTES).toEqual(LIVENESS_ROUTES);
+  it('leaves out only the liveness probe and the docs routes', () => {
+    expect(UNDOCUMENTED_ROUTES).toEqual([...LIVENESS_ROUTES, ...docsRouteKeys(false)]);
   });
 
   it('names the operations verb + entity, once each', () => {
@@ -139,5 +134,30 @@ describe('privateApiDocument', () => {
     );
 
     expect([specs.length > 0, missing]).toEqual([true, []]);
+  });
+});
+
+describe('the committed openapi.json and the docs routes', () => {
+  it('equals the generated document (on failure: run `pnpm openapi:update` and commit the file)', () => {
+    expect(documentFileDrift(OPENAPI_FILE, privateApiDocument())).toBeUndefined();
+  });
+
+  it('is what GET /openapi.json serves with the key', async () => {
+    const committed: unknown = JSON.parse(readFileSync(OPENAPI_FILE, 'utf8'));
+    const response = await testApp.app.inject({ method: 'GET', url: OPENAPI_JSON_PATH, headers: { [API_KEY_HEADER]: TEST_API_KEY } });
+
+    expect([response.statusCode, response.json()]).toEqual([200, committed]);
+  });
+
+  it('refuses GET /openapi.json without the key, with the API key challenge', async () => {
+    const response = await testApp.app.inject({ method: 'GET', url: OPENAPI_JSON_PATH });
+
+    expectUnauthorizedProblem(response, { url: OPENAPI_JSON_PATH, challenge: EXPECTED_API_KEY_CHALLENGE });
+  });
+
+  it('serves no Swagger UI', async () => {
+    const response = await testApp.app.inject({ method: 'GET', url: DOCS_UI_PATH, headers: { [API_KEY_HEADER]: TEST_API_KEY } });
+
+    expect(response.statusCode).toBe(404);
   });
 });

@@ -21,6 +21,7 @@ import {
   StrictPageQuery,
   buildOpenApiDocument,
   combineProblemCodes,
+  docsRouteKeys,
   packageVersion,
   problemResponses,
   serverProblemResponses,
@@ -30,8 +31,11 @@ import type { ApiDocumentInfo, OpenApiDocument, OperationSpec, ResponseHeaderSpe
 import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
 import { IdempotencyKeyHeader } from '../request-schemas/index.ts';
 
-/** Routes the document leaves out: /health is infrastructure (liveness), not API. */
-export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES];
+/** Routes the document leaves out: /health is infrastructure (liveness), the docs routes serve the document itself. */
+export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES, ...docsRouteKeys(true)];
+
+/** The committed document (`pnpm openapi:update` writes it; a test keeps it equal to the generated one). */
+export const OPENAPI_FILE = new URL('../../../openapi.json', import.meta.url);
 
 const PUBLIC_OPERATION: OperationSpec['security'] = [];
 const ProductList = z.array(ProductDto);

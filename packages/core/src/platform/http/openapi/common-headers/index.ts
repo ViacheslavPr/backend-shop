@@ -32,7 +32,7 @@ function withRequestIdResponse(response: ResponseSpec): ResponseSpec {
 
 // withRequestId owns x-request-id: one the operation declares itself would be silently replaced.
 function assertNoRequestId(operation: OperationSpec): void {
-  if (operation.headers !== undefined && REQUEST_ID_HEADER in operation.headers.shape) {
+  if (Object.keys(operation.headers?.shape ?? {}).some((name) => name.toLowerCase() === REQUEST_ID_HEADER)) {
     throw new Error(`${operation.operationId} already declares the ${REQUEST_ID_HEADER} header parameter`);
   }
   const status = Object.keys(operation.responses).find((key) => Object.keys(operation.responses[Number(key)]?.headers ?? {}).some((name) => name.toLowerCase() === REQUEST_ID_HEADER));

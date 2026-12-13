@@ -15,7 +15,6 @@ import {
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
 import { PROBLEM_CODE, SERVICE_UNAVAILABLE_CODE } from '../problem-code/index.ts';
 
-export const VALIDATION_FAILED_CODE = PROBLEM_CODE.validationFailed;
 
 const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: PROBLEM_CODE.unauthorized, detail: 'Authentication required' };
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
@@ -31,8 +30,7 @@ export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, co
 export const DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS = 1;
 const RETRY_AFTER_HEADER = 'retry-after';
 
-/** The code and detail of the 503 for an unavailable database. */
-export { SERVICE_UNAVAILABLE_CODE };
+/** The detail of the 503 for an unavailable database (its code is SERVICE_UNAVAILABLE_CODE). */
 export const DATABASE_UNAVAILABLE_DETAIL = 'Database unavailable';
 
 const DATABASE_UNAVAILABLE_PROBLEM: ProblemSpec = {
@@ -58,7 +56,7 @@ function classifyValidationError(error: unknown): ProblemSpec | undefined {
   }
   return {
     status: BAD_REQUEST,
-    code: VALIDATION_FAILED_CODE,
+    code: PROBLEM_CODE.validationFailed,
     detail: VALIDATION_FAILED_DETAIL,
     details: { issues: error.issues },
   };

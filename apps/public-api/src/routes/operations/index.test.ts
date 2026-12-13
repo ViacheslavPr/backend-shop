@@ -1,12 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CreateOrderRequest, LoginRequest, LogoutRequest, OrderDto, RefreshRequest, RegisterRequest } from '@orders/contracts';
-import { JSON_BODY_PROBLEMS, LIVENESS_ROUTES, PATH_PARAMETER_PROBLEMS, StrictIdParam, StrictPageQuery } from '@orders/core/http';
+import { DOCS_UI_PATH, JSON_BODY_PROBLEMS, LIVENESS_ROUTES, OPENAPI_JSON_PATH, PATH_PARAMETER_PROBLEMS, docsRouteKeys, documentFileDrift, StrictIdParam, StrictPageQuery } from '@orders/core/http';
 import type { OperationSpec } from '@orders/core/http';
 import { openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { IdempotencyKeyHeader } from '../request-schemas/index.ts';
-import { PUBLIC_API_OPERATIONS, UNDOCUMENTED_ROUTES, publicApiDocument } from './index.ts';
+import { OPENAPI_FILE, PUBLIC_API_OPERATIONS, UNDOCUMENTED_ROUTES, publicApiDocument } from './index.ts';
 
 const testApp = buildTestApp();
 const registeredRoutes = testApp.routes;
@@ -30,23 +31,15 @@ describe('PUBLIC_API_OPERATIONS covers the app (onRoute)', () => {
     expect(documented.map((route) => `${route.method} ${toOpenApiPath(route.url)}`).sort()).toEqual(PUBLIC_API_OPERATIONS.map((spec) => `${spec.method} ${spec.path}`).sort());
   });
 
-  it('sees a route added directly on the root, which a collector attached after buildApp would miss', async () => {
-    const probe = buildTestApp();
-    probe.app.post('/sneaky', async () => ({}));
-    await probe.app.ready();
-    await probe.close();
-
-    expect(probe.routes.map(routeKey)).toContain('POST /sneaky');
-  });
-
   it('sees HEAD only where Fastify adds it, beside each GET', () => {
-    const heads = registeredRoutes.filter((route) => route.method === 'HEAD').map((route) => route.url);
+    const api = registeredRoutes.filter((route) => !UNDOCUMENTED_ROUTES.includes(routeKey(route)));
+    const heads = api.filter((route) => route.method === 'HEAD').map((route) => route.url);
 
-    expect(heads.sort()).toEqual(registeredRoutes.filter((route) => route.method === 'GET').map((route) => route.url).sort());
+    expect(heads.sort()).toEqual(api.filter((route) => route.method === 'GET').map((route) => route.url).sort());
   });
 
-  it('leaves out only the liveness probe', () => {
-    expect(UNDOCUMENTED_ROUTES).toEqual(LIVENESS_ROUTES);
+  it('leaves out only the liveness probe and the docs routes', () => {
+    expect(UNDOCUMENTED_ROUTES).toEqual([...LIVENESS_ROUTES, ...docsRouteKeys(true)]);
   });
 
   it('names the operations verb + entity, once each', () => {
@@ -164,5 +157,25 @@ describe('publicApiDocument', () => {
 
     expect([responses?.[200]?.schema, responses?.[201]?.schema]).toEqual([OrderDto, OrderDto]);
     expect(responses?.[409]?.examples).toHaveProperty('IDEMPOTENCY_CONFLICT');
+  });
+});
+
+describe('the committed openapi.json and the docs routes', () => {
+  it('equals the generated document (on failure: run `pnpm openapi:update` and commit the file)', () => {
+    expect(documentFileDrift(OPENAPI_FILE, publicApiDocument())).toBeUndefined();
+  });
+
+  it('is what GET /openapi.json serves, without a token', async () => {
+    const committed: unknown = JSON.parse(readFileSync(OPENAPI_FILE, 'utf8'));
+    const response = await testApp.app.inject({ method: 'GET', url: OPENAPI_JSON_PATH });
+
+    expect([response.statusCode, response.json()]).toEqual([200, committed]);
+  });
+
+  it('renders Swagger UI on /docs, without a token, reading the same document', async () => {
+    const page = await testApp.app.inject({ method: 'GET', url: DOCS_UI_PATH });
+    const uiDocument = await testApp.app.inject({ method: 'GET', url: `${DOCS_UI_PATH}/json` });
+
+    expect([page.statusCode, page.headers['content-type'], uiDocument.json()]).toEqual([200, 'text/html; charset=utf-8', publicApiDocument()]);
   });
 });

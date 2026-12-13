@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from '../../../../testing/db/db-failures/index.ts';
-import { DATABASE_UNAVAILABLE_DETAIL, DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS, INTERNAL_PROBLEM, SERVICE_UNAVAILABLE_CODE, classifyError } from './index.ts';
+import { DATABASE_UNAVAILABLE_DETAIL, DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS, INTERNAL_PROBLEM, classifyError } from './index.ts';
+import { SERVICE_UNAVAILABLE_CODE } from '../problem-code/index.ts';
 
 const UNAVAILABLE = await captureUnavailableDatabaseFailures();
 const OTHER = await captureOtherDatabaseFailures();

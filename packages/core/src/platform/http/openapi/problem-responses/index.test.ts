@@ -120,9 +120,9 @@ describe('serverProblemResponses', () => {
     expect(() => serverProblemResponses(codes)).toThrow(new Error(`Problem codes given for status ${String(status)}, which serverProblemResponses sets itself`));
   });
 
-  it('refuses headers the caller gives for 503, which it sets itself', () => {
-    expect(() => serverProblemResponses({ 404: ['NOT_FOUND'] }, { 503: RETRY_AFTER_RESPONSE_HEADER })).toThrow(
-      new Error('Problem headers given for status 503, which serverProblemResponses sets itself'),
+  it.each([500, 503])('refuses headers the caller gives for status %i, which it sets itself', (status) => {
+    expect(() => serverProblemResponses({ 404: ['NOT_FOUND'] }, { [status]: RETRY_AFTER_RESPONSE_HEADER })).toThrow(
+      new Error(`Problem headers given for status ${String(status)}, which serverProblemResponses sets itself`),
     );
   });
 
