@@ -162,7 +162,7 @@ apps/<api>/src/testing/
    Violations are collected in a module-level list in `testing/`, and a shared `afterEach` from `setupFiles` checks that it is empty. Throwing directly in `onSend` is not allowed: Fastify would replace the response with a 500 and the test would fail with a confusing error.
 4. **Requests.** If the response is 2xx, the request itself must pass the documented parameters and body. This catches a route that accepts undocumented input.
 5. **Tests that bypass `build-test-app`.**
-   - `seams/catalog-cache` and `auth/require-api-key` attach the guard through `attachOpenApiGuard`.
+   - `auth/require-api-key` attaches the guard through `attachOpenApiGuard`.
    - `server.test.ts` starts processes and does not get the guard. The plan records this as a deliberate exception.
 6. **Examples.** Every `examples` from `meta` is run through its own schema.
 7. **Document changes are visible in the PR.** A user decision is needed (section below): the `real-tests` skill forbids snapshot files.
