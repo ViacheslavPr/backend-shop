@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { PrismaClient, createRedisClient } from '@orders/core';
+import type { PrismaClient, RedisClient } from '@orders/core';
 import type { LogLine, RegisteredRoute } from '@orders/core/testing';
 import type { PublicAppDeps, TokenCheckDeps } from '../types.ts';
 
@@ -36,7 +36,7 @@ export interface PublicApiTestApp {
   // Raw chunks written by the logger; tests clear it with `rawLines.length = 0`.
   readonly rawLines: string[];
   // The cache client the app was built with (fail-fast: commands fail until it is 'ready').
-  readonly redis: ReturnType<typeof createRedisClient>;
+  readonly redis: RedisClient;
   // Resolves once the cache client is connected; rejects after 5 s.
   readonly redisReady: () => Promise<void>;
   // Waits for the connection, then empties Redis DB 15 (FLUSHDB after the DB-index guard).

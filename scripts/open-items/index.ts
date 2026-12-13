@@ -91,11 +91,8 @@ function sectionItems(lines: readonly string[], title: RegExp): LineText[] {
 
 /** The first item of each line: a box or an Open: bullet inside Open questions is found twice. */
 function onePerLine(items: readonly LineText[]): LineText[] {
-  const firstByLine = new Map<number, LineText>();
-  for (const item of items) {
-    if (!firstByLine.has(item.line)) firstByLine.set(item.line, item);
-  }
-  return [...firstByLine.values()];
+  // Reversed, so that the first item of a line is the last one set and wins.
+  return [...new Map(items.toReversed().map((item) => [item.line, item])).values()].toReversed();
 }
 
 /** The open markers every document may carry: unchecked boxes, Open: bullets, Open questions items. */

@@ -19,9 +19,15 @@ describe('cellsOf', () => {
     expect(cellsOf('| F1 |  Fix it | done |')).toEqual(['F1', 'Fix it', 'done']);
   });
 
-  it('keeps a pipe inside a code span and an escaped pipe in their cell (the escape removed)', () => {
+  // GFM: an unescaped pipe splits the row even inside a code span; only `\|` keeps a pipe in its cell.
+  it('splits on every unescaped pipe, code spans included, and keeps an escaped pipe (the escape removed)', () => {
     // Act + Assert
-    expect(cellsOf('| `a | b` | x \\| y | ``c | d`` |')).toEqual(['`a | b`', 'x | y', '``c | d``']);
+    expect(cellsOf('| `a | b` | `x \\| y` | c \\| d |')).toEqual(['`a', 'b`', '`x | y`', 'c | d']);
+  });
+
+  it('does not let an unmatched backtick swallow the cells after it', () => {
+    // Act + Assert
+    expect(cellsOf("| D9 | don't ` here | done |")).toEqual(['D9', "don't ` here", 'done']);
   });
 });
 

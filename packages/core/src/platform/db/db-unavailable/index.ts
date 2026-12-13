@@ -19,8 +19,6 @@ export const CANNOT_CONNECT_NOW = '57P03';
  * that is harmless), never a timeout a 500. The deploy notes require lc_messages C or en_*.
  */
 export const QUERY_CANCELED = '57014';
-/** What PostgreSQL (lc_messages C or en_*) says with a 57014 it raised because statement_timeout ran out. */
-export const STATEMENT_TIMEOUT_MESSAGE = 'canceling statement due to statement timeout';
 /** What PostgreSQL (lc_messages C or en_*) says with a 57014 raised by a cancel request (pg_cancel_backend). */
 export const USER_CANCEL_MESSAGE = 'canceling statement due to user request';
 /** The adapter keeps them in a driver error of kind `postgres` (P2039, or P2010 for a raw query). */

@@ -3,7 +3,7 @@ import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { testPrisma } from '../db/truncate/index.ts';
 import { NotFoundError } from '../../index.ts';
 import { outboxRows, productRows, seedProducts } from '../domain-helpers/index.ts';
-import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderKeys, OrderRow, OutboxRowState, ProductRow } from '../types.ts';
+import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderKeys, OrderRow, OutboxRowState } from '../types.ts';
 import type { OrderItem } from '../../modules/orders/index.ts';
 
 /** The idempotency key a test creates its one order under. */

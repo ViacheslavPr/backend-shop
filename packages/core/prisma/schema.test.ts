@@ -11,7 +11,7 @@ import type {
   ColumnRow,
   ConstraintColumnsRow,
   ForeignKeyRow,
-  IndexDefinitionRow,
+  DefinitionRow,
   IndexNameDefinitionRow,
   ProductKeyRow,
   SeededProductRow,
@@ -388,7 +388,7 @@ describe('CHECK constraints', () => {
   describe('hand-written CHECK constraints exist in pg_constraint (migration seam)', () => {
     it('stage-1 tables have exactly these CHECK constraints with the spec definitions', async () => {
       // Act
-      const rows = await testPrisma.$queryRaw<IndexDefinitionRow[]>`
+      const rows = await testPrisma.$queryRaw<DefinitionRow[]>`
         SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
                pg_get_constraintdef(c.oid) AS definition
         FROM pg_constraint c
@@ -449,6 +449,8 @@ describe('migrations (seam)', () => {
   });
 
   // A CREATE INDEX CONCURRENTLY that failed leaves its index INVALID: it still costs every write and enforces nothing.
+  // An invariant next to the physical index test: a failed CIC in a migration already fails the global setup's
+  // migrate deploy, so this guards against an index left behind any other way (a hand-run build, a restored dump).
   it('leaves no INVALID or not-ready index in the database', async () => {
     // Act
     const rows = await testPrisma.$queryRaw<{ index: string }[]>`

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
 import { INT4_MAX, ProductDto } from '@orders/contracts';
+import type { RedisClient } from '@orders/core';
 import { CACHE_UNAVAILABLE_MESSAGE, openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -10,7 +11,7 @@ const LIST_KEY = productListKey();
 
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
-let inspector: Awaited<ReturnType<typeof openTestRedis>>;
+let inspector: RedisClient;
 
 async function seedProducts(): Promise<ProductDto[]> {
   const created: ProductDto[] = [];

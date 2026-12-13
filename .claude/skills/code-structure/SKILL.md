@@ -70,8 +70,9 @@ core/src/
 │   └── pagination/<name>/  cursor, page DTO
 ├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts)
 └── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/,
-                                                testing/openapi/<name>/ (openapi-guard, guard-request-check, schema-gaps,
-                                                example-failures, document-validator, expected JSON of shared schemas)
+                                                testing/openapi/<name>/ (openapi-guard, guard-request-check,
+                                                guard-response-check, document-drift, schema-gaps, example-failures,
+                                                document-validator, expected JSON of shared schemas)
 packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
 - `prisma/` is not under `src/`, so the unit-folder rule does not apply: it also holds `seed-data.ts` and `types.ts` (the seed's data and types) and the schema and migration tests (`*.test.ts`, included by core's `vitest.config.ts`).

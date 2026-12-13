@@ -4,8 +4,9 @@ import type { Heading, LineText, MarkdownTable } from '../types.ts';
 // are 1-based wherever a result carries one.
 
 const FENCE = /^\s*(```|~~~)/;
-const BACKTICK_RUN = /^`+/;
 const ESCAPED_PIPE = '\\|';
+const UNESCAPED_PIPE = /(?<!\\)\|/;
+const UNESCAPED_TRAILING_PIPE = /(?<!\\)\|$/;
 const BULLET = /^[-*] /;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const TABLE_SEPARATOR = /^\|[\s:|-]+\|$/;
@@ -16,29 +17,16 @@ export function headingOf(line: string): Heading | undefined {
 }
 
 /**
- * The trimmed cells of a table row, outer pipes dropped. A pipe inside a code span (any number of backticks) or escaped
- * as `\|` belongs to its cell; the escape is removed.
+ * The trimmed cells of a table row, outer pipes dropped. As in GFM, every unescaped pipe splits the row, inside a code
+ * span too; only `\|` keeps a pipe in its cell, and the escape is removed.
  */
 export function cellsOf(row: string): string[] {
-  const text = row.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
-  const cells: string[] = [''];
-  let codeRun = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    const run = BACKTICK_RUN.exec(text.slice(index))?.[0] ?? '';
-    if (run !== '') {
-      codeRun = codeRun === 0 ? run.length : codeRun === run.length ? 0 : codeRun;
-      cells[cells.length - 1] += run;
-      index += run.length - 1;
-    } else if (text.startsWith(ESCAPED_PIPE, index)) {
-      cells[cells.length - 1] += '|';
-      index += 1;
-    } else if (text[index] === '|' && codeRun === 0) {
-      cells.push('');
-    } else {
-      cells[cells.length - 1] += text[index] ?? '';
-    }
-  }
-  return cells.map((cell) => cell.trim());
+  return row
+    .trim()
+    .replace(/^\|/, '')
+    .replace(UNESCAPED_TRAILING_PIPE, '')
+    .split(UNESCAPED_PIPE)
+    .map((cell) => cell.replaceAll(ESCAPED_PIPE, '|').trim());
 }
 
 /** The tables of a file: each one's header cells and its body rows (1-based line, cells), separator excluded. */

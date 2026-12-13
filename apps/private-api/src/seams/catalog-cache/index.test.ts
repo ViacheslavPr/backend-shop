@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createRedisClient, productKey, productListKey } from '@orders/core';
+import type { RedisClient } from '@orders/core';
 import { TEST_NOW, openTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { API_KEY_HEADER, ProductDto } from '@orders/contracts';
 import { truncateAll } from '@orders/core/testing';
@@ -25,7 +26,7 @@ const publicApp = buildPublicApp({
   jwtSecret: SEAM_JWT_SECRET,
   now: () => FIXED_NOW,
 });
-let inspector: Awaited<ReturnType<typeof openTestRedis>>;
+let inspector: RedisClient;
 
 async function publicList(): Promise<ProductDto[]> {
   const response = await publicApp.inject({ method: 'GET', url: '/products' });

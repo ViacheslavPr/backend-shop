@@ -21,7 +21,8 @@ import {
   DATABASE_TRANSACTION_TIMEOUT_MS,
   createPrismaClient,
 } from './index.ts';
-import { QUERY_CANCELED, STATEMENT_TIMEOUT_MESSAGE, isStatementTimeout } from '../db-unavailable/index.ts';
+import { QUERY_CANCELED, isStatementTimeout } from '../db-unavailable/index.ts';
+import { STATEMENT_TIMEOUT_MESSAGE } from '../../../testing/db/statement-timeout/index.ts';
 import { withProductRowLocked } from '../../../testing/product-row-lock/index.ts';
 import { seedProducts } from '../../../testing/domain-helpers/index.ts';
 import { queryWithStatementTimeout } from '../query-with-statement-timeout/index.ts';

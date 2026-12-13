@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ADMIN_SHUTDOWN, QUERY_CANCELED, STATEMENT_TIMEOUT_MESSAGE, USER_CANCEL_MESSAGE } from '../../../platform/db/db-unavailable/index.ts';
+import { ADMIN_SHUTDOWN, QUERY_CANCELED, USER_CANCEL_MESSAGE } from '../../../platform/db/db-unavailable/index.ts';
+import { STATEMENT_TIMEOUT_MESSAGE } from '../statement-timeout/index.ts';
 import { readField } from '../../../shared/read-field/index.ts';
 import { STARTING_UP, TOO_MANY_CLIENTS } from '../fake-postgres/index.ts';
 import { TERMINATED_BY_ADMIN } from '../terminated-backend/index.ts';

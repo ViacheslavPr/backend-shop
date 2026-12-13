@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient, createRedisClient } from '@orders/core';
+import type { Prisma, PrismaClient, RedisClient } from '@orders/core';
 import type { LogLine } from '@orders/core/testing';
 import type { TickScheduler, WorkerDeps, WorkerSettings } from '../types.ts';
 
@@ -17,7 +17,7 @@ export interface TestWorker {
   readonly deps: WorkerDeps;
   readonly settings: WorkerSettings;
   readonly prisma: PrismaClient;
-  readonly redis: ReturnType<typeof createRedisClient>;
+  readonly redis: RedisClient;
   // Raw chunks written by the logger; tests clear it with `rawLines.length = 0`.
   readonly rawLines: string[];
   readonly logLines: () => LogLine[];

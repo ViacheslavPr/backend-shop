@@ -1,6 +1,7 @@
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { RedisClient } from '@orders/core';
 import { canBind, createTracker, killIfRunning, openTestRedis, pollFor, testRedisUrl, withTimeout } from '@orders/core/testing';
 import { testDatabaseUrl, truncateAll } from '@orders/core/testing';
 import { createPrismaClient, productListKey } from '@orders/core';
@@ -30,7 +31,7 @@ interface CachedAnswer {
 }
 
 // A request served before the Redis client is 'ready' is not cached, so repeat until the key appears.
-async function fetchUntilCached(redis: Awaited<ReturnType<typeof openTestRedis>>, url: string, key: string): Promise<CachedAnswer> {
+async function fetchUntilCached(redis: RedisClient, url: string, key: string): Promise<CachedAnswer> {
   return pollFor(
     async () => {
       const response = await fetch(url);
