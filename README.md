@@ -231,6 +231,10 @@ apps/worker/src/          main.ts, config/, outbox/, events/
   with the fourth type as `NOT VALID` (no table scan under the lock), the second runs
   `VALIDATE CONSTRAINT`. Deploy order: migrate -> worker -> private-api, so the worker can handle
   the event before the private-api writes it.
+  The comment in `20261212200500_product_created_event_validate/migration.sql` says each migration
+  file is applied as one transaction. That is wrong for Prisma 7.10 (see the next item): each
+  statement commits on its own. The split is still right, as a step that can fail and be redeployed
+  on its own; the comment stays because editing an applied migration changes its checksum.
 - **Optional `Idempotency-Key` on private-api `POST /products` (migrations
   `20261213140000_product_idempotency_key`, `20261213140100_product_idempotency_key_check_validate`,
   `20261213140200_product_idempotency_key_unique`):** the first adds the two nullable columns and the
