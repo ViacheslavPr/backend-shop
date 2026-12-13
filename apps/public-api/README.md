@@ -94,7 +94,7 @@ The API is published on `127.0.0.1:${PUBLIC_API_PORT:-3000}`.
 - **`/health`** is static liveness: `200 {"status":"ok"}` whatever the state of Postgres and Redis.
 - **`/ready`** pings Postgres (`SELECT 1`) and Redis (`PING`) concurrently, each with its own timeout; concurrent probes
   share one check. It answers `200 {"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is
-  up (the catalogue falls back to Postgres when the cache is down) and `503` with `"status":"not_ready"` and
+  up (the catalog falls back to Postgres when the cache is down) and `503` with `"status":"not_ready"` and
   `"database":"down"` when it is not. Meanwhile every request that reaches the database answers `503 SERVICE_UNAVAILABLE`
   with `Retry-After: 1`; a product read served from the cache still answers `200`. Redis being down at startup is not an error.
 - **Graceful shutdown.** On `SIGTERM` or `SIGINT` the app stops accepting requests and lets in-flight ones finish, then

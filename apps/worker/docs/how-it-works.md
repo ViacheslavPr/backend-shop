@@ -276,7 +276,7 @@ to Redis.
 The worker's client (`createWorkerPrismaClient`, `outbox/processing/database-client`) gives every
 interactive transaction `BATCH_TRANSACTION_TIMEOUT_MS` (30 s; `processBatch` sets none of its own)
 and every connection `statement_timeout` = `WORKER_STATEMENT_TIMEOUT_MS` (25 s), strictly below it:
-a stuck statement is cancelled by the server, failing the batch for a retry and freeing the
+a stuck statement is canceled by the server, failing the batch for a retry and freeing the
 connection, before Prisma expires the transaction (Prisma does not abort a query in flight, so a
 statement timeout above the transaction one would let a late lock through on an expired
 transaction and fail with P2028 instead). Every worker statement is short: the claim (one

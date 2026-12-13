@@ -121,7 +121,7 @@ transaction.
 
 Every other query has a server-side limit too: each connection the app opens starts with `statement_timeout` =
 `DATABASE_STATEMENT_TIMEOUT_MS` (4 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
-runs, or waits for a lock, longer is cancelled by PostgreSQL (57014), its transaction rolls back, and the request
+runs, or waits for a lock, longer is canceled by PostgreSQL (57014), its transaction rolls back, and the request
 answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). It is strictly below
 `DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
 `$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
@@ -319,7 +319,7 @@ in public-api.
 (`OptionalIdempotencyKeyHeader` in `apps/private-api/src/routes/request-schemas`: `IdempotencyKeyHeader.partial()` of
 `@orders/contracts`, the one schema public-api's `POST /orders` uses too): when sent, 1 to
 `MAX_IDEMPOTENCY_KEY_LENGTH` (200) printable ASCII characters (`0x21`-`0x7E`), the same rule as public-api's
-`POST /orders`. It is optional so that back-office clients that never sent it keep the old behaviour: without it every
+`POST /orders`. It is optional so that back-office clients that never sent it keep the old behavior: without it every
 request creates a product. Body `CreateProductRequest`:
 
 | Field | Rule |

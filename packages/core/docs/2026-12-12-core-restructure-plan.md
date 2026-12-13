@@ -2,7 +2,7 @@
 
 Date: 2026-12-12. Branch: `refactor/core-structure`.
 Order in every task: `structure-keeper` (or by hand following `safe-refactor`) → `code-reviewer` in "Refactor tasks" mode → commit.
-This is a refactor: behaviour, export signatures, SQL and test assertions do not change. Exceptions are listed explicitly in the task.
+This is a refactor: behavior, export signatures, SQL and test assertions do not change. Exceptions are listed explicitly in the task.
 
 ## What we decided and why
 
@@ -84,7 +84,7 @@ The Phase 1 review (APPROVE after fixes) found import-direction violations that 
 - `issue`/`rotate`/`revoke-refresh-token` → `services/refresh-token.service.ts`.
 - `repositories/refresh-token-store.ts` → `repositories/refresh-token.repository.ts`; user queries → `repositories/user.repository.ts`.
 - `User` → `entities/user.entity.ts`.
-- Done: `prisma/seed.ts` hashes passwords through `modules/auth/services/password` (remove the second argon2 configuration). This changes the seed's behaviour only if the parameters differ: compare them first, and if they differ, stop and ask.
+- Done: `prisma/seed.ts` hashes passwords through `modules/auth/services/password` (remove the second argon2 configuration). This changes the seed's behavior only if the parameters differ: compare them first, and if they differ, stop and ask.
 
 ### Task 2.5: orders
 - `services/create/*` → `services/order.service.ts` (create + replay + merge items); if over 200 lines, `services/create/`.

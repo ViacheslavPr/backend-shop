@@ -14,7 +14,7 @@ leaves something open, the text says so. Limits are named by their constant in `
 ## 1. What this app is
 
 The HTTP API for shop users (web and mobile). It lets a person register, log in, keep a session
-alive with refresh tokens, browse the catalogue, place orders and read their own orders.
+alive with refresh tokens, browse the catalog, place orders and read their own orders.
 
 ```
   shop user (web / mobile)
@@ -111,7 +111,7 @@ cancels the statement (57014) and the connection goes back to the pool without t
 transaction.
 Every other query has a server-side limit too: each connection the app opens starts with `statement_timeout` =
 `DATABASE_STATEMENT_TIMEOUT_MS` (4 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
-runs, or waits for a lock, longer is cancelled by PostgreSQL (57014), its transaction rolls back, and the request
+runs, or waits for a lock, longer is canceled by PostgreSQL (57014), its transaction rolls back, and the request
 answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). It is strictly below
 `DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
 `$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
@@ -294,7 +294,7 @@ for Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures an
 `packages/core/src/testing/db/db-failures`): P1001 (refused connection, unknown host), P1017 (connection reset), P1008
 (socket timeout), P2037 (Postgres refused the session: too many clients, 53300), Postgres errors of SQLSTATE 57P01
 (backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown), 57P03 (the server is starting
-up) and 57014 unless it reads "canceling statement due to user request" (a statement cancelled at `statement_timeout`
+up) and 57014 unless it reads "canceling statement due to user request" (a statement canceled at `statement_timeout`
 says "canceling statement due to statement timeout"; a `pg_cancel_backend` cancel says "due to user request" and stays
 500; a text in another `lc_messages` locale is taken for a timeout, so an unknown locale errs toward 503, and the deploy
 notes require `lc_messages` C or `en_*`), which a model query reports as
@@ -304,12 +304,12 @@ node-postgres errors the adapter passes through, matched by exact text and only 
 when trying to connect" (pool slot wait), "Connection terminated due to connection timeout" and "Connection terminated
 unexpectedly". Constraint violations, P2025, other P2028 (an expired transaction), other SQLSTATEs and validation errors
 stay 500. A statement timeout is a 503 because the database was too slow or a lock was held too long, not because the
-request is wrong: the cancelled statement and its transaction are rolled back, so a retry is safe and may pass (pinned
+request is wrong: the canceled statement and its transaction are rolled back, so a retry is safe and may pass (pinned
 end to end by `apps/public-api/src/routes/orders/tests/statement-timeout.test.ts`). The predicate (`isDatabaseUnavailable`,
-`packages/core/src/platform/db/db-unavailable`) recognises Prisma's error by its `name` and `code` instead of
+`packages/core/src/platform/db/db-unavailable`) recognizes Prisma's error by its `name` and `code` instead of
 `instanceof`, so `@orders/core/http` never loads the Prisma runtime (`packages/core/src/http.test.ts` guards that). The
 client gets a fixed `detail` (the driver message names the host and port); the original error is logged at `error`
-(`Unhandled error`). The error line of a statement cancelled at `statement_timeout` also carries
+(`Unhandled error`). The error line of a statement canceled at `statement_timeout` also carries
 `dbFailure: 'statement_timeout'` (`DB_FAILURE_STATEMENT_TIMEOUT`, `packages/core/src/platform/http/errors/error-handler`),
 so a query that is always slow, or a lock held too long, stands apart from an unreachable database in the logs.
 `Retry-After` is 1 s (`DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS`), short on purpose: a refused connection (closed port,
@@ -345,7 +345,7 @@ content security policy that allows only same-origin scripts and connections, an
 |---|---|
 | `email` | trimmed, lower-cased, then must be a valid email |
 | `name` | trimmed, 1..`MAX_USER_NAME_LENGTH` (200) characters |
-| `password` | NFC-normalised, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
+| `password` | NFC-normalized, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
 
 **Flow**
 
@@ -380,7 +380,7 @@ content security policy that allows only same-origin scripts and connections, an
 **Writes:** one `users` row and one `refresh_tokens` row, committed together or not at all. No Redis.
 
 **Why it works this way**
-- The email is normalised by the contract, so `Anna@Example.COM` and `anna@example.com` are the
+- The email is normalized by the contract, so `Anna@Example.COM` and `anna@example.com` are the
   same account; the unique index on `users.email` enforces it, also under a race.
 - The user and the first refresh token share one transaction, so a failed token insert leaves no
   account behind and a retry with the same email succeeds. The password is hashed before the
@@ -390,7 +390,7 @@ content security policy that allows only same-origin scripts and connections, an
 
 **Auth:** no.
 
-**Input** (`LoginRequest`): `email` (same normalisation as register), `password` NFC-normalised,
+**Input** (`LoginRequest`): `email` (same normalization as register), `password` NFC-normalized,
 then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 12-unit minimum applies to new passwords only.
 
@@ -481,7 +481,7 @@ family's active rows. No Redis.
   log in again. Reuse is checked before expiry because it is the stronger signal.
 - **Why reuse is returned, not thrown, inside the transaction.** A thrown error would roll back
   the family revocation. The service returns a marker, lets the revocation commit, then throws.
-- **Two concurrent refreshes with the same token.** The locks serialise them. The first rotates;
+- **Two concurrent refreshes with the same token.** The locks serialize them. The first rotates;
   the second sees `replaced_by_id` and revokes the family, including the token the first just got.
   Result: one 200, one 401 `REFRESH_TOKEN_REUSED`, and the session is gone (tested).
 - **The expiry never moves.** A session lives at most 30 days after login, however often it
@@ -524,7 +524,7 @@ times are kept.
 **Why**
 - An unknown token still gives 204, so logout reveals nothing about which tokens exist.
 - Logout with an old, already rotated token of the family also ends the session.
-- The family lock serialises logout with a concurrent refresh, so no new token outlives logout.
+- The family lock serializes logout with a concurrent refresh, so no new token outlives logout.
 - Logout does **not** invalidate access tokens already issued. They stay valid until `exp`
   (at most 15 minutes; tested).
 
@@ -551,11 +551,11 @@ times are kept.
  200 ProductDto[]   [{ id, name, priceMinor, createdAt, updatedAt }]
 ```
 
-**Responses:** 200 only (an empty catalogue is `[]`). An unavailable database is a 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`; any other database failure a 500 `INTERNAL`.
+**Responses:** 200 only (an empty catalog is `[]`). An unavailable database is a 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`; any other database failure a 500 `INTERNAL`.
 
 **Writes:** no tables. Redis: `orders:v1:products:list` on a miss.
 
-**Why:** the whole catalogue is one list, with no paging. See section 5 for the cache.
+**Why:** the whole catalog is one list, with no paging. See section 5 for the cache.
 
 ### 4.6 `GET /products/:id`
 

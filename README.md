@@ -97,7 +97,7 @@ neither Postgres nor Redis. Readiness: `GET /ready` on both APIs (no auth, outsi
 key check) pings Postgres and Redis; concurrent probes share one check, and each ping has its own timeout (the
 Postgres one also server-side, as a `statement_timeout`). Every other query is bounded server-side too: connections
 start with `statement_timeout` 4 s in the APIs (transactions 5 s) and 25 s in the worker (batch transaction 30 s), always
-below the transaction timeout, and a statement cancelled by it answers 503. `/ready` answers `200` with
+below the transaction timeout, and a statement canceled by it answers 503. `/ready` answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
 catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
