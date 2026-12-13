@@ -183,6 +183,7 @@ describe('minBytesSecretSchema', () => {
   });
 
   it('counts bytes, not characters: 3 Cyrillic characters (6 bytes) fail, 4 (8 bytes) pass', () => {
+    // Non-ASCII on purpose: two-byte UTF-8 letters, so the byte count is twice the character count.
     const six = 'ж'.repeat(3);
     const eight = 'ж'.repeat(4);
 

@@ -432,6 +432,7 @@ describe('POST /orders: Idempotency-Key header', () => {
     { name: 'empty', key: '' },
     { name: '201 characters', key: 'k'.repeat(MAX_IDEMPOTENCY_KEY_LENGTH + 1) },
     { name: 'with a space', key: 'a b' },
+    // Non-ASCII on purpose: the key allows printable ASCII only.
     { name: 'non-ASCII', key: 'ключ' },
   ])('rejects a $name key with 400 at path ["idempotency-key"] and writes nothing', async ({ key }) => {
     const response = await postOrder(items(), { key });

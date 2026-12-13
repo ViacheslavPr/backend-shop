@@ -2,15 +2,15 @@ import { OrderStatus } from '../generated/prisma/client.ts';
 import type { OrderSeed, ProductKey, ProductSeed, UserKey, UserSeed } from './types.ts';
 
 export const USERS: Readonly<Record<UserKey, UserSeed>> = {
-  anna: { email: 'anna@example.com', name: 'Анна', password: 'anna-dev-password' },
-  boris: { email: 'boris@example.com', name: 'Борис', password: 'boris-dev-password' },
+  anna: { email: 'anna@example.com', name: 'Anna', password: 'anna-dev-password' },
+  boris: { email: 'boris@example.com', name: 'Boris', password: 'boris-dev-password' },
 };
 
 /** Initial prices: order items snapshot these, then the mouse price changes. */
 export const PRODUCTS: Readonly<Record<ProductKey, ProductSeed>> = {
-  keyboard: { name: 'Клавиатура', priceMinor: 499000 },
-  mouse: { name: 'Мышь', priceMinor: 199000 },
-  monitor: { name: 'Монитор', priceMinor: 2499000 },
+  keyboard: { name: 'Keyboard', priceMinor: 499000 },
+  mouse: { name: 'Mouse', priceMinor: 199000 },
+  monitor: { name: 'Monitor', priceMinor: 2499000 },
 };
 
 export const MOUSE_PRICE_AFTER_ORDERS_MINOR = 249000;
