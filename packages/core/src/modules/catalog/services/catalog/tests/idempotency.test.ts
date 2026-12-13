@@ -3,9 +3,12 @@ import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
 import { IdempotencyConflictError, createProduct, updateProductPrice } from '../../../../../index.ts';
 import { expectedSha256Hex } from '../../../../../testing/sha256-hex-oracle/index.ts';
 import { outboxRows, pendingEvent, productRows } from '../../../../../testing/domain-helpers/index.ts';
+import { raceBehindUncommittedProduct } from '../../../../../testing/lock-races/index.ts';
 
 const deps = { prisma: testPrisma };
 const PRODUCT_KEY = 'product-key-1';
+/** IdempotencyKey's lower bound: one printable ASCII character. */
+const SHORTEST_KEY = 'k';
 const KEYBOARD = { name: 'Keyboard', priceMinor: 7_990 } as const;
 const KEYBOARD_HASH = expectedSha256Hex('{"name":"Keyboard","priceMinor":7990}');
 /** Enough concurrent requests that some of them lose the race at the unique index, not only at the first read. */
@@ -154,5 +157,53 @@ describe('createProduct: concurrent requests with one key', () => {
       expect(reason).toBeInstanceOf(IdempotencyConflictError);
     }
     expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: rows[0]?.id })]);
+  });
+});
+
+describe('createProduct: losing the race at the unique index, deterministically', () => {
+  // A held transaction has inserted the keyed product and not committed: the call's key lookup sees nothing, its own
+  // INSERT waits on UNIQUE(idempotency_key), and fails once the holder commits. Only the lost-race path can answer.
+  const HELD = { ...KEYBOARD, idempotencyKey: PRODUCT_KEY, requestHash: KEYBOARD_HASH } as const;
+
+  it('replays the committed product (replayed true) when the request is the same, and writes nothing of its own', async () => {
+    // Act
+    const [result] = await raceBehindUncommittedProduct(HELD, 1, () => [
+      createProduct(deps, { ...KEYBOARD, idempotencyKey: PRODUCT_KEY }),
+    ]);
+
+    // Assert
+    const rows = await productRows();
+    expect(rows).toEqual([{ id: 1, ...KEYBOARD, createdAt: expect.any(Date), updatedAt: expect.any(Date) }]);
+    expect(result).toEqual({ status: 'fulfilled', value: { product: rows[0], replayed: true } });
+    expect(await storedKeys()).toEqual([{ id: 1, idempotencyKey: PRODUCT_KEY, requestHash: KEYBOARD_HASH }]);
+    expect(await outboxRows()).toEqual([]);
+  });
+
+  it('fails with IdempotencyConflictError when the same key carries another body, and writes nothing', async () => {
+    // Act
+    const [result] = await raceBehindUncommittedProduct(HELD, 1, () => [
+      createProduct(deps, { name: 'Mouse', priceMinor: KEYBOARD.priceMinor, idempotencyKey: PRODUCT_KEY }),
+    ]);
+
+    // Assert
+    expect(result).toEqual({ status: 'rejected', reason: expect.any(IdempotencyConflictError) });
+    expect(await storedKeys()).toEqual([{ id: 1, idempotencyKey: PRODUCT_KEY, requestHash: KEYBOARD_HASH }]);
+    expect(await outboxRows()).toEqual([]);
+  });
+});
+
+describe('createProduct: key length bounds', () => {
+  it('takes a 1-character key (the lower bound): stores it, then replays under it', async () => {
+    // Act
+    const created = await createProduct(deps, { ...KEYBOARD, idempotencyKey: SHORTEST_KEY });
+    const replay = await createProduct(deps, { ...KEYBOARD, idempotencyKey: SHORTEST_KEY });
+
+    // Assert
+    const rows = await productRows();
+    expect([created, replay]).toEqual([
+      { product: rows[0], replayed: false },
+      { product: rows[0], replayed: true },
+    ]);
+    expect(await storedKeys()).toEqual([{ id: 1, idempotencyKey: SHORTEST_KEY, requestHash: KEYBOARD_HASH }]);
   });
 });

@@ -114,6 +114,14 @@ export interface OutboxRow {
   readonly lastError: string | null;
 }
 
+/** A keyed products row a gate transaction inserts and holds uncommitted. */
+export interface GateProduct {
+  readonly name: string;
+  readonly priceMinor: number;
+  readonly idempotencyKey: string;
+  readonly requestHash: string;
+}
+
 export interface GateOrder {
   readonly userId: number;
   readonly idempotencyKey: string;

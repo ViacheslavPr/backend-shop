@@ -1,6 +1,6 @@
 import { testPrisma } from '../db/truncate/index.ts';
 import type { Tx } from '../../index.ts';
-import type { GateEnding, GateOrder, LockGate } from '../types.ts';
+import type { GateEnding, GateOrder, GateProduct, LockGate } from '../types.ts';
 import { deferred } from '../deferred/index.ts';
 import { GateRollback } from '../gate-rollback/index.ts';
 import { lockGateOf, waitForLockWaiters } from '../lock-gate/index.ts';
@@ -183,4 +183,17 @@ export async function raceBehindOrderLock<T>(
     waiters,
     contenders,
   );
+}
+
+/**
+ * {@link settleBehindGate} with the gate holding an uncommitted INSERT of a products row with the contenders'
+ * idempotency key: a contender's key lookup sees no product and its own INSERT waits on the unique index, then fails
+ * with a unique violation once the gate commits (the deterministic form of losing the create race).
+ */
+export async function raceBehindUncommittedProduct<T>(
+  product: GateProduct,
+  waiters: number,
+  contenders: () => readonly Promise<T>[],
+): Promise<PromiseSettledResult<T>[]> {
+  return settleBehindGate(async (tx) => tx.product.create({ data: product }), waiters, contenders);
 }
