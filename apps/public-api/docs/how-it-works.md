@@ -1,12 +1,11 @@
 # public-api: how it works
 
-A walkthrough of every process in `apps/public-api`, endpoint by endpoint, to read with a colleague.
+A walkthrough of every flow in `apps/public-api`, endpoint by endpoint, to read with a colleague.
 For the system as a whole (the three apps, the outbox, the order state machine, the code layout),
 read [the system walkthrough](../../../packages/core/docs/system-walkthrough.md) first. This page
 does not repeat it.
 
-Every statement here was checked against the code after fixes F1–F23
-(`packages/core/docs/2026-12-12-fixes-plan.md`). Paths are relative to the repo root. Where the code
+Every statement here was checked against the code. Paths are relative to the repo root. Where the code
 leaves something open, the text says so. Limits are named by their constant in `@orders/contracts`
 (`packages/contracts/src`), with the value in brackets.
 
@@ -59,13 +58,13 @@ alive with refresh tokens, browse the catalogue, place orders and read their own
 | `HOST` | no | `0.0.0.0` | non-empty |
 | `DATABASE_URL` | yes | - | non-empty string |
 | `REDIS_URL` | yes | - | URL with scheme `redis` or `rediss` |
-| `JWT_SECRET` | yes | - | at least 32 **bytes** (UTF-8), counted after trimming; used as given |
+| `JWT_SECRET` | yes | - | at least 32 **bytes** (UTF-8); the length check trims the value, signing uses it exactly as given |
 | `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | digits only, 1..600000 |
 
 Shared rules come from `baseEnvShape` in `packages/core/src/platform/process/env/env-schemas`.
 Every invalid variable is reported in one `ConfigError`. `loadConfigOrExit` prints it to stderr
-(the logger does not exist yet, its level comes from the config) and exits 1. The message names
+(config is read before the logger exists, since the logger's level comes from the config) and exits 1. The message names
 the variable but never echoes a secret value. `pnpm start` / `pnpm dev` run
 `node --env-file-if-exists=.env` (dev adds `--watch`), so `.env` is loaded if it exists.
 
@@ -175,7 +174,8 @@ Only the first of "done", "timeout" and "second signal" exits the process.
 `buildApp` (`apps/public-api/src/app.ts`) calls `createHttpApp` from core and registers
 `authRoutes`, `productRoutes` and `guardedOrderRoutes`. The last is a scope that adds the
 `requireUser` `onRequest` hook and only then registers `orderRoutes`, so every `/orders*` route
-(HEAD included) passes the hook and no route can be added outside it. It is the app's only hook.
+(HEAD included) passes the hook and no route can be added outside it. It is the only hook this app
+registers (core's `createHttpApp` adds its own `onRequest` hook for the request id).
 
 ```
  HTTP request
@@ -212,8 +212,9 @@ The user id is passed from the hook to the handler via a WeakMap accessor (`auth
 rather than Fastify's `request.getDecorator<T>`, because that generic returns an unchecked `T` (a
 hidden cast); the WeakMap needs no named type, so `types.ts` is unchanged.
 
-Common errors: every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, and
-every DB-backed endpoint 503 `SERVICE_UNAVAILABLE` (database unavailable) and 500 `INTERNAL`.
+Common errors: every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, every
+endpoint with a path parameter 414 `URI_TOO_LONG` (a parameter over Fastify's default `maxParamLength`,
+answered before any hook), and every DB-backed endpoint 503 `SERVICE_UNAVAILABLE` (database unavailable) and 500 `INTERNAL`.
 The tables in section 4 do not repeat them.
 
 ### `authenticate` (`apps/public-api/src/auth/authenticate`)
@@ -372,7 +373,7 @@ content security policy that allows only same-origin scripts and connections, an
 | Status | `code` | When |
 |---|---|---|
 | 201 | - | user created, tokens issued |
-| 400 | `VALIDATION_FAILED` | bad email, name empty after trim or > 200, password < 12 or > 128 after NFC, missing field, no body |
+| 400 | `VALIDATION_FAILED` | bad email, name empty after trim or > 200, password < 12 or > 128 after NFC, missing field, no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
 | 409 | `EMAIL_TAKEN` | email already registered (compared after lower-casing), including the loser of two concurrent registrations |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
@@ -544,7 +545,7 @@ times are kept.
    |   hit and valid JSON of ProductDto[] -> return it
    |   miss (or corrupt entry: warn, DEL) -> load
    v
- load: listProducts -> SELECT * FROM products ORDER BY id ASC -> toProductDto
+ load: listProducts -> SELECT id, name, price_minor, created_at, updated_at FROM products ORDER BY id ASC -> toProductDto
    | store with the Lua compare-and-set (only if generation unchanged), EX 60
    v
  200 ProductDto[]   [{ id, name, priceMinor, createdAt, updatedAt }]
@@ -605,10 +606,12 @@ later shows up on the next request.
 | body | `items` (summed) | quantities of one `productId` summed over its lines: at most `MAX_ORDER_QUANTITY` (10000) |
 
 Checks run in order: token and user (in the hook, before body parsing), then the header, then
-the body. If both the header and the body are
-wrong, only the header issue is reported. Prices, totals and `userId` in the body are ignored.
-The summed-quantity check runs only when every line and the array size are valid, so it adds one
-`custom` issue at `["items"]` and never stacks on a per-line issue. The database repeats the bound
+the body. If both the header and the body are wrong, only the header issue is reported. Prices,
+totals and `userId` in the body are ignored. The summed-quantity check runs only when every line and
+the array size are valid, so it adds one `custom` issue at `["items"]` and never stacks on a per-line
+issue.
+
+The database repeats the bound
 on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000) NOT VALID` (migration
 `20261212190000_order_item_quantity_max`, re-synced by `20261213120000_order_item_quantity_max_not_valid`; `NOT VALID` checks every new line but keeps lines stored before the
 limit, so the migration never fails on existing data and old orders stay readable); `packages/core/src/seams/contracts/index.test.ts` checks that the
@@ -656,7 +659,7 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 |---|---|---|
 | 200 | - | same key, same items (after merging): the stored order, no new rows |
 | 201 | - | new order created |
-| 400 | `VALIDATION_FAILED` | key missing, empty, > `MAX_IDEMPOTENCY_KEY_LENGTH`, with a space or non-ASCII; items empty or > `MAX_ORDER_ITEMS`; quantity 0, negative, fractional or > `MAX_ORDER_QUANTITY`; quantities of one productId summing to > `MAX_ORDER_QUANTITY` (one issue at `["items"]`); productId 0 or > int4; no body |
+| 400 | `VALIDATION_FAILED` | key missing, empty, > `MAX_IDEMPOTENCY_KEY_LENGTH`, with a space or non-ASCII; items empty or > `MAX_ORDER_ITEMS`; quantity 0, negative, fractional or > `MAX_ORDER_QUANTITY`; quantities of one productId summing to > `MAX_ORDER_QUANTITY` (one issue at `["items"]`); productId 0 or > int4; no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
 | 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
 | 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token; or the token's user no longer exists |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
@@ -917,7 +920,7 @@ Routes are in `apps/public-api/src/routes/`; services in `packages/core/src/modu
 | Endpoint | Route file | Core service | Test file |
 |---|---|---|---|
 | `POST /auth/register` | `routes/auth/index.ts` | `auth/services/auth` `registerUserWithSession` (+ `auth/services/refresh-token` `startTokenFamily`) | `routes/auth/index.test.ts`, core `auth/services/auth/tests/register-with-session.test.ts` |
-| `POST /auth/login` | `routes/auth/index.ts` (+ `auth/issue-tokens`) | `auth/services/auth` `verifyCredentials`, `issueRefreshToken` | `routes/auth/index.test.ts` |
+| `POST /auth/login` | `routes/auth/index.ts` (+ `auth/issue-tokens`) | `auth/services/auth` `verifyCredentials`, `auth/services/refresh-token` `issueRefreshToken` | `routes/auth/index.test.ts` |
 | `POST /auth/refresh` | `routes/auth/index.ts` | `auth/services/refresh-token` `rotateRefreshToken` | `routes/auth/index.test.ts` |
 | `POST /auth/logout` | `routes/auth/index.ts` | `auth/services/refresh-token` `revokeRefreshToken` | `routes/auth/index.test.ts` |
 | `GET /products` | `routes/products/index.ts` | `catalog/services/catalog` `listProducts`, `catalog/cache/catalog` `cachedProductList` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts` |
@@ -947,13 +950,11 @@ Cross-cutting:
 
 ## Decisions and known limits
 
-The gaps found while writing this page (401 after 415/400/413, deleted users reading orders until the token
-expired, a register split over two writes, the password length counted before NFC, the summed quantity not bounded,
-no readiness probe, 500 for an unavailable database) were fixed in F1–F23. What follows is decided behaviour and its
-known limits:
+What follows is decided behavior and its known limits:
 
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family. By design: a grace window would weaken the theft
-  detection. Pinned by a test: yes.
+  detection. Pinned by `routes/auth/index.test.ts`, "answers 401 REFRESH_TOKEN_REUSED for a replayed token
+  and then revokes the whole family".
 - **A 503 on a write may hide a commit.** See the end of section 3: `POST /orders` is safe to retry thanks to
   `Idempotency-Key`, `POST /auth/register` answers 409 on the retry.
