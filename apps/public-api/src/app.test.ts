@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, ReadinessResponse } from '@orders/contracts';
-import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
-import { DATABASE_UNAVAILABLE_DETAIL, JSON_CONTENT, PROBLEM_JSON, SERVICE_UNAVAILABLE_CODE, UUID_V4, collectRoutes, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, unreachableDatabaseUrl, unreachableRedisUrl } from '@orders/core/testing';
+import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS, docsRouteKeys } from '@orders/core/http';
+import { DATABASE_UNAVAILABLE_DETAIL, JSON_CONTENT, PROBLEM_JSON, SERVICE_UNAVAILABLE_CODE, UUID_V4, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, unreachableDatabaseUrl, unreachableRedisUrl } from '@orders/core/testing';
 import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from './auth/authenticate/index.ts';
 import { signAccessToken } from './auth/access-token/index.ts';
@@ -19,14 +19,17 @@ interface RouteAnswer {
 const testApp = buildTestApp();
 const { app } = testApp;
 
-// Collected before ready(): every route the real buildApp registers, whoever adds it later.
-const registeredRoutes = collectRoutes(app);
+// Collected from the first route on (buildTestApp hands buildApp the collector): every route, the root's own included.
+const registeredRoutes = testApp.routes;
+
+// A wildcard route (the Swagger UI assets) is called with a file it really serves.
+const SERVED_UI_ASSET = 'swagger-ui.css';
 
 const isOrdersRoute = (route: RegisteredRoute): boolean => route.url === '/orders' || route.url.startsWith('/orders/');
 
 // No token, and a body Fastify would refuse (415) if it ever parsed it before the token check.
 async function callWithoutToken(route: RegisteredRoute): Promise<LightMyRequestResponse> {
-  const url = route.url.replace(/:[A-Za-z]+/g, '1');
+  const url = route.url.replace(/:[A-Za-z]+/g, '1').replace(/\*$/, SERVED_UI_ASSET);
   return app.inject({ method: route.method, url, headers: { 'content-type': 'text/plain' }, payload: 'x' });
 }
 
@@ -247,10 +250,9 @@ async function withNoDatabase(
   use: (target: TestApp, routes: readonly RegisteredRoute[]) => Promise<void>,
 ): Promise<void> {
   const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl(), redisUrl });
-  const routes = collectRoutes(target.app);
   try {
     await target.app.ready();
-    await use(target, routes);
+    await use(target, target.routes);
   } finally {
     await target.close();
   }
@@ -259,7 +261,8 @@ async function withNoDatabase(
 describe('every database-backed route answers 503 while PostgreSQL is down (invariant)', () => {
   it('covers every registered route but the probes, HEAD included (the invariant is not vacuous)', async () => {
     await withNoDatabase(undefined, async (_target, routes) => {
-      const registered = routes.filter((route) => !PROBE_URLS.includes(route.url)).map(routeKey);
+      // The docs routes serve a document built at startup and never reach the database.
+      const registered = routes.filter((route) => !PROBE_URLS.includes(route.url)).map(routeKey).filter((key) => !docsRouteKeys({ ui: true }).includes(key));
 
       expect(registered.toSorted()).toEqual(DATABASE_REQUESTS.map((request) => routeKey({ method: request.method, url: request.route })).toSorted());
     });

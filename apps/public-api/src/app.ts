@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { pingCache, pingDatabase } from '@orders/core';
-import { createHttpApp } from '@orders/core/http';
+import { createHttpApp, docsRoutes } from '@orders/core/http';
 import { requireUser } from './auth/require-user/index.ts';
 import { authRoutes } from './routes/auth/index.ts';
 import { orderRoutes } from './routes/orders/index.ts';
 import { productRoutes } from './routes/products/index.ts';
+import { publicApiDocument } from './routes/operations/index.ts';
 import type { AppDeps } from './types.ts';
 
 export type { AppDeps } from './types.ts';
@@ -22,11 +23,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const app = createHttpApp({
     logger: deps.logger,
     readiness: { database: () => pingDatabase(deps.prisma), cache: () => pingCache(deps.redis) },
+    ...(deps.onRoute === undefined ? {} : { onRoute: deps.onRoute }),
   });
 
   void app.register(authRoutes(deps));
   void app.register(productRoutes(deps));
   void app.register(guardedOrderRoutes(deps));
+  // Open on purpose: the public API describes itself to anyone (Swagger UI on /docs, the JSON on /openapi.json).
+  void app.register(docsRoutes({ document: publicApiDocument(), ui: true }));
 
   return app;
 }

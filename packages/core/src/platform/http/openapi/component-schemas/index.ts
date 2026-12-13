@@ -6,7 +6,7 @@ import { isJsonObject } from '../json-object/index.ts';
 const JSON_SCHEMA_TARGET = 'draft-2020-12';
 const LOCAL_REF_PREFIX = '#';
 const LOCAL_DEF_PREFIX = '#/$defs/';
-const COMPONENT_PREFIX = '#/components/schemas/';
+export const COMPONENT_PREFIX = '#/components/schemas/';
 const DATE_TIME_FORMAT = 'date-time';
 // Zod names a recursive schema without an id `__schema0`, `__schema1`, … per conversion, so these clash across operations.
 const GENERATED_DEF_ID = /^__schema\d+$/;

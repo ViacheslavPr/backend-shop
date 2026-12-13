@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import * as contracts from './index.ts';
 
 const EXPECTED_RUNTIME_EXPORTS = [
@@ -15,6 +16,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'EventEnvelope',
   'INT4_MAX',
   'INT4_MIN',
+  'IDEMPOTENCY_KEY_PATTERN',
   'IdParam',
   'IdempotencyKey',
   'LoginRequest',
@@ -31,8 +33,10 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'OrderCreatedPayload',
   'OrderDto',
   'OrderItemDto',
+  'OrderPageDto',
   'OrderStatus',
   'OrderStatusChangedPayload',
+  'OrderStatusHistoryDto',
   'OrderStatusHistoryEntryDto',
   'PASSWORD_NORMAL_FORM',
   'PageQuery',
@@ -81,5 +85,90 @@ describe('@orders/contracts public API', () => {
       dependencies: { zod: expect.stringMatching(/^\d+\.\d+\.\d+$/) },
     });
     expect(Object.keys(Reflect.get(Object(manifest), 'dependencies'))).toEqual(['zod']);
+  });
+});
+
+/** Exported schemas that are no OpenAPI component of their own, each with the reason. */
+const NOT_COMPONENTS: Readonly<Record<string, string>> = {
+  Email: 'a field of RegisterRequest and LoginRequest, described inline',
+  IdempotencyKey: 'the value of the Idempotency-Key header, described as a header parameter by the app',
+  IdParam: 'z.coerce variant no route parses with; routes use StrictIdParam from core',
+  PageQuery: 'z.coerce variant no route parses with; routes use StrictPageQuery from core',
+  EventEnvelope: 'an outbox event, not an HTTP shape',
+  OrderCreatedPayload: 'an outbox event payload, not an HTTP shape',
+  OrderStatusChangedPayload: 'an outbox event payload, not an HTTP shape',
+  ProductPriceChangedPayload: 'an outbox event payload, not an HTTP shape',
+  ProductCreatedPayload: 'an outbox event payload, not an HTTP shape',
+};
+
+function exportedSchemas(): readonly (readonly [string, z.ZodType])[] {
+  return Object.entries(contracts).flatMap(([name, value]) => (value instanceof z.ZodType ? [[name, value] as const] : []));
+}
+
+function componentSchemas(): readonly (readonly [string, z.ZodType])[] {
+  return exportedSchemas().filter(([name]) => !(name in NOT_COMPONENTS));
+}
+
+function examplesOf(schema: z.ZodType): readonly unknown[] {
+  const examples = schema.meta()?.examples;
+  return Array.isArray(examples) ? examples : [];
+}
+
+describe('OpenAPI metadata of the HTTP schemas', () => {
+  it('names exactly these schemas as components', () => {
+    expect(componentSchemas().map(([name]) => name).sort()).toEqual([
+      'ChangeOrderStatusRequest',
+      'CreateOrderRequest',
+      'CreateProductRequest',
+      'LoginRequest',
+      'LogoutRequest',
+      'OrderDto',
+      'OrderItemDto',
+      'OrderPageDto',
+      'OrderStatus',
+      'OrderStatusHistoryDto',
+      'OrderStatusHistoryEntryDto',
+      'ProblemDetails',
+      'ProductDto',
+      'ReadinessResponse',
+      'RefreshRequest',
+      'RegisterRequest',
+      'TokenResponse',
+      'UpdateProductPriceRequest',
+    ]);
+  });
+
+  it('lists only real exported schemas as exceptions', () => {
+    expect(Object.keys(NOT_COMPONENTS).filter((name) => !exportedSchemas().some(([exported]) => exported === name))).toEqual([]);
+  });
+
+  it.each(componentSchemas())('%s has its export name as meta id, a description and at least one example', (name, schema) => {
+    const meta = schema.meta();
+
+    expect(meta?.id).toBe(name);
+    expect(meta?.description).toMatch(/\S/);
+    expect(examplesOf(schema).length).toBeGreaterThan(0);
+  });
+
+  it.each(Object.keys(NOT_COMPONENTS))('%s carries no meta id, so it never becomes a component by accident', (name) => {
+    const schema = exportedSchemas().find(([exported]) => exported === name)?.[1];
+
+    expect(schema?.meta()?.id).toBeUndefined();
+  });
+
+  it.each([...componentSchemas(), ['Email', contracts.Email] as const])('every example of %s parses to itself', (_name, schema) => {
+    const examples = examplesOf(schema);
+
+    expect(examples.map((example) => schema.safeParse(example).data)).toEqual(examples);
+  });
+
+  it('Email is described as an e-mail on the wire, where its pipe hides the format from the input JSON schema', () => {
+    expect(z.toJSONSchema(contracts.Email, { io: 'input' })).toEqual({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'string',
+      format: 'email',
+      description: contracts.Email.meta()?.description,
+      examples: contracts.Email.meta()?.examples,
+    });
   });
 });

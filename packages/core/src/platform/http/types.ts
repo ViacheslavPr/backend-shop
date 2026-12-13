@@ -1,6 +1,7 @@
-import type { FastifyBaseLogger } from 'fastify';
+import type { FastifyBaseLogger, onRouteHookHandler } from 'fastify';
 import type { ZodObject, ZodType } from 'zod';
 import type { ProcessConfig } from '../process/types.ts';
+import type { PROBLEM_CODE } from './errors/problem-code/index.ts';
 
 /** Probes behind GET /ready; each answers whether its dependency is reachable and never throws. */
 export interface ReadinessChecks {
@@ -11,6 +12,8 @@ export interface ReadinessChecks {
 export interface HttpAppOptions {
   readonly logger: FastifyBaseLogger;
   readonly readiness: ReadinessChecks;
+  /** Called for every route the app registers, from the first one on (route-coverage tests). */
+  readonly onRoute?: onRouteHookHandler;
 }
 
 export interface BaseConfig extends ProcessConfig {
@@ -50,8 +53,19 @@ export type SecurityRequirement = Readonly<Record<string, readonly string[]>>;
 
 export interface ResponseHeaderSpec {
   readonly description?: string;
+  /** True when every response of this status carries the header. */
+  readonly required?: boolean;
   readonly schema: ZodType;
 }
+
+/** A code a problem+json response can carry (PROBLEM_CODE). */
+export type ProblemCode = (typeof PROBLEM_CODE)[keyof typeof PROBLEM_CODE];
+
+/** Status -> the error codes a problem of that status may carry. */
+export type ProblemCodesByStatus = Readonly<Record<number, readonly ProblemCode[]>>;
+
+/** Status -> the headers every problem of that status carries. */
+export type ProblemHeadersByStatus = Readonly<Record<number, Readonly<Record<string, ResponseHeaderSpec>>>>;
 
 export interface ResponseExample {
   readonly value: unknown;
@@ -139,6 +153,7 @@ export interface OpenApiMediaType {
 
 export interface OpenApiHeader {
   readonly description?: string;
+  readonly required?: boolean;
   readonly schema: JsonSchema;
 }
 
@@ -174,4 +189,10 @@ export interface OpenApiDocument {
     readonly securitySchemes?: Readonly<Record<string, SecurityScheme>>;
   };
   readonly security?: readonly SecurityRequirement[];
+}
+
+export interface DocsRoutesOptions {
+  readonly document: OpenApiDocument;
+  /** Swagger UI on /docs besides the JSON (public API); the private API serves the JSON only. */
+  readonly ui: boolean;
 }

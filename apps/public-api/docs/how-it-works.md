@@ -308,6 +308,13 @@ an unknown outcome can create a duplicate product. The cache stays fail-soft: Re
 
 ## 4. Endpoints
 
+Every endpoint below is also described in the OpenAPI 3.1 document of this app: Swagger UI on
+`GET /docs` and the JSON on `GET /openapi.json`, both open (no token), plus the committed copy
+`apps/public-api/openapi.json` (`pnpm openapi:update` regenerates it). The document is built in
+`src/routes/operations` from the Zod schemas the handlers parse with; `app.ts` registers
+`docsRoutes` from `@orders/core/http`. Swagger UI is served from its package files only, under a
+content security policy that allows only same-origin scripts and connections, and writes nothing at runtime (the image runs read-only).
+
 ### 4.1 `POST /auth/register`
 
 **Auth:** no.

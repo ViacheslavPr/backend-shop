@@ -9,14 +9,26 @@ export const ProductDto = z.object({
   priceMinor: z.int(),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+}).meta({
+  id: 'ProductDto',
+  description: 'A catalog product; prices are integer minor units (kopecks).',
+  examples: [{ id: 1, name: 'Mechanical keyboard', priceMinor: 1299000, createdAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-10T12:30:00.000Z' }],
 });
 export type ProductDto = z.infer<typeof ProductDto>;
 
 export const CreateProductRequest = z.object({
   name: z.string().min(1).max(MAX_PRODUCT_NAME_LENGTH),
   priceMinor: Int4,
+}).meta({
+  id: 'CreateProductRequest',
+  description: 'A new catalog product; the price is in integer minor units (kopecks).',
+  examples: [{ name: 'Mechanical keyboard', priceMinor: 1299000 }],
 });
 export type CreateProductRequest = z.infer<typeof CreateProductRequest>;
 
-export const UpdateProductPriceRequest = z.object({ priceMinor: Int4 });
+export const UpdateProductPriceRequest = z.object({ priceMinor: Int4 }).meta({
+  id: 'UpdateProductPriceRequest',
+  description: 'The new price in integer minor units (kopecks).',
+  examples: [{ priceMinor: 1199000 }],
+});
 export type UpdateProductPriceRequest = z.infer<typeof UpdateProductPriceRequest>;

@@ -9,6 +9,8 @@ import {
   TOKEN_TYPE_BEARER,
   TokenResponse,
 } from '../index.ts';
+import { z } from 'zod';
+import { MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH } from './index.ts';
 import { INT4_MAX } from '../shared/limits/index.ts';
 import { issuesOf, parseOk, str } from '../testing/issues/index.ts';
 
@@ -334,5 +336,24 @@ describe('TokenResponse', () => {
       { code: 'invalid_type', path: ['refreshToken'] },
       { code: 'invalid_value', path: ['tokenType'] },
     ]);
+  });
+});
+
+// JSON Schema counts code points as sent; the server counts them after NFC, so a decomposed password may be longer
+// on the wire than MAX_PASSWORD_LENGTH. The wire schema therefore states the bounds as x- fields, not as maxLength.
+describe('password bounds in the input JSON schema', () => {
+  it.each([
+    ['RegisterRequest', RegisterRequest, MIN_NEW_PASSWORD_LENGTH],
+    ['LoginRequest', LoginRequest, MIN_LOGIN_PASSWORD_LENGTH],
+  ] as const)('%s.password is a string whose NFC bounds are x- fields, never a maxLength the server does not apply', (_name, schema, minLength) => {
+    const password = z.toJSONSchema(schema.shape.password, { io: 'input' });
+
+    expect(password).toEqual({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'string',
+      description: schema.shape.password.meta()?.description,
+      'x-minLength': minLength,
+      'x-maxLength': MAX_PASSWORD_LENGTH,
+    });
   });
 });

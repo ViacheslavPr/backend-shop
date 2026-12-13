@@ -1,9 +1,11 @@
-import type { FastifyBaseLogger } from 'fastify';
+import type { FastifyBaseLogger, onRouteHookHandler } from 'fastify';
 import type { CacheDeps } from '@orders/core';
 import type { PrismaClient } from '@orders/core';
 import type { BaseConfig } from '@orders/core/http';
 
 export interface AppDeps {
+  /** Installed before any route, so it sees every one (route-coverage tests); production leaves it out. */
+  readonly onRoute?: onRouteHookHandler;
   readonly prisma: PrismaClient;
   readonly logger: FastifyBaseLogger;
   readonly redis: CacheDeps['redis'];

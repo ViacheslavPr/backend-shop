@@ -10,7 +10,8 @@ import { NEVER_EXISTED_USER_ID, bearerAuthorization } from '../../testing/auth/i
 
 const USER_ID = 42;
 
-const testApp = buildTestApp();
+// The routes below exist only in this test, so the OpenAPI guard leaves them out.
+const testApp = buildTestApp({ testRoutes: ['GET /__test/me', 'GET /__test/invalid-credentials'] });
 const { app, rawLines, logLines } = testApp;
 
 function secondsBeforeNow(seconds: number): Date {

@@ -18,7 +18,7 @@ services/order/
 - The folder name is the unit name in kebab-case **without a role suffix**: the parent folder already says the role (`services/order/`, `repositories/order-read/`, `entities/order-status/`, `cache/catalog-keys/`).
 - `index.test.ts` tests what `index.ts` exports. A unit with several flows keeps the main tests in `index.test.ts` (or none, if every flow has its own file) and puts each extra flow in `tests/<flow>.test.ts`. Never `order.service.create.test.ts`, never a test outside the unit folder.
 - A unit with no tests of its own (a type-only or trivial helper covered by its user) is still a folder with `index.ts`.
-- Files that stay flat files: package and app entries (`src/index.ts`, `http.ts`, `process.ts`, `apps/*/src/{server,app,main}.ts` and their `*.test.ts`), `types.ts` of a module or folder, `packages/core/src/testing/{index,prepare,global-setup}.ts` (pinned by core's `package.json` exports), test fixtures under `fixtures/`.
+- Files that stay flat files: package and app entries (`src/index.ts`, `http.ts`, `process.ts`, `apps/*/src/{server,app,main}.ts` and their `*.test.ts`, the APIs' script entry `apps/<api>/src/openapi-update.ts`), `types.ts` of a module or folder, `packages/core/src/testing/{index,prepare,global-setup}.ts` (pinned by core's `package.json` exports), test fixtures under `fixtures/`.
 - Tests of the joint between several modules (no single owner) live in `src/seams/<name>/index.test.ts`.
 - A group folder inside `testing/` (`testing/db/`, `testing/http/`, `testing/redis/`) may have an `index.ts` barrel re-exporting its unit folders; it owns no tests, each unit tests itself.
 
@@ -59,12 +59,17 @@ core/src/
 ├── platform/                                   technical plumbing, no business words; each file is a unit folder
 │   ├── db/  cache/  logger/                    platform/db/db-errors/index.ts, platform/cache/redis-client/index.ts, …
 │   ├── http/{app,errors,request,openapi}/<name>/   platform/http/errors/error-handler/index.ts, openapi/build-document/, …
+│   │                                           (openapi/: build-document, component-schemas, operation-parameters,
+│   │                                            problem-responses, common-headers, package-version, json-object,
+│   │                                            docs-routes, document-file)
 │   └── process/{env,lifecycle}/<name>/
 ├── shared/                                     small code every module uses
 │   ├── errors/<name>/      domain errors (no Prisma)
 │   └── pagination/<name>/  cursor, page DTO
 ├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts)
-└── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/
+└── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/,
+                                                testing/openapi/<name>/ (openapi-guard, guard-request-check, schema-gaps,
+                                                example-failures, document-validator, expected JSON of shared schemas)
 packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
 - A module has only the inner folders it needs (`outbox` has just `repositories/`). An empty folder is never created.
@@ -76,15 +81,28 @@ packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
 apps/<app>/src/
 ├── server.ts | main.ts     entry point (pinned)
+├── openapi-update.ts       APIs: `pnpm openapi:update` writes ../openapi.json (the committed document)
 ├── app.ts                  builds the Fastify app (APIs only)
 ├── config/                 index.ts + index.test.ts
 ├── types.ts
 ├── auth/<name>/            auth hooks of this app
 ├── routes/<name>/          route plugins (routes/orders/, routes/products/) + routes/request-schemas/;
 │                           several route test files → routes/orders/tests/create.test.ts, read.test.ts
+├── routes/operations/      the OpenAPI description of every route (OperationSpec list + the document), built from
+│                           the same Zod instances the handlers pass to parseRequest; its test checks coverage (onRoute)
 ├── seams/<name>/           tests that span apps or packages (private-api: seams/catalog-cache/)
-└── testing/<name>/         test helpers of this app
+└── testing/<name>/         test helpers of this app; testing/openapi-guard/ attaches the OpenAPI guard in
+                            build-test-app, testing/openapi-violations/ is the Vitest setup file asserting after each
+                            test that the guard recorded nothing
 ```
+**Rule: a new route is a new operation.** Every route an API registers gets an `OperationSpec` in
+`routes/operations/`, built with the very Zod instances its handler passes to `parseRequest`, and its problem codes from
+`PROBLEM_CODE`. Then run `pnpm openapi:update` and commit `apps/<api>/openapi.json`. The coverage test (routes from
+`buildTestApp().routes`, collected from the first route on; Fastify runs no onRoute hook for the `/prefix/` twin of a
+prefixed `'/'` route, so such a route needs its own request test) fails until the route is described; the guard checks every
+response of the route tests against the document; the committed-file test fails until the file is regenerated. Only
+`/health` (`LIVENESS_ROUTES`) and the docs routes (`docsRouteKeys`) stay undocumented. A route a test registers itself
+lives under `/__test` and is passed to the guard as a test route.
 The worker keeps its loop units under `src/outbox/{processing,store}/<name>/`, `src/events/<name>/` and its small helpers under `src/shared/<name>/`. Apps hold no business rules: a route parses the request, calls a service from `@orders/core`, maps the result with a mapper.
 
 ## Import directions
@@ -116,9 +134,9 @@ inside core:  modules → platform → shared → contracts
 
 ## Pinned paths — never move outside an approved plan
 A file whose path is written outside its own imports:
-- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `prisma/seed.ts`;
-- paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`include`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
-- paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level.
+- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `apps/<api>/src/openapi-update.ts`, `prisma/seed.ts`;
+- paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
+- paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level (`routes/operations/` reads the app's `package.json` this way for `info.version` and names the committed `apps/<api>/openapi.json` as `OPENAPI_FILE`; the Docker images keep each app's `package.json` at that path).
 
 ## Public API
 Other packages and apps import only `@orders/<pkg>` and the subpaths listed in its `package.json` `exports`. A restructure must not change the names exported by any entry.

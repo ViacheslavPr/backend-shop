@@ -24,10 +24,20 @@ Port `3000` by default. Errors are `application/problem+json`. Each `GET` also a
 | `GET` | `/orders/:id/history` | `Authorization: Bearer <JWT>` | status history of one of the caller's orders |
 | `GET` | `/health` | none | liveness: always `200 {"status":"ok"}`, touches neither Postgres nor Redis |
 | `GET` | `/ready` | none | readiness: pings Postgres and Redis (see Operations) |
+| `GET` | `/docs` | none | Swagger UI over this API's OpenAPI 3.1 document (see API documentation) |
+| `GET` | `/openapi.json` | none | the OpenAPI 3.1 document of this API as JSON |
 
 The token check on `/orders*` runs before the body is parsed, so a request without a valid token gets `401` before any
 `415`, `400` or `413`. Request and response shapes are the Zod schemas in `@orders/contracts`
 (`packages/contracts/src`).
+
+## API documentation
+
+Every route is described in an OpenAPI 3.1 document built from the same Zod schemas the handlers parse with
+(`src/routes/operations`). It is served openly: Swagger UI on `GET /docs`, the JSON on `GET /openapi.json`. A copy is
+committed as `apps/public-api/openapi.json`, so API changes show in PR diffs. After changing a route, a schema, its
+`.meta` or this app's version, run `pnpm openapi:update` from the repository root and commit the file; the operations
+test fails while the committed file differs from the generated and served document.
 
 ## Configuration
 

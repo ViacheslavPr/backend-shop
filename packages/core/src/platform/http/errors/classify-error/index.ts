@@ -13,13 +13,12 @@ import {
   UNAUTHORIZED,
 } from '../../request/status/index.ts';
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
+import { PROBLEM_CODE, SERVICE_UNAVAILABLE_CODE } from '../problem-code/index.ts';
 
-const VALIDATION_FAILED_CODE = 'VALIDATION_FAILED';
-
-const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: 'UNAUTHORIZED', detail: 'Authentication required' };
+const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: PROBLEM_CODE.unauthorized, detail: 'Authentication required' };
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
 
-export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, code: 'INTERNAL' };
+export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, code: PROBLEM_CODE.internal };
 
 /**
  * Retry-After of a 503 for an unavailable database. Short on purpose: a refused connection (closed port, Postgres
@@ -30,8 +29,7 @@ export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, co
 export const DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS = 1;
 const RETRY_AFTER_HEADER = 'retry-after';
 
-/** The code and detail of the 503 for an unavailable database. */
-export const SERVICE_UNAVAILABLE_CODE = 'SERVICE_UNAVAILABLE';
+/** The detail of the 503 for an unavailable database (its code is SERVICE_UNAVAILABLE_CODE). */
 export const DATABASE_UNAVAILABLE_DETAIL = 'Database unavailable';
 
 const DATABASE_UNAVAILABLE_PROBLEM: ProblemSpec = {
@@ -57,7 +55,7 @@ function classifyValidationError(error: unknown): ProblemSpec | undefined {
   }
   return {
     status: BAD_REQUEST,
-    code: VALIDATION_FAILED_CODE,
+    code: PROBLEM_CODE.validationFailed,
     detail: VALIDATION_FAILED_DETAIL,
     details: { issues: error.issues },
   };
@@ -89,7 +87,7 @@ function isClientStatus(status: number): boolean {
 }
 
 // "I'm a Teapot" -> IM_A_TEAPOT: apostrophes vanish, other non-alphanumeric runs become one '_'.
-function toProblemCode(phrase: string): string {
+export function toProblemCode(phrase: string): string {
   return phrase
     .toUpperCase()
     .replaceAll("'", '')
