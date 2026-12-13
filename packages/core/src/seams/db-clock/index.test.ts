@@ -100,7 +100,7 @@ describe('DB clock: timestamps come from clock_timestamp() at insert, with micro
 
   it('issueRefreshToken: created_at of every token lies in the DB-clock window and is not truncated to ms', async () => {
     // Arrange
-    const userId = await insertUser(ANNA.email, 'Anna');
+    const userId = await insertUser(ANNA.email, ANNA.name);
 
     // Act
     const window = await withinDbWindow(async () =>
@@ -120,7 +120,7 @@ describe('DB clock: timestamps come from clock_timestamp() at insert, with micro
 
     beforeEach(async () => {
       await seedProducts([KEYBOARD]);
-      const userId = await insertUser(ANNA.email, 'Anna');
+      const userId = await insertUser(ANNA.email, ANNA.name);
       window = await withinDbWindow(async () =>
         runTimes(RUNS, async (run) =>
           createOrder(deps, { userId, idempotencyKey: `key-${run}`, items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
@@ -154,7 +154,7 @@ describe('DB clock: timestamps come from clock_timestamp() at insert, with micro
 
     beforeEach(async () => {
       await seedProducts([KEYBOARD]);
-      const userId = await insertUser(ANNA.email, 'Anna');
+      const userId = await insertUser(ANNA.email, ANNA.name);
       const orderIds: number[] = [];
       await runTimes(RUNS, async (run) => {
         orderIds.push(

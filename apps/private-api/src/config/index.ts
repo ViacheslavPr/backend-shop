@@ -5,7 +5,7 @@ import type { AppConfig } from '../types.ts';
 
 export type { AppConfig } from '../types.ts';
 
-const DEFAULT_PORT = 3001;
+export const DEFAULT_PORT = 3001;
 const MIN_API_KEY_LENGTH = 32;
 // Printable ASCII without space: one character is one byte and no padding can count as entropy.
 const PRINTABLE_ASCII = /^[\x21-\x7E]*$/;
@@ -16,7 +16,6 @@ const ApiKeySchema = z
   .min(MIN_API_KEY_LENGTH, { message: `must be at least ${MIN_API_KEY_LENGTH} bytes` })
   .regex(PRINTABLE_ASCII, { message: 'must contain printable ASCII only' });
 
-// Exported for the README seam test (packages/core/src/seams/service-readmes), which checks every name is documented.
 export const EnvSchema = z.object({
   ...baseEnvShape(DEFAULT_PORT),
   REDIS_URL: RedisUrl,

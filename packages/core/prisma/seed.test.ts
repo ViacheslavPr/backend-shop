@@ -12,8 +12,9 @@ import { fixedUuid } from '../src/testing/fixed-uuid/index.ts';
 import { PRODUCTS, USERS } from './seed-data.ts';
 
 // ---------------------------------------------------------------------------
-// Expected seed data. Names and emails come from seed-data.ts, their one source;
-// ids, prices and hashes are the spec oracle.
+// Expected seed data. One rule: values the test only compares (names, emails, passwords) come from seed-data.ts,
+// their one source; values the expected arithmetic is built on (prices, quantities, dates, item snapshots, totals,
+// request hashes) are written out from the spec as the oracle, so a changed seed price fails here.
 // Ids are deterministic because seed truncates with RESTART IDENTITY.
 // ---------------------------------------------------------------------------
 
@@ -74,10 +75,10 @@ const EXPECTED_ORDERS = [
   },
 ] as const;
 
-/** Dev-only passwords from spec §5 / task brief; seed stores only their argon2id hashes. */
+/** Dev-only passwords; seed stores only their argon2id hashes. */
 const DEV_PASSWORDS = [
-  { userId: ANNA, password: 'anna-dev-password', otherPassword: 'boris-dev-password' },
-  { userId: BORIS, password: 'boris-dev-password', otherPassword: 'anna-dev-password' },
+  { userId: ANNA, password: USERS.anna.password, otherPassword: USERS.boris.password },
+  { userId: BORIS, password: USERS.boris.password, otherPassword: USERS.anna.password },
 ] as const;
 
 /** PHC string of argon2id: $argon2id$v=19$m=<mem>,t=<time>,p=<par>$<salt>$<hash> (base64 without padding). */
@@ -716,8 +717,8 @@ describe('seed: credentials and idempotency keys (migration №2)', () => {
     const hashes = await readPasswordHashes();
     expect(hashes.map(({ id }) => id)).toEqual([ANNA, BORIS]);
     expect(hashes.map(({ passwordHash }) => ARGON2ID_PHC.test(passwordHash))).toEqual([true, true]);
-    expect(hashes.map(({ passwordHash }) => passwordHash)).not.toContain('anna-dev-password');
-    expect(hashes.map(({ passwordHash }) => passwordHash)).not.toContain('boris-dev-password');
+    expect(hashes.map(({ passwordHash }) => passwordHash)).not.toContain(USERS.anna.password);
+    expect(hashes.map(({ passwordHash }) => passwordHash)).not.toContain(USERS.boris.password);
   });
 
   it.each(DEV_PASSWORDS)(

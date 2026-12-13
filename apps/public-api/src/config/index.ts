@@ -5,11 +5,10 @@ import type { AppConfig } from '../types.ts';
 
 export type { AppConfig } from '../types.ts';
 
-const DEFAULT_PORT = 3000;
+export const DEFAULT_PORT = 3000;
 // HS256 key strength depends on the encoded length, see minBytesSecretSchema.
 const MIN_JWT_SECRET_BYTES = 32;
 
-// Exported for the README seam test (packages/core/src/seams/service-readmes), which checks every name is documented.
 export const EnvSchema = z.object({
   ...baseEnvShape(DEFAULT_PORT),
   REDIS_URL: RedisUrl,

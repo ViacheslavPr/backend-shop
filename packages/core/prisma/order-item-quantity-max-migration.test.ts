@@ -124,7 +124,7 @@ async function insertOrder(tx: Tx, userId: number, idempotencyKey: string): Prom
 async function arrangeLegacyLine(tx: Tx): Promise<{ userId: number; productId: number; orderId: number }> {
   await tx.$executeRawUnsafe('ALTER TABLE order_items DROP CONSTRAINT order_items_quantity_max_check');
   const [user] = await tx.$queryRaw<{ id: number }[]>`
-    INSERT INTO users (email, name, password_hash) VALUES (${ANNA.email}, 'Anna', ${FIXTURE_PASSWORD_HASH}) RETURNING id`;
+    INSERT INTO users (email, name, password_hash) VALUES (${ANNA.email}, ${ANNA.name}, ${FIXTURE_PASSWORD_HASH}) RETURNING id`;
   const [product] = await tx.$queryRaw<{ id: number }[]>`
     INSERT INTO products (name, price_minor, updated_at) VALUES ('Legacy', ${UNIT_PRICE_MINOR}, now()) RETURNING id`;
   const userId = user?.id ?? 0;

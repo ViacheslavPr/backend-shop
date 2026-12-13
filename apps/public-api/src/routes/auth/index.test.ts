@@ -121,7 +121,7 @@ describe('POST /auth/register', () => {
     expect(users).toHaveLength(1);
     const [user] = users;
     expect(user?.email).toBe(EMAIL);
-    expect(user?.name).toBe('Anna');
+    expect(user?.name).toBe(ANNA.name);
     expect(user?.passwordHash).not.toBe(TEST_PASSWORD);
     expect(user?.passwordHash.startsWith('$argon2id$')).toBe(true);
     await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user?.id);
@@ -148,10 +148,10 @@ describe('POST /auth/register', () => {
   });
 
   it('stores the name trimmed', async () => {
-    await register({ ...ANNA_CREDENTIALS, name: '  Anna  ' });
+    await register({ ...ANNA_CREDENTIALS, name: `  ${ANNA.name}  ` });
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { name: true } });
-    expect(user.name).toBe('Anna');
+    expect(user.name).toBe(ANNA.name);
   });
 
   it.each([

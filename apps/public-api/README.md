@@ -15,7 +15,7 @@ Port `3000` by default. Errors are `application/problem+json`. Each `GET` also a
 | `POST` | `/auth/register` | none | create a user and start a session (access and refresh token) |
 | `POST` | `/auth/login` | none | log in with email and password, get an access and a refresh token |
 | `POST` | `/auth/refresh` | refresh token in the body | rotate the refresh token, get a new access token |
-| `POST` | `/auth/logout` | refresh token in the body | revoke the refresh token |
+| `POST` | `/auth/logout` | refresh token in the body | end the session: revoke every still-active refresh token of that token's family; `204` even for an unknown token |
 | `GET` | `/products` | none | list products (read-through Redis cache) |
 | `GET` | `/products/:id` | none | read one product (read-through Redis cache) |
 | `POST` | `/orders` | `Authorization: Bearer <JWT>` | create an order; needs an `Idempotency-Key` header |

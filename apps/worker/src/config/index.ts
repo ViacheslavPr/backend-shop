@@ -29,7 +29,6 @@ const MIN_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_MINUTE;
 export const DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_HOUR;
 const MAX_OUTBOX_CLEANUP_INTERVAL_MS = MS_PER_DAY;
 
-// Exported for the README seam test (packages/core/src/seams/service-readmes), which checks every name is documented.
 export const EnvSchema = z.object({
   ...processEnvShape(DEFAULT_SHUTDOWN_TIMEOUT_MS),
   REDIS_URL: RedisUrl,
