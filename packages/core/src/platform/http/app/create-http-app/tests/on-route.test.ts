@@ -16,14 +16,17 @@ describe('createHttpApp onRoute: sees every route, whatever adds it and when', (
   it('records a route added directly on the root before any collector could be attached afterwards', async () => {
     const collector = routeCollector();
     const app = newApp(collector.onRoute);
-    app.post('/sneaky', async () => ({}));
-    const late = collectRoutes(app);
-    await app.ready();
+    try {
+      app.post('/sneaky', async () => ({}));
+      const late = collectRoutes(app);
+      await app.ready();
 
-    expect([collector.routes.map(routeKey).sort(), late.map(routeKey).sort()]).toEqual([
-      [...LIVENESS_ROUTES, 'GET /ready', 'HEAD /ready', 'POST /sneaky'].sort(),
-      [...LIVENESS_ROUTES, 'GET /ready', 'HEAD /ready'].sort(),
-    ]);
-    await app.close();
+      expect([collector.routes.map(routeKey).sort(), late.map(routeKey).sort()]).toEqual([
+        [...LIVENESS_ROUTES, 'GET /ready', 'HEAD /ready', 'POST /sneaky'].sort(),
+        [...LIVENESS_ROUTES, 'GET /ready', 'HEAD /ready'].sort(),
+      ]);
+    } finally {
+      await app.close();
+    }
   });
 });

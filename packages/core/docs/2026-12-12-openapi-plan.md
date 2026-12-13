@@ -111,7 +111,10 @@ packages/core/src/platform/http/
 └── openapi/
     ├── build-document/              index.ts + index.test.ts + tests/{components,guards}.test.ts
     ├── problem-responses/           problem+json responses by status and code
-    └── docs-routes/                 /openapi.json (+ Swagger UI as an option)
+    ├── docs-routes/                 /openapi.json (+ Swagger UI as an option)
+    └── document-file/               writeOpenApiDocument: writes the committed openapi.json
+packages/core/src/testing/openapi/
+└── document-drift/                  documentFileDrift: the committed file against the generated document
 apps/<api>/src/
 ├── routes/operations/               description of this API's operations
 └── testing/openapi-guard/           attachOpenApiGuard(app, document)
@@ -133,6 +136,9 @@ packages/core/src/platform/http/
   openapi/build-document/       operations → OpenAPI 3.1: toJSONSchema, $defs → components, stripping $schema/$id, parameters, id conflict check
   openapi/problem-responses/    standard problem+json responses and codes by status
   openapi/docs-routes/          plugin: JSON route always, Swagger UI as an option (public yes, private no)
+  openapi/document-file/        serialise and write the document (`pnpm openapi:update`)
+packages/core/src/testing/openapi/
+  document-drift/               documentFileDrift for the "committed file is up to date" test
   types.ts                      OperationSpec, ResponseSpec, ApiDocumentInfo (per typescript-rules: top-level types.ts)
 apps/<api>/src/routes/
   operations/                   description of the API's operations: the same schema instances as in parseRequest
@@ -153,7 +159,7 @@ apps/<api>/src/testing/
    - for 404 and framework errors, where `routeOptions.url` is not set, only `ProblemDetails` is checked.
 
    Violations are collected in a module-level list in `testing/`, and a shared `afterEach` from `setupFiles` checks that it is empty. Throwing directly in `onSend` is not allowed: Fastify would replace the response with a 500 and the test would fail with a confusing error.
-4. **Requests.** If the response is 2xx, the request itself must pass the documented parameters, headers and body. This catches a route that accepts undocumented input.
+4. **Requests.** If the response is 2xx, the request itself must pass the documented parameters and body. This catches a route that accepts undocumented input.
 5. **Tests that bypass `build-test-app`.**
    - `seams/catalog-cache` and `auth/require-api-key` attach the guard through `attachOpenApiGuard`.
    - `server.test.ts` starts processes and does not get the guard. The plan records this as a deliberate exception.
@@ -206,6 +212,7 @@ apps/<api>/src/testing/
   - The guard found a mismatch: `password` had `maxLength: 128` in the input JSON, while the bound is counted after NFC normalisation. The password is now a pipe, with its bounds (UTF-16 code units) in `x-minLength`/`x-maxLength`.
   - The guard also flags undocumented query parameters on a 2xx. Request headers are not checked, since clients and proxies send many the API never reads; response headers are checked (see the follow-ups after O4).
   - Framework errors (`frameworkErrors`: an undecodable URL → 400 `BAD_REQUEST`, a parameter over `maxParamLength` → 414 `URI_TOO_LONG`) are answered before any hook, so the guard never sees them. Their codes are in `PATH_PARAMETER_PROBLEMS` and pinned by `problem-responses/tests/framework-errors` against a real app.
+  - Tests that register their own routes (`/__test/*`) pass them to `buildTestApp({ testRoutes })`.
   - Deliberate guard exceptions: `server.test.ts` (child processes); in `seams/catalog-cache` the public app is built through `@orders/public-api/app`, which does not export its document, so only the private app there is guarded.
 - O4, decisions:
   - private-api: `/ready` is open (`security: []`), the rest is under `apiKeyAuth`; the 401 has a required `WWW-Authenticate: ApiKey header="x-api-key"`, checked against the spec literal `EXPECTED_API_KEY_CHALLENGE`.
@@ -217,7 +224,7 @@ apps/<api>/src/testing/
     - undocumented response headers, on documented and unrouted answers; only `TRANSPORT_HEADERS` (`connection`, `content-type`), derived from a `createHttpApp` app, may go undocumented, and `content-type` only beside documented content;
     - a problem+json body without `code` where the status lists codes;
     - a 2xx that accepted no required body.
-  - The guard refuses an `undocumentedRoutes` entry that is documented, and a test route outside `/__test` or documented. Test-only routes live under `/__test`.
+  - The guard refuses an `undocumentedRoutes` entry that is documented, and a test route outside `/__test` or documented. Test-only routes live under `/__test` (private `/guarded` became `/__test/guarded`).
   - `serverProblemResponses` refuses caller 500/503 codes or headers; `withRequestId` refuses an operation that declares `x-request-id` in any letter case.
 - O5, decisions:
   - `@fastify/swagger` types a static document as mutable OpenAPI 3.0, so it gets a stub, and the UI's `/docs/json` returns our document through `transformSpecification`. `/openapi.json` is our own route.

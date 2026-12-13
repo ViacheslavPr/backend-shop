@@ -52,7 +52,6 @@ describe('@orders/core/http entry', () => {
       'parseRequest',
       'problemResponses',
       'processEnvShape',
-      'serializeOpenApiDocument',
       'serverProblemResponses',
       'toOrderDto',
       'toPageDto',
