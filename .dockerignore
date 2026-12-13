@@ -7,7 +7,7 @@
 **/*.pem
 **/*.key
 .git
-.github
+**/.github
 .claude
 .superpowers
 .idea

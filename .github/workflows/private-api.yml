@@ -1,4 +1,5 @@
-# private-api only: runs when the app, a shared package or the toolchain changes; tests the app and builds its image.
+# Trigger only: GitHub runs workflows from this folder alone. The CI itself lives in apps/private-api/.github/ci/.
+# Runs when private-api, an app it depends on (public-api), a shared package or the toolchain changes.
 name: private-api
 
 on:
@@ -6,7 +7,7 @@ on:
     branches: [main]
     paths: &paths
       - apps/private-api/**
-      # Its catalog-cache seam test drives public-api too.
+      # Its catalog-cache seam test drives public-api too (@orders/public-api is a devDependency).
       - apps/public-api/**
       - packages/**
       - package.json
@@ -19,8 +20,8 @@ on:
       - docker/**
       - compose.yaml
       - .env.docker.example
+      - .github/actions/**
       - .github/workflows/private-api.yml
-      - .github/workflows/_service.yml
   pull_request:
     paths: *paths
 
@@ -34,7 +35,12 @@ concurrency:
 
 jobs:
   private-api:
-    uses: ./.github/workflows/_service.yml
-    with:
-      filter: '@orders/private-api'
-      images: '[{"name": "private-api", "dockerfile": "apps/private-api/Dockerfile"}]'
+    name: private-api
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./apps/private-api/.github/ci

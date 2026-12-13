@@ -2,8 +2,13 @@
 # major tag (node:26-alpine), so it needs no update PRs.
 version: 2
 updates:
+  # The workflows, and every shared composite action: they hold most of the pinned SHAs. The apps' own CI
+  # (apps/<app>/.github/ci) uses only these local actions. scripts/service-ci fails when one is missing here.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/image
+      - /.github/actions/setup
     schedule:
       interval: weekly
 

@@ -1,0 +1,32 @@
+# Shared by every service CI: toolchain, dependencies, the test databases and the Prisma client.
+name: setup
+description: pnpm and Node from the repository, installed dependencies, PostgreSQL and Redis from compose.yaml, the generated Prisma client.
+
+runs:
+  using: composite
+  steps:
+    # Version from package.json "packageManager".
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+
+    - name: Install
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: PostgreSQL and Redis
+      # The local dev services from compose.yaml: same images, initdb creates orders_test, ports 5433 and 6380.
+      shell: bash
+      run: docker compose up -d --wait postgres redis
+
+    - name: Env file
+      # The URLs in .env.example match compose.yaml; tests use only TEST_DATABASE_URL and TEST_REDIS_URL from it.
+      shell: bash
+      run: cp packages/core/.env.example packages/core/.env
+
+    - name: Prisma generate
+      shell: bash
+      run: pnpm --filter @orders/core db:generate

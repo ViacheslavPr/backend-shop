@@ -1,4 +1,5 @@
-# worker only: runs when the app, a shared package or the toolchain changes; tests the app and builds its image.
+# Trigger only: GitHub runs workflows from this folder alone. The CI itself lives in apps/worker/.github/ci/.
+# Runs when worker, a shared package or the toolchain changes.
 name: worker
 
 on:
@@ -17,8 +18,8 @@ on:
       - docker/**
       - compose.yaml
       - .env.docker.example
+      - .github/actions/**
       - .github/workflows/worker.yml
-      - .github/workflows/_service.yml
   pull_request:
     paths: *paths
 
@@ -32,7 +33,12 @@ concurrency:
 
 jobs:
   worker:
-    uses: ./.github/workflows/_service.yml
-    with:
-      filter: '@orders/worker'
-      images: '[{"name": "worker", "dockerfile": "apps/worker/Dockerfile"}]'
+    name: worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./apps/worker/.github/ci
