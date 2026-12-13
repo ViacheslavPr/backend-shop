@@ -5,7 +5,7 @@ A step-by-step walkthrough of `apps/worker`, to read together with a colleague. 
 
 - The whole system in diagrams: [system walkthrough](../../../packages/core/docs/system-walkthrough.md)
   (section 5 is the one-picture version of this document).
-- Env variables, how to run, finding and replaying dead events: [worker README](../README.md) (in Russian).
+- Env variables, how to run, finding and replaying dead events: [worker README](../README.md).
 
 Paths below are relative to `apps/worker/src` unless they start with `packages/`. Every statement was checked
 against the code after fixes F1–F23 (`packages/core/docs/2026-12-12-fixes-plan.md`).

@@ -16,7 +16,8 @@ const ApiKeySchema = z
   .min(MIN_API_KEY_LENGTH, { message: `must be at least ${MIN_API_KEY_LENGTH} bytes` })
   .regex(PRINTABLE_ASCII, { message: 'must contain printable ASCII only' });
 
-const EnvSchema = z.object({
+// Exported for the README seam test (packages/core/src/seams/service-readmes), which checks every name is documented.
+export const EnvSchema = z.object({
   ...baseEnvShape(DEFAULT_PORT),
   REDIS_URL: RedisUrl,
   PRIVATE_API_KEY: ApiKeySchema,
