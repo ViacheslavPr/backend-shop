@@ -5,6 +5,7 @@ import { createHttpApp } from '@orders/core/http';
 import { JSON_CONTENT_TYPE, LEVEL_INFO, createLogSink, expectProblem, expectUnauthorizedProblem } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
+import { attachDocumentGuard } from '../../testing/openapi-guard/index.ts';
 import { digestApiKey } from '../api-key/index.ts';
 import { requireApiKey } from './index.ts';
 
@@ -25,6 +26,8 @@ const app: FastifyInstance = createHttpApp({
   readiness: { database: async () => true, cache: async () => true },
 });
 void app.register(guarded);
+// /guarded exists only in this test; /ready and the 404 answers are still checked against the private API document.
+attachDocumentGuard(app, ['GET /guarded', 'POST /guarded']);
 
 beforeAll(async () => {
   await app.ready();

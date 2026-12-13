@@ -30,6 +30,7 @@ export type {
   HttpMethod,
   OpenApiDocument,
   OperationSpec,
+  ProblemCodesByStatus,
   ResponseHeaderSpec,
   ResponseSpec,
   SecurityRequirement,

@@ -10,6 +10,7 @@ import { createLogger } from '@orders/core';
 import { buildApp } from '../../app.ts';
 import type { AppDeps } from '../../app.ts';
 import { TEST_API_KEY } from '../api-key/index.ts';
+import { attachDocumentGuard } from '../openapi-guard/index.ts';
 
 export interface TestApp {
   readonly app: FastifyInstance;
@@ -30,13 +31,15 @@ export interface TestAppOverrides extends Partial<Pick<AppDeps, 'apiKey'>> {
   readonly databaseUrl?: string;
 }
 
-// Builds the app on the test database and test Redis with a log sink, unless overridden.
+// Builds the app on the test database and test Redis with a log sink, unless overridden; every response is checked
+// against the OpenAPI document (testing/openapi-violations asserts after each test that nothing was recorded).
 export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
   const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl, { transactionMaxWaitMs: TEST_WAIT_MS });
   const sink = createLogSink();
   const logger = createLogger({ service: 'private-api-test', level: 'info', destination: sink.destination });
   const redis = createRedisClient(overrides.redisUrl ?? testRedisUrl, logger);
   const app = buildApp({ prisma, logger, redis, apiKey: overrides.apiKey ?? TEST_API_KEY });
+  attachDocumentGuard(app);
   return {
     app,
     prisma,

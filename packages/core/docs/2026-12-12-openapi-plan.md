@@ -184,6 +184,7 @@ apps/<api>/src/testing/
 | O3 | public-api: `routes/operations` + тест покрытия + guard ответов и запросов + `code-structure` |
 | O3 ✅ | Сделано, см. «Заметки по ходу». |
 | O4 | private-api: то же самое |
+| O4 ✅ | Сделано: `routes/operations` private-api (`/ready` открыт, остальное под `apiKeyAuth`, 401 с `WWW-Authenticate: ApiKey header="x-api-key"`), покрытие, guard в `buildTestApp` и в `auth/require-api-key` (тестовые `/guarded` в `testRoutes`). |
 | O5 | `docs-routes`: в public-api Swagger UI на `/docs` и JSON на `/openapi.json`; в private-api только `/openapi.json` под `x-api-key` |
 | O6 | README и правило «новый роут = новая операция» в `code-structure` |
 
@@ -211,3 +212,7 @@ apps/<api>/src/testing/
   - Тесты, которые регистрируют свои роуты (`/__test/*`), передают их в `buildTestApp({ testRoutes })`.
   - Ошибки фреймворка (`frameworkErrors`: битый URL → 400 `BAD_REQUEST`, параметр длиннее `maxParamLength` → 414 `URI_TOO_LONG`) отвечают до хуков, guard их не видит. Их коды описаны в `PATH_PARAMETER_PROBLEMS` и закреплены тестом `problem-responses/tests/framework-errors` на реальном приложении.
   - Сознательные исключения guard: `server.test.ts` (процессы); в `seams/catalog-cache` public-приложение строится через `buildApp` пакета `@orders/public-api/app`, его документ этому пакету не экспортирован, guard стоит только на private-приложении.
+- O4, решения:
+  - private-api: `/ready` открыт (`security: []`), остальное под `apiKeyAuth`; 401 с обязательным `WWW-Authenticate: ApiKey header="x-api-key"` (тест сверяет со спецификационным литералом `EXPECTED_API_KEY_CHALLENGE`).
+  - `auth/require-api-key` подключает guard, его тестовые `/guarded` переданы как `testRoutes`; `/ready` и 404 там проверяются по документу.
+  - Открыто на потом: коды ошибок в operations — строки (`ProblemCodesByStatus` = `string[]`), опечатку ловит только guard и только если тест вызывает этот код. Можно сузить тип до объединения известных кодов в core.
