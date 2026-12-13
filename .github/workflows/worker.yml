@@ -14,6 +14,8 @@ on:
       - tsconfig.base.json
       - vitest.shared.mts
       - .dockerignore
+      - compose.yaml
+      - .env.docker.example
       - .github/workflows/worker.yml
       - .github/workflows/_service.yml
   pull_request:
@@ -24,7 +26,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels a pull request run; runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   worker:
