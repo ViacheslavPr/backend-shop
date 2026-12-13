@@ -78,7 +78,7 @@ export {
 export { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../shared/time/index.ts';
 export { createTracker } from './tracker/index.ts';
 // The message tests match a statement_timeout cancel by; production owns it.
-export { STATEMENT_TIMEOUT_MESSAGE } from '../platform/db/db-unavailable/index.ts';
+export { STATEMENT_TIMEOUT_MESSAGE } from './db/statement-timeout/index.ts';
 export { deferred } from './deferred/index.ts';
 export { fixedUuid } from './fixed-uuid/index.ts';
 export { expectedSha256Hex } from './sha256-hex-oracle/index.ts';

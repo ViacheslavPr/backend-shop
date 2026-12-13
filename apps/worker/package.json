@@ -12,7 +12,6 @@
   "dependencies": {
     "@orders/contracts": "workspace:*",
     "@orders/core": "workspace:*",
-    "ioredis": "6.1.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

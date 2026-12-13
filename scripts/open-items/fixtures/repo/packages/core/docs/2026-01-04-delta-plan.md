@@ -2,9 +2,10 @@
 
 | # | Problem | Status |
 |---|---|---|
-| D1 | A `a | b` pipe in code | done |
+| D1 | A `a \| b` pipe in code, escaped as GFM needs | done |
 | D2 | An escaped \| pipe | done |
-| D3 | Still `x|y` open | open |
+| D3 | Still `x\|y` open | open |
+| D4 | don't ` here | open |
 
 ~~~
 ```

@@ -7,6 +7,11 @@ import type { CapturedFailure } from '../../types.ts';
 import { rejectionOf } from '../../rejection-of/index.ts';
 import { waitUntil } from '../../wait-until/index.ts';
 
+/**
+ * What PostgreSQL (lc_messages C or en_*) says with a 57014 it raised because statement_timeout ran out. Production does
+ * not read it (every 57014 but the user-cancel text is a timeout); tests pin the live text with it.
+ */
+export const STATEMENT_TIMEOUT_MESSAGE = 'canceling statement due to statement timeout';
 /** Far past the timeout: only the server-side cancel can end the sleep. */
 const SLEEP_SECONDS = (TEST_STATEMENT_TIMEOUT_MS * 20) / MS_PER_SECOND;
 

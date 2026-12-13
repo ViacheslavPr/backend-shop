@@ -29,12 +29,13 @@ const EXPECTED_ITEMS = [
   // Gamma: a phase table without a status column; a phase is done by a `<id> ✅` row or a done cell.
   { file: GAMMA, line: 5, text: '[open] G0: Decisions' },
   { file: GAMMA, line: 8, text: '[open] G2: Ship it' },
-  // Delta: a pipe in a code span or escaped is not a cell border; a fence closes only on its own marker; a `- [x]`
+  // Delta: only an escaped pipe is not a cell border (GFM), an unmatched backtick swallows nothing; a fence closes only on its own marker; a `- [x]`
   // in Open questions is done; an item marked twice (box or Open: inside Open questions) is listed once.
   { file: DELTA, line: 7, text: '[open] D3: Still `x|y` open' },
-  { file: DELTA, line: 16, text: 'An unchecked box in the open questions' },
-  { file: DELTA, line: 17, text: 'an Open bullet in the open questions' },
-  { file: DELTA, line: 18, text: 'A plain question' },
+  { file: DELTA, line: 8, text: "[open] D4: don't ` here" },
+  { file: DELTA, line: 17, text: 'An unchecked box in the open questions' },
+  { file: DELTA, line: 18, text: 'an Open bullet in the open questions' },
+  { file: DELTA, line: 19, text: 'A plain question' },
   // Demo: the same open markers as a plan (no status tables); "Decisions and known limits" is decided, not open.
   { file: DEMO, line: 4, text: 'An unchecked box in a doc.' },
   { file: DEMO, line: 5, text: 'a bullet marked open in a doc' },

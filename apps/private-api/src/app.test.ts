@@ -12,7 +12,6 @@ const WRONG_KEY = 'wrong-private-api-key-0123456789-abcdef';
 // Probes stay outside the key guard: an orchestrator calls them without a key.
 const PROBE_URLS: readonly string[] = ['/health', '/ready'];
 
-/** What one route answered: the route, its status and its www-authenticate challenge. */
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
 

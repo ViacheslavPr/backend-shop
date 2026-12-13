@@ -182,7 +182,7 @@ export interface ColumnRow {
 }
 
 /** An index or a constraint of a table and its definition (pg_get_indexdef / pg_get_constraintdef), as schema tests read it. */
-export interface IndexDefinitionRow {
+export interface DefinitionRow {
   readonly table: string;
   readonly name: string;
   readonly definition: string;
@@ -224,7 +224,7 @@ export interface LabelledCursorPosition {
 }
 
 /** An index name and its definition (pg_indexes), as schema tests read the indexes of one table. */
-export type IndexNameDefinitionRow = Omit<IndexDefinitionRow, 'table'>;
+export type IndexNameDefinitionRow = Omit<DefinitionRow, 'table'>;
 
 /** A users row without its password hash and timestamps, as schema and seed tests compare it. */
 export type UserIdentityRow = Pick<UserRow, 'id' | 'email' | 'name'>;

@@ -7,11 +7,11 @@ import {
   CANNOT_CONNECT_NOW,
   CRASH_SHUTDOWN,
   QUERY_CANCELED,
-  STATEMENT_TIMEOUT_MESSAGE,
   USER_CANCEL_MESSAGE,
   isDatabaseUnavailable,
   isStatementTimeout,
 } from './index.ts';
+import { STATEMENT_TIMEOUT_MESSAGE } from '../../../testing/db/statement-timeout/index.ts';
 
 function prismaError(code: string, message = 'failure', meta?: Record<string, unknown>): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test', meta });

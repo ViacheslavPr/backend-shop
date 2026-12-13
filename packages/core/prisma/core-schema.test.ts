@@ -6,7 +6,7 @@ import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
 import { prepareTestDatabase, testDatabaseUrl, testPrisma, toDbErrorInfo, truncateAll } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, runTsx, runTsxAsConsumer, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
-import type { ColumnRow, ConstraintColumnsRow, ForeignKeyRow, IndexDefinitionRow, IndexNameDefinitionRow } from '../src/testing/types.ts';
+import type { ColumnRow, ConstraintColumnsRow, ForeignKeyRow, DefinitionRow, IndexNameDefinitionRow } from '../src/testing/types.ts';
 import { rejectionOf } from '../src/testing/rejection-of/index.ts';
 import { UUID_V4 } from '../src/testing/http/index.ts';
 import { ANNA, BORIS, insertUser } from '../src/testing/users/index.ts';
@@ -239,7 +239,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
 
   it('hand-written CHECK constraints: exactly type/version/attempts on outbox_events, none on refresh_tokens', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<IndexDefinitionRow[]>`
+    const rows = await testPrisma.$queryRaw<DefinitionRow[]>`
       SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name, pg_get_constraintdef(c.oid) AS definition
       FROM pg_constraint c
       JOIN pg_namespace n ON n.oid = c.connamespace
