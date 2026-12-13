@@ -1,29 +1,13 @@
 # Trigger only: GitHub runs workflows from this folder alone. The CI itself lives in apps/private-api/.github/ci/.
-# Runs when private-api, an app it depends on (public-api), a shared package or the toolchain changes.
+# Runs on every push to main and every pull request; the affected job skips the CI when nothing private-api depends
+# on changed (.github/actions/affected). Its catalog-cache seam test drives public-api (a devDependency), so a
+# public-api change runs it too.
 name: private-api
 
 on:
   push:
     branches: [main]
-    paths: &paths
-      - apps/private-api/**
-      # Its catalog-cache seam test drives public-api too (@orders/public-api is a devDependency).
-      - apps/public-api/**
-      - packages/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - .nvmrc
-      - tsconfig.base.json
-      - vitest.shared.mts
-      - .dockerignore
-      - docker/**
-      - compose.yaml
-      - .env.docker.example
-      - .github/actions/**
-      - .github/workflows/private-api.yml
   pull_request:
-    paths: *paths
 
 permissions:
   contents: read
@@ -34,8 +18,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  affected:
+    name: affected (private-api)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.affected.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: affected
+        uses: ./.github/actions/affected
+        with:
+          package: '@orders/private-api'
+
   private-api:
     name: private-api
+    needs: affected
+    if: needs.affected.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

@@ -1,27 +1,12 @@
 # Trigger only: GitHub runs workflows from this folder alone. The CI itself lives in apps/public-api/.github/ci/.
-# Runs when public-api, a shared package or the toolchain changes.
+# Runs on every push to main and every pull request; the affected job skips the CI when nothing public-api depends on
+# changed (.github/actions/affected).
 name: public-api
 
 on:
   push:
     branches: [main]
-    paths: &paths
-      - apps/public-api/**
-      - packages/**
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - .nvmrc
-      - tsconfig.base.json
-      - vitest.shared.mts
-      - .dockerignore
-      - docker/**
-      - compose.yaml
-      - .env.docker.example
-      - .github/actions/**
-      - .github/workflows/public-api.yml
   pull_request:
-    paths: *paths
 
 permissions:
   contents: read
@@ -32,8 +17,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  affected:
+    name: affected (public-api)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.affected.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: affected
+        uses: ./.github/actions/affected
+        with:
+          package: '@orders/public-api'
+
   public-api:
     name: public-api
+    needs: affected
+    if: needs.affected.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
