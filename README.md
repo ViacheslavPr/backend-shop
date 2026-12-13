@@ -193,9 +193,10 @@ apps/<app>/.github/ci/action.yml   the service's CI: tsc, Vitest, image
 ```
 
 Affected detection uses pnpm's dependency graph, not path lists. `.github/actions/affected` diffs against the pull
-request's base commit or the commit before the push (none: run). A repository-wide file (listed only there: lockfile,
-root manifests, toolchain, `docker/**`, `.github/actions/**`, the trigger) runs every app; otherwise an app runs when
-`pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a public-api change also private-api.
+request's base commit or the commit before the push (none: run). A shared file (listed only there: lockfile, root
+manifests, toolchain, `docker/**`, `.github/actions/**`) runs every app, and a change to an app's own trigger runs only
+that app. Otherwise an app runs when `pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a
+public-api change also runs private-api.
 
 - `ci.yml`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint:deps`,
   `tsc` and tests of `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the
