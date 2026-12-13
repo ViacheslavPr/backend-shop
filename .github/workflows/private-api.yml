@@ -1,5 +1,5 @@
 # Trigger only: GitHub runs workflows from this folder alone. The CI itself lives in apps/private-api/.github/ci/.
-# Runs when private-api, a shared package or the toolchain changes.
+# Runs when private-api, an app it depends on (public-api), a shared package or the toolchain changes.
 name: private-api
 
 on:
@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths: &paths
       - apps/private-api/**
+      # Its catalog-cache seam test drives public-api too (@orders/public-api is a devDependency).
+      - apps/public-api/**
       - packages/**
       - package.json
       - pnpm-lock.yaml

@@ -185,7 +185,8 @@ runs on `main` always finish.
 
 ```
 apps/<app>/.github/ci/action.yml   the service's CI: tsc, Vitest, image
-.github/workflows/<app>.yml        trigger: that app, packages/**, the lockfile, compose.yaml or the
+.github/workflows/<app>.yml        trigger: that app, an app it depends on (private-api: public-api),
+                                   packages/**, .github/actions/**, the lockfile, compose.yaml or the
                                    toolchain changed -> run apps/<app>/.github/ci
 .github/workflows/ci.yml           main pipeline (push to main, every pull request)
 .github/actions/setup/             shared: pnpm, Node, install, PostgreSQL and Redis, Prisma client
@@ -195,10 +196,14 @@ apps/<app>/.github/ci/action.yml   the service's CI: tsc, Vitest, image
 - `ci.yml`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint:deps`,
   `tsc` and tests of `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the
   `migrate` image. Then a smoke job starts the whole compose stack with CI-only dummy secrets and checks
-  `/ready` on both APIs, that `migrate` exited 0 and that the worker is running.
+  `/ready` on both APIs, that `migrate` exited 0 and that the worker is running. The smoke job builds
+  every image itself and does not wait for the app workflows, so read every check on a pull request.
+- `.github/dependabot.yml` lists `/` and each `.github/actions/<name>`: Dependabot reads only the
+  directories it is given, and the shared actions hold most of the pinned SHAs.
 - `scripts/service-ci` fails `pnpm test:scripts` when an app has no `.github/ci/action.yml`, when its
-  CI does not run its `tsc`, tests and image, when its trigger is missing or does not call it, and when
-  `.github/workflows/` holds anything but `ci.yml` and the app triggers.
+  CI does not run its `tsc`, tests and image, when its trigger is missing, does not call it or does not
+  watch the apps it depends on, `packages/**` and `.github/actions/**`, when `.github/workflows/` holds
+  anything but `ci.yml` and the app triggers, and when `dependabot.yml` misses a shared action.
 
 ## Project layout and conventions
 
