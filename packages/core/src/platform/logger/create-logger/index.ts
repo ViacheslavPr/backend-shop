@@ -7,7 +7,8 @@ export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', '
 
 const DEFAULT_LEVEL: LogLevel = 'info';
 // Synchronous stdout: pino's own default writes asynchronously, and a process.exit right after logging (a failed
-// listen, the end of a shutdown) then reorders or drops the last lines.
+// listen, the end of a shutdown) then reorders or drops the last lines. Accepted trade-off: a stalled stdout consumer
+// now blocks the event loop instead of letting log lines pile up in memory.
 const STDOUT_FD = 1;
 
 const REDACT_PATHS = [
