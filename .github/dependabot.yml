@@ -12,6 +12,7 @@ updates:
     schedule:
       interval: weekly
 
+  # Versions shared by several packages live in the catalog of pnpm-workspace.yaml ("catalog:" in the manifests).
   - package-ecosystem: npm
     directory: /
     schedule:

@@ -74,18 +74,20 @@ describe('@orders/contracts public API', () => {
     expect([contracts.TOKEN_TYPE_BEARER, contracts.PASSWORD_NORMAL_FORM, contracts.API_KEY_HEADER]).toEqual(['Bearer', 'NFC', 'x-api-key']);
   });
 
-  it('package.json exposes only ./src/index.ts and depends at runtime on zod alone', async () => {
+  it('package.json exposes only ./src/index.ts and depends at runtime on zod alone, at the exact catalog version', async () => {
     // Arrange
     const manifest: unknown = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+    const workspace = await readFile(new URL('../../../pnpm-workspace.yaml', import.meta.url), 'utf8');
 
     // Assert
     expect(manifest).toMatchObject({
       name: '@orders/contracts',
       type: 'module',
       exports: { '.': './src/index.ts' },
-      dependencies: { zod: expect.stringMatching(/^\d+\.\d+\.\d+$/) },
+      dependencies: { zod: 'catalog:' },
     });
     expect(Object.keys(Reflect.get(Object(manifest), 'dependencies'))).toEqual(['zod']);
+    expect(workspace).toMatch(/^catalog:\n(?: {2}.+\n)*? {2}zod: \d+\.\d+\.\d+\n/m);
   });
 });
 

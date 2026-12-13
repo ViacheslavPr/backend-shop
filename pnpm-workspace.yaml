@@ -2,6 +2,14 @@ packages:
   - apps/*
   - packages/*
 
+# Versions more than one package.json uses, exact like every other version; the manifests say "catalog:".
+catalog:
+  "@types/node": 26.6.12
+  fastify: 5.12.9
+  typescript: 7.0.2
+  vitest: 5.1.2
+  zod: 4.6.7
+
 allowBuilds:
   "@prisma/engines": true
   esbuild: true
