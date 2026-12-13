@@ -56,3 +56,12 @@ export interface ListenAddress {
   readonly port: number;
   readonly host: string;
 }
+
+/**
+ * The part of a Fastify app listenOrExit uses. Structural on purpose: platform/process imports nothing of Fastify, not
+ * even a type, so @orders/core/process reaches no Fastify file (lint rule core-entries-never-reach-fastify).
+ */
+export interface ListeningApp {
+  listen(options: ListenAddress): Promise<unknown>;
+  readonly log: { error(context: { readonly err: unknown }, message: string): void };
+}

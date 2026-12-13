@@ -1,0 +1,10 @@
+import type { Redis } from 'ioredis';
+import type { Pool } from 'pg';
+import type { FastifyInstance } from 'fastify';
+import type { PrismaClient } from '@prisma/client';
+import { db } from '../../../../platform/db/index.ts';
+import { z } from 'zod';
+import { money } from '../../../../shared/money/index.ts';
+import { price } from '../price/index.ts';
+export type Drivers = [Redis, Pool, FastifyInstance, PrismaClient];
+export const product = [db, z, money, price];

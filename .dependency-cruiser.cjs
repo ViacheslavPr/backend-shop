@@ -7,6 +7,13 @@ const MOD = `${CORE}/modules`;
 const TEST_FILE = '\\.test\\.ts$';
 /** The entries in @orders/core's package.json "exports": the only core files an app may import. */
 const CORE_ENTRIES = `${CORE}/(index|http|process|testing/index|testing/prepare|testing/global-setup)\\.ts$`;
+/** A file of an npm package, anchored on the package segment, whether pnpm's `.pnpm/<pkg>@<v>/node_modules/` or not. */
+const npmPackage = (names) => `(^|/)node_modules/(${names})/`;
+/** A file of any npm package but those named: the last `node_modules/<pkg>/` of the path is not one of them. */
+const npmPackageExcept = (names) => `(^|/)node_modules/(?!(${names})/|\\.pnpm/)[^/]+/((?!node_modules/).)*$`;
+const PRISMA = [npmPackage('@prisma/[^/]+'), '^packages/core/generated/'];
+const FASTIFY = npmPackage('fastify|@fastify/[^/]+');
+const DRIVERS = npmPackage('ioredis|pg|@prisma/[^/]+|fastify|@fastify/[^/]+');
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -29,7 +36,7 @@ module.exports = {
       comment: 'shared imports neither platform nor modules (nor Prisma, which only platform/db and repositories touch).',
       severity: 'error',
       from: { path: `${CORE}/shared/` },
-      to: { path: [`${CORE}/platform/`, `${MOD}/`, '^packages/core/generated/'] },
+      to: { path: [`${CORE}/platform/`, `${MOD}/`, ...PRISMA] },
     },
     {
       name: 'other-module-only-through-its-index',
@@ -38,6 +45,19 @@ module.exports = {
       from: { path: `${MOD}/([^/]+)/` },
       to: { path: `${MOD}/[^/]+/`, pathNot: [`${MOD}/$1/`, `${MOD}/[^/]+/index\\.ts$`] },
     },
+    // Module edges, as allow-lists: orders -> catalog, orders -> outbox, catalog -> outbox; nothing else.
+    {
+      name: 'orders-imports-only-catalog-and-outbox',
+      severity: 'error',
+      from: { path: `${MOD}/orders/` },
+      to: { path: `${MOD}/`, pathNot: `${MOD}/(orders|catalog|outbox)/` },
+    },
+    {
+      name: 'catalog-imports-only-outbox',
+      severity: 'error',
+      from: { path: `${MOD}/catalog/` },
+      to: { path: `${MOD}/`, pathNot: `${MOD}/(catalog|outbox)/` },
+    },
     {
       name: 'auth-and-outbox-import-no-module',
       severity: 'error',
@@ -45,30 +65,43 @@ module.exports = {
       to: { path: `${MOD}/`, pathNot: `${MOD}/$1/` },
     },
     {
-      name: 'catalog-imports-only-outbox',
-      comment: 'Allowed module edges: orders -> catalog, orders -> outbox, catalog -> outbox.',
+      name: 'new-module-imports-no-module',
+      comment: 'A module not named above has no allowed edge yet: add it to the allow-list on purpose.',
       severity: 'error',
-      from: { path: `${MOD}/catalog/` },
-      to: { path: `${MOD}/(auth|orders)/` },
-    },
-    {
-      name: 'orders-imports-only-catalog-and-outbox',
-      severity: 'error',
-      from: { path: `${MOD}/orders/` },
-      to: { path: `${MOD}/auth/` },
+      from: { path: `${MOD}/([^/]+)/`, pathNot: `${MOD}/(orders|catalog|auth|outbox)/` },
+      to: { path: `${MOD}/`, pathNot: `${MOD}/$1/` },
     },
     {
       name: 'entities-are-pure',
-      comment: 'Entities never import repositories, services, caches, mappers or platform (Prisma, Redis, Fastify).',
+      comment: 'Entities never import repositories, services, caches, mappers, platform or a driver (Prisma, pg, Redis, Fastify).',
       severity: 'error',
       from: { path: `${MOD}/[^/]+/entities/` },
-      to: { path: [`${MOD}/[^/]+/(services|repositories|cache|mappers)/`, `${CORE}/platform/`, '^packages/core/generated/'] },
+      to: { path: [`${MOD}/[^/]+/(services|repositories|cache|mappers)/`, `${CORE}/platform/`, '^packages/core/generated/', DRIVERS] },
+    },
+    {
+      name: 'mappers-import-only-entities-and-contracts',
+      comment: 'A mapper turns its module\'s entities into contracts DTOs: nothing else, type-only imports included.',
+      severity: 'error',
+      from: { path: `${MOD}/([^/]+)/mappers/` },
+      to: { pathNot: [`${MOD}/$1/entities/`, '^packages/contracts/src/'] },
     },
     {
       name: 'repositories-import-no-services-or-mappers',
       severity: 'error',
       from: { path: `${MOD}/[^/]+/repositories/` },
       to: { path: `${MOD}/[^/]+/(services|mappers|cache)/` },
+    },
+    {
+      name: 'prisma-only-in-repositories-and-platform-db',
+      comment:
+        'The generated client and @prisma/* load only in repositories/ and platform/db/ (type-only imports may go ' +
+        'anywhere). src/index.ts re-exports Prisma and PrismaClient: the package entry is how apps get them.',
+      severity: 'error',
+      from: {
+        path: `${CORE}/`,
+        pathNot: [`${MOD}/[^/]+/repositories/`, `${CORE}/platform/db/`, `${CORE}/index\\.ts$`, `${CORE}/testing/`, TEST_FILE],
+      },
+      to: { path: PRISMA, dependencyTypesNot: ['type-only'] },
     },
     {
       name: 'only-tests-import-testing',
@@ -78,11 +111,13 @@ module.exports = {
       to: { path: '/src/testing/' },
     },
     {
-      name: 'no-runtime-fastify-outside-http',
-      comment: '@orders/core and @orders/core/process load without Fastify: the worker has no HTTP server.',
+      name: 'core-entries-never-reach-fastify',
+      comment:
+        '@orders/core and @orders/core/process load without Fastify: the worker has no HTTP server. Checked by ' +
+        'reachability from the two entries, so an indirect import through any number of files counts too.',
       severity: 'error',
-      from: { path: `${CORE}/`, pathNot: [`${CORE}/platform/http/`, `${CORE}/http\\.ts$`, `${CORE}/testing/`, TEST_FILE] },
-      to: { path: '/node_modules/(fastify|@fastify/)', dependencyTypesNot: ['type-only'] },
+      from: { path: `${CORE}/(index|process)\\.ts$` },
+      to: { path: FASTIFY, reachable: true },
     },
     {
       name: 'apps-import-only-core-entries',
@@ -103,7 +138,7 @@ module.exports = {
       comment: '@orders/contracts is also consumed by the frontend: Zod only, no core, no apps, no Node APIs.',
       severity: 'error',
       from: { path: '^packages/contracts/src/', pathNot: TEST_FILE },
-      to: { path: ['^packages/core/', '^apps/', '/node_modules/(?!zod/)'], pathNot: '^packages/contracts/' },
+      to: { path: ['^packages/core/', '^apps/', npmPackageExcept('zod')] },
     },
     {
       name: 'contracts-use-no-node-builtins',

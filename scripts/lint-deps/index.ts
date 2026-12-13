@@ -49,6 +49,11 @@ export function uncruisedFiles(onDisk: readonly string[], cruised: readonly stri
   return onDisk.filter((file) => !seen.has(file)).toSorted();
 }
 
+/** Each violation of a cruise as `<rule>: <from> → <to>`, sorted. */
+function foundIn(result: ICruiseResult): string[] {
+  return result.summary.violations.map(({ rule, from, to }) => `${rule.name}: ${from} → ${to}`).toSorted();
+}
+
 function resultOf(output: ICruiseResult | string): ICruiseResult {
   if (typeof output === 'string') {
     throw new TypeError('dependency-cruiser returned text where a cruise result was expected');
@@ -64,7 +69,7 @@ export async function lintDeps(root: string): Promise<LintDepsReport> {
   const report = await format(result, { outputType: 'err' });
   const onDisk = folders.flatMap((folder) => typescriptFilesIn(root, folder));
   const missed = uncruisedFiles(onDisk, result.modules.map(({ source }) => source));
-  return { violations: result.summary.violations.length, text: String(report.output), missed };
+  return { violations: result.summary.violations.length, found: foundIn(result), text: String(report.output), missed };
 }
 
 function exitCodeOf(report: LintDepsReport): number {
