@@ -17,11 +17,11 @@ import {
   outboxRows,
   pendingEvent,
   productRows,
-  raceBehindRowLock,
   seedProducts,
   withFailingOutboxInsert,
   withOutboxEventTypeBlocked,
 } from '../../../../testing/domain-helpers/index.ts';
+import { raceBehindRowLock } from '../../../../testing/lock-races/index.ts';
 import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 
 const deps = { prisma: testPrisma };

@@ -10,7 +10,8 @@ import {
   rotateRefreshToken,
   verifyCredentials,
 } from '../../../../../index.ts';
-import { raceBehindUncommittedUser, rejectionReason } from '../../../../../testing/domain-helpers/index.ts';
+import { rejectionReason } from '../../../../../testing/settlements/index.ts';
+import { raceBehindUncommittedUser } from '../../../../../testing/lock-races/index.ts';
 import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
 
 const deps = { prisma: testPrisma };

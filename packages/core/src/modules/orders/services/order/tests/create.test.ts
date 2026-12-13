@@ -14,14 +14,13 @@ import type { Order } from '../../../../../index.ts';
 import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import {
   OUTBOX_TRIGGER_FAILURE,
-  fulfilled,
   outboxRows,
   pendingEvent,
-  raceBehindUncommittedOrder,
-  rejections,
   seedProducts,
   withFailingOutboxInsert,
 } from '../../../../../testing/domain-helpers/index.ts';
+import { fulfilled, rejections } from '../../../../../testing/settlements/index.ts';
+import { raceBehindUncommittedOrder } from '../../../../../testing/lock-races/index.ts';
 import { CLOCK_SLACK_MS } from '../../../../../testing/timeouts/index.ts';
 import { IDEMPOTENCY_KEY, ORDER_CREATED_AT_ISO, dbState, historyRows, insertOrder, itemRows, orderRows } from '../../../../../testing/order-helpers/index.ts';
 import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';

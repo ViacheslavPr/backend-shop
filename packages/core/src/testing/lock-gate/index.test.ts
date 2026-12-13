@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '../db/truncate/index.ts';
-import { seedProducts, settlesWithin } from '../domain-helpers/index.ts';
+import { seedProducts } from '../domain-helpers/index.ts';
+import { settlesWithin } from '../settlements/index.ts';
 import { lockGateOf, waitForLockWaiters } from './index.ts';
 import type { LockGate } from '../types.ts';
 import { TEST_POLL_MS, TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';

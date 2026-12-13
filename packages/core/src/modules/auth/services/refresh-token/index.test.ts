@@ -14,14 +14,9 @@ import {
   revokeRefreshToken,
   rotateRefreshToken,
 } from '../../../../index.ts';
-import {
-  fulfilled,
-  queueBehindRefreshTokenLock,
-  raceBehindRefreshTokenLock,
-  rejectionReason,
-  rejections,
-  withFailingTrigger,
-} from '../../../../testing/domain-helpers/index.ts';
+import { withFailingTrigger } from '../../../../testing/domain-helpers/index.ts';
+import { fulfilled, rejectionReason, rejections } from '../../../../testing/settlements/index.ts';
+import { queueBehindRefreshTokenLock, raceBehindRefreshTokenLock } from '../../../../testing/lock-races/index.ts';
 
 const deps = { prisma: testPrisma };
 

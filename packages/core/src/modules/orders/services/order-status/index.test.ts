@@ -15,16 +15,14 @@ import { INT4_MAX } from '@orders/contracts';
 import {
   OUTBOX_TRIGGER_FAILURE,
   SEEDED_AT,
-  fulfilled,
   outboxRows,
   pendingEvent,
-  raceBehindOrderDeletion,
-  raceBehindOrderLock,
-  rejections,
   seedProducts,
   withFailingOutboxInsert,
-  withOrderRowLocked,
 } from '../../../../testing/domain-helpers/index.ts';
+import { fulfilled, rejections } from '../../../../testing/settlements/index.ts';
+import { raceBehindOrderLock } from '../../../../testing/lock-races/index.ts';
+import { raceBehindOrderDeletion, withOrderRowLocked } from '../../../../testing/order-row-lock/index.ts';
 import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 import { CLOCK_SLACK_MS } from '../../../../testing/timeouts/index.ts';
 import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, historyRows, insertOrder, orderRows } from '../../../../testing/order-helpers/index.ts';
