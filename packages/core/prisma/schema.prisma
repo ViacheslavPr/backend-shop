@@ -27,13 +27,17 @@ model User {
   @@map("users")
 }
 
+/// CHECK (idempotency_key IS NULL) = (request_hash IS NULL) is hand-written in the migration SQL.
 model Product {
-  id         Int         @id @default(autoincrement())
-  name       String
-  priceMinor Int         @map("price_minor")
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
-  orderItems OrderItem[]
+  id             Int         @id @default(autoincrement())
+  name           String
+  priceMinor     Int         @map("price_minor")
+  /// Optional Idempotency-Key of private-api POST /products; NULL when the request had none.
+  idempotencyKey String?     @unique @map("idempotency_key")
+  requestHash    String?     @map("request_hash")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  orderItems     OrderItem[]
 
   @@map("products")
 }

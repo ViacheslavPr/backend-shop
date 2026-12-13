@@ -1,25 +1,5 @@
-import type { Prisma } from '@orders/core';
 import { testPrisma } from '@orders/core/testing';
-
-export interface OutboxRowSnapshot {
-  readonly id: string;
-  readonly type: string;
-  readonly version: number;
-  readonly payload: Prisma.JsonValue;
-  readonly occurredAt: Date;
-  readonly processedAt: Date | null;
-  readonly attempts: number;
-  readonly lastError: string | null;
-}
-
-export interface RawEventInput {
-  readonly id?: string;
-  readonly type: string;
-  readonly version?: number;
-  readonly payload: Prisma.InputJsonValue;
-  readonly occurredAt?: Date;
-  readonly attempts?: number;
-}
+import type { OutboxRowSnapshot, RawEventInput } from '../types.ts';
 
 // next_attempt_at is left out: it is set from the database clock, so tests read it with readNextAttemptAt and
 // compare it with that clock instead of with a stored snapshot.

@@ -5,7 +5,7 @@ import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/cor
 import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT_TYPE, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
-import type { AuthedUser } from '../../../testing/auth/index.ts';
+import type { AuthedUser } from '../../../testing/types.ts';
 import { expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';

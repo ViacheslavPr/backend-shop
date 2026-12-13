@@ -26,7 +26,7 @@ import {
 } from '@orders/core/http';
 import type { ApiDocumentInfo, OpenApiDocument, OperationSpec, ProblemCodesByStatus, ResponseHeaderSpec } from '@orders/core/http';
 import { API_KEY_CHALLENGE } from '../../auth/require-api-key/index.ts';
-import { StatusPageQuery } from '../request-schemas/index.ts';
+import { OptionalIdempotencyKeyHeader, StatusPageQuery } from '../request-schemas/index.ts';
 
 /** Routes the document leaves out: /health is infrastructure (liveness), the docs routes serve the document itself. */
 export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES, ...docsRouteKeys({ ui: false })];
@@ -50,9 +50,15 @@ const PRODUCT_OPERATIONS: readonly OperationSpec[] = [
     operationId: 'createProduct',
     tags: ['products'],
     summary: 'Add a product to the catalog',
-    description: 'Writes a product.created event in the same transaction; the cached product list is dropped.',
+    description:
+      'Writes a product.created event in the same transaction; the cached product list is dropped. The Idempotency-Key is optional (back-office clients that never send it keep working); when sent, it makes a retry safe: the same key and body answer 200 with the product created first.',
+    headers: OptionalIdempotencyKeyHeader,
     body: CreateProductRequest,
-    responses: { 201: { description: 'The new product', schema: ProductDto }, ...keyedProblems(JSON_BODY_PROBLEMS) },
+    responses: {
+      201: { description: 'The new product', schema: ProductDto },
+      200: { description: 'A retry with the same Idempotency-Key and body: the product created first', schema: ProductDto },
+      ...keyedProblems(JSON_BODY_PROBLEMS, { 409: [PROBLEM_CODE.idempotencyConflict] }),
+    },
   },
   {
     method: 'PATCH',

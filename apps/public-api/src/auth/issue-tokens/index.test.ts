@@ -5,11 +5,11 @@ import { Prisma } from '@orders/core';
 import { ANNA, insertUser, rejectionOf, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../access-token/index.ts';
 import { issueTokens } from './index.ts';
-import type { AppDeps } from '../../app.ts';
+import type { PublicAppDeps } from '../../app.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 
 const testApp = buildTestApp();
-const deps: AppDeps = {
+const deps: PublicAppDeps = {
   prisma: testApp.prisma,
   logger: testApp.app.log,
   redis: testApp.redis,

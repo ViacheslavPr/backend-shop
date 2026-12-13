@@ -1,5 +1,5 @@
 import type { OrderStatus } from '@orders/contracts';
-import type { DomainErrorCode, NotFoundEntity } from '../types.ts';
+import type { DomainErrorCode, NotFoundEntity, StatusTransition } from '../types.ts';
 import { DOMAIN_ERROR_CODE } from '../domain-error-code/index.ts';
 
 /** Base of every business-rule failure; `code` is the stable string apps map to HTTP. */
@@ -54,7 +54,7 @@ export class InvalidStatusTransitionError extends DomainError {
   readonly code = DOMAIN_ERROR_CODE.invalidStatusTransition;
   readonly from: OrderStatus;
   readonly to: OrderStatus;
-  get details(): { readonly from: OrderStatus; readonly to: OrderStatus } {
+  get details(): StatusTransition {
     return { from: this.from, to: this.to };
   }
 

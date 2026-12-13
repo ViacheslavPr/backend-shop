@@ -14,6 +14,10 @@ export type SqlFragment = Prisma.Sql;
 export interface CreatePrismaClientOptions {
   /** How long `$transaction` may wait for a connection, in ms (Prisma default: 2000). */
   readonly transactionMaxWaitMs?: number;
+  /** Timeout of every interactive transaction that sets none, in ms (default: DATABASE_TRANSACTION_TIMEOUT_MS). */
+  readonly transactionTimeoutMs?: number;
+  /** statement_timeout of every connection, in ms (default: DATABASE_STATEMENT_TIMEOUT_MS); below transactionTimeoutMs. */
+  readonly statementTimeoutMs?: number;
 }
 
 /** A PrismaClientKnownRequestError recognised by its name and code, without loading the Prisma runtime. */

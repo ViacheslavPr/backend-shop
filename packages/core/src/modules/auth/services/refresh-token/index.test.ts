@@ -14,14 +14,10 @@ import {
   revokeRefreshToken,
   rotateRefreshToken,
 } from '../../../../index.ts';
-import {
-  fulfilled,
-  queueBehindRefreshTokenLock,
-  raceBehindRefreshTokenLock,
-  rejectionReason,
-  rejections,
-  withFailingTrigger,
-} from '../../../../testing/domain-helpers/index.ts';
+import { withFailingTrigger } from '../../../../testing/domain-helpers/index.ts';
+import { fulfilled, rejectionReason, rejections } from '../../../../testing/settlements/index.ts';
+import { queueBehindRefreshTokenLock, raceBehindRefreshTokenLock } from '../../../../testing/lock-races/index.ts';
+import type { RefreshTokenRow } from '../../../../testing/types.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -41,29 +37,18 @@ const FAMILY_EXPIRES_AT = at(REFRESH_TOKEN_TTL_MS);
 /** The stored token hash: SHA-256 as 64 lower-case hex characters. */
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
-interface TokenRow {
-  readonly id: string;
-  readonly userId: number;
-  readonly familyId: string;
-  readonly tokenHash: string;
-  readonly expiresAt: Date;
-  readonly createdAt: Date;
-  readonly revokedAt: Date | null;
-  readonly replacedById: string | null;
-}
-
 /** Every refresh_tokens row (all columns), ordered by id. */
-async function tokenRows(): Promise<TokenRow[]> {
+async function tokenRows(): Promise<RefreshTokenRow[]> {
   return testPrisma.refreshToken.findMany({ orderBy: { id: 'asc' } });
 }
 
 /** The single row stored for raw token `raw` (looked up by its SHA-256); missing row fails the test. */
-async function rowOf(raw: string): Promise<TokenRow> {
+async function rowOf(raw: string): Promise<RefreshTokenRow> {
   return testPrisma.refreshToken.findUniqueOrThrow({ where: { tokenHash: expectedSha256Hex(raw) } });
 }
 
 /** `rows` with the given ids replaced by `changes` applied, other rows as they are; result ordered by id. */
-function withChanges(rows: readonly TokenRow[], changes: Readonly<Record<string, Partial<TokenRow>>>): TokenRow[] {
+function withChanges(rows: readonly RefreshTokenRow[], changes: Readonly<Record<string, Partial<RefreshTokenRow>>>): RefreshTokenRow[] {
   return rows.map((row) => ({ ...row, ...changes[row.id] }));
 }
 

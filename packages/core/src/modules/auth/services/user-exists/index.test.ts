@@ -4,18 +4,11 @@ import { testPrisma, truncateAll } from '@orders/core/testing';
 import { registerUser, userExists } from '../../../../index.ts';
 import type { Deps } from '../../../../index.ts';
 import { ANNA, BORIS } from '../../../../testing/users/index.ts';
+import type { UserRow } from '../../../../testing/types.ts';
 
 const deps: Deps = { prisma: testPrisma };
 
-interface UserSnapshot {
-  readonly id: number;
-  readonly email: string;
-  readonly name: string;
-  readonly passwordHash: string;
-  readonly createdAt: Date;
-}
-
-async function userRows(): Promise<UserSnapshot[]> {
+async function userRows(): Promise<UserRow[]> {
   return testPrisma.user.findMany({ orderBy: { id: 'asc' } });
 }
 

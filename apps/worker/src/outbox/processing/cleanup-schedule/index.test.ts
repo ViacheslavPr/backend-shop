@@ -4,11 +4,9 @@ import { createCleanupSchedule } from './index.ts';
 import type { Schedule } from '../../../types.ts';
 import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
-import type { TestWorker } from '../../../testing/build-test-worker/index.ts';
+import type { ManualScheduler, OutboxLock, TestWorker } from '../../../testing/types.ts';
 import { createManualScheduler } from '../../../testing/manual-scheduler/index.ts';
-import type { ManualScheduler } from '../../../testing/manual-scheduler/index.ts';
 import { blockedOutboxQueries, holdOutboxLock } from '../../../testing/outbox-lock/index.ts';
-import type { OutboxLock } from '../../../testing/outbox-lock/index.ts';
 import { countOutbox, insertProcessedEvents } from '../../../testing/outbox-rows/index.ts';
 import { EXPIRED_AGE_SECONDS, TEST_RETENTION_HOURS } from '../../../testing/retention/index.ts';
 

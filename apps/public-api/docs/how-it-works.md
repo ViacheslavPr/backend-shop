@@ -109,7 +109,18 @@ ping also carries a server-side statement timeout of the same `DATABASE_PING_TIM
 (`set_config('statement_timeout', …, true)` in the ping's own transaction,
 `packages/core/src/platform/db/query-with-statement-timeout`), so even a stalled connection is released: PostgreSQL
 cancels the statement (57014) and the connection goes back to the pool without the setting, which ends with the
-transaction. A connection to an unreachable host is released by the client's connect timeout
+transaction.
+Every other query has a server-side limit too: each connection the app opens starts with `statement_timeout` =
+`DATABASE_STATEMENT_TIMEOUT_MS` (4 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
+runs, or waits for a lock, longer is cancelled by PostgreSQL (57014), its transaction rolls back, and the request
+answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). It is strictly below
+`DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
+`$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
+7.10 does not abort a query in flight when its transaction expires: were the statement timeout the longer one, a lock
+released between the two would let the statement through on an expired transaction, whose commit fails with P2028, a
+500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
+(`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
+overrides it for its own transaction only. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
 such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
 connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
@@ -281,17 +292,25 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 for Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures and pinned by
 `packages/core/src/testing/db/db-failures`): P1001 (refused connection, unknown host), P1017 (connection reset), P1008
 (socket timeout), P2037 (Postgres refused the session: too many clients, 53300), Postgres errors of SQLSTATE 57P01
-(backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown) and 57P03 (the server is starting
-up), which a model query reports as P2039 and a raw query as P2010; a P2010 raw-query error whose driver error is one
+(backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown), 57P03 (the server is starting
+up) and 57014 unless it reads "canceling statement due to user request" (a statement cancelled at `statement_timeout`
+says "canceling statement due to statement timeout"; a `pg_cancel_backend` cancel says "due to user request" and stays
+500; a text in another `lc_messages` locale is taken for a timeout, so an unknown locale errs toward 503, and the deploy
+notes require `lc_messages` C or `en_*`), which a model query reports as
+P2039 and a raw query as P2010; a P2010 raw-query error whose driver error is one
 of the above; P2028 only with "Unable to start a transaction in the given time" (full pool); and the plain
 node-postgres errors the adapter passes through, matched by exact text and only as a plain `Error`: "timeout exceeded
 when trying to connect" (pool slot wait), "Connection terminated due to connection timeout" and "Connection terminated
-unexpectedly". Constraint violations, P2025, other P2028 (an expired transaction), other SQLSTATEs (57014, a statement
-timeout, for one) and validation errors stay 500. The predicate (`isDatabaseUnavailable`,
+unexpectedly". Constraint violations, P2025, other P2028 (an expired transaction), other SQLSTATEs and validation errors
+stay 500. A statement timeout is a 503 because the database was too slow or a lock was held too long, not because the
+request is wrong: the cancelled statement and its transaction are rolled back, so a retry is safe and may pass (pinned
+end to end by `apps/public-api/src/routes/orders/tests/statement-timeout.test.ts`). The predicate (`isDatabaseUnavailable`,
 `packages/core/src/platform/db/db-unavailable`) recognises Prisma's error by its `name` and `code` instead of
 `instanceof`, so `@orders/core/http` never loads the Prisma runtime (`packages/core/src/http.test.ts` guards that). The
 client gets a fixed `detail` (the driver message names the host and port); the original error is logged at `error`
-(`Unhandled error`).
+(`Unhandled error`). The error line of a statement cancelled at `statement_timeout` also carries
+`dbFailure: 'statement_timeout'` (`DB_FAILURE_STATEMENT_TIMEOUT`, `packages/core/src/platform/http/errors/error-handler`),
+so a query that is always slow, or a lock held too long, stands apart from an unreachable database in the logs.
 `Retry-After` is 1 s (`DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS`), short on purpose: a refused connection (closed port,
 Postgres restarting) fails at once and is often gone a second later, and taking an instance out of rotation is the job
 of `/ready`, not of the client's back-off. A 503 for a full pool comes only after the client has already waited
@@ -301,8 +320,8 @@ A 503 does not always mean nothing happened. When the connection is lost after t
 before the client read the answer, the write may have been committed: the outcome is unknown. Retrying a write that
 is not idempotent can then apply it twice. `POST /orders` is protected by its `Idempotency-Key`: the retry returns
 the order the first attempt created. `POST /auth/register` is not, but a retry after a committed first attempt gets
-409 `EMAIL_TAKEN` instead of a second user. private-api's `POST /products` has no idempotency key, so a retry after
-an unknown outcome can create a duplicate product. The cache stays fail-soft: Redis down alone changes nothing.
+409 `EMAIL_TAKEN` instead of a second user. private-api's `POST /products` takes an optional `Idempotency-Key`; only a
+client that does not send it can create a duplicate product by retrying after an unknown outcome. The cache stays fail-soft: Redis down alone changes nothing.
 
 ---
 
@@ -399,8 +418,8 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | credentials match |
-| 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
 | 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format |
+| 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** one new `refresh_tokens` row (a new family). Every login starts its own family, so
@@ -446,9 +465,9 @@ does not reveal which emails are registered.
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | the token was active; a new pair is issued |
+| 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
 | 401 | `REFRESH_TOKEN_REUSED` | the token was already rotated; the whole family is now revoked |
 | 401 | `INVALID_REFRESH_TOKEN` | unknown token; a token that was never rotated and is revoked (logout or family revocation) or expired (`now >= expires_at`); or the user was deleted (its tokens cascade away). A token that was rotated always gives `REFRESH_TOKEN_REUSED`, even after logout or expiry. |
-| 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** `refresh_tokens`: one INSERT and one UPDATE on success; on reuse, an UPDATE of the
@@ -563,10 +582,10 @@ times are kept.
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | product exists (from cache or DB) |
-| 404 | `NOT_FOUND`, `details: { entity: "product" }` | no such product |
 | 400 | `VALIDATION_FAILED` | id not canonical or above int4 |
-| 503 | `SERVICE_UNAVAILABLE` | a cache miss and the database is unavailable; `Retry-After: 1` |
+| 404 | `NOT_FOUND`, `details: { entity: "product" }` | no such product |
 | 500 | `INTERNAL` | anything unexpected |
+| 503 | `SERVICE_UNAVAILABLE` | a cache miss and the database is unavailable; `Retry-After: 1` |
 
 **Writes:** Redis `orders:v1:products:<id>` on a miss. A 404 is not cached, so a product created
 later shows up on the next request.
@@ -635,15 +654,15 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 
 | Status | `code` | When |
 |---|---|---|
-| 201 | - | new order created |
 | 200 | - | same key, same items (after merging): the stored order, no new rows |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token; or the token's user no longer exists |
+| 201 | - | new order created |
 | 400 | `VALIDATION_FAILED` | key missing, empty, > `MAX_IDEMPOTENCY_KEY_LENGTH`, with a space or non-ASCII; items empty or > `MAX_ORDER_ITEMS`; quantity 0, negative, fractional or > `MAX_ORDER_QUANTITY`; quantities of one productId summing to > `MAX_ORDER_QUANTITY` (one issue at `["items"]`); productId 0 or > int4; no body |
+| 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
+| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token; or the token's user no longer exists |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
 | 422 | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending |
-| 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
-| 503 | `SERVICE_UNAVAILABLE` | the database is unavailable (unreachable, connection lost, refused or terminated session, pool full); `Retry-After: 1` |
 | 500 | `INTERNAL` | anything unexpected |
+| 503 | `SERVICE_UNAVAILABLE` | the database is unavailable (unreachable, connection lost, refused or terminated session, pool full); `Retry-After: 1` |
 
 **Writes** (all in one transaction, or none): `orders` (with `idempotency_key`, `request_hash`),
 `order_items` (one per distinct product, with `unit_price_minor` copied from `products`),
@@ -702,9 +721,9 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | a page, possibly `{ items: [], nextCursor: null }` |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists (checked before the query) |
 | 400 | `VALIDATION_FAILED` | bad `limit`, empty or too long `cursor` |
 | 400 | `INVALID_CURSOR` | a cursor this API could not have produced |
+| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists (checked before the query) |
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | as in section 3 (503 with `Retry-After: 1`) |
 
 **Writes:** none.
@@ -746,9 +765,9 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | the order exists and belongs to the caller |
-| 404 | `NOT_FOUND`, `details: { entity: "order" }` | no such order, **or another user's order** |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists |
 | 400 | `VALIDATION_FAILED` | bad id |
+| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists |
+| 404 | `NOT_FOUND`, `details: { entity: "order" }` | no such order, **or another user's order** |
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | as in section 3 (503 with `Retry-After: 1`) |
 
 **Writes:** none.
@@ -903,7 +922,7 @@ Routes are in `apps/public-api/src/routes/`; services in `packages/core/src/modu
 | `POST /auth/logout` | `routes/auth/index.ts` | `auth/services/refresh-token` `revokeRefreshToken` | `routes/auth/index.test.ts` |
 | `GET /products` | `routes/products/index.ts` | `catalog/services/catalog` `listProducts`, `catalog/cache/catalog` `cachedProductList` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts` |
 | `GET /products/:id` | `routes/products/index.ts` | `catalog/services/catalog` `getProduct`, `catalog/cache/catalog` `cachedProduct` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts` |
-| `POST /orders` | `routes/orders/index.ts` (+ `routes/request-schemas`) | `orders/services/order` `createOrder` | `routes/orders/tests/create.test.ts` |
+| `POST /orders` | `routes/orders/index.ts` (+ `IdempotencyKeyHeader` of `@orders/contracts`) | `orders/services/order` `createOrder` | `routes/orders/tests/create.test.ts` |
 | `GET /orders` | `routes/orders/index.ts` | `orders/services/order` `listUserOrders` | `routes/orders/tests/read.test.ts` |
 | `GET /orders/:id` | `routes/orders/index.ts` | `orders/services/order` `getOrder` | `routes/orders/tests/read.test.ts` |
 | `GET /orders/:id/history` | `routes/orders/index.ts` | `orders/services/order-status` `getOrderStatusHistory` | `routes/orders/tests/read.test.ts` |
@@ -926,16 +945,15 @@ Cross-cutting:
 
 ---
 
-## Open points
+## Decisions and known limits
 
-The open points found while writing this page (401 after 415/400/413, deleted users reading orders until the token
+The gaps found while writing this page (401 after 415/400/413, deleted users reading orders until the token
 expired, a register split over two writes, the password length counted before NFC, the summed quantity not bounded,
-no readiness probe, 500 for an unavailable database) were fixed in F1–F23. What is left is a decision or still open:
+no readiness probe, 500 for an unavailable database) were fixed in F1–F23. What follows is decided behaviour and its
+known limits:
 
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family. By design: a grace window would weaken the theft
   detection. Pinned by a test: yes.
 - **A 503 on a write may hide a commit.** See the end of section 3: `POST /orders` is safe to retry thanks to
   `Idempotency-Key`, `POST /auth/register` answers 409 on the retry.
-- **No `statement_timeout` on ordinary queries.** Only the `/ready` ping carries one. A slow business query is not
-  cancelled by the server; only its wait for a pool connection is bounded (`DATABASE_CONNECT_TIMEOUT_MS`).

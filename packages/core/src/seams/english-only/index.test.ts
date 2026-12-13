@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { RepositoryFile } from '../../testing/types.ts';
 
 // The repository is English only (user's rule). Cyrillic may appear only where it is the input a test is about
 // (byte length vs character length, non-ASCII rejection, Unicode round trips). Every such file is listed in
@@ -21,11 +22,6 @@ interface AllowedCyrillic {
   readonly runs: readonly string[];
 }
 
-interface RepositoryFile {
-  readonly path: string;
-  readonly text: string;
-}
-
 const KLYUCH = '\u043a\u043b\u044e\u0447';
 const ANNA_RU = '\u0410\u043d\u043d\u0430';
 const KLAVIATURA = '\u041a\u043b\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u0430';
@@ -37,6 +33,10 @@ const CHE_UPPER = '\u0427';
 const ALLOWED_CYRILLIC: Readonly<Record<string, AllowedCyrillic>> = {
   'apps/private-api/src/config/index.test.ts': {
     reason: 'a 32-byte key of 16 two-byte letters: long enough in bytes, rejected for not being ASCII',
+    runs: [KLYUCH],
+  },
+  'apps/private-api/src/routes/products/tests/idempotency.test.ts': {
+    reason: 'a non-ASCII Idempotency-Key header on POST /products is rejected with 400',
     runs: [KLYUCH],
   },
   'apps/public-api/src/auth/access-token/index.test.ts': {
@@ -59,10 +59,6 @@ const ALLOWED_CYRILLIC: Readonly<Record<string, AllowedCyrillic>> = {
   },
   'apps/public-api/src/routes/orders/tests/create.test.ts': {
     reason: 'a non-ASCII Idempotency-Key header is rejected with 400',
-    runs: [KLYUCH],
-  },
-  'apps/public-api/src/routes/request-schemas/index.test.ts': {
-    reason: 'a non-ASCII Idempotency-Key header is rejected by the request schema',
     runs: [KLYUCH],
   },
   'packages/contracts/src/auth/index.test.ts': {

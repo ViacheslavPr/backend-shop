@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify';
 import { TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { UnauthorizedError } from '@orders/core/http';
-import type { AppDeps } from '../../types.ts';
+import type { TokenCheckDeps } from '../../types.ts';
 import { verifyAccessToken } from '../access-token/index.ts';
 
 /**
@@ -22,7 +22,7 @@ function extractBearerToken(authorization: string | undefined): string {
 }
 
 // verifyAccessToken knows nothing about HTTP challenges, so its refusal gets the bearer challenge here.
-async function verifyBearerToken(deps: Pick<AppDeps, 'jwtSecret' | 'now'>, token: string): Promise<number> {
+async function verifyBearerToken(deps: TokenCheckDeps, token: string): Promise<number> {
   try {
     return await verifyAccessToken(deps.jwtSecret, { token, now: deps.now() });
   } catch (error: unknown) {
@@ -33,7 +33,7 @@ async function verifyBearerToken(deps: Pick<AppDeps, 'jwtSecret' | 'now'>, token
 /** Stateless: returns the user id from the access token without touching the database. */
 export async function authenticate(
   request: FastifyRequest,
-  deps: Pick<AppDeps, 'jwtSecret' | 'now'>,
+  deps: TokenCheckDeps,
 ): Promise<number> {
   return verifyBearerToken(deps, extractBearerToken(request.headers.authorization));
 }

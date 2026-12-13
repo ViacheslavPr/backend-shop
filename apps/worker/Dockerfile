@@ -41,8 +41,6 @@ COPY --from=prisma-client /app/packages/core/generated packages/core/generated
 # Sources last: a code change rebuilds only these layers.
 COPY packages/contracts/src packages/contracts/src
 COPY packages/core/src packages/core/src
-# @orders/core's entry re-exports seed() (src/index.ts -> ../prisma/seed.ts): only these modules, no schema or migrations.
-COPY packages/core/prisma/seed.ts packages/core/prisma/seed-data.ts packages/core/prisma/types.ts packages/core/prisma/
 COPY apps/worker/src apps/worker/src
 WORKDIR /app/apps/worker
 USER node

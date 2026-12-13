@@ -10,8 +10,10 @@ import {
   rotateRefreshToken,
   verifyCredentials,
 } from '../../../../../index.ts';
-import { raceBehindUncommittedUser, rejectionReason } from '../../../../../testing/domain-helpers/index.ts';
+import { rejectionReason } from '../../../../../testing/settlements/index.ts';
+import { raceBehindUncommittedUser } from '../../../../../testing/lock-races/index.ts';
 import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
+import type { RefreshTokenRow, UserRow } from '../../../../../testing/types.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -44,30 +46,11 @@ const UNSTORABLE_EXPIRY_REJECTED = {
 /** PHC string of argon2id. */
 const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/;
 
-interface UserRow {
-  readonly id: number;
-  readonly email: string;
-  readonly name: string;
-  readonly passwordHash: string;
-  readonly createdAt: Date;
-}
-
-interface TokenRow {
-  readonly id: string;
-  readonly userId: number;
-  readonly familyId: string;
-  readonly tokenHash: string;
-  readonly expiresAt: Date;
-  readonly createdAt: Date;
-  readonly revokedAt: Date | null;
-  readonly replacedById: string | null;
-}
-
 async function userRows(): Promise<UserRow[]> {
   return testPrisma.user.findMany({ orderBy: { id: 'asc' } });
 }
 
-async function tokenRows(): Promise<TokenRow[]> {
+async function tokenRows(): Promise<RefreshTokenRow[]> {
   return testPrisma.refreshToken.findMany({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
 }
 

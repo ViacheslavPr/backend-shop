@@ -69,3 +69,9 @@ export interface NewUser {
   readonly name: string;
   readonly passwordHash: string;
 }
+
+/** What login needs of a user: its id and stored password hash. */
+export interface UserCredentials {
+  readonly id: number;
+  readonly passwordHash: string;
+}

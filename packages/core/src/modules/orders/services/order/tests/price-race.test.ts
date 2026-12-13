@@ -6,9 +6,9 @@ import {
   pendingEvent,
   productRows,
   seedProducts,
-  settlesWithin,
   withOutboxEventTypeBlocked,
 } from '../../../../../testing/domain-helpers/index.ts';
+import { settlesWithin } from '../../../../../testing/settlements/index.ts';
 import { waitForLockWaiters } from '../../../../../testing/lock-gate/index.ts';
 import { IDEMPOTENCY_KEY, itemRows } from '../../../../../testing/order-helpers/index.ts';
 import { TEST_RACE_MS } from '../../../../../testing/timeouts/index.ts';

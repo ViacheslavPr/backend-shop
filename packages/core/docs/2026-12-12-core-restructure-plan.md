@@ -91,10 +91,10 @@ The Phase 1 review (APPROVE after fixes) found import-direction violations that 
 - `modules/types.ts` is deleted (everything is split across the modules).
 
 ### Task 2.6: boundary check
-- **User's decision:** no dependency-cruiser (it does not work with typescript 7.0). Boundaries are held by review and by the `structure-keeper` audit.
-- Add `dependency-cruiser` (check the version with `npm view`) and a `pnpm lint:deps` script with the rules from `code-structure` → "Import directions". A new dependency is needed: agree on it before installing.
-- The test "the testing entry exports exactly the documented runtime API" (`prisma/core-schema.test.ts`) now checks `testing/db/index.ts`: rename it to "the db testing barrel …" or point it at the public entry.
-- Remove the "Migration status" section from `code-structure` if the `structure-keeper` audit is clean.
+- **User's decision (superseded):** no dependency-cruiser (it does not work with typescript 7.0). Boundaries are held by review and by the `structure-keeper` audit.
+- Done: `dependency-cruiser` 18.9.1 and `pnpm lint:deps` (`b2d411d`), with the swc parser; the user approved both new dependencies (`dependency-cruiser` and `@swc/core`). Rules tightened, one fixture tree per rule (`a998df7`).
+- Done: the test now reads "the db testing barrel (src/testing/db) exports exactly its documented runtime API" (`3711eb3`).
+- Done: the "Migration status" section of `code-structure` is removed after the audits of 2026-12-13 (the last one, on `ec40cf1`, had one blocking finding, fixed with the removal).
 
 ### Task 2.7: closing the structure-keeper audit
 The audit after 2.5 returned NOT CLEAN. What was done:
@@ -119,10 +119,11 @@ The audit after 2.5 returned NOT CLEAN. What was done:
   - tests that checked another unit were moved to their own units: `DOMAIN_ERROR_STATUS` → `domain-error-status/`, `UnauthorizedError class` → `unauthorized-error/`, `GET /health` → `health/`, the `ConfigError` test → `config-error/` (new name: `ConfigError is an Error carrying the given message`);
   - the combined `testing/http/index.test.ts` was split into `log-sink/`, `problem/`, `free-port/`, `service-process/`;
   - brought in line with the new `project-conventions` rules: the agents `code-reviewer`, `code-writer`, `structure-keeper` and outdated comments.
-- Open: the helpers `parseBase`, `configErrorMessage` and others are copied in `env-schemas/` and `parse-env/`; they need to be extracted to `src/testing/`.
+- Done (F17, `039c3d6`): the helpers `parseBase`, `configErrorMessage` and others, copied in `env-schemas/` and `parse-env/`, were extracted to `src/testing/env/`.
 
-## Open questions
-- `INT4_MAX` is declared in six places (contracts and core). This is code duplication, not a structure question.
-- `ALLOWED_TRANSITIONS`: in the entity (as now) or in the contracts, if the frontend needs the allowed status transitions.
-- `/dev:review` (global skill): rule 31 recommends Joi/Yup, rule 6 may treat repositories as a premature abstraction. Fix this on my side.
-- `statement_timeout` for Postgres: check it; without it, `/dev:review` rule 25 will raise blockers on every repository.
+## Resolved questions
+- Decided (coordinator, 2026-12-13), done in `a14b072`: the apps' `AppDeps` and `AppConfig` are renamed per app, `PublicAppDeps`/`PublicAppConfig` and `PrivateAppDeps`/`PrivateAppConfig`. The two shapes differ and private-api sees both (its catalog-cache seam imports `@orders/public-api/app`), so one name could not stay. This renames exported app types; nothing outside the repository imports them.
+- Decided: `/dev:review` (the user's global skill) does not review this repository; it is reviewed by its own `code-reviewer` agent and the project skills. Its rule 31 (Joi/Yup at the controller) and rule 6 (no abstraction with a single implementation) do not apply here: requests are validated with Zod through `parseRequest`, and the repository layer is required by `code-structure`. The global skill stays unchanged.
+- Done (F16, `5a8ac76`): `INT4_MAX` was declared in six places (contracts and core); there is now one, exported from `@orders/contracts`.
+- Done (`1504369`, JSDoc merged in `cc0fb10`): `ALLOWED_TRANSITIONS` stays in the entity. The contracts carry `OrderStatus` only; if the frontend ever needs the transitions, they move to contracts then.
+- Done: `statement_timeout` on every Postgres connection, a statement-timeout cancel answered 503 (`14fbd17`); only that cancel is a 503 and it is logged as `dbFailure: 'statement_timeout'` (`817ee0c`); the statement timeout is pinned below the transaction timeout, 4 s / 5 s in the APIs and 25 s / 30 s in the worker, tested end to end at that ratio (`e39deb0`).

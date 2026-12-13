@@ -95,7 +95,9 @@ pnpm --filter @orders/worker dev         # no HTTP port
 Health check: `GET /health` on both APIs answers `200 {"status":"ok"}` without auth and touches
 neither Postgres nor Redis. Readiness: `GET /ready` on both APIs (no auth, outside the private-api
 key check) pings Postgres and Redis; concurrent probes share one check, and each ping has its own timeout (the
-Postgres one also server-side, as a `statement_timeout`). It answers `200` with
+Postgres one also server-side, as a `statement_timeout`). Every other query is bounded server-side too: connections
+start with `statement_timeout` 4 s in the APIs (transactions 5 s) and 25 s in the worker (batch transaction 30 s), always
+below the transaction timeout, and a statement cancelled by it answers 503. `/ready` answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
 catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
@@ -130,6 +132,9 @@ Tests are Vitest against a real PostgreSQL and Redis, so `pnpm db:up` must be ru
 pnpm test                                  # every package and app, one at a time
 pnpm --filter @orders/core test            # one package
 pnpm --filter @orders/public-api exec tsc --noEmit
+pnpm lint:deps                             # import rules (.dependency-cruiser.cjs) over every package and app
+pnpm tsc:scripts && pnpm test:scripts      # the root scripts/ (no database)
+pnpm open-items                            # every open item of the plans and how-it-works pages, file:line
 ```
 
 - Tests use only `TEST_DATABASE_URL` (database `orders_test`) and `TEST_REDIS_URL` (Redis DB 15).
@@ -221,6 +226,12 @@ apps/worker/src/          main.ts, config/, outbox/, events/
 
 ## Deploy notes
 
+- **PostgreSQL `lc_messages` must be `C` or `en_*`.** A statement timeout and a cancel request
+  (`pg_cancel_backend`) share SQLSTATE 57014 and differ only in their text, which follows
+  `lc_messages`. The APIs take every 57014 for a timeout (503 with `Retry-After`, `dbFailure:
+  'statement_timeout'`) except the English "canceling statement due to user request" (500). Under
+  another locale an administrator's cancel would answer 503 instead of 500, and the log line would name
+  it a timeout. The test database pins this (`SHOW lc_messages`, `platform/db/db-unavailable`).
 - **Migrations are hand-written SQL** in `packages/core/prisma/migrations/`, committed together
   with `schema.prisma`. CHECK constraints and partial indexes cannot be expressed in the Prisma
   schema and are added by hand. Apply them with `prisma migrate deploy` (`pnpm db:deploy`).
@@ -248,6 +259,30 @@ apps/worker/src/          main.ts, config/, outbox/, events/
   with the fourth type as `NOT VALID` (no table scan under the lock), the second runs
   `VALIDATE CONSTRAINT`. Deploy order: migrate -> worker -> private-api, so the worker can handle
   the event before the private-api writes it.
+  The comment in `20261212200500_product_created_event_validate/migration.sql` says each migration
+  file is applied as one transaction. That is wrong for Prisma 7.10 (see the next item): each
+  statement commits on its own. The split is still right, as a step that can fail and be redeployed
+  on its own; the comment stays because editing an applied migration changes its checksum.
+- **Optional `Idempotency-Key` on private-api `POST /products` (migrations
+  `20261213140000_product_idempotency_key`, `20261213140100_product_idempotency_key_check_validate`,
+  `20261213140200_product_idempotency_key_unique`):** the first adds the two nullable columns and the
+  key/hash CHECK `NOT VALID` in one `ALTER TABLE`, the second validates the CHECK under SHARE UPDATE
+  EXCLUSIVE, the third builds the unique index `CONCURRENTLY`. Migrate first, then deploy private-api.
+  Prisma 7.10 runs each statement of a migration file on its own, not as one transaction (measured with
+  `prisma migrate deploy`): that is why the `CONCURRENTLY` build can run from a migration at all, and
+  why the first migration is a single statement, so a `lock_timeout` leaves nothing half applied and
+  `prisma migrate resolve --rolled-back 20261213140000_product_idempotency_key` then a redeploy is
+  safe. The index build lets reads and writes go on, but holds SHARE UPDATE EXCLUSIVE on `products`
+  until it ends: VACUUM (autovacuum too), ANALYZE and DDL on `products` wait for it. A failed build
+  leaves an INVALID `products_idempotency_key_key`: drop it with
+  `DROP INDEX CONCURRENTLY "products_idempotency_key_key";` (a plain `DROP INDEX` takes ACCESS EXCLUSIVE
+  and blocks every query on `products`), then `prisma migrate resolve --rolled-back
+  20261213140200_product_idempotency_key_unique` and deploy again.
+  A local database that applied the earlier three-statement version of the first file holds the same
+  schema; `prisma migrate dev` reports that file as modified. To silence it without a reset, set its
+  checksum to the new file's: `UPDATE _prisma_migrations SET checksum = '<sha256 of migration.sql>'
+  WHERE migration_name = '20261213140000_product_idempotency_key';` (likewise for
+  `20261213140200_product_idempotency_key_unique`, whose comment changed).
 - **Outbox retry pause and cleanup (F11, F13, migration `20261212210000_outbox_retry_and_cleanup`):**
   adds `outbox_events.next_attempt_at` and a partial index on `processed_at`. Migrate first, then
   deploy the worker and the APIs: the new code reads `RETURNING next_attempt_at` and fails against

@@ -1,9 +1,8 @@
-import type { FastifyInstance } from 'fastify';
 import { pino } from 'pino';
 import { ConfigError } from '../../env/config-error/index.ts';
 import { EXIT_FAILURE } from '../exit-codes/index.ts';
 import { disconnectSafely } from '../shutdown/index.ts';
-import type { ListenAddress, ShutdownDeps, ShutdownHandler } from '../../types.ts';
+import type { ListenAddress, ListeningApp, ShutdownDeps, ShutdownHandler } from '../../types.ts';
 
 const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
 export const START_FAILED_MESSAGE = 'failed to start server';
@@ -34,7 +33,7 @@ export function handleShutdownSignals(handler: ShutdownHandler): void {
 }
 
 /** Starts listening; on failure logs the error, disconnects the cache, then the database (each failure logged), and exits 1. */
-export async function listenOrExit(app: FastifyInstance, deps: ShutdownDeps, address: ListenAddress): Promise<void> {
+export async function listenOrExit(app: ListeningApp, deps: ShutdownDeps, address: ListenAddress): Promise<void> {
   try {
     await app.listen({ port: address.port, host: address.host });
   } catch (error: unknown) {

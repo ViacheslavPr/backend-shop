@@ -2,12 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@orders/core';
 import { TOKEN_TYPE_BEARER, TokenResponse } from '@orders/contracts';
 import { JSON_CONTENT_TYPE } from '@orders/core/testing';
-
-export interface AuthedUser {
-  readonly id: number;
-  readonly email: string;
-  readonly accessToken: string;
-}
+import type { AuthedUser } from '../types.ts';
 
 /** A valid user id no test ever inserts: a signed token for it names a user that does not exist. */
 export const NEVER_EXISTED_USER_ID = 2_000_000_000;

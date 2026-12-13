@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API_KEY_HEADER, ChangeOrderStatusRequest, CreateProductRequest, UpdateProductPriceRequest } from '@orders/contracts';
-import { DOCS_UI_PATH, JSON_BODY_PROBLEMS, LIVENESS_ROUTES, OPENAPI_JSON_PATH, PATH_PARAMETER_PROBLEMS, StrictIdParam, docsRouteKeys } from '@orders/core/http';
+import { DOCS_UI_PATH, JSON_BODY_PROBLEMS, PROBLEM_CODE, LIVENESS_ROUTES, OPENAPI_JSON_PATH, PATH_PARAMETER_PROBLEMS, StrictIdParam, docsRouteKeys } from '@orders/core/http';
 import type { OperationSpec } from '@orders/core/http';
-import { documentFileDrift, expectProblem, expectUnauthorizedProblem, openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
+import { EXAMPLE_REQUEST_ID, JSON_CONTENT_TYPE, PROBLEM_CONTENT_TYPE, PROBLEM_TYPE, documentFileDrift, expectProblem, expectUnauthorizedProblem, openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
 import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
-import { StatusPageQuery } from '../request-schemas/index.ts';
+import { OptionalIdempotencyKeyHeader, StatusPageQuery } from '../request-schemas/index.ts';
 import { OPENAPI_FILE, PRIVATE_API_OPERATIONS, UNDOCUMENTED_ROUTES, privateApiDocument } from './index.ts';
 
 const testApp = buildTestApp();
@@ -71,6 +71,10 @@ describe('PRIVATE_API_OPERATIONS uses the schema instances the handlers parse wi
   it('listOrdersByStatus documents its query with StatusPageQuery', () => {
     expect(operation('listOrdersByStatus')?.query).toBe(StatusPageQuery);
   });
+
+  it('createProduct documents its optional Idempotency-Key with OptionalIdempotencyKeyHeader', () => {
+    expect(operation('createProduct')?.headers?.shape['idempotency-key']).toBe(OptionalIdempotencyKeyHeader.shape['idempotency-key']);
+  });
 });
 
 describe('privateApiDocument', () => {
@@ -115,6 +119,25 @@ describe('privateApiDocument', () => {
       ['getOrderStatusHistory', true, true],
       ['changeOrderStatus', true, true],
     ]);
+  });
+
+  it('documents the keyed replay of createProduct: 200 with the product created first, 409 IDEMPOTENCY_CONFLICT', () => {
+    const responses = document.paths['/products']?.post?.responses;
+
+    expect(Object.keys(responses ?? {}).toSorted()).toEqual(['200', '201', '400', '401', '409', '413', '415', '500', '503']);
+    expect(responses?.[200]).toMatchObject({ content: { [JSON_CONTENT_TYPE]: { schema: { $ref: '#/components/schemas/ProductDto' } } } });
+    expect(responses?.[409]).toMatchObject({
+      content: {
+        [PROBLEM_CONTENT_TYPE]: {
+          examples: {
+            [PROBLEM_CODE.idempotencyConflict]: {
+              value: { type: PROBLEM_TYPE, title: 'Conflict', status: 409, code: PROBLEM_CODE.idempotencyConflict, requestId: EXAMPLE_REQUEST_ID },
+            },
+          },
+        },
+      },
+    });
+    expect(Object.keys(responses?.[409]?.content?.[PROBLEM_CONTENT_TYPE]?.examples ?? {})).toEqual([PROBLEM_CODE.idempotencyConflict]);
   });
 
   it('documents 500 on every operation and 503 with Retry-After on every operation but /ready', () => {

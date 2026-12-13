@@ -3,18 +3,12 @@ import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, ReadinessResponse } from '@orders/contracts';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS, docsRouteKeys } from '@orders/core/http';
 import { DATABASE_UNAVAILABLE_DETAIL, JSON_CONTENT, PROBLEM_JSON, SERVICE_UNAVAILABLE_CODE, UUID_V4, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, unreachableDatabaseUrl, unreachableRedisUrl } from '@orders/core/testing';
-import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '@orders/core/testing';
+import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute, RouteAnswer } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from './auth/authenticate/index.ts';
 import { signAccessToken } from './auth/access-token/index.ts';
 import { TEST_JWT_SECRET, TEST_NOW, buildTestApp } from './testing/build-test-app/index.ts';
-import type { TestApp } from './testing/build-test-app/index.ts';
+import type { PublicApiTestApp } from './testing/types.ts';
 import { bearerAuthorization } from './testing/auth/index.ts';
-
-interface RouteAnswer {
-  readonly route: string;
-  readonly status: number;
-  readonly challenge: unknown;
-}
 
 const testApp = buildTestApp();
 const { app } = testApp;
@@ -208,7 +202,7 @@ describe('GET /ready on the real buildApp', () => {
 });
 
 /** A valid request to one database-backed route: it gets past parsing and auth, so only the database can fail it. */
-interface DatabaseRequest extends DatabaseRouteRequest {
+interface PublicDatabaseRequest extends DatabaseRouteRequest {
   readonly payload?: Record<string, unknown>;
   readonly needsToken?: boolean;
 }
@@ -217,7 +211,7 @@ const PROBE_URLS: readonly string[] = ['/health', '/ready'];
 const CREDENTIALS = { email: 'db-down@example.com', password: 'correct-horse-battery' };
 const REFRESH = { refreshToken: 'any-refresh-token' };
 
-const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
+const DATABASE_REQUESTS: readonly PublicDatabaseRequest[] = [
   { method: 'POST', route: '/auth/register', url: '/auth/register', payload: { ...CREDENTIALS, name: 'Db Down' } },
   { method: 'POST', route: '/auth/login', url: '/auth/login', payload: CREDENTIALS },
   { method: 'POST', route: '/auth/refresh', url: '/auth/refresh', payload: REFRESH },
@@ -232,13 +226,13 @@ const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
   { method: 'POST', route: '/orders', url: '/orders', payload: { items: [{ productId: 1, quantity: 1 }] }, needsToken: true },
 ];
 
-async function headersFor(request: DatabaseRequest, requestId: string): Promise<Record<string, string>> {
+async function headersFor(request: PublicDatabaseRequest, requestId: string): Promise<Record<string, string>> {
   const token = await signAccessToken(TEST_JWT_SECRET, { userId: 1, now: TEST_NOW });
   const base = { 'x-request-id': requestId, 'idempotency-key': 'db-down-key' };
   return request.needsToken === true ? { ...base, authorization: bearerAuthorization(token) } : base;
 }
 
-async function answerOf(target: TestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
+async function answerOf(target: PublicApiTestApp, request: PublicDatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
   const headers = await headersFor(request, requestId);
   const response = await target.app.inject({ method: request.method, url: request.url, headers, payload: request.payload });
   return databaseAnswerOf(request, response);
@@ -247,7 +241,7 @@ async function answerOf(target: TestApp, request: DatabaseRequest, requestId: st
 /** Runs `use` against the real buildApp on a closed PostgreSQL port, with the routes it registered. */
 async function withNoDatabase(
   redisUrl: string | undefined,
-  use: (target: TestApp, routes: readonly RegisteredRoute[]) => Promise<void>,
+  use: (target: PublicApiTestApp, routes: readonly RegisteredRoute[]) => Promise<void>,
 ): Promise<void> {
   const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl(), redisUrl });
   try {

@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CreateOrderRequest, LoginRequest, LogoutRequest, OrderDto, RefreshRequest, RegisterRequest } from '@orders/contracts';
+import { CreateOrderRequest, IdempotencyKeyHeader, LoginRequest, LogoutRequest, OrderDto, RefreshRequest, RegisterRequest } from '@orders/contracts';
 import { DOCS_UI_PATH, JSON_BODY_PROBLEMS, LIVENESS_ROUTES, OPENAPI_JSON_PATH, PATH_PARAMETER_PROBLEMS, docsRouteKeys, StrictIdParam, StrictPageQuery } from '@orders/core/http';
 import type { OperationSpec } from '@orders/core/http';
 import { documentFileDrift, openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
-import { IdempotencyKeyHeader } from '../request-schemas/index.ts';
 import { OPENAPI_FILE, PUBLIC_API_OPERATIONS, UNDOCUMENTED_ROUTES, publicApiDocument } from './index.ts';
 
 const testApp = buildTestApp();

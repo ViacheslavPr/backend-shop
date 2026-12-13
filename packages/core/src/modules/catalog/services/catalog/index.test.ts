@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import type { SeededProductRow } from '@orders/core/testing';
 import {
   NotFoundError,
   createProduct,
@@ -17,11 +18,11 @@ import {
   outboxRows,
   pendingEvent,
   productRows,
-  raceBehindRowLock,
   seedProducts,
   withFailingOutboxInsert,
   withOutboxEventTypeBlocked,
 } from '../../../../testing/domain-helpers/index.ts';
+import { raceBehindRowLock } from '../../../../testing/lock-races/index.ts';
 import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 
 const deps = { prisma: testPrisma };
@@ -37,7 +38,7 @@ afterAll(async () => {
 const LAPTOP = { id: 1, name: 'Laptop', priceMinor: 129_900 } as const;
 const MOUSE = { id: 2, name: 'Mouse', priceMinor: 2_500 } as const;
 
-function seeded(product: { readonly id: number; readonly name: string; readonly priceMinor: number }): Product {
+function seeded(product: SeededProductRow): Product {
   return { ...product, createdAt: SEEDED_AT, updatedAt: SEEDED_AT };
 }
 
@@ -123,7 +124,7 @@ describe('getProduct', () => {
 describe('createProduct', () => {
   it('inserts the product and returns exactly the stored row', async () => {
     // Act
-    const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
+    const { product } = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
 
     // Assert
     const rows = await productRows();
@@ -135,7 +136,7 @@ describe('createProduct', () => {
 
   it('writes exactly one pending product.created event {productId} for the new product', async () => {
     // Act
-    const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
+    const { product } = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
 
     // Assert
     expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: product.id })]);
@@ -160,7 +161,7 @@ describe('createProduct', () => {
     expect(rows).toEqual([
       { id: 1, name: 'Keyboard', priceMinor: 7_990, createdAt: expect.any(Date), updatedAt: expect.any(Date) },
     ]);
-    expect(outcome).toEqual({ status: 'fulfilled', value: rows[0] });
+    expect(outcome).toEqual({ status: 'fulfilled', value: { product: rows[0], replayed: false } });
     expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: 1 })]);
   });
 
@@ -186,7 +187,7 @@ describe('createProduct', () => {
     await testPrisma.$executeRaw`SELECT setval('products_id_seq', 2)`;
 
     // Act
-    const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
+    const { product } = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
 
     // Assert
     expect(await productRows()).toEqual([seeded(LAPTOP), seeded(MOUSE), product]);
@@ -199,7 +200,7 @@ describe('createProduct', () => {
     { name: 'price int4 max (highest valid)', priceMinor: INT4_MAX },
   ])('accepts $name', async ({ priceMinor }) => {
     // Act
-    const product = await createProduct(deps, { name: 'Boundary', priceMinor });
+    const { product } = await createProduct(deps, { name: 'Boundary', priceMinor });
 
     // Assert
     expect(product).toEqual({

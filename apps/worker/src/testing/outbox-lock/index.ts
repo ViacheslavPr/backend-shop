@@ -1,5 +1,6 @@
 import { deferred, testPrisma } from '@orders/core/testing';
-import type { Tx } from '../../types.ts';
+import type { Tx } from '@orders/core';
+import type { OutboxLock, WaitingCount } from '../types.ts';
 
 const LOCK_HOLD_LIMIT_MS = 60_000;
 
@@ -9,10 +10,6 @@ const LOCK_STATEMENTS = {
   'ACCESS EXCLUSIVE': (tx: Tx) => tx.$executeRaw`LOCK TABLE outbox_events IN ACCESS EXCLUSIVE MODE`,
   SHARE: (tx: Tx) => tx.$executeRaw`LOCK TABLE outbox_events IN SHARE MODE`,
 } as const;
-
-export interface OutboxLock {
-  readonly release: () => Promise<void>;
-}
 
 /** Holds LOCK TABLE outbox_events IN <mode> MODE in an open transaction until release() is called. */
 export async function holdOutboxLock(mode: keyof typeof LOCK_STATEMENTS = 'ACCESS EXCLUSIVE'): Promise<OutboxLock> {
@@ -33,10 +30,6 @@ export async function holdOutboxLock(mode: keyof typeof LOCK_STATEMENTS = 'ACCES
       await transaction;
     },
   };
-}
-
-interface WaitingCount {
-  readonly waiting: bigint;
 }
 
 /** Number of other backends currently blocked on a lock while running a query on outbox_events. */

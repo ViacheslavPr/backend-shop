@@ -1478,7 +1478,7 @@
             "in": "header",
             "required": true,
             "schema": {
-              "description": "Client-chosen key that makes POST /orders safe to retry: 1-200 printable ASCII characters, no spaces. A retry with the same key and body answers 200 with the first order; the same key with another body answers 409 IDEMPOTENCY_CONFLICT.",
+              "description": "Client-chosen key that makes a create request safe to retry: 1-200 printable ASCII characters, no spaces. A retry with the same key and body answers 200 with what the first request created; the same key with another body answers 409 IDEMPOTENCY_CONFLICT.",
               "maxLength": 200,
               "pattern": "^[\\x21-\\x7E]+$",
               "examples": [

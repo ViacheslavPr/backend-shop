@@ -1,6 +1,6 @@
 import { INT4_MAX } from '@orders/contracts';
 import type { User } from '../../entities/user/index.ts';
-import type { NewUser } from '../../types.ts';
+import type { NewUser, UserCredentials } from '../../types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
 
 /** The users table. Every method runs on the client it is given: `deps.prisma` or the service's `tx`. */
@@ -14,7 +14,7 @@ export const userRepository = {
   },
 
   /** What a login check needs: the id and the stored password hash. */
-  async findCredentialsByEmail(db: Tx, email: string): Promise<{ readonly id: number; readonly passwordHash: string } | null> {
+  async findCredentialsByEmail(db: Tx, email: string): Promise<UserCredentials | null> {
     return db.user.findUnique({ where: { email }, select: { id: true, passwordHash: true } });
   },
 

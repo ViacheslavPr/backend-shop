@@ -8,10 +8,10 @@ import type { LogLine } from '@orders/core/testing';
 import { drain } from '../drain/index.ts';
 import { EVENT_DEAD_MESSAGE, EVENT_FAILED_MESSAGE, processBatch } from './index.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
-import type { TestWorker } from '../../../testing/build-test-worker/index.ts';
+import type { OutboxRowSnapshot, TestWorker } from '../../../testing/types.ts';
+import type { BatchResult } from '../../../types.ts';
 import { flushRedis } from '../../../testing/redis/index.ts';
 import { insertRawEvent, makeRetriesDue, readOutbox } from '../../../testing/outbox-rows/index.ts';
-import type { OutboxRowSnapshot } from '../../../testing/outbox-rows/index.ts';
 import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '@orders/core/testing';
 import { EVENT_VERSION } from '@orders/contracts';
 import { NOTIFICATION_MESSAGE } from '../../../events/handle-event/index.ts';
@@ -115,7 +115,7 @@ describe('processBatch success', () => {
   it('processes product.created, order.created, order.status_changed and product.price_changed from real business operations in one batch', async () => {
     // Arrange
     const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: ANNA.password });
-    const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    const { product } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     const { order } = await createOrder(businessDeps, {
       userId: user.id,
       idempotencyKey: '22222222-2222-4222-8222-222222222222',
@@ -528,7 +528,7 @@ describe('processBatch concurrency', () => {
   it('skips rows locked by another transaction and claims only the free ones', async () => {
     // Arrange
     const [one, two, three, four] = [await seedValid(1), await seedValid(2), await seedValid(3), await seedValid(4)];
-    let result: { claimed: number; failed: number } | undefined;
+    let result: BatchResult | undefined;
 
     // Act: hold the two oldest rows locked while a batch runs
     await testPrisma.$transaction(async (tx) => {

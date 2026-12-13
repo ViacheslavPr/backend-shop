@@ -2,8 +2,10 @@ import type { ChildProcess } from 'node:child_process';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, onRouteHookHandler } from 'fastify';
 import type { OpenApiDocument, OpenApiOperation, OpenApiParameter } from '../platform/http/types.ts';
 import type { OrderStatus } from '@orders/contracts';
-import type { OrderItem } from '../modules/orders/index.ts';
+import type { OrderItem, StatusHistoryEntry } from '../modules/orders/index.ts';
+import type { Product } from '../modules/catalog/index.ts';
 import type { CacheLog } from '../platform/cache/types.ts';
+import type { CursorPosition } from '../shared/pagination/types.ts';
 
 export type LogLine = Record<string, unknown>;
 
@@ -77,15 +79,8 @@ export interface DbState {
   readonly orders: OrderRow[];
   readonly items: ItemRow[];
   readonly history: HistoryRow[];
-  readonly outbox: OutboxRow[];
-  readonly products: ProductRow[];
-}
-
-/** One status-history row of a fixture order. */
-export interface FixtureHistoryStep {
-  readonly fromStatus: OrderStatus | null;
-  readonly toStatus: OrderStatus;
-  readonly changedAt: Date;
+  readonly outbox: OutboxRowState[];
+  readonly products: Product[];
 }
 
 export interface FixtureOrder {
@@ -95,24 +90,45 @@ export interface FixtureOrder {
   readonly status?: OrderStatus;
   readonly items: readonly OrderItem[];
   /** The status history; defaults to the one CREATED entry at createdAt. */
-  readonly history?: readonly FixtureHistoryStep[];
+  readonly history?: readonly StatusHistoryEntry[];
 }
 
-export interface ProductRow {
+/** A users row as a test reads it back: every column. */
+export interface UserRow {
   readonly id: number;
+  readonly email: string;
   readonly name: string;
-  readonly priceMinor: number;
+  readonly passwordHash: string;
   readonly createdAt: Date;
-  readonly updatedAt: Date;
 }
 
-export interface OutboxRow {
+/** A refresh_tokens row as a test reads it back: every column. */
+export interface RefreshTokenRow {
+  readonly id: string;
+  readonly userId: number;
+  readonly familyId: string;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+  readonly createdAt: Date;
+  readonly revokedAt: Date | null;
+  readonly replacedById: string | null;
+}
+
+export interface OutboxRowState {
   readonly type: string;
   readonly version: number;
   readonly payload: unknown;
   readonly processedAt: Date | null;
   readonly attempts: number;
   readonly lastError: string | null;
+}
+
+/** A keyed products row a gate transaction inserts and holds uncommitted. */
+export interface GateProduct {
+  readonly name: string;
+  readonly priceMinor: number;
+  readonly idempotencyKey: string;
+  readonly requestHash: string;
 }
 
 export interface GateOrder {
@@ -163,6 +179,66 @@ export interface ColumnRow {
   readonly nullable: string;
   readonly columnDefault: string | null;
   readonly precision: number | null;
+}
+
+/** An index or a constraint of a table and its definition (pg_get_indexdef / pg_get_constraintdef), as schema tests read it. */
+export interface DefinitionRow {
+  readonly table: string;
+  readonly name: string;
+  readonly definition: string;
+}
+
+/** A constraint of a table and its column list, as schema tests read it. */
+export interface ConstraintColumnsRow {
+  readonly table: string;
+  readonly name: string;
+  readonly columns: string;
+}
+
+/** A foreign key: its table and columns, the table it references and its ON DELETE action. */
+export interface ForeignKeyRow {
+  readonly name: string;
+  readonly table: string;
+  readonly columns: string;
+  readonly references: string;
+  readonly onDelete: string;
+}
+
+/** The idempotency columns of a product row (both NULL for a product created without the header). */
+export interface ProductKeyRow {
+  readonly id: number;
+  readonly idempotencyKey: string | null;
+  readonly requestHash: string | null;
+}
+
+/** A product as a test seeds it: id, name and price (the timestamps are set by the seeding helper). */
+export type SeededProductRow = Pick<Product, 'id' | 'name' | 'priceMinor'>;
+
+/** A history row without its generated id: what a test compares across runs. */
+export type HistoryRowWithoutId = Omit<HistoryRow, 'id'>;
+
+/** A cursor position with a label for the test name. */
+export interface LabelledCursorPosition {
+  readonly label: string;
+  readonly position: CursorPosition;
+}
+
+/** An index name and its definition (pg_indexes), as schema tests read the indexes of one table. */
+export type IndexNameDefinitionRow = Omit<DefinitionRow, 'table'>;
+
+/** A users row without its password hash and timestamps, as schema and seed tests compare it. */
+export type UserIdentityRow = Pick<UserRow, 'id' | 'email' | 'name'>;
+
+/** A repository file read by a seam test: its path from the repository root and its text. */
+export interface RepositoryFile {
+  readonly path: string;
+  readonly text: string;
+}
+
+/** The status and parsed body of an HTTP answer. */
+export interface StatusAndBody {
+  readonly status: number;
+  readonly body: unknown;
 }
 
 /** The NOT NULL idempotency columns every fixture order needs. */
@@ -240,6 +316,31 @@ export interface RouteCollector {
   /** Fills as routes are registered. */
   readonly routes: readonly RegisteredRoute[];
   readonly onRoute: onRouteHookHandler;
+}
+
+/**
+ * What a child process reported after loading one package entry under a module ban: `reported` is what its script
+ * printed as JSON (the load result or the banned import), `output` its whole stdout and stderr.
+ */
+export interface EntryLoadResult {
+  readonly reported: unknown;
+  readonly output: string;
+}
+
+/**
+ * The code and path of one Zod issue. The same name and shape as contracts' test type of that name (contracts exports
+ * only its src/index.ts, and that entry may not import its testing/ folder, so core cannot import it).
+ */
+export interface IssueSummary {
+  readonly code: string;
+  readonly path: readonly PropertyKey[];
+}
+
+/** What one route answered a request without credentials: its status and its challenge header. */
+export interface RouteAnswer {
+  readonly route: string;
+  readonly status: number;
+  readonly challenge: unknown;
 }
 
 /** A valid request to one database-backed route: `route` is the registered pattern, `url` the concrete path. */

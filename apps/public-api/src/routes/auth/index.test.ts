@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS } from '@orders/core';
 import { MAX_USER_NAME_LENGTH, TOKEN_TYPE_BEARER, ProblemDetails, TokenResponse } from '@orders/contracts';
+import type { RegisterRequest } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT_TYPE, expectedSha256Hex, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../../auth/access-token/index.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
@@ -16,19 +17,13 @@ let currentNow = TEST_NOW;
 const testApp = buildTestApp({ now: () => currentNow });
 const { app, prisma, rawLines } = testApp;
 
-interface Credentials {
-  readonly email: string;
-  readonly name: string;
-  readonly password: string;
-}
-
-const ANNA_CREDENTIALS: Credentials = { email: EMAIL, name: ANNA.name, password: TEST_PASSWORD };
+const ANNA_CREDENTIALS: RegisterRequest = { email: EMAIL, name: ANNA.name, password: TEST_PASSWORD };
 
 async function postJson(url: string, payload: unknown): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'POST', url, payload: JSON.stringify(payload), headers: { 'content-type': JSON_CONTENT_TYPE } });
 }
 
-async function register(credentials: Credentials = ANNA_CREDENTIALS): Promise<LightMyRequestResponse> {
+async function register(credentials: RegisterRequest = ANNA_CREDENTIALS): Promise<LightMyRequestResponse> {
   return postJson('/auth/register', credentials);
 }
 

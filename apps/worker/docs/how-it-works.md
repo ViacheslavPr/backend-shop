@@ -90,8 +90,10 @@ the same transaction as the business change. The worker polls those rows and act
  loadConfigOrExit(() => loadConfig(process.env))   bad env → print, exit 1
    │
    ├─ createLogger({ service: 'worker', level: LOG_LEVEL })
-   ├─ createPrismaClient(DATABASE_URL)               connects on first query;
-   │                                                 3 s connect timeout
+   ├─ createWorkerPrismaClient(DATABASE_URL)         connects on first query;
+   │                                                 3 s connect timeout, 25 s
+   │                                                 statement_timeout, 30 s
+   │                                                 transaction timeout
    ├─ createRedisClient(REDIS_URL, logger)           fail-fast: no offline queue,
    │                                                 no retries, 200 ms command
    │                                                 timeout, 1 s connect timeout,
@@ -269,6 +271,19 @@ Redis only, not the DB round trips per row.)
 
 The row locks from the claim are held for the whole transaction, including while handlers talk
 to Redis.
+
+The worker's client (`createWorkerPrismaClient`, `outbox/processing/database-client`) gives every
+interactive transaction `BATCH_TRANSACTION_TIMEOUT_MS` (30 s; `processBatch` sets none of its own)
+and every connection `statement_timeout` = `WORKER_STATEMENT_TIMEOUT_MS` (25 s), strictly below it:
+a stuck statement is cancelled by the server, failing the batch for a retry and freeing the
+connection, before Prisma expires the transaction (Prisma does not abort a query in flight, so a
+statement timeout above the transaction one would let a late lock through on an expired
+transaction and fail with P2028 instead). Every worker statement is short: the claim (one
+`SELECT … FOR UPDATE SKIP LOCKED` of at most `MAX_BATCH_SIZE` rows), the per-event `UPDATE`s, and
+the cleanup `DELETE` of at most `CLEANUP_BATCH_SIZE` (1000) rows, which runs outside the batch
+transaction; only a lock wait could take long. The APIs' `DATABASE_STATEMENT_TIMEOUT_MS` (4 s) would
+be too short here. The worker tests build their clients with the same factory, and the ratio is
+tested at a scaled-down pair with the outbox table lock held past both.
 
 ### The claim query (`outbox/store/claim-batch`)
 

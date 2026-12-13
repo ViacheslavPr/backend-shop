@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { CATALOG_GENERATION_KEY, cachedProduct, cachedProductList, invalidateProductList, productKey, productListKey } from '@orders/core';
+import type { Product, RedisClient } from '@orders/core';
 import { API_KEY_HEADER, EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
 import { JSON_CONTENT_TYPE, issuePaths, openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
@@ -12,7 +13,7 @@ const SEED_UPDATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
-let inspector: Awaited<ReturnType<typeof openTestRedis>>;
+let inspector: RedisClient;
 
 const KEY_HEADERS = { [API_KEY_HEADER]: TEST_API_KEY };
 
@@ -36,7 +37,7 @@ async function seedProduct(name: string, priceMinor: number): Promise<ProductDto
   return toDto(row);
 }
 
-function toDto(row: { id: number; name: string; priceMinor: number; createdAt: Date; updatedAt: Date }): ProductDto {
+function toDto(row: Product): ProductDto {
   return {
     id: row.id,
     name: row.name,

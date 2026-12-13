@@ -1,5 +1,5 @@
 // Options every package's vitest.config.ts shares. A plain module (not `@orders/core/testing`): that entry loads
-// .env and Prisma, which a config file must not. `.mts` keeps it ESM: the root package.json has no "type".
+// .env and Prisma, which a config file must not. `.mts` keeps it ESM whatever the root package.json "type" says.
 
 /** Per test: above every wait in `@orders/core/testing` timeouts, so a helper's own message wins over Vitest's. */
 const TEST_TIMEOUT_MS = 30_000;

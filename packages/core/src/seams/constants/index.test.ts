@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { RepositoryFile } from '../../testing/types.ts';
 
 // Every meaningful number has one named source (F19). Three rules over every `const NAME = <number expression>`:
 // (a) the same name and value in two files is a copy that can drift; (b) a known concept (CONCEPTS) is declared only
@@ -107,11 +108,6 @@ const PROCESS_BATCH = 'apps/worker/src/outbox/processing/process-batch/index.ts'
 const CLASSIFY_ERROR = `${CORE}platform/http/errors/classify-error/index.ts`;
 const BUILD_TEST_APP = 'apps/public-api/src/testing/build-test-app/index.ts';
 
-interface SourceFile {
-  readonly path: string;
-  readonly text: string;
-}
-
 interface Declaration {
   readonly path: string;
   readonly name: string;
@@ -149,6 +145,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'HEALTH_POLL_MS', value: 200, path: `${CORE}testing/http/wait-for-health/index.ts` },
   { name: 'REDIS_COMMAND_TIMEOUT_MS', value: 200, path: REDIS_CLIENT },
   { name: 'REDIS_RECONNECT_STEP_MS', value: 200, path: REDIS_CLIENT },
+  { name: 'TEST_STATEMENT_TIMEOUT_MS', value: 200, path: TIMEOUTS },
   { name: 'CREATED', value: 201, path: STATUS, unit: HTTP_STATUS },
   { name: 'NO_CONTENT', value: 204, path: STATUS, unit: HTTP_STATUS },
   { name: 'BAD_REQUEST', value: 400, path: STATUS, unit: HTTP_STATUS },
@@ -174,6 +171,9 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'CACHE_PING_TIMEOUT_MS', value: 750, path: `${CORE}platform/cache/ping-cache/index.ts` },
   { name: 'DATABASE_PING_TIMEOUT_MS', value: 1_500, path: `${CORE}platform/db/ping-database/index.ts` },
   { name: 'DATABASE_CONNECT_TIMEOUT_MS', value: 3_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
+  { name: 'DATABASE_STATEMENT_TIMEOUT_MS', value: 4_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
+  { name: 'TEST_SCALED_STATEMENT_TIMEOUT_MS', value: 1_000, path: TIMEOUTS },
+  { name: 'DATABASE_TRANSACTION_TIMEOUT_MS', value: 5_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
   { name: 'CONNECT_TIMEOUT_PAST_MAX_WAIT_MS', value: 500, path: `${CORE}platform/db/create-prisma-client/index.ts` },
   { name: 'SECONDS_PER_HOUR', value: 3_600, path: TIME, isDistinctive: true },
   { name: 'SECONDS_PER_DAY', value: 86_400, path: TIME, isDistinctive: true },
@@ -321,7 +321,7 @@ function evaluateProduct(term: string): number {
   );
 }
 
-function declarationsIn(files: readonly SourceFile[]): Declaration[] {
+function declarationsIn(files: readonly RepositoryFile[]): Declaration[] {
   return files.flatMap((file) =>
     [...file.text.matchAll(NUMERIC_CONST)].map(([, name, expression]) => ({
       path: file.path,
@@ -332,7 +332,7 @@ function declarationsIn(files: readonly SourceFile[]): Declaration[] {
 }
 
 /** Rule (a): `NAME = value` → files declaring it, for every pair found in more than one file. */
-function duplicateDeclarations(files: readonly SourceFile[]): Record<string, string[]> {
+function duplicateDeclarations(files: readonly RepositoryFile[]): Record<string, string[]> {
   const filesByDeclaration = new Map<string, Set<string>>();
   for (const { path, name, value } of declarationsIn(files)) {
     const key = `${name} = ${String(value)}`;
@@ -371,7 +371,7 @@ function isCopyOf(declaration: Declaration, concept: Concept): boolean {
 }
 
 /** Declarations that copy a known concept (by name, alias, or value in its unit) and are no concept themselves. */
-function conceptCopies(files: readonly SourceFile[], concepts: readonly Concept[]): string[] {
+function conceptCopies(files: readonly RepositoryFile[], concepts: readonly Concept[]): string[] {
   const copies = declarationsIn(files).filter(
     (declaration) =>
       concepts.some((concept) => isCopyOf(declaration, concept)) &&
@@ -381,19 +381,19 @@ function conceptCopies(files: readonly SourceFile[], concepts: readonly Concept[
 }
 
 /** Rule (b): copies of a known concept, then concepts their owner does not declare. */
-function registryViolations(files: readonly SourceFile[], concepts: readonly Concept[]): string[] {
+function registryViolations(files: readonly RepositoryFile[], concepts: readonly Concept[]): string[] {
   const declarations = declarationsIn(files);
   const missing = concepts.filter((concept) => !declarations.some((declaration) => isSameDeclaration(concept, declaration)));
   return [...conceptCopies(files, concepts), ...missing.map((concept) => `${describeDeclaration(concept)} (registered, not declared)`)];
 }
 
 /** Rule (c): `path: option` for every option of a vitest config written as a number literal. */
-function inlineNumericOptions(files: readonly SourceFile[]): string[] {
+function inlineNumericOptions(files: readonly RepositoryFile[]): string[] {
   return files.flatMap((file) => [...file.text.matchAll(INLINE_NUMERIC_OPTION)].map(([, option]) => `${file.path}: ${String(option)}`));
 }
 
 /** Every `const NAME = <string or regex literal>`, with the literal as written (`'x'` and `"x"` read the same). */
-function textDeclarationsIn(files: readonly SourceFile[]): TextDeclaration[] {
+function textDeclarationsIn(files: readonly RepositoryFile[]): TextDeclaration[] {
   return files.flatMap((file) =>
     [...file.text.matchAll(TEXT_CONST)].map(([, name, literal]) => ({
       path: file.path,
@@ -404,7 +404,7 @@ function textDeclarationsIn(files: readonly SourceFile[]): TextDeclaration[] {
 }
 
 /** Rule (d): `NAME = literal` → files declaring it, for every pair found in more than one file. */
-function duplicateTextDeclarations(files: readonly SourceFile[]): Record<string, string[]> {
+function duplicateTextDeclarations(files: readonly RepositoryFile[]): Record<string, string[]> {
   const filesByDeclaration = new Map<string, Set<string>>();
   for (const { path, name, value } of textDeclarationsIn(files)) {
     const key = `${name} = ${value}`;
@@ -421,7 +421,7 @@ function isSameText(a: TextDeclaration, b: TextDeclaration): boolean {
 }
 
 /** Rule (e): consts that carry a text concept's name or value and are not that concept, then concepts not declared. */
-function textRegistryViolations(files: readonly SourceFile[], concepts: readonly TextDeclaration[]): string[] {
+function textRegistryViolations(files: readonly RepositoryFile[], concepts: readonly TextDeclaration[]): string[] {
   const declarations = textDeclarationsIn(files);
   const copies = declarations.filter(
     (declaration) =>
@@ -435,12 +435,12 @@ function textRegistryViolations(files: readonly SourceFile[], concepts: readonly
   ];
 }
 
-function isTestCode(file: SourceFile): boolean {
+function isTestCode(file: RepositoryFile): boolean {
   return TEST_CODE.test(file.path) && file.path !== GUARD_FILE;
 }
 
 /** Every `path: option` of test code that writes a CONFIG_KEYS option as a number literal, once per pair. */
-function configLiteralSites(files: readonly SourceFile[]): string[] {
+function configLiteralSites(files: readonly RepositoryFile[]): string[] {
   const sites = files
     .filter(isTestCode)
     .flatMap((file) => [...file.text.matchAll(INLINE_CONFIG_NUMBER)].map(([, option = '']) => `${file.path}: ${option}`));
@@ -448,14 +448,14 @@ function configLiteralSites(files: readonly SourceFile[]): string[] {
 }
 
 /** Rule (f): config literal sites the allow-list does not name, then allow-list entries no literal needs any more. */
-function inlineConfigLiterals(files: readonly SourceFile[], allowed: Readonly<Record<string, string>>): string[] {
+function inlineConfigLiterals(files: readonly RepositoryFile[], allowed: Readonly<Record<string, string>>): string[] {
   const sites = configLiteralSites(files);
   const stale = Object.keys(allowed).filter((site) => !sites.includes(site));
   return [...sites.filter((site) => !(site in allowed)), ...stale.map((site) => `${site} (allowed, no literal left)`)];
 }
 
 /** Every `path: literal` of a wire name written as a literal in test code, with the concept to use instead. */
-function wireLiteralSites(files: readonly SourceFile[]): { readonly site: string; readonly concept: string }[] {
+function wireLiteralSites(files: readonly RepositoryFile[]): { readonly site: string; readonly concept: string }[] {
   return files.filter(isTestCode).flatMap((file) =>
     WIRE_LITERALS.flatMap(({ concept, pattern }) =>
       [...file.text.matchAll(pattern)].map(([literal]) => ({ site: `${file.path}: ${literal}`, concept })),
@@ -464,7 +464,7 @@ function wireLiteralSites(files: readonly SourceFile[]): { readonly site: string
 }
 
 /** Rule (g): wire literals the allow-list does not name, then allow-list entries no literal needs any more. */
-function wireLiterals(files: readonly SourceFile[], allowed: Readonly<Record<string, string>>): string[] {
+function wireLiterals(files: readonly RepositoryFile[], allowed: Readonly<Record<string, string>>): string[] {
   const sites = wireLiteralSites(files);
   const stale = Object.keys(allowed).filter((site) => !sites.some((found) => found.site === site));
   return [
@@ -473,7 +473,7 @@ function wireLiterals(files: readonly SourceFile[], allowed: Readonly<Record<str
   ];
 }
 
-function readSources(paths: readonly string[]): SourceFile[] {
+function readSources(paths: readonly string[]): RepositoryFile[] {
   return paths.map((path) => ({ path, text: readFileSync(`${REPO_ROOT}${path}`, 'utf8') }));
 }
 

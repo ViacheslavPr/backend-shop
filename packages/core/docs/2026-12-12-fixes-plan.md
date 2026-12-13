@@ -1,6 +1,6 @@
 # Fixing the problems found while writing the documentation: plan
 
-Sources: the "Open points" sections in `apps/*/docs/how-it-works.md` and the open items of the refactoring plan. The user's decision: "fix everything" (2026-12-12).
+Sources: the "Open points" sections (now "Decisions and known limits") in `apps/*/docs/how-it-works.md` and the open items of the refactoring plan. The user's decision: "fix everything" (2026-12-12).
 
 Each task follows the cycle: test-writer (failing tests first) → code-writer → code-reviewer → fixes → commit. Tasks run one at a time, because many of them change the same files. Migrations are written by hand (SQL), without `prisma migrate dev`: it works against the dev database. They are applied through `migrate deploy` to `orders_test` only. After all tasks, `how-it-works.md` and the system overview are updated.
 
@@ -47,8 +47,13 @@ The items below are security and design decisions, not defects. Each one is reco
 - **private-api has no `GET /products`.** Catalogue reads live in public-api. Adding it would be new functionality, not a fix.
 - **Lowering `MAX_ATTEMPTS` silently buries events.** This behaviour is described in the README.
 
-## Not in this plan (still open)
-`statement_timeout` on connections (F7 sets a timeout only on the ping), `lint:deps` (dependency-cruiser, a new dependency: needs approval), renaming the testing-entry test, the "Migration status" section in `code-structure`, the place for `ALLOWED_TRANSITIONS`. Tests (checked in F18): the `updated_at` shift on a status change is pinned in `modules/orders/services/order-status/index.test.ts` (the moment falls inside the call; it does not change for a neighbouring order or on a forbidden transition). `GET /products` in private-api → 404 was pinned after F18 in `apps/private-api/src/app.test.ts`: `GET` and `HEAD` for `/products` and `/products/<id of an existing product>`, with and without a key, answer 404 `ROUTE_NOT_FOUND` without `www-authenticate` (the not-found handler hangs on the root, outside the guard).
+## Outside this plan, since done
+- Done: the "Migration status" section of `code-structure` is removed; the fifth `structure-keeper` audit (`ec40cf1`) left one blocking finding, fixed in the commit that removed the section.
+- Done: `statement_timeout` on every connection (F7 had set one only on the ping): `14fbd17`, `817ee0c`, `e39deb0` (see the core restructure plan, "Resolved questions").
+- Done: `lint:deps` with `dependency-cruiser` and `@swc/core`, both approved by the user (`b2d411d`); tighter rules with a fixture tree per rule (`a998df7`).
+- Done: the testing-entry test was renamed to "the db testing barrel (src/testing/db) exports exactly its documented runtime API" (`3711eb3`).
+- Done: the place for `ALLOWED_TRANSITIONS` is the entity (`1504369`, `cc0fb10`).
+- Tests (checked in F18): the `updated_at` shift on a status change is pinned in `modules/orders/services/order-status/index.test.ts` (the moment falls inside the call; it does not change for a neighbouring order or on a forbidden transition). `GET /products` in private-api → 404 was pinned after F18 in `apps/private-api/src/app.test.ts`: `GET` and `HEAD` for `/products` and `/products/<id of an existing product>`, with and without a key, answer 404 `ROUTE_NOT_FOUND` without `www-authenticate` (the not-found handler hangs on the root, outside the guard).
 
 ## Order
 Actual, by commits: F16 → F17 → F15 → F8+F14 → F3+F4+F5 → F2+F6 → F1 → F19 → F12 → F11+F13 (one migration) → F10 (then combined with the F11 pause) → F7+F9 → F20 → F23 → F22 → F18. All tasks in the plan are done.

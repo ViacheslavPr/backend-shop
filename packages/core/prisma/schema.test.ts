@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
@@ -6,7 +7,16 @@ import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/inde
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import type { ItemRow } from '../src/testing/types.ts';
 import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
-import type { ColumnRow } from '../src/testing/types.ts';
+import type {
+  ColumnRow,
+  ConstraintColumnsRow,
+  ForeignKeyRow,
+  DefinitionRow,
+  IndexNameDefinitionRow,
+  ProductKeyRow,
+  SeededProductRow,
+  UserIdentityRow,
+} from '../src/testing/types.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';
@@ -21,16 +31,6 @@ const TIMESTAMP_STEP_MS = 50;
 // Arrange helpers (real rows through the real client, no mocks)
 // ---------------------------------------------------------------------------
 
-interface SchemaUserRow {
-  readonly id: number;
-  readonly email: string;
-  readonly name: string;
-}
-interface SchemaProductRow {
-  readonly id: number;
-  readonly name: string;
-  readonly priceMinor: number;
-}
 interface SchemaHistoryRow {
   readonly orderId: number;
   readonly fromStatus: OrderStatus | null;
@@ -49,14 +49,14 @@ async function readOrderStatusEnumLabels(): Promise<string[]> {
 
 /** users.password_hash is plain text to the database; hashing is business-logic's job. */
 
-async function createUser(email: string = ANNA.email, name: string = ANNA.name): Promise<SchemaUserRow> {
+async function createUser(email: string = ANNA.email, name: string = ANNA.name): Promise<UserIdentityRow> {
   return testPrisma.user.create({
     data: { email, name, passwordHash: FIXTURE_PASSWORD_HASH },
     select: { id: true, email: true, name: true },
   });
 }
 
-async function createProduct(name: string, priceMinor: number): Promise<SchemaProductRow> {
+async function createProduct(name: string, priceMinor: number): Promise<SeededProductRow> {
   return testPrisma.product.create({
     data: { name, priceMinor },
     select: { id: true, name: true, priceMinor: true },
@@ -68,11 +68,11 @@ async function createOrderId(userId: number): Promise<number> {
   return order.id;
 }
 
-async function readUsers(): Promise<SchemaUserRow[]> {
+async function readUsers(): Promise<UserIdentityRow[]> {
   return testPrisma.user.findMany({ select: { id: true, email: true, name: true }, orderBy: { id: 'asc' } });
 }
 
-async function readProducts(): Promise<SchemaProductRow[]> {
+async function readProducts(): Promise<SeededProductRow[]> {
   return testPrisma.product.findMany({ select: { id: true, name: true, priceMinor: true }, orderBy: { id: 'asc' } });
 }
 
@@ -332,10 +332,63 @@ describe('CHECK constraints', () => {
     });
   });
 
-  describe('hand-written CHECK constraints exist in pg_constraint (migration seam)', () => {
-    it('stage-1 tables have exactly the four CHECK constraints with the spec definitions', async () => {
+  describe('products idempotency_key / request_hash (POST /products Idempotency-Key)', () => {
+    async function insertProduct(key: string | null, hash: string | null): Promise<number> {
+      return testPrisma.$executeRaw`
+        INSERT INTO products (name, price_minor, updated_at, idempotency_key, request_hash)
+        VALUES (${MOUSE}, 100, now(), ${key}, ${hash})`;
+    }
+
+    async function readKeys(): Promise<ProductKeyRow[]> {
+      return testPrisma.$queryRaw`
+        SELECT id, idempotency_key AS "idempotencyKey", request_hash AS "requestHash" FROM products ORDER BY id`;
+    }
+
+    it('accepts a product with neither (no header) and one with both, any number without a key', async () => {
       // Act
-      const rows = await testPrisma.$queryRaw<{ table: string; name: string; definition: string }[]>`
+      await insertProduct(null, null);
+      await insertProduct(null, null);
+      await insertProduct('key-1', 'hash-1');
+
+      // Assert
+      expect(await readKeys()).toEqual([
+        { id: 1, idempotencyKey: null, requestHash: null },
+        { id: 2, idempotencyKey: null, requestHash: null },
+        { id: 3, idempotencyKey: 'key-1', requestHash: 'hash-1' },
+      ]);
+    });
+
+    it.each([
+      ['a key without a hash', 'key-1', null],
+      ['a hash without a key', null, 'hash-1'],
+    ])('rejects %s with products_idempotency_key_request_hash_check', async (_name, key, hash) => {
+      // Act
+      const error = await captureDbError(insertProduct(key, hash));
+
+      // Assert
+      expect(error).toMatchObject({ pgCode: '23514', constraint: undefined });
+      expect(error.pgMessage).toContain('products_idempotency_key_request_hash_check');
+      expect(await readKeys()).toEqual([]);
+    });
+
+    it('rejects a second product under the same key with products_idempotency_key_key', async () => {
+      // Arrange
+      await insertProduct('key-1', 'hash-1');
+
+      // Act
+      const error = await captureDbError(insertProduct('key-1', 'hash-2'));
+
+      // Assert
+      expect(error).toMatchObject({ prismaCode: 'P2010', pgCode: '23505' });
+      expect(error.pgMessage).toContain('products_idempotency_key_key');
+      expect(await readKeys()).toEqual([{ id: 1, idempotencyKey: 'key-1', requestHash: 'hash-1' }]);
+    });
+  });
+
+  describe('hand-written CHECK constraints exist in pg_constraint (migration seam)', () => {
+    it('stage-1 tables have exactly these CHECK constraints with the spec definitions', async () => {
+      // Act
+      const rows = await testPrisma.$queryRaw<DefinitionRow[]>`
         SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
                pg_get_constraintdef(c.oid) AS definition
         FROM pg_constraint c
@@ -357,6 +410,11 @@ describe('CHECK constraints', () => {
           name: 'order_items_unit_price_minor_check',
           definition: 'CHECK ((unit_price_minor >= 0))',
         },
+        {
+          table: 'products',
+          name: 'products_idempotency_key_request_hash_check',
+          definition: 'CHECK (((idempotency_key IS NULL) = (request_hash IS NULL)))',
+        },
         { table: 'products', name: 'products_price_minor_check', definition: 'CHECK ((price_minor >= 0))' },
       ]);
     });
@@ -364,6 +422,49 @@ describe('CHECK constraints', () => {
 });
 
 // ---------------------------------------------------------------------------
+
+describe('migrations (seam)', () => {
+  const IDEMPOTENCY_KEY_MIGRATION = new URL('migrations/20261213140000_product_idempotency_key/migration.sql', import.meta.url);
+
+  /** The SQL statements of a migration file, comments and blank lines dropped, each trimmed and without its `;`. */
+  function statementsOf(file: URL): string[] {
+    const sql = readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n');
+    return sql
+      .split(';')
+      .map((statement) => statement.replace(/\s+/g, ' ').trim())
+      .filter((statement) => statement !== '');
+  }
+
+  // Prisma 7.10 commits each statement of a migration file on its own. One ALTER TABLE is atomic: a lock_timeout
+  // leaves nothing half-applied, so `migrate resolve --rolled-back` and a redeploy are always safe.
+  it('20261213140000 is one ALTER TABLE (columns and CHECK together) after its SET lock_timeout', () => {
+    // Act + Assert
+    expect(statementsOf(IDEMPOTENCY_KEY_MIGRATION)).toEqual([
+      "SET lock_timeout = '5s'",
+      'ALTER TABLE "products" ADD COLUMN "idempotency_key" TEXT, ADD COLUMN "request_hash" TEXT, ADD CONSTRAINT "products_idempotency_key_request_hash_check" CHECK (("idempotency_key" IS NULL) = ("request_hash" IS NULL)) NOT VALID',
+    ]);
+  });
+
+  // A CREATE INDEX CONCURRENTLY that failed leaves its index INVALID: it still costs every write and enforces nothing.
+  // An invariant next to the physical index test: a failed CIC in a migration already fails the global setup's
+  // migrate deploy, so this guards against an index left behind any other way (a hand-run build, a restored dump).
+  it('leaves no INVALID or not-ready index in the database', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<{ index: string }[]>`
+      SELECT c.relname::text AS "index"
+      FROM pg_index i
+      JOIN pg_class c ON c.oid = i.indexrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND (NOT i.indisvalid OR NOT i.indisready)
+      ORDER BY 1`;
+
+    // Assert
+    expect(rows).toEqual([]);
+  });
+});
 
 describe('foreign keys', () => {
   it.each([0, -1, 2, INT4_MAX])('rejects order for non-existent user id %i; orders stay empty', async (userId) => {
@@ -861,8 +962,11 @@ describe('physical schema', () => {
       { table: 'orders', column: 'user_id', ...int4, nullable: 'NO', columnDefault: null },
       { table: 'products', column: 'created_at', ...tstz, nullable: 'NO', columnDefault: 'CURRENT_TIMESTAMP' },
       { table: 'products', column: 'id', ...int4, nullable: 'NO', columnDefault: "nextval('products_id_seq'::regclass)" },
+      // Optional Idempotency-Key of POST /products (private-api): both null for a product created without one.
+      { table: 'products', column: 'idempotency_key', ...text, nullable: 'YES', columnDefault: null },
       { table: 'products', column: 'name', ...text, nullable: 'NO', columnDefault: null },
       { table: 'products', column: 'price_minor', ...int4, nullable: 'NO', columnDefault: null },
+      { table: 'products', column: 'request_hash', ...text, nullable: 'YES', columnDefault: null },
       { table: 'products', column: 'updated_at', ...tstz, nullable: 'NO', columnDefault: null },
       { table: 'users', column: 'created_at', ...tstz, nullable: 'NO', columnDefault: 'CURRENT_TIMESTAMP' },
       { table: 'users', column: 'email', ...text, nullable: 'NO', columnDefault: null },
@@ -874,7 +978,7 @@ describe('physical schema', () => {
 
   it('stage-1 primary keys: order_items (order_id, product_id), others (id)', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<{ table: string; name: string; columns: string }[]>`
+    const rows = await testPrisma.$queryRaw<ConstraintColumnsRow[]>`
       SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
              (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
               FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
@@ -896,9 +1000,7 @@ describe('physical schema', () => {
 
   it('stage-1 FK delete rules: RESTRICT for user/product, CASCADE for order', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<
-      { name: string; table: string; columns: string; references: string; onDelete: string }[]
-    >`
+    const rows = await testPrisma.$queryRaw<ForeignKeyRow[]>`
       SELECT c.conname::text AS name, c.conrelid::regclass::text AS "table",
              (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
               FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
@@ -936,7 +1038,7 @@ describe('physical schema', () => {
 
   it('stage-1 table indexes (incl. the idempotency UNIQUE and the migration №3 keyset indexes) exist with the exact definitions', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<{ name: string; definition: string }[]>`
+    const rows = await testPrisma.$queryRaw<IndexNameDefinitionRow[]>`
       SELECT indexname::text AS name, indexdef AS definition
       FROM pg_indexes
       WHERE schemaname = 'public' AND tablename::text IN ('users', 'products', 'orders', 'order_items', 'order_status_history')
@@ -977,6 +1079,10 @@ describe('physical schema', () => {
         name: 'orders_user_id_idempotency_key_key',
         definition:
           'CREATE UNIQUE INDEX orders_user_id_idempotency_key_key ON public.orders USING btree (user_id, idempotency_key)',
+      },
+      {
+        name: 'products_idempotency_key_key',
+        definition: 'CREATE UNIQUE INDEX products_idempotency_key_key ON public.products USING btree (idempotency_key)',
       },
       { name: 'products_pkey', definition: 'CREATE UNIQUE INDEX products_pkey ON public.products USING btree (id)' },
       { name: 'users_email_key', definition: 'CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)' },
@@ -1045,6 +1151,8 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'CATALOG_TTL_SECONDS',
       'ConcurrentModificationError',
       'DATABASE_PING_TIMEOUT_MS',
+      'DATABASE_STATEMENT_TIMEOUT_MS',
+      'DATABASE_TRANSACTION_TIMEOUT_MS',
       'DomainError',
       'EmailTakenError',
       'HOURS_PER_DAY',
@@ -1105,7 +1213,6 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'registerUserWithSession',
       'revokeRefreshToken',
       'rotateRefreshToken',
-      'seed',
       'updateProductPrice',
       'userExists',
       'verifyCredentials',

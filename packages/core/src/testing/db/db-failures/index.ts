@@ -1,5 +1,6 @@
 import { STARTING_UP, TOO_MANY_CLIENTS, rejectStartup, withFakePostgres } from '../fake-postgres/index.ts';
 import { fillPool } from '../pool/index.ts';
+import { captureStatementTimeoutFailures, captureUserCancelFailure } from '../statement-timeout/index.ts';
 import { captureTerminatedBackendFailures } from '../terminated-backend/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../truncate/index.ts';
 import { databaseUrlOnPort, unreachableDatabaseUrl } from '../unreachable-url/index.ts';
@@ -111,7 +112,7 @@ async function poolFullFailures(): Promise<CapturedFailure[]> {
 /**
  * Real errors of a Prisma client whose Postgres cannot serve it, one per shape: refused, unresolvable, reset and
  * closed connections, a host that never answers, a server refusing the session (too many clients, starting up), a
- * terminated backend, and a full pool. Captured from live failures, never built by hand.
+ * terminated backend, a statement cancelled at statement_timeout, and a full pool. Captured from live failures, never built by hand.
  */
 export async function captureUnavailableDatabaseFailures(): Promise<readonly CapturedFailure[]> {
   const groups = await Promise.all([
@@ -123,6 +124,7 @@ export async function captureUnavailableDatabaseFailures(): Promise<readonly Cap
     rejectedStartupFailures(TOO_MANY_CLIENTS),
     rejectedStartupFailures(STARTING_UP),
     captureTerminatedBackendFailures(),
+    captureStatementTimeoutFailures(),
     poolFullFailures(),
   ]);
   return groups.flat();
@@ -169,6 +171,7 @@ export async function captureOtherDatabaseFailures(): Promise<readonly CapturedF
       error: await rejectionOf(testPrisma.user.update({ where: { id: MISSING_USER_ID }, data: { name: 'x' } })),
     },
     { name: 'expired interactive transaction (P2028)', error: await expiredTransactionFailure() },
+    await captureUserCancelFailure(),
     {
       name: 'validation error',
       error: await rejectionOf(testPrisma.user.create({ data: { ...user, createdAt: new Date(Number.NaN) } })),

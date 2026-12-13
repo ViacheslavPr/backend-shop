@@ -31,6 +31,8 @@ services/order/
 
 No other packages. A new package needs a second real consumer and the user's approval.
 
+The root `scripts/` folder (repository tooling, not a package) follows the same unit-folder layout: one folder per unit (`index.ts`, `index.test.ts`, its `fixtures/` if any) and one `scripts/types.ts` for every named type.
+
 ## `packages/contracts/src`
 ```
 contracts/src/
@@ -68,10 +70,12 @@ core/src/
 │   └── pagination/<name>/  cursor, page DTO
 ├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts)
 └── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/,
-                                                testing/openapi/<name>/ (openapi-guard, guard-request-check, schema-gaps,
-                                                example-failures, document-validator, expected JSON of shared schemas)
+                                                testing/openapi/<name>/ (openapi-guard, guard-request-check,
+                                                guard-response-check, document-drift, schema-gaps, example-failures,
+                                                document-validator, expected JSON of shared schemas)
 packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
+- `prisma/` is not under `src/`, so the unit-folder rule does not apply: it also holds `seed-data.ts` and `types.ts` (the seed's data and types) and the schema and migration tests (`*.test.ts`, included by core's `vitest.config.ts`).
 - A module has only the inner folders it needs (`outbox` has just `repositories/`). An empty folder is never created.
 - Inner folders of a module are fixed: `services/`, `repositories/`, `entities/`, `mappers/`, `cache/`. Never `helpers/`, `utils/`, `common/`, `lib/`.
 - A role folder holds at most 7 unit folders. Past that, group by flow: `orders/services/create/<unit>/`.
@@ -118,6 +122,7 @@ inside core:  modules → platform → shared → contracts
 - Only `*.test.ts` files and files inside a `testing/` folder may import from `testing/`.
 - Code reachable from `src/process.ts` and `src/index.ts` must not load Fastify at runtime.
 - Exceptions, both deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password/index.ts`) so seeded data is produced the same way.
+- `pnpm lint:deps` (`.dependency-cruiser.cjs`, run in CI) checks these directions, the module edges as allow-lists (orders -> catalog, outbox; catalog -> outbox; any other module imports none until it is added on purpose), entity purity (no platform, Prisma, pg, ioredis or Fastify, type-only included), mappers importing only their module's entities and contracts, repositories importing only `platform/db/` of platform, Prisma loaded only in `repositories/` and `platform/db/`, `testing/` imports, Fastify unreachable from `@orders/core` and `@orders/core/process` (through any chain of imports, type-only included), apps importing only core's entries, contracts importing only Zod of npm packages (its tests any npm package, but never core), and cycles. It fails when it could not read a TypeScript file. Every rule has a fixture tree in `scripts/lint-deps/fixtures/rules/<rule>/` with the imports it must refuse and the allowed counterparts; a new rule needs one (a test checks). A deliberate new exception goes into the config with its reason.
 
 ## Tests live in the unit folder
 - `<unit>/index.ts` is tested by `<unit>/index.test.ts`; extra flows go in `<unit>/tests/<flow>.test.ts` (see "The unit folder").
@@ -134,15 +139,12 @@ inside core:  modules → platform → shared → contracts
 
 ## Pinned paths — never move outside an approved plan
 A file whose path is written outside its own imports:
-- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `apps/<api>/src/openapi-update.ts`, `prisma/seed.ts`;
-- paths in tool configs: `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
+- entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `apps/<api>/src/openapi-update.ts`, `prisma/seed.ts`; the root `package.json` scripts `scripts/lint-deps/index.ts` and `scripts/open-items/index.ts`;
+- paths in tool configs: `scripts/tsconfig.json` and `scripts/vitest.config.ts` (found by location by the root scripts `tsc:scripts` and `test:scripts`), `.dependency-cruiser.cjs` (loaded by path from `scripts/lint-deps/index.ts` and its test), `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
 - paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level (`routes/operations/` reads the app's `package.json` this way for `info.version` and names the committed `apps/<api>/openapi.json` as `OPENAPI_FILE`; the Docker images keep each app's `package.json` at that path).
 
 ## Public API
 Other packages and apps import only `@orders/<pkg>` and the subpaths listed in its `package.json` `exports`. A restructure must not change the names exported by any entry.
-
-## Migration status
-Phase 2 of `packages/core/docs/2026-12-12-core-restructure-plan.md` and the unit-folder layout (task 2.8) are applied in every package and app. This section is removed once a structure audit comes back CLEAN; until then audits report remaining deviations as findings, and new code follows this layout.
 
 ## Restructuring
 Moving files is a refactor: follow `safe-refactor`.

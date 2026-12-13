@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { InvalidCursorError, decodeCursor, encodeCursor } from '../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import type { CursorPosition } from '../types.ts';
+import type { LabelledCursorPosition } from '../../../testing/types.ts';
 
 /** base64url of arbitrary text: well-formed transport, but not a cursor encodeCursor produced. */
 function craftCursor(json: string): string {
@@ -55,7 +56,7 @@ describe('cursor round trip', () => {
     { label: 'the Unix epoch', position: { createdAt: '1970-01-01T00:00:00.000000Z', id: 7 } },
     { label: 'year 0001 (first year PostgreSQL timestamptz accepts in AD)', position: { createdAt: '0001-01-01T00:00:00.000000Z', id: 1 } },
     { label: 'the last microsecond of a year', position: { createdAt: '2026-12-31T23:59:59.999999Z', id: 9 } },
-  ] satisfies readonly { label: string; position: CursorPosition }[])(
+  ] satisfies readonly LabelledCursorPosition[])(
     'decodeCursor(encodeCursor(p)) equals p — $label',
     ({ position }) => {
       // Act
@@ -105,7 +106,7 @@ describe('a position outside the CursorPosition rules never yields a usable curs
     { label: 'id -1', position: { createdAt: AT, id: -1 } },
     { label: 'id int4 max + 1 (2147483648)', position: { createdAt: AT, id: INT4_MAX + 1 } },
     { label: 'fractional id', position: { createdAt: AT, id: 1.5 } },
-  ] satisfies readonly { label: string; position: CursorPosition }[])('$label', ({ position }) => {
+  ] satisfies readonly LabelledCursorPosition[])('$label', ({ position }) => {
     // Act
     const error = roundTripFailure(position);
 

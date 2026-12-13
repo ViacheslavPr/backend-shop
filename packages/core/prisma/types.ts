@@ -1,8 +1,8 @@
 import type { OrderStatus } from '../generated/prisma/client.ts';
 
 export type SeedResult = {
-  readonly users: { readonly anna: number; readonly boris: number };
-  readonly products: { readonly keyboard: number; readonly mouse: number; readonly monitor: number };
+  readonly users: Readonly<Record<UserKey, number>>;
+  readonly products: Readonly<Record<ProductKey, number>>;
   readonly orders: readonly [number, number, number];
 };
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   CreateOrderRequest,
+  IdempotencyKeyHeader,
   LoginRequest,
   LogoutRequest,
   OrderDto,
@@ -29,7 +30,6 @@ import {
 } from '@orders/core/http';
 import type { ApiDocumentInfo, OpenApiDocument, OperationSpec, ResponseHeaderSpec } from '@orders/core/http';
 import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
-import { IdempotencyKeyHeader } from '../request-schemas/index.ts';
 
 /** Routes the document leaves out: /health is infrastructure (liveness), the docs routes serve the document itself. */
 export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES, ...docsRouteKeys({ ui: true })];

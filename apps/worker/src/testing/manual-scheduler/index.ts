@@ -1,19 +1,6 @@
 import { TEST_WAIT_MS, waitUntil } from '@orders/core/testing';
 import type { TickScheduler } from '../../types.ts';
-
-export interface ScheduledTick {
-  readonly delayMs: number;
-  readonly run: () => void;
-  readonly isCancelled: () => boolean;
-}
-
-export interface ManualScheduler {
-  readonly schedule: TickScheduler;
-  /** Every tick scheduled so far, oldest first; nothing runs until a test runs it. */
-  readonly scheduled: readonly ScheduledTick[];
-  /** Runs the latest scheduled tick `count` times in turn and returns the delay the loop asked for after each. */
-  readonly runTicks: (count: number) => Promise<number[]>;
-}
+import type { ManualScheduler, ScheduledTick } from '../types.ts';
 
 // Records the delays a loop asks for instead of waiting them out, so a test sees each delay exactly.
 export function createManualScheduler(): ManualScheduler {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { TEST_RACE_MS, fixedUuid, testPrisma, truncateAll } from '@orders/core/testing';
 import { claimBatch } from './index.ts';
 import { markFailed, markProcessed } from '../mark-event/index.ts';
-import type { OutboxRow } from '../../../types.ts';
+import type { ClaimLimits, OutboxRow } from '../../../types.ts';
 import { insertRawEvent, makeRetriesDue, readOutbox, setNextAttemptIn } from '../../../testing/outbox-rows/index.ts';
 import { EVENT_VERSION } from '@orders/contracts';
 import { DEFAULT_BATCH_SIZE } from '../../../config/index.ts';
@@ -27,7 +27,7 @@ async function seed(id: string, occurredAt: Date, n: number, attempts = 0): Prom
   await insertRawEvent({ id, type: 'order.created', payload: { n }, occurredAt, attempts });
 }
 
-async function claim(limits: { batchSize: number; maxAttempts: number }): Promise<OutboxRow[]> {
+async function claim(limits: ClaimLimits): Promise<OutboxRow[]> {
   return testPrisma.$transaction((tx) => claimBatch(tx, limits));
 }
 

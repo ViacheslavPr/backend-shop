@@ -5,19 +5,12 @@ import { docsRouteKeys } from '@orders/core/http';
 import { JSON_CONTENT, JSON_CONTENT_TYPE, UUID_V4, bodyOf, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, truncateAll, unreachableDatabaseUrl, unreachableRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from './testing/api-key/index.ts';
 import { buildTestApp } from './testing/build-test-app/index.ts';
-import type { TestApp } from './testing/build-test-app/index.ts';
-import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '@orders/core/testing';
+import type { PrivateApiTestApp } from './testing/types.ts';
+import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute, RouteAnswer } from '@orders/core/testing';
 
 const WRONG_KEY = 'wrong-private-api-key-0123456789-abcdef';
 // Probes stay outside the key guard: an orchestrator calls them without a key.
 const PROBE_URLS: readonly string[] = ['/health', '/ready'];
-
-/** What one route answered: the route, its status and its www-authenticate challenge. */
-interface RouteAnswer {
-  readonly route: string;
-  readonly status: number;
-  readonly challenge: unknown;
-}
 
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
@@ -245,13 +238,13 @@ describe('GET /ready on the real buildApp (outside the key guard)', () => {
 });
 
 /** A valid, keyed request to one database-backed route: only the database can fail it. */
-interface DatabaseRequest extends DatabaseRouteRequest {
+interface PrivateDatabaseRequest extends DatabaseRouteRequest {
   /** Required query parameters; the problem's `instance` is the path without them. */
   readonly query?: string;
   readonly payload?: Record<string, unknown>;
 }
 
-const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
+const DATABASE_REQUESTS: readonly PrivateDatabaseRequest[] = [
   { method: 'POST', route: '/products', url: '/products', payload: { name: 'Db Down', priceMinor: 100 } },
   { method: 'PATCH', route: '/products/:id/price', url: '/products/1/price', payload: { priceMinor: 100 } },
   ...(['GET', 'HEAD'] as const).flatMap((method) => [
@@ -262,7 +255,7 @@ const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
   { method: 'POST', route: '/orders/:id/status', url: '/orders/1/status', payload: { toStatus: 'CONFIRMED' } },
 ];
 
-async function answerOf(target: TestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
+async function answerOf(target: PrivateApiTestApp, request: PrivateDatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
   const headers = { [API_KEY_HEADER]: TEST_API_KEY, 'x-request-id': requestId };
   const url = `${request.url}${request.query ?? ''}`;
   const response: LightMyRequestResponse = await target.app.inject({ method: request.method, url, headers, payload: request.payload });
@@ -270,7 +263,7 @@ async function answerOf(target: TestApp, request: DatabaseRequest, requestId: st
 }
 
 /** Runs `use` against the real buildApp on a closed PostgreSQL port, with the routes it registered. */
-async function withNoDatabase(use: (target: TestApp, routes: readonly RegisteredRoute[]) => Promise<void>): Promise<void> {
+async function withNoDatabase(use: (target: PrivateApiTestApp, routes: readonly RegisteredRoute[]) => Promise<void>): Promise<void> {
   const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl() });
   try {
     await target.app.ready();

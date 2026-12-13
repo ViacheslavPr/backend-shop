@@ -12,7 +12,7 @@ import { INT4_MAX } from '../../shared/limits/index.ts';
 import { issuesOf, parseOk } from '../../testing/issues/index.ts';
 import { ISO_TIMESTAMP } from '../../testing/iso-timestamp/index.ts';
 
-function items(count: number, productId = 1, quantity = 1): { productId: number; quantity: number }[] {
+function items(count: number, productId = 1, quantity = 1): CreateOrderRequest['items'] {
   return Array.from({ length: count }, (_unused, index) => ({ productId: productId + index, quantity }));
 }
 
@@ -124,7 +124,7 @@ describe('CreateOrderRequest: summed quantity per productId', () => {
   // lets 50 x 10000 of one product through as quantity 500000. The bound applies to the merged sum.
 
   /** `count` lines of the same `productId`, each of `quantity`. */
-  function sameProduct(count: number, quantity: number, productId = 1): { productId: number; quantity: number }[] {
+  function sameProduct(count: number, quantity: number, productId = 1): CreateOrderRequest['items'] {
     return Array.from({ length: count }, () => ({ productId, quantity }));
   }
 

@@ -1,18 +1,34 @@
 import { Prisma } from '@orders/core';
 import { describe, expect, it } from 'vitest';
 import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from '../../../testing/db/db-failures/index.ts';
-import { ADMIN_SHUTDOWN, CANNOT_CONNECT_NOW, CRASH_SHUTDOWN, isDatabaseUnavailable } from './index.ts';
+import { testPrisma } from '../../../testing/db/index.ts';
+import {
+  ADMIN_SHUTDOWN,
+  CANNOT_CONNECT_NOW,
+  CRASH_SHUTDOWN,
+  QUERY_CANCELED,
+  USER_CANCEL_MESSAGE,
+  isDatabaseUnavailable,
+  isStatementTimeout,
+} from './index.ts';
+import { STATEMENT_TIMEOUT_MESSAGE } from '../../../testing/db/statement-timeout/index.ts';
 
 function prismaError(code: string, message = 'failure', meta?: Record<string, unknown>): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test', meta });
 }
 
 /** A model-query failure carrying the SQLSTATE as @prisma/adapter-pg reports a Postgres error it has no kind for. */
-function postgresError(sqlState: string): Prisma.PrismaClientKnownRequestError {
+function postgresError(sqlState: string, originalMessage?: string): Prisma.PrismaClientKnownRequestError {
   return prismaError('P2039', `Database error. Code: \`${sqlState}\`.`, {
-    driverAdapterError: { cause: { kind: 'postgres', originalCode: sqlState } },
+    driverAdapterError: { cause: { kind: 'postgres', originalCode: sqlState, originalMessage } },
   });
 }
+
+/** A 57014 as a server with a non-English lc_messages words it: any text but the English user-cancel one. */
+const LOCALIZED_TIMEOUT_TEXT = 'statement text in another lc_messages locale';
+
+/** lc_messages under which PostgreSQL words its errors in English. */
+const ENGLISH_LC_MESSAGES = /^(C|POSIX|en_[A-Z]{2})(\.|$)/;
 
 /** A subclass of Error whose own class is not Error, as a domain error would be. */
 class OtherError extends Error {}
@@ -23,7 +39,7 @@ const OTHER = await captureOtherDatabaseFailures();
 describe('isDatabaseUnavailable', () => {
   it('names the SQLSTATEs of class 57 it treats as unavailable', () => {
     // Assert
-    expect([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW]).toEqual(['57P01', '57P02', '57P03']);
+    expect([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW, QUERY_CANCELED]).toEqual(['57P01', '57P02', '57P03', '57014']);
   });
 
   it.each(UNAVAILABLE)('is true for a real failure: $name', ({ error }) => {
@@ -53,7 +69,7 @@ describe('isDatabaseUnavailable', () => {
   it.each([
     ['a P2028 that is not about starting a transaction', prismaError('P2028', 'Transaction API error: Transaction not found.')],
     ['a P2010 with no driver error, whatever its message says', prismaError('P2010', "Raw query failed. Code: `N/A`. Message: `Can't reach database server`")],
-    ['a Postgres error of another SQLSTATE (57014 statement timeout)', postgresError('57014')],
+    ['a Postgres error of another SQLSTATE (42501 insufficient privilege)', postgresError('42501')],
     ['a Postgres error with no SQLSTATE', prismaError('P2039', 'Database error.', { driverAdapterError: { cause: { kind: 'postgres' } } })],
     ['a plain Error with another message', new Error('secret db detail')],
     ['a plain Error that only contains a pool message', new Error('Error: timeout exceeded when trying to connect!')],
@@ -69,3 +85,58 @@ describe('isDatabaseUnavailable', () => {
     expect(isDatabaseUnavailable(error)).toBe(false);
   });
 });
+
+/** The captured failures that are statements PostgreSQL cancelled at statement_timeout. */
+const STATEMENT_TIMEOUTS = UNAVAILABLE.filter(({ name }) => name.startsWith('statement timeout'));
+
+describe('isStatementTimeout', () => {
+  it('pins the message PostgreSQL sends with a statement_timeout cancel', () => {
+    // Assert
+    expect(STATEMENT_TIMEOUT_MESSAGE).toBe('canceling statement due to statement timeout');
+    expect(STATEMENT_TIMEOUTS.map(({ name }) => name)).toEqual([
+      'statement timeout, raw query',
+      'statement timeout, model query waiting on a lock',
+    ]);
+  });
+
+  it.each(STATEMENT_TIMEOUTS)('is true for a real failure: $name', ({ error }) => {
+    // Act + Assert
+    expect(isStatementTimeout(error)).toBe(true);
+  });
+
+  it.each([...UNAVAILABLE.filter((failure) => !STATEMENT_TIMEOUTS.includes(failure)), ...OTHER])(
+    'is false for a real failure: $name',
+    ({ error }) => {
+      // Act + Assert
+      expect(isStatementTimeout(error)).toBe(false);
+    },
+  );
+
+  // Only the English user-cancel text is recognised; any other 57014 is a timeout, so an unknown locale fails toward 503.
+  it.each([
+    ['names no cause', undefined],
+    ['is worded in another locale', LOCALIZED_TIMEOUT_TEXT],
+  ])('is true for a 57014 that %s', (_case, message) => {
+    // Act + Assert
+    expect([isStatementTimeout(postgresError(QUERY_CANCELED, message)), isDatabaseUnavailable(postgresError(QUERY_CANCELED, message))]).toEqual([true, true]);
+  });
+
+  it('is false for a 57014 worded as a cancel request (pg_cancel_backend), which stays a 500', () => {
+    // Act + Assert
+    expect(USER_CANCEL_MESSAGE).toBe('canceling statement due to user request');
+    expect([isStatementTimeout(postgresError(QUERY_CANCELED, USER_CANCEL_MESSAGE)), isDatabaseUnavailable(postgresError(QUERY_CANCELED, USER_CANCEL_MESSAGE))]).toEqual([false, false]);
+  });
+});
+
+describe('the server messages these texts assume (seam)', () => {
+  // STATEMENT_TIMEOUT_MESSAGE and USER_CANCEL_MESSAGE are PostgreSQL's English texts. The deploy notes require
+  // lc_messages C or en_*; the test database must speak the same, or the live captures above would test another text.
+  it('the test database runs with lc_messages C, POSIX or en_*', async () => {
+    // Act
+    const [row] = await testPrisma.$queryRaw<{ lc_messages: string }[]>`SHOW lc_messages`;
+
+    // Assert
+    expect(row?.lc_messages).toMatch(ENGLISH_LC_MESSAGES);
+  });
+});
+

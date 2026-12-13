@@ -127,8 +127,23 @@
           "products"
         ],
         "summary": "Add a product to the catalog",
-        "description": "Writes a product.created event in the same transaction; the cached product list is dropped.",
+        "description": "Writes a product.created event in the same transaction; the cached product list is dropped. The Idempotency-Key is optional (back-office clients that never send it keep working); when sent, it makes a retry safe: the same key and body answer 200 with the product created first.",
         "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Client-chosen key that makes a create request safe to retry: 1-200 printable ASCII characters, no spaces. A retry with the same key and body answers 200 with what the first request created; the same key with another body answers 409 IDEMPOTENCY_CONFLICT.",
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7E]+$",
+              "examples": [
+                "3f2b8c1e-0d4a-4c8e-9b1a-5e6f7a8b9c0d"
+              ],
+              "type": "string",
+              "minLength": 1
+            }
+          },
           {
             "name": "x-request-id",
             "in": "header",
@@ -150,6 +165,26 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "A retry with the same Idempotency-Key and body: the product created first",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDto"
+                }
+              }
+            }
+          },
           "201": {
             "description": "The new product",
             "headers": {
@@ -242,6 +277,37 @@
                       "title": "Unauthorized",
                       "status": 401,
                       "code": "UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: IDEMPOTENCY_CONFLICT",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "IDEMPOTENCY_CONFLICT": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "code": "IDEMPOTENCY_CONFLICT",
                       "requestId": "00000000-0000-4000-8000-000000000000"
                     }
                   }

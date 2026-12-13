@@ -6,4 +6,4 @@ export { CACHE_UNAVAILABLE_MESSAGE } from './cache/cache-unavailable/index.ts';
 /** Read-only price lookup for orders; writes to products stay behind catalog.service (cache invalidation). */
 export const findProductPrices = productRepository.findPrices;
 export type { Product } from './entities/product/index.ts';
-export type { CreateProductInput, GetProductInput, UpdateProductPriceInput } from './types.ts';
+export type { CreateProductInput, CreateProductResult, GetProductInput, UpdateProductPriceInput } from './types.ts';

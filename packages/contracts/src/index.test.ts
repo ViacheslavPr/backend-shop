@@ -19,6 +19,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'IDEMPOTENCY_KEY_PATTERN',
   'IdParam',
   'IdempotencyKey',
+  'IdempotencyKeyHeader',
   'LoginRequest',
   'LogoutRequest',
   'MAX_CURSOR_LENGTH',
@@ -92,6 +93,7 @@ describe('@orders/contracts public API', () => {
 const NOT_COMPONENTS: Readonly<Record<string, string>> = {
   Email: 'a field of RegisterRequest and LoginRequest, described inline',
   IdempotencyKey: 'the value of the Idempotency-Key header, described as a header parameter by the app',
+  IdempotencyKeyHeader: 'request headers: OpenAPI describes them as parameters, never as a schema component',
   IdParam: 'z.coerce variant no route parses with; routes use StrictIdParam from core',
   PageQuery: 'z.coerce variant no route parses with; routes use StrictPageQuery from core',
   EventEnvelope: 'an outbox event, not an HTTP shape',

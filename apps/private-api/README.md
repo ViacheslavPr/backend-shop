@@ -11,7 +11,7 @@ Port `3001` by default. Errors are `application/problem+json`. Each `GET` also a
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `POST` | `/products` | `x-api-key` | create a product (writes `product.created` to the outbox) |
+| `POST` | `/products` | `x-api-key` | create a product (writes `product.created` to the outbox); optional `Idempotency-Key`: a repeat with the same key and body answers `200` with the product created first, the same key with another body `409 IDEMPOTENCY_CONFLICT` |
 | `PATCH` | `/products/:id/price` | `x-api-key` | change a product's price (writes `product.price_changed`) |
 | `GET` | `/orders?status=` | `x-api-key` | every user's orders in one status, cursor-paginated |
 | `GET` | `/orders/:id` | `x-api-key` | any user's order |

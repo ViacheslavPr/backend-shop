@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { INT4_MAX, INT4_MIN, MAX_ORDER_QUANTITY } from '@orders/contracts';
-import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed } from '../src/index.ts';
-import type { SeedResult } from '../src/index.ts';
+import { createPrismaClient, getOrderTotalMinor, OrderStatus } from '../src/index.ts';
+import { seed } from './seed.ts';
+import type { SeedResult } from './types.ts';
+import type { HistoryRowWithoutId, ItemRow, OrderRow, SeededProductRow, UserIdentityRow } from '../src/testing/types.ts';
+import type { UserCredentials } from '../src/modules/auth/types.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers/index.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
@@ -130,24 +133,22 @@ const EXPECTED_TOTALS = [
 // Readers (real rows from the test DB)
 // ---------------------------------------------------------------------------
 
-async function readUsers(): Promise<{ id: number; email: string; name: string }[]> {
+async function readUsers(): Promise<UserIdentityRow[]> {
   return testPrisma.user.findMany({ select: { id: true, email: true, name: true }, orderBy: { id: 'asc' } });
 }
 
-async function readProducts(): Promise<{ id: number; name: string; priceMinor: number }[]> {
+async function readProducts(): Promise<SeededProductRow[]> {
   return testPrisma.product.findMany({ select: { id: true, name: true, priceMinor: true }, orderBy: { id: 'asc' } });
 }
 
-async function readOrders(): Promise<
-  { id: number; userId: number; status: OrderStatus; createdAt: Date; idempotencyKey: string; requestHash: string }[]
-> {
+async function readOrders(): Promise<OrderRow[]> {
   return testPrisma.order.findMany({
     select: { id: true, userId: true, status: true, createdAt: true, idempotencyKey: true, requestHash: true },
     orderBy: { id: 'asc' },
   });
 }
 
-async function readPasswordHashes(): Promise<{ id: number; passwordHash: string }[]> {
+async function readPasswordHashes(): Promise<UserCredentials[]> {
   return testPrisma.user.findMany({ select: { id: true, passwordHash: true }, orderBy: { id: 'asc' } });
 }
 
@@ -157,16 +158,14 @@ async function verifyArgon2(hash: string, password: string): Promise<boolean> {
   return argon2.verify(hash, password);
 }
 
-async function readItems(): Promise<{ orderId: number; productId: number; quantity: number; unitPriceMinor: number }[]> {
+async function readItems(): Promise<ItemRow[]> {
   return testPrisma.orderItem.findMany({
     select: { orderId: true, productId: true, quantity: true, unitPriceMinor: true },
     orderBy: [{ orderId: 'asc' }, { productId: 'asc' }],
   });
 }
 
-async function readHistory(): Promise<
-  { orderId: number; fromStatus: OrderStatus | null; toStatus: OrderStatus; changedAt: Date }[]
-> {
+async function readHistory(): Promise<HistoryRowWithoutId[]> {
   return testPrisma.orderStatusHistory.findMany({
     select: { orderId: true, fromStatus: true, toStatus: true, changedAt: true },
     orderBy: [{ orderId: 'asc' }, { changedAt: 'asc' }, { id: 'asc' }],

@@ -18,6 +18,7 @@ jobs:
   ci:
     uses: ./.github/workflows/_service.yml
     with:
+      root-checks: true
       images: >-
         [
           {"name": "migrate", "dockerfile": "docker/migrate/Dockerfile"},

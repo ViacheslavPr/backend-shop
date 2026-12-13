@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as httpEntry from './http.ts';
 import { runNode } from './testing/db/schema-helpers/index.ts';
+import type { EntryLoadResult } from './testing/types.ts';
 
 const PACKAGE_JSON = fileURLToPath(new URL('../package.json', import.meta.url));
 
@@ -19,6 +20,7 @@ describe('@orders/core/http entry', () => {
       'CREATED',
       'ConfigError',
       'DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS',
+      'DB_FAILURE_STATEMENT_TIMEOUT',
       'DOCS_UI_PATH',
       'HEALTH_PATH',
       'HTTP_SHUTDOWN_TIMEOUT_MS',
@@ -68,7 +70,7 @@ describe('@orders/core/http entry', () => {
 // a resolve hook that fails on any import resolving into the generated client or naming a @prisma package, so the
 // whole import graph of src/http.ts is checked, however indirect the path.
 describe('@orders/core/http without Prisma (runtime seam)', () => {
-  function loadUnderPrismaBan(specifier: string): { readonly reported: unknown; readonly output: string } {
+  function loadUnderPrismaBan(specifier: string): EntryLoadResult {
     const script = `
       import { registerHooks } from 'node:module';
       registerHooks({

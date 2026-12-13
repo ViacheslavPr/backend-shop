@@ -6,7 +6,7 @@ import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
 import { prepareTestDatabase, testDatabaseUrl, testPrisma, toDbErrorInfo, truncateAll } from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, runTsx, runTsxAsConsumer, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
-import type { ColumnRow } from '../src/testing/types.ts';
+import type { ColumnRow, ConstraintColumnsRow, ForeignKeyRow, DefinitionRow, IndexNameDefinitionRow } from '../src/testing/types.ts';
 import { rejectionOf } from '../src/testing/rejection-of/index.ts';
 import { UUID_V4 } from '../src/testing/http/index.ts';
 import { ANNA, BORIS, insertUser } from '../src/testing/users/index.ts';
@@ -188,7 +188,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
 
   it('primary keys are (id) on both tables', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<{ table: string; name: string; columns: string }[]>`
+    const rows = await testPrisma.$queryRaw<ConstraintColumnsRow[]>`
       SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
              (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
               FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
@@ -208,9 +208,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
 
   it('FKs: refresh_tokens.user_id → users ON DELETE CASCADE, replaced_by_id → refresh_tokens ON DELETE SET NULL', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<
-      { name: string; table: string; columns: string; references: string; onDelete: string }[]
-    >`
+    const rows = await testPrisma.$queryRaw<ForeignKeyRow[]>`
       SELECT c.conname::text AS name, c.conrelid::regclass::text AS "table",
              (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
               FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
@@ -241,7 +239,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
 
   it('hand-written CHECK constraints: exactly type/version/attempts on outbox_events, none on refresh_tokens', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<{ table: string; name: string; definition: string }[]>`
+    const rows = await testPrisma.$queryRaw<DefinitionRow[]>`
       SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name, pg_get_constraintdef(c.oid) AS definition
       FROM pg_constraint c
       JOIN pg_namespace n ON n.oid = c.connamespace
@@ -276,7 +274,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
 
   it('indexes: partial unprocessed and processed indexes on outbox, UNIQUE token_hash, (user_id) and (family_id) on refresh_tokens', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<{ name: string; definition: string }[]>`
+    const rows = await testPrisma.$queryRaw<IndexNameDefinitionRow[]>`
       SELECT indexname::text AS name, indexdef AS definition
       FROM pg_indexes
       WHERE schemaname = 'public' AND tablename::text IN ('outbox_events', 'refresh_tokens')
@@ -969,6 +967,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'BORIS',
         'CACHE_UNAVAILABLE_MESSAGE',
         'DATABASE_UNAVAILABLE_DETAIL',
+        'EXAMPLE_REQUEST_ID',
         'FAKE_DATABASE_URL',
         'FAKE_REDIS_URL',
         'FIXTURE_PASSWORD_HASH',
@@ -984,18 +983,24 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'PAGE_LIMIT_JSON',
         'PROBLEM_CONTENT_TYPE',
         'PROBLEM_JSON',
+        'PROBLEM_TYPE',
         'ProblemIssues',
         'RAW_REFRESH_TOKEN',
         'SECONDS_PER_DAY',
         'SECONDS_PER_HOUR',
         'SERVICE_UNAVAILABLE_CODE',
         'SHUTTING_DOWN_MESSAGE',
+        'STATEMENT_TIMEOUT_MESSAGE',
         'TEST_CLI_TIMEOUT_MS',
+        'TEST_LOCK_HELD_PAST_TRANSACTION_MS',
         'TEST_NOW',
         'TEST_POLL_MS',
         'TEST_PROCESS_WAIT_MS',
         'TEST_RACE_MS',
         'TEST_ROUTE_PREFIX',
+        'TEST_SCALED_STATEMENT_TIMEOUT_MS',
+        'TEST_SCALED_TRANSACTION_TIMEOUT_MS',
+        'TEST_STATEMENT_TIMEOUT_MS',
         'TEST_TX_TIMEOUT_MS',
         'TEST_WAIT_MS',
         'UNAUTHORIZED_PROBLEM',
@@ -1041,6 +1046,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'rejectionOf',
         'routeCollector',
         'routeKey',
+        'seed',
         'stableLogLine',
         'startServiceProcess',
         'takeOpenApiViolations',
@@ -1055,6 +1061,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'waitForHealth',
         'waitForRedisReady',
         'waitUntil',
+        'withProductRowLocked',
         'withTimeout',
       ],
       rows: [{ db: 'orders_test' }],

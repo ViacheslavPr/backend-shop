@@ -6,6 +6,7 @@ import { API_KEY_HEADER, INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayl
 import { MS_PER_SECOND } from '@orders/core';
 import { ANNA, BORIS, JSON_CONTENT_TYPE, insertOrder, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
 import { bodyOf, expectProblem } from '@orders/core/testing';
+import type { HistoryRowWithoutId } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
@@ -66,7 +67,7 @@ async function get(url: string): Promise<LightMyRequestResponse> {
 
 async function dbState(): Promise<{
   orders: { id: number; status: OrderStatus; updatedAt: Date }[];
-  history: { orderId: number; fromStatus: OrderStatus | null; toStatus: OrderStatus; changedAt: Date }[];
+  history: HistoryRowWithoutId[];
   outbox: { type: string; payload: unknown; processedAt: Date | null }[];
 }> {
   return {

@@ -6,13 +6,13 @@ import { requireApiKey } from './auth/require-api-key/index.ts';
 import { orderRoutes } from './routes/orders/index.ts';
 import { productRoutes } from './routes/products/index.ts';
 import { privateApiDocument } from './routes/operations/index.ts';
-import type { AppDeps } from './types.ts';
+import type { PrivateAppDeps } from './types.ts';
 
-export type { AppDeps } from './types.ts';
+export type { PrivateAppDeps } from './types.ts';
 
 // Every business route lives in this plugin so the key check covers it; /health, /ready and 404 stay outside.
 // Routes are added only via scope.register, after the hook, so none can escape the guard.
-function guardedRoutes(deps: AppDeps): FastifyPluginAsync {
+function guardedRoutes(deps: PrivateAppDeps): FastifyPluginAsync {
   return async (scope) => {
     scope.addHook('onRequest', requireApiKey(digestApiKey(deps.apiKey)));
     await scope.register(productRoutes(deps));
@@ -22,7 +22,7 @@ function guardedRoutes(deps: AppDeps): FastifyPluginAsync {
   };
 }
 
-export function buildApp(deps: AppDeps): FastifyInstance {
+export function buildApp(deps: PrivateAppDeps): FastifyInstance {
   const app = createHttpApp({
     logger: deps.logger,
     readiness: { database: () => pingDatabase(deps.prisma), cache: () => pingCache(deps.redis) },

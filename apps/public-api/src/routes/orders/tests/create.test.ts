@@ -3,10 +3,11 @@ import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT, JSON_CONTENT_TYPE, expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
-import type { AuthedUser } from '../../../testing/auth/index.ts';
+import type { AuthedUser, OrderWriteCounts } from '../../../testing/types.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
+import type { OrderItemRequest } from '@orders/core';
 
 const KEY = 'order-key-1';
 
@@ -14,18 +15,6 @@ const testApp = buildTestApp();
 const { app, prisma, rawLines } = testApp;
 
 const HALF_MAX_QUANTITY = MAX_ORDER_QUANTITY / 2;
-
-interface Item {
-  readonly productId: number;
-  readonly quantity: number;
-}
-
-interface Snapshot {
-  readonly orders: number;
-  readonly items: number;
-  readonly history: number;
-  readonly events: number;
-}
 
 let user: AuthedUser;
 let ticketA: number;
@@ -44,7 +33,7 @@ interface PostOptions {
   readonly payload?: string;
 }
 
-async function postOrder(items: readonly Item[], options: PostOptions = {}): Promise<LightMyRequestResponse> {
+async function postOrder(items: readonly OrderItemRequest[], options: PostOptions = {}): Promise<LightMyRequestResponse> {
   return postRaw({ ...options, payload: options.payload ?? JSON.stringify({ items }) });
 }
 
@@ -64,7 +53,7 @@ async function postRaw(options: PostOptions): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'POST', url: '/orders', headers, payload: options.payload });
 }
 
-async function snapshot(): Promise<Snapshot> {
+async function snapshot(): Promise<OrderWriteCounts> {
   return {
     orders: await prisma.order.count(),
     items: await prisma.orderItem.count(),
@@ -73,7 +62,7 @@ async function snapshot(): Promise<Snapshot> {
   };
 }
 
-const NOTHING: Snapshot = { orders: 0, items: 0, history: 0, events: 0 };
+const NOTHING: OrderWriteCounts = { orders: 0, items: 0, history: 0, events: 0 };
 
 async function createProduct(name: string, priceMinor: number): Promise<number> {
   return (await prisma.product.create({ data: { name, priceMinor } })).id;
@@ -327,7 +316,7 @@ describe('POST /orders: authentication runs before validation', () => {
 });
 
 describe('POST /orders: body validation', () => {
-  const item = (quantity: number): Item => ({ productId: 1, quantity });
+  const item = (quantity: number): OrderItemRequest => ({ productId: 1, quantity });
 
   it.each([
     { name: '1 item', count: 1 },
@@ -355,7 +344,7 @@ describe('POST /orders: body validation', () => {
   });
 
   it.each([
-    { name: '0 items', items: [] as Item[], path: ['items'] },
+    { name: '0 items', items: [] as OrderItemRequest[], path: ['items'] },
     { name: '51 items', items: Array.from({ length: MAX_ORDER_ITEMS + 1 }, () => item(1)), path: ['items'] },
     { name: 'quantity 0', items: [item(0)], path: ['items', 0, 'quantity'] },
     { name: 'quantity 10001', items: [item(MAX_ORDER_QUANTITY + 1)], path: ['items', 0, 'quantity'] },
@@ -425,7 +414,7 @@ describe('POST /orders: body validation', () => {
 });
 
 describe('POST /orders: Idempotency-Key header', () => {
-  const items = (): Item[] => [{ productId: ticketA, quantity: 1 }];
+  const items = (): OrderItemRequest[] => [{ productId: ticketA, quantity: 1 }];
 
   it.each([
     { name: 'missing', key: null },
