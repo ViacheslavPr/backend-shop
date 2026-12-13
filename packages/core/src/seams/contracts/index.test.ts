@@ -102,9 +102,9 @@ describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
       FROM pg_constraint c
       JOIN pg_class r ON r.oid = c.conrelid
       WHERE c.conname = 'order_items_quantity_max_check' AND r.relname = 'order_items' AND c.contype = 'c'`;
-    const boundPerConstraint = rows.map((row) => /^CHECK \(\(quantity <= (\d+)\)\)$/.exec(row.def)?.[1]);
+    const boundPerConstraint = rows.map((row) => /^CHECK \(\(quantity <= (\d+)\)\) NOT VALID$/.exec(row.def)?.[1]);
 
-    // Assert: exactly one such constraint, of the form quantity <= N, with N = the contract limit
+    // Assert: exactly one such constraint, of the form quantity <= N (NOT VALID: legacy rows are not checked), N = the contract limit
     expect(boundPerConstraint).toEqual([String(MAX_ORDER_QUANTITY)]);
   });
 

@@ -161,9 +161,18 @@ apps/worker/src/          main.ts, config/, outbox/, events/
   The container grace period between SIGTERM and SIGKILL must be at least 35 s (Docker defaults to
   10 s, Kubernetes to 30 s), otherwise a batch is killed mid-flight. The APIs default to 10 s.
 - **`order_items_quantity_max_check` (`quantity <= 10000`, the value of `MAX_ORDER_QUANTITY`,
-  F1, migration `20261212190000_order_item_quantity_max`):** before applying it to an existing
-  database, run `SELECT max(quantity) FROM order_items;`. Any row above 10000 makes the migration
-  fail and must be dealt with first.
+  F1, migrations `20261212190000_order_item_quantity_max` and
+  `20261213120000_order_item_quantity_max_not_valid`):** the CHECK is `NOT VALID`, so it applies on any
+  existing database: every new or changed line is checked, lines stored before the limit are kept and
+  old orders with them stay readable. The first file was edited after it reached `main` (it used to
+  validate existing rows and failed on a line above 10000); the second brings a database that applied
+  the old version to the same state. On such a database `prisma migrate deploy` just applies the second
+  file; `prisma migrate dev` reports the first one as modified. To silence that without a reset, set
+  its checksum to the new file's: `UPDATE _prisma_migrations SET checksum = '<sha256 of migration.sql>'
+  WHERE migration_name = '20261212190000_order_item_quantity_max';`. Where the old version failed
+  (a line above 10000), `migrate deploy` refuses with P3009 until
+  `prisma migrate resolve --rolled-back 20261212190000_order_item_quantity_max`; deploy then applies
+  both files.
 - **`product.created` event (F10, migrations `20261212200000_product_created_event` and
   `20261212200500_product_created_event_validate`):** the first re-adds `outbox_events_type_check`
   with the fourth type as `NOT VALID` (no table scan under the lock), the second runs

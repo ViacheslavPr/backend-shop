@@ -116,7 +116,7 @@ Three migrations of the fixes change what the worker reads or writes. Each must 
 
 | Migration | Fix | Order |
 |---|---|---|
-| `20261212190000_order_item_quantity_max` | F1, `order_items.quantity <= MAX_ORDER_QUANTITY` | does not touch the worker. Before applying it to an existing database run `SELECT max(quantity) FROM order_items;`: a row above 10000 makes it fail |
+| `20261212190000_order_item_quantity_max`, `20261213120000_order_item_quantity_max_not_valid` | F1, `order_items.quantity <= MAX_ORDER_QUANTITY` | does not touch the worker. The CHECK is `NOT VALID`: new lines are checked, older lines above 10000 are kept, so it never fails on existing data; the second file converts a database that applied the first, validating version of the first file |
 | `20261212200000_product_created_event`, `20261212200500_product_created_event_validate` | F10, `product.created` | migration → worker → private-api (section 5) |
 | `20261212210000_outbox_retry_and_cleanup` | F11, F13, `next_attempt_at` and the cleanup index | migration → worker and both APIs: the new claim and `markFailed` use `next_attempt_at`, and Prisma's `create` of an outbox row in the APIs returns it; without the column both fail with P2022 |
 
