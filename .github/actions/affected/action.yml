@@ -1,4 +1,4 @@
-# Shared by every app trigger: does this push or pull request affect the package? Needs a checkout with fetch-depth: 0.
+# Used by ci.yml's service job: does this push or pull request affect the package? Needs a checkout with fetch-depth: 0.
 name: affected
 description: run=true when a repository-wide file changed, or when the package or any workspace package it depends on changed (pnpm's dependency graph).
 
@@ -24,7 +24,7 @@ runs:
       env:
         PACKAGE: ${{ inputs.package }}
         BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-        # owner/repo/.github/workflows/<app>.yml@<ref> -> .github/workflows/<app>.yml
+        # owner/repo/.github/workflows/ci.yml@<ref> -> .github/workflows/ci.yml
         WORKFLOW_REF: ${{ github.workflow_ref }}
       run: |
         set -euo pipefail
@@ -35,8 +35,8 @@ runs:
 
         workflow="${WORKFLOW_REF#"$GITHUB_REPOSITORY"/}"
         workflow="${workflow%%@*}"
-        # Files whose change runs this app whatever the graph says: the shared ones (every app) and the calling
-        # trigger (this app only). The only copy of this list.
+        # Files whose change runs every app whatever the graph says, the calling workflow included. The only copy of
+        # this list.
         repo_wide=(pnpm-lock.yaml pnpm-workspace.yaml package.json .nvmrc tsconfig.base.json vitest.shared.mts
           .dockerignore compose.yaml 'docker/*' '.github/actions/*' "$workflow")
         # A variable, not process substitution: set -e then stops the step when git diff fails.
