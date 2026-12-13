@@ -2,7 +2,8 @@ import type { ChildProcess } from 'node:child_process';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, onRouteHookHandler } from 'fastify';
 import type { OpenApiDocument, OpenApiOperation, OpenApiParameter } from '../platform/http/types.ts';
 import type { OrderStatus } from '@orders/contracts';
-import type { OrderItem } from '../modules/orders/index.ts';
+import type { OrderItem, StatusHistoryEntry } from '../modules/orders/index.ts';
+import type { Product } from '../modules/catalog/index.ts';
 import type { CacheLog } from '../platform/cache/types.ts';
 import type { CursorPosition } from '../shared/pagination/types.ts';
 
@@ -79,14 +80,7 @@ export interface DbState {
   readonly items: ItemRow[];
   readonly history: HistoryRow[];
   readonly outbox: OutboxRowState[];
-  readonly products: ProductRow[];
-}
-
-/** One status-history row of a fixture order. */
-export interface FixtureHistoryStep {
-  readonly fromStatus: OrderStatus | null;
-  readonly toStatus: OrderStatus;
-  readonly changedAt: Date;
+  readonly products: Product[];
 }
 
 export interface FixtureOrder {
@@ -96,7 +90,7 @@ export interface FixtureOrder {
   readonly status?: OrderStatus;
   readonly items: readonly OrderItem[];
   /** The status history; defaults to the one CREATED entry at createdAt. */
-  readonly history?: readonly FixtureHistoryStep[];
+  readonly history?: readonly StatusHistoryEntry[];
 }
 
 /** A users row as a test reads it back: every column. */
@@ -118,14 +112,6 @@ export interface RefreshTokenRow {
   readonly createdAt: Date;
   readonly revokedAt: Date | null;
   readonly replacedById: string | null;
-}
-
-export interface ProductRow {
-  readonly id: number;
-  readonly name: string;
-  readonly priceMinor: number;
-  readonly createdAt: Date;
-  readonly updatedAt: Date;
 }
 
 export interface OutboxRowState {
@@ -226,7 +212,7 @@ export interface ProductKeyRow {
 }
 
 /** A product as a test seeds it: id, name and price (the timestamps are set by the seeding helper). */
-export type SeededProductRow = Pick<ProductRow, 'id' | 'name' | 'priceMinor'>;
+export type SeededProductRow = Pick<Product, 'id' | 'name' | 'priceMinor'>;
 
 /** A history row without its generated id: what a test compares across runs. */
 export type HistoryRowWithoutId = Omit<HistoryRow, 'id'>;

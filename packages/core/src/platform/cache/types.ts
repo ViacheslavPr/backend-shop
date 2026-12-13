@@ -14,7 +14,10 @@ export interface CacheLog {
   warn(context: object, message: string): void;
 }
 
+/** The Redis client of every service and test: what createRedisClient and openTestRedis return. */
+export type RedisClient = Redis;
+
 export interface CacheDeps {
-  readonly redis: Redis;
+  readonly redis: RedisClient;
   readonly log: CacheLog;
 }

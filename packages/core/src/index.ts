@@ -20,6 +20,7 @@ export { CACHE_PING_TIMEOUT_MS, pingCache } from './platform/cache/ping-cache/in
 export type {
   CacheDeps,
   CacheLog,
+  RedisClient,
 } from './platform/cache/types.ts';
 export { readThrough } from './modules/catalog/cache/read-through/index.ts';
 export { invalidate } from './modules/catalog/cache/invalidate/index.ts';

@@ -3,7 +3,8 @@ import { EVENT_VERSION, INT4_MAX } from '@orders/contracts';
 import type { EventType } from '@orders/contracts';
 import { testPrisma } from '../db/truncate/index.ts';
 import { checkViolation } from '../db/schema-helpers/index.ts';
-import type { IssueSummary, LockGate, OutboxRowState, ProductRow, SeededProductRow } from '../types.ts';
+import type { IssueSummary, LockGate, OutboxRowState, SeededProductRow } from '../types.ts';
+import type { Product } from '../../modules/catalog/index.ts';
 import { lockGateOf } from '../lock-gate/index.ts';
 import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 
@@ -20,7 +21,7 @@ export async function seedProducts(
 }
 
 /** Every products row, ordered by id. */
-export async function productRows(): Promise<ProductRow[]> {
+export async function productRows(): Promise<Product[]> {
   return testPrisma.product.findMany({
     select: { id: true, name: true, priceMinor: true, createdAt: true, updatedAt: true },
     orderBy: { id: 'asc' },
