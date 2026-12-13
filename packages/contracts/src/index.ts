@@ -16,6 +16,7 @@ export {
   OrderItemDto,
   OrderDto,
   OrderPageDto,
+  OrderStatusHistoryDto,
   OrderStatusHistoryEntryDto,
   ChangeOrderStatusRequest,
   MAX_ORDER_ITEMS,

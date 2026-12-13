@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { ZodObject, ZodType } from 'zod';
 import type { ProcessConfig } from '../process/types.ts';
+import type { PROBLEM_CODE } from './errors/problem-code/index.ts';
 
 /** Probes behind GET /ready; each answers whether its dependency is reachable and never throws. */
 export interface ReadinessChecks {
@@ -55,8 +56,11 @@ export interface ResponseHeaderSpec {
   readonly schema: ZodType;
 }
 
+/** A code a problem+json response can carry (PROBLEM_CODE). */
+export type ProblemCode = (typeof PROBLEM_CODE)[keyof typeof PROBLEM_CODE];
+
 /** Status -> the error codes a problem of that status may carry. */
-export type ProblemCodesByStatus = Readonly<Record<number, readonly string[]>>;
+export type ProblemCodesByStatus = Readonly<Record<number, readonly ProblemCode[]>>;
 
 /** Status -> the headers every problem of that status carries. */
 export type ProblemHeadersByStatus = Readonly<Record<number, Readonly<Record<string, ResponseHeaderSpec>>>>;

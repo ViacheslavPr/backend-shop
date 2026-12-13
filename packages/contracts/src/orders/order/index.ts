@@ -81,6 +81,13 @@ export const OrderStatusHistoryEntryDto = z.object({
 });
 export type OrderStatusHistoryEntryDto = z.infer<typeof OrderStatusHistoryEntryDto>;
 
+export const OrderStatusHistoryDto = z.array(OrderStatusHistoryEntryDto).meta({
+  id: 'OrderStatusHistoryDto',
+  description: 'Every status change of an order, oldest first.',
+  examples: [[{ fromStatus: null, toStatus: 'CREATED', changedAt: '2026-12-13T10:15:30.000Z' }, { fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: '2026-12-13T11:00:00.000Z' }]],
+});
+export type OrderStatusHistoryDto = z.infer<typeof OrderStatusHistoryDto>;
+
 export const ChangeOrderStatusRequest = z.object({ toStatus: OrderStatus }).meta({
   id: 'ChangeOrderStatusRequest',
   description: 'The next status; only CREATED -> CONFIRMED and CONFIRMED -> SHIPPED are allowed.',

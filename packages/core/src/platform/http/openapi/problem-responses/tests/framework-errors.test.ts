@@ -33,7 +33,7 @@ describe('PATH_PARAMETER_PROBLEMS against a real app', () => {
     const tooLong = expectProblem(await app.inject({ method: 'GET', url: `/things/${'1'.repeat(MAX_PARAM_LENGTH + 1)}` }), 414, 'URI_TOO_LONG');
     const longest = await app.inject({ method: 'GET', url: `/things/${'1'.repeat(MAX_PARAM_LENGTH)}` });
 
-    expect([PATH_PARAMETER_PROBLEMS[414]?.includes(tooLong.code ?? ''), longest.statusCode]).toEqual([true, 200]);
+    expect([PATH_PARAMETER_PROBLEMS[414], tooLong.code, longest.statusCode]).toEqual([[tooLong.code], 'URI_TOO_LONG', 200]);
   });
 });
 

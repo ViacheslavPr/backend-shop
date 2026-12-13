@@ -5,7 +5,7 @@ import {
   LogoutRequest,
   OrderDto,
   OrderPageDto,
-  OrderStatusHistoryEntryDto,
+  OrderStatusHistoryDto,
   ProductDto,
   ReadinessResponse,
   RefreshRequest,
@@ -15,6 +15,7 @@ import {
 import {
   JSON_BODY_PROBLEMS,
   PATH_PARAMETER_PROBLEMS,
+  PROBLEM_CODE,
   StrictIdParam,
   StrictPageQuery,
   buildOpenApiDocument,
@@ -33,7 +34,6 @@ export const UNDOCUMENTED_ROUTES: readonly string[] = ['GET /health', 'HEAD /hea
 
 const PUBLIC_OPERATION: OperationSpec['security'] = [];
 const ProductList = z.array(ProductDto);
-const OrderStatusHistory = z.array(OrderStatusHistoryEntryDto);
 
 const BEARER_CHALLENGE_HEADER: Readonly<Record<string, ResponseHeaderSpec>> = {
   'WWW-Authenticate': { description: 'The Bearer challenge (RFC 6750) of a missing, invalid or expired access token.', required: true, schema: z.literal(BEARER_CHALLENGE) },
@@ -49,7 +49,7 @@ const AUTH_OPERATIONS: readonly OperationSpec[] = [
     summary: 'Create an account and start a session',
     security: PUBLIC_OPERATION,
     body: RegisterRequest,
-    responses: { 201: { description: 'Account created; the tokens of its first session', schema: TokenResponse }, ...serverProblemResponses(combineProblemCodes(JSON_BODY_PROBLEMS, { 409: ['EMAIL_TAKEN'] })) },
+    responses: { 201: { description: 'Account created; the tokens of its first session', schema: TokenResponse }, ...serverProblemResponses(combineProblemCodes(JSON_BODY_PROBLEMS, { 409: [PROBLEM_CODE.emailTaken] })) },
   },
   {
     method: 'POST',
@@ -59,7 +59,7 @@ const AUTH_OPERATIONS: readonly OperationSpec[] = [
     summary: 'Start a session with e-mail and password',
     security: PUBLIC_OPERATION,
     body: LoginRequest,
-    responses: { 200: { description: 'The tokens of a new session', schema: TokenResponse }, ...serverProblemResponses(combineProblemCodes(JSON_BODY_PROBLEMS, { 401: ['INVALID_CREDENTIALS'] })) },
+    responses: { 200: { description: 'The tokens of a new session', schema: TokenResponse }, ...serverProblemResponses(combineProblemCodes(JSON_BODY_PROBLEMS, { 401: [PROBLEM_CODE.invalidCredentials] })) },
   },
   {
     method: 'POST',
@@ -72,7 +72,7 @@ const AUTH_OPERATIONS: readonly OperationSpec[] = [
     body: RefreshRequest,
     responses: {
       200: { description: 'A new token pair; the session keeps its expiry', schema: TokenResponse },
-      ...serverProblemResponses(combineProblemCodes(JSON_BODY_PROBLEMS, { 401: ['INVALID_REFRESH_TOKEN', 'REFRESH_TOKEN_REUSED'] })),
+      ...serverProblemResponses(combineProblemCodes(JSON_BODY_PROBLEMS, { 401: [PROBLEM_CODE.invalidRefreshToken, PROBLEM_CODE.refreshTokenReused] })),
     },
   },
   {
@@ -106,7 +106,7 @@ const CATALOG_OPERATIONS: readonly OperationSpec[] = [
     summary: 'Get one product',
     security: PUBLIC_OPERATION,
     params: StrictIdParam,
-    responses: { 200: { description: 'The product', schema: ProductDto }, ...serverProblemResponses(combineProblemCodes(PATH_PARAMETER_PROBLEMS, { 404: ['NOT_FOUND'] })) },
+    responses: { 200: { description: 'The product', schema: ProductDto }, ...serverProblemResponses(combineProblemCodes(PATH_PARAMETER_PROBLEMS, { 404: [PROBLEM_CODE.notFound] })) },
   },
 ];
 
@@ -124,7 +124,7 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
       201: { description: 'Order created', schema: OrderDto },
       200: { description: 'A retry with the same Idempotency-Key and body: the order created first', schema: OrderDto },
       ...serverProblemResponses(
-        combineProblemCodes(JSON_BODY_PROBLEMS, { 401: ['UNAUTHORIZED'], 409: ['IDEMPOTENCY_CONFLICT'], 422: ['UNKNOWN_PRODUCTS'] }),
+        combineProblemCodes(JSON_BODY_PROBLEMS, { 401: [PROBLEM_CODE.unauthorized], 409: [PROBLEM_CODE.idempotencyConflict], 422: [PROBLEM_CODE.unknownProducts] }),
         { 401: BEARER_CHALLENGE_HEADER },
       ),
     },
@@ -138,7 +138,7 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     query: StrictPageQuery,
     responses: {
       200: { description: 'One page of orders', schema: OrderPageDto },
-      ...serverProblemResponses({ 400: ['VALIDATION_FAILED', 'INVALID_CURSOR'], 401: ['UNAUTHORIZED'] }, { 401: BEARER_CHALLENGE_HEADER }),
+      ...serverProblemResponses({ 400: [PROBLEM_CODE.validationFailed, PROBLEM_CODE.invalidCursor], 401: [PROBLEM_CODE.unauthorized] }, { 401: BEARER_CHALLENGE_HEADER }),
     },
   },
   {
@@ -151,7 +151,7 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     params: StrictIdParam,
     responses: {
       200: { description: 'The order', schema: OrderDto },
-      ...serverProblemResponses(combineProblemCodes(PATH_PARAMETER_PROBLEMS, { 401: ['UNAUTHORIZED'], 404: ['NOT_FOUND'] }), { 401: BEARER_CHALLENGE_HEADER }),
+      ...serverProblemResponses(combineProblemCodes(PATH_PARAMETER_PROBLEMS, { 401: [PROBLEM_CODE.unauthorized], 404: [PROBLEM_CODE.notFound] }), { 401: BEARER_CHALLENGE_HEADER }),
     },
   },
   {
@@ -162,8 +162,8 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     summary: 'Get the status history of one of my orders, oldest first',
     params: StrictIdParam,
     responses: {
-      200: { description: 'Every status change', schema: OrderStatusHistory },
-      ...serverProblemResponses(combineProblemCodes(PATH_PARAMETER_PROBLEMS, { 401: ['UNAUTHORIZED'], 404: ['NOT_FOUND'] }), { 401: BEARER_CHALLENGE_HEADER }),
+      200: { description: 'Every status change', schema: OrderStatusHistoryDto },
+      ...serverProblemResponses(combineProblemCodes(PATH_PARAMETER_PROBLEMS, { 401: [PROBLEM_CODE.unauthorized], 404: [PROBLEM_CODE.notFound] }), { 401: BEARER_CHALLENGE_HEADER }),
     },
   },
 ];
@@ -179,7 +179,7 @@ const READINESS_OPERATION: OperationSpec = {
   responses: {
     200: { description: 'Ready to serve', schema: ReadinessResponse },
     503: { description: 'Not ready: the database is down', schema: ReadinessResponse },
-    ...problemResponses({ 500: ['INTERNAL'] }),
+    ...problemResponses({ 500: [PROBLEM_CODE.internal] }),
   },
 };
 

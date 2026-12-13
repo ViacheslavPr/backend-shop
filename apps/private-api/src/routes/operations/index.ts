@@ -5,7 +5,7 @@ import {
   CreateProductRequest,
   OrderDto,
   OrderPageDto,
-  OrderStatusHistoryEntryDto,
+  OrderStatusHistoryDto,
   ProductDto,
   ReadinessResponse,
   UpdateProductPriceRequest,
@@ -13,6 +13,7 @@ import {
 import {
   JSON_BODY_PROBLEMS,
   PATH_PARAMETER_PROBLEMS,
+  PROBLEM_CODE,
   StrictIdParam,
   buildOpenApiDocument,
   combineProblemCodes,
@@ -28,7 +29,6 @@ import { StatusPageQuery } from '../request-schemas/index.ts';
 /** Routes the document leaves out: /health is infrastructure (liveness), not API. */
 export const UNDOCUMENTED_ROUTES: readonly string[] = ['GET /health', 'HEAD /health'];
 
-const OrderStatusHistory = z.array(OrderStatusHistoryEntryDto);
 
 const API_KEY_CHALLENGE_HEADER: Readonly<Record<string, ResponseHeaderSpec>> = {
   'WWW-Authenticate': { description: 'The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.', required: true, schema: z.literal(API_KEY_CHALLENGE) },
@@ -36,7 +36,7 @@ const API_KEY_CHALLENGE_HEADER: Readonly<Record<string, ResponseHeaderSpec>> = {
 
 // Every route but the probes sits behind the key hook, which answers 401 before the handler runs.
 function keyedProblems(...codeSets: readonly ProblemCodesByStatus[]): OperationSpec['responses'] {
-  return serverProblemResponses(combineProblemCodes(...codeSets, { 401: ['UNAUTHORIZED'] }), { 401: API_KEY_CHALLENGE_HEADER });
+  return serverProblemResponses(combineProblemCodes(...codeSets, { 401: [PROBLEM_CODE.unauthorized] }), { 401: API_KEY_CHALLENGE_HEADER });
 }
 
 const PRODUCT_OPERATIONS: readonly OperationSpec[] = [
@@ -59,7 +59,7 @@ const PRODUCT_OPERATIONS: readonly OperationSpec[] = [
     description: 'Writes a product.price_changed event in the same transaction when the price changes (an unchanged price writes nothing); orders already placed keep their prices.',
     params: StrictIdParam,
     body: UpdateProductPriceRequest,
-    responses: { 200: { description: 'The product with its new price', schema: ProductDto }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, JSON_BODY_PROBLEMS, { 404: ['NOT_FOUND'] }) },
+    responses: { 200: { description: 'The product with its new price', schema: ProductDto }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, JSON_BODY_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }) },
   },
 ];
 
@@ -71,7 +71,7 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     tags: ['orders'],
     summary: 'List the orders of every user in one status, newest first',
     query: StatusPageQuery,
-    responses: { 200: { description: 'One page of orders', schema: OrderPageDto }, ...keyedProblems({ 400: ['VALIDATION_FAILED', 'INVALID_CURSOR'] }) },
+    responses: { 200: { description: 'One page of orders', schema: OrderPageDto }, ...keyedProblems({ 400: [PROBLEM_CODE.validationFailed, PROBLEM_CODE.invalidCursor] }) },
   },
   {
     method: 'GET',
@@ -80,7 +80,7 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     tags: ['orders'],
     summary: 'Get any order',
     params: StrictIdParam,
-    responses: { 200: { description: 'The order', schema: OrderDto }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, { 404: ['NOT_FOUND'] }) },
+    responses: { 200: { description: 'The order', schema: OrderDto }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }) },
   },
   {
     method: 'GET',
@@ -89,7 +89,7 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     tags: ['orders'],
     summary: 'Get the status history of any order, oldest first',
     params: StrictIdParam,
-    responses: { 200: { description: 'Every status change', schema: OrderStatusHistory }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, { 404: ['NOT_FOUND'] }) },
+    responses: { 200: { description: 'Every status change', schema: OrderStatusHistoryDto }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }) },
   },
   {
     method: 'POST',
@@ -102,7 +102,7 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     body: ChangeOrderStatusRequest,
     responses: {
       200: { description: 'The order in its new status', schema: OrderDto },
-      ...keyedProblems(PATH_PARAMETER_PROBLEMS, JSON_BODY_PROBLEMS, { 404: ['NOT_FOUND'], 409: ['INVALID_STATUS_TRANSITION', 'CONCURRENT_MODIFICATION'] }),
+      ...keyedProblems(PATH_PARAMETER_PROBLEMS, JSON_BODY_PROBLEMS, { 404: [PROBLEM_CODE.notFound], 409: [PROBLEM_CODE.invalidStatusTransition, PROBLEM_CODE.concurrentModification] }),
     },
   },
 ];
@@ -118,7 +118,7 @@ const READINESS_OPERATION: OperationSpec = {
   responses: {
     200: { description: 'Ready to serve', schema: ReadinessResponse },
     503: { description: 'Not ready: the database is down', schema: ReadinessResponse },
-    ...problemResponses({ 500: ['INTERNAL'] }),
+    ...problemResponses({ 500: [PROBLEM_CODE.internal] }),
   },
 };
 

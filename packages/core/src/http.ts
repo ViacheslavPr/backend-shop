@@ -16,6 +16,7 @@ export { toPageDto } from './shared/pagination/page-dto/index.ts';
 export { toProductDto } from './modules/catalog/mappers/product/index.ts';
 export { toStatusHistoryEntryDto } from './modules/orders/mappers/status-history/index.ts';
 export { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from './platform/http/errors/classify-error/index.ts';
+export { PROBLEM_CODE } from './platform/http/errors/problem-code/index.ts';
 export { UnauthorizedError } from './platform/http/errors/unauthorized-error/index.ts';
 export { JSON_BODY_PROBLEMS, PATH_PARAMETER_PROBLEMS, combineProblemCodes, problemResponses, serverProblemResponses } from './platform/http/openapi/problem-responses/index.ts';
 export { parseRequest } from './platform/http/request/parse-request/index.ts';
@@ -30,6 +31,7 @@ export type {
   HttpMethod,
   OpenApiDocument,
   OperationSpec,
+  ProblemCode,
   ProblemCodesByStatus,
   ResponseHeaderSpec,
   ResponseSpec,

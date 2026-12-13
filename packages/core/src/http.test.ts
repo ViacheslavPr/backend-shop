@@ -24,6 +24,7 @@ describe('@orders/core/http entry', () => {
       'NO_CONTENT',
       'OK',
       'PATH_PARAMETER_PROBLEMS',
+      'PROBLEM_CODE',
       'REQUEST_ID_RESPONSE_HEADER',
       'RETRY_AFTER_RESPONSE_HEADER',
       'StrictIdParam',

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { ProblemDetails } from '@orders/contracts';
 import { JSON_BODY_PROBLEMS, PATH_PARAMETER_PROBLEMS, RETRY_AFTER_RESPONSE_HEADER, combineProblemCodes, serverProblemResponses, problemResponses } from '../../../../http.ts';
+import type { ProblemCodesByStatus } from '../../../../http.ts';
 import { EXAMPLE_REQUEST_ID } from './index.ts';
 import { PROBLEM_CONTENT_TYPE } from '../../errors/problem/index.ts';
 
@@ -79,15 +80,27 @@ describe('problemResponses: status and code boundaries', () => {
     [511, 'Network Authentication Required'],
     [599, 'Unknown Status'],
   ])('accepts status %i with title %s', (status, title) => {
-    const responses = problemResponses({ [status]: ['SOME_CODE'] });
+    const responses = problemResponses({ [status]: ['CONCURRENT_MODIFICATION'] });
 
     expect(responses).toStrictEqual({
-      [status]: { description: `${title}: SOME_CODE`, contentType: PROBLEM_CONTENT_TYPE, schema: ProblemDetails, examples: { SOME_CODE: example(status, title, 'SOME_CODE') } },
+      [status]: {
+        description: `${title}: CONCURRENT_MODIFICATION`,
+        contentType: PROBLEM_CONTENT_TYPE,
+        schema: ProblemDetails,
+        examples: { CONCURRENT_MODIFICATION: example(status, title, 'CONCURRENT_MODIFICATION') },
+      },
     });
   });
 
+  it('takes only the codes of PROBLEM_CODE: a typo fails tsc', () => {
+    // @ts-expect-error 'NOT_FOUNDD' is not a ProblemCode
+    const typo: ProblemCodesByStatus = { 404: ['NOT_FOUNDD'] };
+
+    expect(typo[404]).toEqual(['NOT_FOUNDD']);
+  });
+
   it.each([[399], [600], [200], [0]])('rejects status %i outside 400-599', (status) => {
-    expect(() => problemResponses({ [status]: ['SOME_CODE'] })).toThrow(new Error(`Problem status ${String(status)} is outside 400-599`));
+    expect(() => problemResponses({ [status]: ['CONCURRENT_MODIFICATION'] })).toThrow(new Error(`Problem status ${String(status)} is outside 400-599`));
   });
 
   it('rejects a status with no codes, because every problem we send carries one', () => {
