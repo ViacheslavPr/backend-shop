@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Migration image: applies packages/core/prisma/migrations with `prisma migrate deploy` (never resets, never seeds).
 # Build context is the repository root:
-#   docker build -f packages/core/Dockerfile -t orders-lab/migrate .
+#   docker build -f docker/migrate/Dockerfile -t orders-lab/migrate .
 # Run with DATABASE_URL set to the target database.
 
 # Latest Node 26 on Alpine (floating major tag, no digest: every build takes the newest 26.x).
