@@ -1,3 +1,4 @@
+import { pino } from 'pino';
 import { ConfigError } from '../../env/config-error/index.ts';
 import { EXIT_FAILURE } from '../exit-codes/index.ts';
 import { disconnectSafely } from '../shutdown/index.ts';
@@ -5,11 +6,16 @@ import type { ListenAddress, ListeningApp, ShutdownDeps, ShutdownHandler } from 
 
 const SHUTDOWN_SIGNALS = ['SIGTERM', 'SIGINT'] as const;
 export const START_FAILED_MESSAGE = 'failed to start server';
+const STDERR_FD = 2;
 
 function exitOnConfigError(error: unknown): never {
   if (!(error instanceof ConfigError)) throw error;
-  // The logger is not built yet: its level itself comes from the config.
-  console.error(error.message);
+  // The logger is not built yet: its level itself comes from the config. Written synchronously: console.error to a pipe
+  // is asynchronous on macOS, and the exit below would cut a message larger than the pipe buffer. sonic-boom's flushSync
+  // also finishes a partial write and retries EAGAIN, should stderr be a non-blocking pipe.
+  const stderr = pino.destination({ dest: STDERR_FD, sync: true });
+  stderr.write(`${error.message}\n`);
+  stderr.flushSync();
   return process.exit(EXIT_FAILURE);
 }
 

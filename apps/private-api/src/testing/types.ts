@@ -1,10 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, createRedisClient } from '@orders/core';
-import type { LogLine } from '@orders/core/testing';
+import type { LogLine, RegisteredRoute } from '@orders/core/testing';
 import type { AppDeps } from '../types.ts';
 
 export interface PrivateApiTestApp {
   readonly app: FastifyInstance;
+  // Every route the app registers, from its first one on (the collector is installed before buildApp adds any).
+  readonly routes: readonly RegisteredRoute[];
   readonly prisma: PrismaClient;
   readonly redis: ReturnType<typeof createRedisClient>;
   // Waits for the connection, then empties Redis DB 15 (FLUSHDB after the DB-index guard).

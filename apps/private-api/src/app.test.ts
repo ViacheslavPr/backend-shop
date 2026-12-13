@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { API_KEY_HEADER, ProductDto, ReadinessResponse } from '@orders/contracts';
-import { JSON_CONTENT, JSON_CONTENT_TYPE, UUID_V4, bodyOf, collectRoutes, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, truncateAll, unreachableDatabaseUrl, unreachableRedisUrl, waitForRedisReady } from '@orders/core/testing';
+import { docsRouteKeys } from '@orders/core/http';
+import { JSON_CONTENT, JSON_CONTENT_TYPE, UUID_V4, bodyOf, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, truncateAll, unreachableDatabaseUrl, unreachableRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from './testing/api-key/index.ts';
 import { buildTestApp } from './testing/build-test-app/index.ts';
 import type { PrivateApiTestApp } from './testing/types.ts';
@@ -21,8 +22,8 @@ interface RouteAnswer {
 const testApp = buildTestApp();
 const { app, prisma } = testApp;
 
-// Collected before ready(): every route the real buildApp registers, whoever adds it later.
-const registeredRoutes = collectRoutes(app);
+// Collected from the first route on (buildTestApp hands buildApp the collector): every route, the root's own included.
+const registeredRoutes = testApp.routes;
 
 beforeAll(async () => {
   await app.ready();
@@ -271,10 +272,9 @@ async function answerOf(target: PrivateApiTestApp, request: DatabaseRequest, req
 /** Runs `use` against the real buildApp on a closed PostgreSQL port, with the routes it registered. */
 async function withNoDatabase(use: (target: PrivateApiTestApp, routes: readonly RegisteredRoute[]) => Promise<void>): Promise<void> {
   const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl() });
-  const routes = collectRoutes(target.app);
   try {
     await target.app.ready();
-    await use(target, routes);
+    await use(target, target.routes);
   } finally {
     await target.close();
   }
@@ -283,7 +283,8 @@ async function withNoDatabase(use: (target: PrivateApiTestApp, routes: readonly 
 describe('every database-backed route answers 503 while PostgreSQL is down (invariant)', () => {
   it('covers every registered route but the probes, HEAD included (the invariant is not vacuous)', async () => {
     await withNoDatabase(async (_target, routes) => {
-      const registered = routes.filter((route) => !PROBE_URLS.includes(route.url)).map(routeKey);
+      // The docs routes serve a document built at startup and never reach the database.
+      const registered = routes.filter((route) => !PROBE_URLS.includes(route.url)).map(routeKey).filter((key) => !docsRouteKeys({ ui: false }).includes(key));
 
       expect(registered.toSorted()).toEqual(DATABASE_REQUESTS.map((request) => routeKey({ method: request.method, url: request.route })).toSorted());
     });

@@ -1,12 +1,13 @@
 import { z } from 'zod';
 
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
-const PRINTABLE_ASCII = /^[\x21-\x7E]+$/;
+/** Printable ASCII without space: what an Idempotency-Key may contain. */
+export const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]+$/;
 export const DEFAULT_PAGE_LIMIT = 20;
 export const MAX_PAGE_LIMIT = 100;
 export const MAX_CURSOR_LENGTH = 500;
 
-export const IdempotencyKey = z.string().min(1).max(MAX_IDEMPOTENCY_KEY_LENGTH).regex(PRINTABLE_ASCII);
+export const IdempotencyKey = z.string().min(1).max(MAX_IDEMPOTENCY_KEY_LENGTH).regex(IDEMPOTENCY_KEY_PATTERN);
 
 export const PageQuery = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_PAGE_LIMIT).default(DEFAULT_PAGE_LIMIT),

@@ -4,7 +4,7 @@ import { UnauthorizedError } from '@orders/core/http';
 import { isApiKeyValid } from '../api-key/index.ts';
 
 // RFC 9110 §11.6.1: a 401 names the scheme and the header that carries the key.
-const API_KEY_CHALLENGE = `ApiKey header="${API_KEY_HEADER}"`;
+export const API_KEY_CHALLENGE = `ApiKey header="${API_KEY_HEADER}"`;
 
 export function requireApiKey(expectedDigest: Buffer): onRequestHookHandler {
   return async (request) => {

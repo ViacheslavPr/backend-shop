@@ -278,7 +278,7 @@ apps/worker                        the outbox loop, incl. its own claim/mark SQL
 
 ---
 
-## 9. Coming next: API documentation (OpenAPI)
+## 9. API documentation (OpenAPI)
 
 ```
  the same Zod schema ──► parseRequest (validates, as today)
@@ -291,4 +291,4 @@ apps/worker                        the outbox loop, incl. its own claim/mark SQL
  tests keep it honest: every route documented, every test response checked against the document
 ```
 
-Plan: `packages/core/docs/2026-12-12-openapi-plan.md`.
+Served since O5: public-api `/docs` and `/openapi.json`, private-api `/openapi.json` behind the key. Plan: `packages/core/docs/2026-12-12-openapi-plan.md`.

@@ -249,7 +249,8 @@ describe('buildOpenApiDocument: property names that look like JSON Schema keywor
 describe('buildOpenApiDocument: a date-time string carries its format, not the regex', () => {
   // The real IsoDateTime of @orders/contracts, reached through a public schema (the package exports no IsoDateTime).
   const IsoDateTime = TokenResponse.shape.refreshExpiresAt;
-  const DATE_TIME_JSON = { type: 'string', format: 'date-time' };
+  // Its description and example come from its meta; the point here is that `pattern` is gone.
+  const DATE_TIME_JSON = { ...IsoDateTime.meta(), type: 'string', format: 'date-time' };
 
   it('describes an IsoDateTime response field as { type, format } with no pattern', () => {
     const document = buildOpenApiDocument(INFO, [operation('getStamp', { responses: okWith(z.object({ at: IsoDateTime })) })]);

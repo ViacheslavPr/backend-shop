@@ -41,9 +41,10 @@ export {
   UUID_V4,
   bodyOf,
   canBind,
-  collectRoutes,
+  compareReadmeWithRoutes,
   databaseAnswerOf,
   expectedDatabaseUnavailable,
+  routeCollector,
   routeKey,
   createLogSink,
   expectProblem,
@@ -55,6 +56,7 @@ export {
   isLogLine,
   killIfRunning,
   parseLogLines,
+  readmeEndpoints,
   stableLogLine,
   startServiceProcess,
   waitForHealth,
@@ -86,12 +88,13 @@ export { ANNA, BORIS, FIXTURE_PASSWORD_HASH, insertUser } from './users/index.ts
 export { TEST_NOW } from './test-now/index.ts';
 export { pollFor, waitUntil } from './wait-until/index.ts';
 export { withTimeout } from './with-timeout/index.ts';
-export type { Deferred, FixtureHistoryStep, FixtureOrder, ServiceExit, TestEnv, Tracker, WaitUntilOptions } from './types.ts';
+export type { Deferred, FixtureHistoryStep, FixtureOrder, OpenApiGuardOptions, ServiceExit, TestEnv, Tracker, WaitUntilOptions } from './types.ts';
 // Messages the code logs or prints, for the apps' tests to assert on: test-only, so not on the production entries.
 export { CACHE_UNAVAILABLE_MESSAGE } from '../modules/catalog/index.ts';
 export { JSON_CONTENT_TYPE } from '../platform/http/openapi/build-document/index.ts';
 export { PROBLEM_CONTENT_TYPE } from '../platform/http/errors/problem/index.ts';
-export { DATABASE_UNAVAILABLE_DETAIL, SERVICE_UNAVAILABLE_CODE } from '../platform/http/errors/classify-error/index.ts';
+export { DATABASE_UNAVAILABLE_DETAIL } from '../platform/http/errors/classify-error/index.ts';
+export { SERVICE_UNAVAILABLE_CODE } from '../platform/http/errors/problem-code/index.ts';
 export { INVALID_ENV_HEADER } from '../platform/process/env/parse-env/index.ts';
 export { FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '../platform/process/lifecycle/shutdown/index.ts';
 export { insertOrder } from './order-helpers/index.ts';
@@ -99,3 +102,16 @@ export { withProductRowLocked } from './product-row-lock/index.ts';
 // seed() TRUNCATEs every table: only tests call it, so it is not on the runtime entry (prisma/seed.ts stays the CLI).
 export { seed } from '../../prisma/seed.ts';
 export type { SeedResult } from '../../prisma/types.ts';
+export {
+  PAGE_CURSOR_JSON,
+  PAGE_LIMIT_JSON,
+  TEST_ROUTE_PREFIX,
+  attachOpenApiGuard,
+  documentFileDrift,
+  expectNoOpenApiViolations,
+  openApiExampleFailures,
+  openApiProblems,
+  openApiSchemaGaps,
+  takeOpenApiViolations,
+  toOpenApiPath,
+} from './openapi/index.ts';

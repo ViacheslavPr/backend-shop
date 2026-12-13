@@ -10,6 +10,8 @@ function failurePaths(schema: z.ZodType, value: unknown): readonly (readonly Pro
   return schema.safeParse(value).error?.issues.map((issue) => issue.path);
 }
 
+// Its rendering in an OpenAPI document is pinned in apps/private-api routes/request-schemas (contracts cannot import
+// core's document builder).
 describe('IdempotencyKeyHeader', () => {
   it.each([
     ['1 character (the lower bound)', 'k'],

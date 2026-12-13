@@ -5,6 +5,7 @@ import { databaseTestOptions } from '../../vitest.shared.mts';
 export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
+    setupFiles: ['src/testing/openapi-violations/index.ts'],
     ...databaseTestOptions,
   },
 });

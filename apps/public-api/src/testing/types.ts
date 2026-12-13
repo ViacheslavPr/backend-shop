@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, createRedisClient } from '@orders/core';
-import type { LogLine } from '@orders/core/testing';
+import type { LogLine, RegisteredRoute } from '@orders/core/testing';
 import type { AppDeps } from '../types.ts';
 
 export interface AuthedUser {
@@ -24,6 +24,8 @@ export interface OrderAndUserWriteCounts extends OrderWriteCounts {
 
 export interface PublicApiTestApp {
   readonly app: FastifyInstance;
+  // Every route the app registers, from its first one on (the collector is installed before buildApp adds any).
+  readonly routes: readonly RegisteredRoute[];
   readonly prisma: PrismaClient;
   // Raw chunks written by the logger; tests clear it with `rawLines.length = 0`.
   readonly rawLines: string[];
@@ -42,6 +44,8 @@ export interface PublicApiTestAppOverrides extends Partial<Pick<AppDeps, 'jwtSec
   readonly redisUrl?: string;
   // Defaults to the test database; a closed port simulates an unreachable Postgres.
   readonly databaseUrl?: string;
+  // Routes the test registers itself (`GET /__test/me`): the OpenAPI guard leaves them out.
+  readonly testRoutes?: readonly string[];
   // Defaults to DATABASE_STATEMENT_TIMEOUT_MS; a short one lets a test hit the timeout quickly.
   readonly statementTimeoutMs?: number;
   // Defaults to DATABASE_TRANSACTION_TIMEOUT_MS; scaled down with statementTimeoutMs to test their ratio.

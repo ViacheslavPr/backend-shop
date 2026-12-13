@@ -8,10 +8,13 @@ import { withTimeout } from '../../../../testing/with-timeout/index.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 import { CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECT_FAILED_MESSAGE } from '../shutdown/index.ts';
 import { START_FAILED_MESSAGE } from './index.ts';
+import { MESSAGE_LINES_ENV, numberedMessage } from './fixtures/numbered-message.ts';
 import type { LogLine, ServiceProcess } from '../../../../testing/http/index.ts';
 import { INVALID_ENV_HEADER } from '../../env/parse-env/index.ts';
 
 const FIXTURE_DIR = fileURLToPath(new URL('../../../../testing/http/fixtures/service/', import.meta.url));
+const CONFIG_ERROR_ENTRY = fileURLToPath(new URL('./fixtures/config-error-exit.ts', import.meta.url));
+const CONFIG_ERROR_LINES = 20_000;
 const DB_URL = 'postgresql://u:p@127.0.0.1:5433/never_connected';
 const TOKEN = 'fixture-token-ok';
 const CACHE_DISCONNECTED = 'fixture cache disconnected';
@@ -172,6 +175,17 @@ describe('loadConfigOrExit', () => {
     expect(running.output()).toContain('FIXTURE_TOKEN: must be at least 8 bytes');
     expect(running.output()).not.toContain(shortToken);
     expect(await canBind(port)).toBe(true);
+  });
+
+  it('writes the whole ConfigError message before exiting, even one larger than a pipe buffer', async () => {
+    const running = processes.track(
+      startServiceProcess({ cwd: FIXTURE_DIR, env: { [MESSAGE_LINES_ENV]: String(CONFIG_ERROR_LINES) }, entry: CONFIG_ERROR_ENTRY }),
+    );
+
+    const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on config error');
+
+    expect(exit.code).toBe(EXIT_FAILURE);
+    expect(running.output()).toBe(`${numberedMessage(CONFIG_ERROR_LINES)}\n`);
   });
 
   it('listens on the configured HOST and PORT', async () => {

@@ -1,9 +1,15 @@
 import { API_KEY_HEADER, TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../../../index.ts';
 import type { LogLevel } from '../../../index.ts';
 import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '../../../testing/http/log-levels/index.ts';
+import { startServiceProcess } from '../../../testing/http/service-process/index.ts';
+import { TEST_PROCESS_WAIT_MS } from '../../../testing/timeouts/index.ts';
+import { withTimeout } from '../../../testing/with-timeout/index.ts';
+import { EXIT_FAILURE } from '../../process/lifecycle/exit-codes/index.ts';
+import { LOG_LINES_ENV } from './fixtures/log-lines-env.ts';
 
 const NOW = new Date('2026-01-02T03:04:05.678Z');
 const NOW_ISO = NOW.toISOString();
@@ -45,6 +51,27 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
+
+const EXIT_FIXTURE = fileURLToPath(new URL('./fixtures/exit-after-logging.ts', import.meta.url));
+const EXIT_RUNS = 3;
+const EXIT_LINES = 50;
+const NUMBERED_LINES = Array.from({ length: EXIT_LINES }, (_, index) => index + 1);
+
+/** The exit code of a child that logs `lines` numbered lines and exits at once, and the `line` numbers it wrote. */
+async function numberedLinesAtExit(lines: number): Promise<{ code: number | null; lines: number[] }> {
+  const running = startServiceProcess({
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    entry: EXIT_FIXTURE,
+    env: { [LOG_LINES_ENV]: String(lines), UV_THREADPOOL_SIZE: '1' },
+  });
+  const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after logging');
+  const written = running
+    .output()
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => Number(Reflect.get(Object(JSON.parse(line)), 'line')));
+  return { code: exit.code, lines: written };
+}
 
 describe('log line format', () => {
   it('writes one JSON line with exactly service, level, ISO time and msg', () => {
@@ -401,5 +428,15 @@ describe('invalid level', () => {
     expect(sink.lines()).toEqual([
       { level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'ok' },
     ]);
+  });
+});
+
+describe('default destination', () => {
+  it('writes to stdout synchronously, so a process.exit right after logging loses no line and keeps their order', async () => {
+    // pino's own default (sonic-boom on fd 1, sync false) leaves a write in flight on the threadpool; the exit handler's
+    // synchronous flush of the queued lines then overtakes it, or the process ends before it is written.
+    const runs = await Promise.all(Array.from({ length: EXIT_RUNS }, async () => numberedLinesAtExit(EXIT_LINES)));
+
+    expect(runs).toEqual(Array.from({ length: EXIT_RUNS }, () => ({ code: EXIT_FAILURE, lines: NUMBERED_LINES })));
   });
 });

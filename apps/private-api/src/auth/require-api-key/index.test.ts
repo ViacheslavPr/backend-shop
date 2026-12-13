@@ -5,6 +5,7 @@ import { createHttpApp } from '@orders/core/http';
 import { JSON_CONTENT_TYPE, LEVEL_INFO, createLogSink, expectProblem, expectUnauthorizedProblem } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
+import { attachDocumentGuard } from '../../testing/openapi-guard/index.ts';
 import { digestApiKey } from '../api-key/index.ts';
 import { requireApiKey } from './index.ts';
 
@@ -16,8 +17,8 @@ const logger = createLogger({ service: 'private-api-test', level: 'info', destin
 // The same shape buildApp uses: one encapsulated plugin with the hook; /health, /ready and 404 stay outside it.
 const guarded: FastifyPluginAsync = async (scope) => {
   scope.addHook('onRequest', requireApiKey(digestApiKey(KEY)));
-  scope.get('/guarded', async () => ({ secret: 'ok' }));
-  scope.post('/guarded', async () => ({ created: true }));
+  scope.get('/__test/guarded', async () => ({ secret: 'ok' }));
+  scope.post('/__test/guarded', async () => ({ created: true }));
 };
 
 const app: FastifyInstance = createHttpApp({
@@ -25,6 +26,8 @@ const app: FastifyInstance = createHttpApp({
   readiness: { database: async () => true, cache: async () => true },
 });
 void app.register(guarded);
+// /__test/guarded exists only in this test; /ready and the 404 answers are still checked against the private API document.
+attachDocumentGuard(app, ['GET /__test/guarded', 'POST /__test/guarded']);
 
 beforeAll(async () => {
   await app.ready();
@@ -40,7 +43,7 @@ beforeEach(() => {
 
 describe('requireApiKey accepts', () => {
   it('the exact key', async () => {
-    const response = await app.inject({ method: 'GET', url: '/guarded', headers: { [API_KEY_HEADER]: KEY } });
+    const response = await app.inject({ method: 'GET', url: '/__test/guarded', headers: { [API_KEY_HEADER]: KEY } });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ secret: 'ok' });
@@ -48,7 +51,7 @@ describe('requireApiKey accepts', () => {
   });
 
   it('the header name in any case (X-API-KEY)', async () => {
-    const response = await app.inject({ method: 'GET', url: '/guarded', headers: { 'X-API-KEY': KEY } });
+    const response = await app.inject({ method: 'GET', url: '/__test/guarded', headers: { 'X-API-KEY': KEY } });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ secret: 'ok' });
@@ -68,9 +71,9 @@ describe('requireApiKey rejects with the exact 401', () => {
     ['the header repeated (node joins it into "key, key")', { [API_KEY_HEADER]: [KEY, KEY] }],
     ['the key in the Authorization header instead', { authorization: `${TOKEN_TYPE_BEARER} ${KEY}` }],
   ])('%s', async (_name, headers) => {
-    const response = await app.inject({ method: 'GET', url: '/guarded', headers: { ...headers, 'x-request-id': 'req-401' } });
+    const response = await app.inject({ method: 'GET', url: '/__test/guarded', headers: { ...headers, 'x-request-id': 'req-401' } });
 
-    expectUnauthorizedProblem(response, { url: '/guarded', challenge: EXPECTED_API_KEY_CHALLENGE });
+    expectUnauthorizedProblem(response, { url: '/__test/guarded', challenge: EXPECTED_API_KEY_CHALLENGE });
     expect(response.headers['x-request-id']).toBe('req-401');
     expect(ProblemDetails.safeParse(response.json()).success).toBe(true);
   });
@@ -78,7 +81,7 @@ describe('requireApiKey rejects with the exact 401', () => {
   it('answers 401 before the body is validated or the route runs', async () => {
     const response = await app.inject({
       method: 'POST',
-      url: '/guarded',
+      url: '/__test/guarded',
       headers: { 'content-type': JSON_CONTENT_TYPE },
       payload: '{not json',
     });
@@ -92,7 +95,7 @@ describe('requireApiKey with a body', () => {
   it('lets a valid key through to content-type handling: text/plain gets 415', async () => {
     const response = await app.inject({
       method: 'POST',
-      url: '/guarded',
+      url: '/__test/guarded',
       headers: { [API_KEY_HEADER]: KEY, 'content-type': 'text/plain' },
       payload: 'x',
     });
@@ -129,8 +132,8 @@ describe('routes outside the guarded plugin', () => {
 
 describe('logging', () => {
   it('never writes the key into the log after a 200 and a 401', async () => {
-    await app.inject({ method: 'GET', url: '/guarded', headers: { [API_KEY_HEADER]: KEY } });
-    await app.inject({ method: 'GET', url: '/guarded', headers: { [API_KEY_HEADER]: `${KEY}-wrong` } });
+    await app.inject({ method: 'GET', url: '/__test/guarded', headers: { [API_KEY_HEADER]: KEY } });
+    await app.inject({ method: 'GET', url: '/__test/guarded', headers: { [API_KEY_HEADER]: `${KEY}-wrong` } });
 
     const text = sink.rawLines.join('');
     expect(text).not.toBe('');
@@ -138,7 +141,7 @@ describe('logging', () => {
   });
 
   it('logs the 401 at info level with the request id', async () => {
-    await app.inject({ method: 'GET', url: '/guarded', headers: { 'x-request-id': 'req-log-401' } });
+    await app.inject({ method: 'GET', url: '/__test/guarded', headers: { 'x-request-id': 'req-log-401' } });
 
     const refused = sink.logLines().filter((line) => line['code'] === 'UNAUTHORIZED');
     expect(refused).toEqual([

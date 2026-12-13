@@ -1,0 +1,2393 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Orders Lab private API",
+    "version": "0.0.0",
+    "description": "Back-office API for internal services: catalog changes and every user's orders. Errors are RFC 9457 problem details (application/problem+json)."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "products",
+      "description": "Catalog changes"
+    },
+    {
+      "name": "orders",
+      "description": "Orders of every user"
+    },
+    {
+      "name": "health",
+      "description": "Probes for the orchestrator"
+    }
+  ],
+  "paths": {
+    "/ready": {
+      "get": {
+        "operationId": "getReadiness",
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness probe",
+        "description": "Outside the key check. Ready when the database answers; the cache is only reported. Every call checks.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Optional correlation id, echoed in the x-request-id response header. A value that does not match ^[A-Za-z0-9._-]{1,128}$ is replaced by a generated UUID, never refused.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ready to serve",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: INTERNAL",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "INTERNAL": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "code": "INTERNAL",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready: the database is down",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/products": {
+      "post": {
+        "operationId": "createProduct",
+        "tags": [
+          "products"
+        ],
+        "summary": "Add a product to the catalog",
+        "description": "Writes a product.created event in the same transaction; the cached product list is dropped. The Idempotency-Key is optional (back-office clients that never send it keep working); when sent, it makes a retry safe: the same key and body answer 200 with the product created first.",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Client-chosen key that makes a create request safe to retry: 1-200 printable ASCII characters, no spaces. A retry with the same key and body answers 200 with what the first request created; the same key with another body answers 409 IDEMPOTENCY_CONFLICT.",
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7E]+$",
+              "examples": [
+                "3f2b8c1e-0d4a-4c8e-9b1a-5e6f7a8b9c0d"
+              ],
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Optional correlation id, echoed in the x-request-id response header. A value that does not match ^[A-Za-z0-9._-]{1,128}$ is replaced by a generated UUID, never refused.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProductRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A retry with the same Idempotency-Key and body: the product created first",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new product",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "VALIDATION_FAILED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  },
+                  "BAD_REQUEST": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "BAD_REQUEST",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "ApiKey header=\"x-api-key\""
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unauthorized",
+                      "status": 401,
+                      "code": "UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: IDEMPOTENCY_CONFLICT",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "IDEMPOTENCY_CONFLICT": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "code": "IDEMPOTENCY_CONFLICT",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large: PAYLOAD_TOO_LARGE",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "PAYLOAD_TOO_LARGE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Payload Too Large",
+                      "status": 413,
+                      "code": "PAYLOAD_TOO_LARGE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type: UNSUPPORTED_MEDIA_TYPE",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNSUPPORTED_MEDIA_TYPE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unsupported Media Type",
+                      "status": 415,
+                      "code": "UNSUPPORTED_MEDIA_TYPE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: INTERNAL",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "INTERNAL": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "code": "INTERNAL",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: SERVICE_UNAVAILABLE",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying; /ready tells when the instance is back.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Service Unavailable",
+                      "status": 503,
+                      "code": "SERVICE_UNAVAILABLE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/products/{id}/price": {
+      "patch": {
+        "operationId": "changeProductPrice",
+        "tags": [
+          "products"
+        ],
+        "summary": "Change the price of a product",
+        "description": "Writes a product.price_changed event in the same transaction when the price changes (an unchanged price writes nothing); orders already placed keep their prices.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "description": "Positive integer id in canonical decimal form (no sign, no leading zeros), at most 2147483647.",
+              "x-minimum": 1,
+              "x-maximum": 2147483647,
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Optional correlation id, echoed in the x-request-id response header. A value that does not match ^[A-Za-z0-9._-]{1,128}$ is replaced by a generated UUID, never refused.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductPriceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The product with its new price",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "VALIDATION_FAILED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  },
+                  "BAD_REQUEST": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "BAD_REQUEST",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "ApiKey header=\"x-api-key\""
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unauthorized",
+                      "status": 401,
+                      "code": "UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found: NOT_FOUND",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "code": "NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large: PAYLOAD_TOO_LARGE",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "PAYLOAD_TOO_LARGE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Payload Too Large",
+                      "status": 413,
+                      "code": "PAYLOAD_TOO_LARGE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "414": {
+            "description": "URI Too Long: URI_TOO_LONG",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "URI_TOO_LONG": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "URI Too Long",
+                      "status": 414,
+                      "code": "URI_TOO_LONG",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type: UNSUPPORTED_MEDIA_TYPE",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNSUPPORTED_MEDIA_TYPE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unsupported Media Type",
+                      "status": 415,
+                      "code": "UNSUPPORTED_MEDIA_TYPE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: INTERNAL",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "INTERNAL": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "code": "INTERNAL",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: SERVICE_UNAVAILABLE",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying; /ready tells when the instance is back.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Service Unavailable",
+                      "status": 503,
+                      "code": "SERVICE_UNAVAILABLE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders": {
+      "get": {
+        "operationId": "listOrdersByStatus",
+        "tags": [
+          "orders"
+        ],
+        "summary": "List the orders of every user in one status, newest first",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Page size: an integer 1-100 in canonical decimal form (no sign, no leading zeros); 20 when absent.",
+              "x-default": 20,
+              "x-minimum": 1,
+              "x-maximum": 100,
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Opaque base64url cursor: nextCursor of the previous page. Absent for the first page; a malformed one answers 400 INVALID_CURSOR.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OrderStatus"
+            }
+          },
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Optional correlation id, echoed in the x-request-id response header. A value that does not match ^[A-Za-z0-9._-]{1,128}$ is replaced by a generated UUID, never refused.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of orders",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: VALIDATION_FAILED, INVALID_CURSOR",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "VALIDATION_FAILED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  },
+                  "INVALID_CURSOR": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "INVALID_CURSOR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "ApiKey header=\"x-api-key\""
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unauthorized",
+                      "status": 401,
+                      "code": "UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: INTERNAL",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "INTERNAL": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "code": "INTERNAL",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: SERVICE_UNAVAILABLE",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying; /ready tells when the instance is back.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Service Unavailable",
+                      "status": 503,
+                      "code": "SERVICE_UNAVAILABLE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "operationId": "getOrder",
+        "tags": [
+          "orders"
+        ],
+        "summary": "Get any order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "description": "Positive integer id in canonical decimal form (no sign, no leading zeros), at most 2147483647.",
+              "x-minimum": 1,
+              "x-maximum": 2147483647,
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Optional correlation id, echoed in the x-request-id response header. A value that does not match ^[A-Za-z0-9._-]{1,128}$ is replaced by a generated UUID, never refused.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "VALIDATION_FAILED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  },
+                  "BAD_REQUEST": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "BAD_REQUEST",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "ApiKey header=\"x-api-key\""
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unauthorized",
+                      "status": 401,
+                      "code": "UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found: NOT_FOUND",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "code": "NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "414": {
+            "description": "URI Too Long: URI_TOO_LONG",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "URI_TOO_LONG": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "URI Too Long",
+                      "status": 414,
+                      "code": "URI_TOO_LONG",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: INTERNAL",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "INTERNAL": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "code": "INTERNAL",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: SERVICE_UNAVAILABLE",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying; /ready tells when the instance is back.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Service Unavailable",
+                      "status": 503,
+                      "code": "SERVICE_UNAVAILABLE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}/history": {
+      "get": {
+        "operationId": "getOrderStatusHistory",
+        "tags": [
+          "orders"
+        ],
+        "summary": "Get the status history of any order, oldest first",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "description": "Positive integer id in canonical decimal form (no sign, no leading zeros), at most 2147483647.",
+              "x-minimum": 1,
+              "x-maximum": 2147483647,
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Optional correlation id, echoed in the x-request-id response header. A value that does not match ^[A-Za-z0-9._-]{1,128}$ is replaced by a generated UUID, never refused.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every status change",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderStatusHistoryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "VALIDATION_FAILED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  },
+                  "BAD_REQUEST": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "BAD_REQUEST",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "ApiKey header=\"x-api-key\""
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unauthorized",
+                      "status": 401,
+                      "code": "UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found: NOT_FOUND",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "code": "NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "414": {
+            "description": "URI Too Long: URI_TOO_LONG",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "URI_TOO_LONG": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "URI Too Long",
+                      "status": 414,
+                      "code": "URI_TOO_LONG",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: INTERNAL",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "INTERNAL": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "code": "INTERNAL",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: SERVICE_UNAVAILABLE",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying; /ready tells when the instance is back.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Service Unavailable",
+                      "status": 503,
+                      "code": "SERVICE_UNAVAILABLE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/{id}/status": {
+      "post": {
+        "operationId": "changeOrderStatus",
+        "tags": [
+          "orders"
+        ],
+        "summary": "Move an order to its next status",
+        "description": "Writes the history entry and an order.status_changed event in the same transaction.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "description": "Positive integer id in canonical decimal form (no sign, no leading zeros), at most 2147483647.",
+              "x-minimum": 1,
+              "x-maximum": 2147483647,
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "description": "Optional correlation id, echoed in the x-request-id response header. A value that does not match ^[A-Za-z0-9._-]{1,128}$ is replaced by a generated UUID, never refused.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeOrderStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order in its new status",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "VALIDATION_FAILED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "VALIDATION_FAILED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  },
+                  "BAD_REQUEST": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Bad Request",
+                      "status": 400,
+                      "code": "BAD_REQUEST",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: UNAUTHORIZED",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "ApiKey header=\"x-api-key\""
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNAUTHORIZED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unauthorized",
+                      "status": 401,
+                      "code": "UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found: NOT_FOUND",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "code": "NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: INVALID_STATUS_TRANSITION, CONCURRENT_MODIFICATION",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "INVALID_STATUS_TRANSITION": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "code": "INVALID_STATUS_TRANSITION",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  },
+                  "CONCURRENT_MODIFICATION": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Conflict",
+                      "status": 409,
+                      "code": "CONCURRENT_MODIFICATION",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large: PAYLOAD_TOO_LARGE",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "PAYLOAD_TOO_LARGE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Payload Too Large",
+                      "status": 413,
+                      "code": "PAYLOAD_TOO_LARGE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "414": {
+            "description": "URI Too Long: URI_TOO_LONG",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "URI_TOO_LONG": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "URI Too Long",
+                      "status": 414,
+                      "code": "URI_TOO_LONG",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type: UNSUPPORTED_MEDIA_TYPE",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "UNSUPPORTED_MEDIA_TYPE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Unsupported Media Type",
+                      "status": 415,
+                      "code": "UNSUPPORTED_MEDIA_TYPE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: INTERNAL",
+            "headers": {
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "INTERNAL": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "code": "INTERNAL",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: SERVICE_UNAVAILABLE",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying; /ready tells when the instance is back.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "SERVICE_UNAVAILABLE": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Service Unavailable",
+                      "status": 503,
+                      "code": "SERVICE_UNAVAILABLE",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ReadinessResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not_ready"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "properties": {
+              "database": {
+                "type": "string",
+                "enum": [
+                  "up",
+                  "down"
+                ]
+              },
+              "cache": {
+                "type": "string",
+                "enum": [
+                  "up",
+                  "down"
+                ]
+              }
+            },
+            "required": [
+              "database",
+              "cache"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "additionalProperties": false,
+        "description": "Readiness of this instance: 'ready' (200) exactly when the database is up; the cache is only reported.",
+        "examples": [
+          {
+            "status": "ready",
+            "checks": {
+              "database": "up",
+              "cache": "up"
+            }
+          },
+          {
+            "status": "not_ready",
+            "checks": {
+              "database": "down",
+              "cache": "up"
+            }
+          }
+        ]
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "details": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "requestId"
+        ],
+        "additionalProperties": false,
+        "description": "RFC 9457 problem details. `code` names the error for programs; a 400 VALIDATION_FAILED carries `details.issues`, one `{ path, message }` per invalid field.",
+        "examples": [
+          {
+            "type": "about:blank",
+            "title": "Bad Request",
+            "status": 400,
+            "code": "VALIDATION_FAILED",
+            "detail": "Request validation failed",
+            "instance": "/orders",
+            "requestId": "3f2b8c1e-0d4a-4c8e-9b1a-5e6f7a8b9c0d",
+            "details": {
+              "issues": [
+                {
+                  "path": [
+                    "items",
+                    0,
+                    "quantity"
+                  ],
+                  "message": "Too small: expected number to be >=1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "CreateProductRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "priceMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "name",
+          "priceMinor"
+        ],
+        "description": "A new catalog product; the price is in integer minor units (kopecks).",
+        "examples": [
+          {
+            "name": "Mechanical keyboard",
+            "priceMinor": 1299000
+          }
+        ]
+      },
+      "ProductDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC date-time in ISO 8601, always ending in Z",
+            "examples": [
+              "2026-12-13T10:15:30.000Z"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC date-time in ISO 8601, always ending in Z",
+            "examples": [
+              "2026-12-13T10:15:30.000Z"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "priceMinor",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "description": "A catalog product; prices are integer minor units (kopecks).",
+        "examples": [
+          {
+            "id": 1,
+            "name": "Mechanical keyboard",
+            "priceMinor": 1299000,
+            "createdAt": "2026-12-01T09:00:00.000Z",
+            "updatedAt": "2026-12-10T12:30:00.000Z"
+          }
+        ]
+      },
+      "UpdateProductPriceRequest": {
+        "type": "object",
+        "properties": {
+          "priceMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "priceMinor"
+        ],
+        "description": "The new price in integer minor units (kopecks).",
+        "examples": [
+          {
+            "priceMinor": 1199000
+          }
+        ]
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "CREATED",
+          "CONFIRMED",
+          "SHIPPED"
+        ],
+        "description": "Order lifecycle: CREATED -> CONFIRMED -> SHIPPED.",
+        "examples": [
+          "CONFIRMED"
+        ]
+      },
+      "OrderPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderDto"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false,
+        "description": "One page of orders, newest first. nextCursor is an opaque cursor for the next page, null on the last page.",
+        "examples": [
+          {
+            "items": [
+              {
+                "id": 101,
+                "userId": 42,
+                "status": "CREATED",
+                "createdAt": "2026-12-13T10:15:30.000Z",
+                "items": [
+                  {
+                    "productId": 1,
+                    "quantity": 2,
+                    "unitPriceMinor": 1299000
+                  }
+                ],
+                "totalMinor": 2598000
+              }
+            ],
+            "nextCursor": null
+          }
+        ]
+      },
+      "OrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "userId": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC date-time in ISO 8601, always ending in Z",
+            "examples": [
+              "2026-12-13T10:15:30.000Z"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemDto"
+            }
+          },
+          "totalMinor": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "status",
+          "createdAt",
+          "items",
+          "totalMinor"
+        ],
+        "additionalProperties": false,
+        "description": "An order with its lines; totalMinor is the sum of quantity x unitPriceMinor in kopecks.",
+        "examples": [
+          {
+            "id": 101,
+            "userId": 42,
+            "status": "CREATED",
+            "createdAt": "2026-12-13T10:15:30.000Z",
+            "items": [
+              {
+                "productId": 1,
+                "quantity": 2,
+                "unitPriceMinor": 1299000
+              }
+            ],
+            "totalMinor": 2598000
+          }
+        ]
+      },
+      "OrderItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "unitPriceMinor": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "productId",
+          "quantity",
+          "unitPriceMinor"
+        ],
+        "additionalProperties": false,
+        "description": "One order line; unitPriceMinor is the product price (kopecks) when the order was created.",
+        "examples": [
+          {
+            "productId": 1,
+            "quantity": 2,
+            "unitPriceMinor": 1299000
+          }
+        ]
+      },
+      "OrderStatusHistoryDto": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/OrderStatusHistoryEntryDto"
+        },
+        "description": "Every status change of an order, oldest first.",
+        "examples": [
+          [
+            {
+              "fromStatus": null,
+              "toStatus": "CREATED",
+              "changedAt": "2026-12-13T10:15:30.000Z"
+            },
+            {
+              "fromStatus": "CREATED",
+              "toStatus": "CONFIRMED",
+              "changedAt": "2026-12-13T11:00:00.000Z"
+            }
+          ]
+        ]
+      },
+      "OrderStatusHistoryEntryDto": {
+        "type": "object",
+        "properties": {
+          "fromStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "toStatus": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC date-time in ISO 8601, always ending in Z",
+            "examples": [
+              "2026-12-13T10:15:30.000Z"
+            ]
+          }
+        },
+        "required": [
+          "fromStatus",
+          "toStatus",
+          "changedAt"
+        ],
+        "additionalProperties": false,
+        "description": "One status change; fromStatus is null for the entry that created the order.",
+        "examples": [
+          {
+            "fromStatus": null,
+            "toStatus": "CREATED",
+            "changedAt": "2026-12-13T10:15:30.000Z"
+          }
+        ]
+      },
+      "ChangeOrderStatusRequest": {
+        "type": "object",
+        "properties": {
+          "toStatus": {
+            "$ref": "#/components/schemas/OrderStatus"
+          }
+        },
+        "required": [
+          "toStatus"
+        ],
+        "description": "The next status; only CREATED -> CONFIRMED and CONFIRMED -> SHIPPED are allowed.",
+        "examples": [
+          {
+            "toStatus": "CONFIRMED"
+          }
+        ]
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "The service key shared with the calling services."
+      }
+    }
+  },
+  "security": [
+    {
+      "apiKeyAuth": []
+    }
+  ]
+}

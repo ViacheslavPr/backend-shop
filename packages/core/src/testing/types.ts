@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
-import type { FastifyInstance, HTTPMethods } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, onRouteHookHandler } from 'fastify';
+import type { OpenApiDocument, OpenApiOperation, OpenApiParameter } from '../platform/http/types.ts';
 import type { OrderStatus } from '@orders/contracts';
 import type { OrderItem } from '../modules/orders/index.ts';
 import type { CacheLog } from '../platform/cache/types.ts';
@@ -264,6 +265,12 @@ export interface RegisteredRoute {
   readonly url: string;
 }
 
+export interface RouteCollector {
+  /** Fills as routes are registered. */
+  readonly routes: readonly RegisteredRoute[];
+  readonly onRoute: onRouteHookHandler;
+}
+
 /** A valid request to one database-backed route: `route` is the registered pattern, `url` the concrete path. */
 export interface DatabaseRouteRequest {
   readonly method: HTTPMethods;
@@ -277,6 +284,54 @@ export interface DatabaseAnswer {
   readonly status: number;
   readonly retryAfter: unknown;
   readonly body: unknown;
+}
+
+/** A JSON value as a JSON Schema validator takes it. */
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+/** Validates values against schemas inside one OpenAPI document, addressed by JSON-pointer segments. */
+export interface DocumentValidator {
+  readonly isValid: (schemaPointer: readonly string[], value: unknown) => Promise<boolean>;
+  readonly close: () => void;
+}
+
+/** One example to check: the schema it must pass and where it sits in the document. */
+export interface ExampleCheck {
+  readonly location: string;
+  readonly schemaPointer: readonly string[];
+  /** False for an Example Object with no inline `value` (`externalValue`, `$ref`): nothing to check, so it fails. */
+  readonly hasValue: boolean;
+  readonly value: unknown;
+}
+
+/** What the OpenAPI guard checks a test app against. */
+export interface OpenApiGuardOptions {
+  readonly document: OpenApiDocument;
+  /** Routes the document leaves out on purpose, as `METHOD /fastify/url` (e.g. `GET /health`). */
+  readonly undocumentedRoutes: readonly string[];
+  /** Routes a test registers itself, as `METHOD /fastify/url`; each must be under TEST_ROUTE_PREFIX and undocumented. */
+  readonly testRoutes?: readonly string[];
+}
+
+/** One request and its response, as the guard sees them in onSend. */
+export interface GuardedExchange {
+  readonly validator: DocumentValidator;
+  readonly request: FastifyRequest;
+  readonly reply: FastifyReply;
+  readonly body: string;
+  readonly label: string;
+}
+
+/** A documented operation the exchange was routed to, with its JSON pointer in the document. */
+export interface GuardedOperation {
+  readonly operation: OpenApiOperation;
+  readonly pointer: readonly string[];
+}
+
+/** A documented parameter and its index in the operation's `parameters`, which its JSON pointer needs. */
+export interface IndexedParameter {
+  readonly parameter: OpenApiParameter;
+  readonly index: number;
 }
 
 /** What the README helpers need of a service's env schema: a Zod object exposes its keys as `shape`. */
@@ -293,6 +348,12 @@ export interface ReadmeConfigRow {
 
 /** Schema keys the README does not document, and README rows the schema does not declare. */
 export interface ReadmeSchemaComparison {
+  readonly undocumented: readonly string[];
+  readonly stale: readonly string[];
+}
+
+/** Served routes (`METHOD /path`) without a README Endpoints row, and rows the app does not serve. */
+export interface ReadmeRouteComparison {
   readonly undocumented: readonly string[];
   readonly stale: readonly string[];
 }

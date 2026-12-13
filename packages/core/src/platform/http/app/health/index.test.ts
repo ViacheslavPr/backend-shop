@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
+import { HEALTH_PATH, LIVENESS_ROUTES } from './index.ts';
 
 const testApp = buildTestApp();
 const { app } = testApp;
@@ -23,5 +24,11 @@ describe('GET /health', () => {
 
     expect(result.status).toBe(200);
     expect(result.body).toEqual({ status: 'ok' });
+  });
+});
+
+describe('LIVENESS_ROUTES', () => {
+  it('names GET /health and the HEAD Fastify adds beside it, the routes every OpenAPI document leaves out', () => {
+    expect([HEALTH_PATH, LIVENESS_ROUTES]).toEqual(['/health', ['GET /health', 'HEAD /health']]);
   });
 });

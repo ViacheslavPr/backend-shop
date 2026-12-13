@@ -21,5 +21,12 @@ export const ReadinessResponse = ReadinessBody.refine(isStatusOfDatabase, {
   path: ['status'],
   // A failed field check already explains the rejection; one issue per cause.
   when: (payload) => payload.issues.length === 0,
+}).meta({
+  id: 'ReadinessResponse',
+  description: "Readiness of this instance: 'ready' (200) exactly when the database is up; the cache is only reported.",
+  examples: [
+    { status: 'ready', checks: { database: 'up', cache: 'up' } },
+    { status: 'not_ready', checks: { database: 'down', cache: 'up' } },
+  ],
 });
 export type ReadinessResponse = z.infer<typeof ReadinessResponse>;

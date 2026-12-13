@@ -19,11 +19,21 @@ Port `3001` by default. Errors are `application/problem+json`. Each `GET` also a
 | `POST` | `/orders/:id/status` | `x-api-key` | move an order along the state machine (writes `order.status_changed`) |
 | `GET` | `/health` | none | liveness: always `200 {"status":"ok"}`, touches neither Postgres nor Redis |
 | `GET` | `/ready` | none | readiness: pings Postgres and Redis (see Operations) |
+| `GET` | `/openapi.json` | `x-api-key` | the OpenAPI 3.1 document of this API as JSON (no Swagger UI) |
 
 Every business route sits behind the key check; `/health`, `/ready` and the not-found handler do not. A request
 without a valid `x-api-key` header gets `401` with `WWW-Authenticate: ApiKey header="x-api-key"`; a key sent as
 `Authorization: Bearer` is refused. `GET /products` and `GET /products/:id` live in public-api and answer `404` here.
 Request and response shapes are the Zod schemas in `@orders/contracts` (`packages/contracts/src`).
+
+## API documentation
+
+Every route is described in an OpenAPI 3.1 document built from the same Zod schemas the handlers parse with
+(`src/routes/operations`). It is served as JSON on `GET /openapi.json`, behind the same `x-api-key` check as the API it
+describes (`401` without the key). There is no Swagger UI: a browser would not send the key. A copy is committed as
+`apps/private-api/openapi.json`, so API changes show in PR diffs. After changing a route, a schema, its `.meta` or this
+app's version, run `pnpm openapi:update` from the repository root and commit the file; the operations test fails while
+the committed file differs from the generated and served document.
 
 ## Configuration
 

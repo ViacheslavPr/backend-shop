@@ -252,7 +252,7 @@ const TEXT_CONCEPTS: readonly TextDeclaration[] = [
   { name: 'JSON_CONTENT', value: String.raw`/^application\/json/`, path: PROBLEM_HELPERS },
   { name: 'JSON_CONTENT_TYPE', value: "'application/json'", path: `${CORE}platform/http/openapi/build-document/index.ts` },
   { name: 'DATABASE_UNAVAILABLE_DETAIL', value: "'Database unavailable'", path: CLASSIFY_ERROR },
-  { name: 'SERVICE_UNAVAILABLE_CODE', value: "'SERVICE_UNAVAILABLE'", path: CLASSIFY_ERROR },
+  { name: 'SERVICE_UNAVAILABLE_CODE', value: "'SERVICE_UNAVAILABLE'", path: `${CORE}platform/http/errors/problem-code/index.ts` },
   { name: 'TEST_PASSWORD', value: "'correct horse battery'", path: 'apps/public-api/src/testing/auth/index.ts' },
 ];
 
