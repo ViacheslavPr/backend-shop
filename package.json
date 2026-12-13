@@ -17,7 +17,8 @@
     "test": "pnpm -r --workspace-concurrency=1 test",
     "lint:deps": "node scripts/lint-deps/index.ts",
     "test:scripts": "vitest run --root scripts",
-    "tsc:scripts": "tsc --noEmit -p scripts"
+    "tsc:scripts": "tsc --noEmit -p scripts",
+    "open-items": "node scripts/open-items/index.ts"
   },
   "devDependencies": {
     "@swc/core": "1.16.30",

@@ -1,3 +1,23 @@
+/** One open item found in a planning document: where it is and its text. */
+export interface OpenItem {
+  /** Path relative to the scanned root, with `/` separators. */
+  readonly file: string;
+  /** 1-based line number. */
+  readonly line: number;
+  readonly text: string;
+}
+
+/** A Markdown heading: its level (number of `#`) and title. */
+export interface Heading {
+  readonly level: number;
+  readonly title: string;
+}
+
+/** The column layout of a Markdown table whose header has a status column. */
+export interface StatusTable {
+  readonly statusColumn: number;
+}
+
 /** What `pnpm lint:deps` found: rule violations (and their report text) and TypeScript files it could not read. */
 export interface LintDepsReport {
   readonly violations: number;

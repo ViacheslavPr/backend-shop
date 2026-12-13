@@ -114,6 +114,7 @@ pnpm --filter @orders/core test            # one package
 pnpm --filter @orders/public-api exec tsc --noEmit
 pnpm lint:deps                             # import rules (.dependency-cruiser.cjs) over every package and app
 pnpm tsc:scripts && pnpm test:scripts      # the root scripts/ (no database)
+pnpm open-items                            # every open item of the plans and how-it-works pages, file:line
 ```
 
 - Tests use only `TEST_DATABASE_URL` (database `orders_test`) and `TEST_REDIS_URL` (Redis DB 15).
