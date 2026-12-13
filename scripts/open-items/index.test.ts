@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { NO_OPEN_ITEMS, findOpenItems, formatOpenItems } from './index.ts';
+import type { ScriptRun } from '../types.ts';
 
 const FIXTURE_REPO = fileURLToPath(new URL('fixtures/repo/', import.meta.url));
 const EMPTY_REPO = fileURLToPath(new URL('fixtures/empty/', import.meta.url));
@@ -9,6 +10,7 @@ const SCRIPT = fileURLToPath(new URL('index.ts', import.meta.url));
 const ALPHA = 'packages/core/docs/2026-01-01-alpha-plan.md';
 const BETA = 'packages/core/docs/2026-01-02-beta-plan.md';
 const GAMMA = 'packages/core/docs/2026-01-03-gamma-plan.md';
+const DELTA = 'packages/core/docs/2026-01-04-delta-plan.md';
 const DEMO = 'apps/demo/docs/how-it-works.md';
 
 const EXPECTED_ITEMS = [
@@ -27,6 +29,12 @@ const EXPECTED_ITEMS = [
   // Gamma: a phase table without a status column; a phase is done by a `<id> ✅` row or a done cell.
   { file: GAMMA, line: 5, text: '[open] G0: Decisions' },
   { file: GAMMA, line: 8, text: '[open] G2: Ship it' },
+  // Delta: a pipe in a code span or escaped is not a cell border; a fence closes only on its own marker; a `- [x]`
+  // in Open questions is done; an item marked twice (box or Open: inside Open questions) is listed once.
+  { file: DELTA, line: 7, text: '[open] D3: Still `x|y` open' },
+  { file: DELTA, line: 16, text: 'An unchecked box in the open questions' },
+  { file: DELTA, line: 17, text: 'an Open bullet in the open questions' },
+  { file: DELTA, line: 18, text: 'A plain question' },
   // Demo: the same open markers as a plan (no status tables); "Decisions and known limits" is decided, not open.
   { file: DEMO, line: 4, text: 'An unchecked box in a doc.' },
   { file: DEMO, line: 5, text: 'a bullet marked open in a doc' },
@@ -34,7 +42,7 @@ const EXPECTED_ITEMS = [
   { file: DEMO, line: 16, text: `**Long point.** ${'y'.repeat(143)}…` },
 ];
 
-function run(root: string): { status: number | null; stdout: string } {
+function run(root: string): ScriptRun {
   const result = spawnSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' });
   return { status: result.status, stdout: result.stdout };
 }

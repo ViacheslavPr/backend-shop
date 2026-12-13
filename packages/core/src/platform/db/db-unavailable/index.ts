@@ -14,10 +14,15 @@ export const CANNOT_CONNECT_NOW = '57P03';
  * (pg_cancel_backend). Only the first is an unavailable database: nothing it did is kept (the statement, and any
  * transaction around it, is rolled back), and the same request may well pass once the load or the lock is gone, a 503
  * to retry like a full pool. A deliberate cancel is not a load problem and stays a 500.
+ * The two share the SQLSTATE and differ only in their text, which follows the server's lc_messages. So every 57014 is
+ * taken for a timeout except the English cancel-request text: under another locale a cancel becomes a 503 (a retry
+ * that is harmless), never a timeout a 500. The deploy notes require lc_messages C or en_*.
  */
 export const QUERY_CANCELED = '57014';
-/** What PostgreSQL says with a 57014 it raised because statement_timeout ran out (any other cause words it otherwise). */
+/** What PostgreSQL (lc_messages C or en_*) says with a 57014 it raised because statement_timeout ran out. */
 export const STATEMENT_TIMEOUT_MESSAGE = 'canceling statement due to statement timeout';
+/** What PostgreSQL (lc_messages C or en_*) says with a 57014 raised by a cancel request (pg_cancel_backend). */
+export const USER_CANCEL_MESSAGE = 'canceling statement due to user request';
 /** The adapter keeps them in a driver error of kind `postgres` (P2039, or P2010 for a raw query). */
 const POSTGRES_DRIVER_KIND = 'postgres';
 const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW]);
@@ -52,12 +57,12 @@ function driverCauseOf(error: PrismaKnownErrorLike): unknown {
   return readField(error, 'meta', 'driverAdapterError', 'cause');
 }
 
-/** A Postgres driver error with SQLSTATE 57014 raised by statement_timeout, not by a cancel request. */
+/** A Postgres driver error with SQLSTATE 57014 that is not worded as a cancel request: a statement_timeout. */
 function isStatementTimeoutCause(cause: unknown): boolean {
   return (
     readField(cause, 'kind') === POSTGRES_DRIVER_KIND &&
     readField(cause, 'originalCode') === QUERY_CANCELED &&
-    readField(cause, 'originalMessage') === STATEMENT_TIMEOUT_MESSAGE
+    readField(cause, 'originalMessage') !== USER_CANCEL_MESSAGE
   );
 }
 

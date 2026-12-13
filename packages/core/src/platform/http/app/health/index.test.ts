@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
 import { HEALTH_PATH, LIVENESS_ROUTES } from './index.ts';
+import type { StatusAndBody } from '../../../../testing/types.ts';
 
 const testApp = buildTestApp();
 const { app } = testApp;
 
-async function getHealth(): Promise<{ status: number; body: unknown }> {
+async function getHealth(): Promise<StatusAndBody> {
   const response = await app.inject({ method: 'GET', url: '/health' });
   return { status: response.statusCode, body: response.json() };
 }

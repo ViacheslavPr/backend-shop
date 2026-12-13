@@ -293,8 +293,10 @@ for Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures an
 `packages/core/src/testing/db/db-failures`): P1001 (refused connection, unknown host), P1017 (connection reset), P1008
 (socket timeout), P2037 (Postgres refused the session: too many clients, 53300), Postgres errors of SQLSTATE 57P01
 (backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown), 57P03 (the server is starting
-up) and 57014 only with "canceling statement due to statement timeout" (a statement cancelled at `statement_timeout`;
-the same SQLSTATE from a `pg_cancel_backend` cancel says "due to user request" and stays 500), which a model query reports as
+up) and 57014 unless it reads "canceling statement due to user request" (a statement cancelled at `statement_timeout`
+says "canceling statement due to statement timeout"; a `pg_cancel_backend` cancel says "due to user request" and stays
+500; a text in another `lc_messages` locale is taken for a timeout, so an unknown locale errs toward 503, and the deploy
+notes require `lc_messages` C or `en_*`), which a model query reports as
 P2039 and a raw query as P2010; a P2010 raw-query error whose driver error is one
 of the above; P2028 only with "Unable to start a transaction in the given time" (full pool); and the plain
 node-postgres errors the adapter passes through, matched by exact text and only as a plain `Error`: "timeout exceeded
@@ -416,8 +418,8 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | credentials match |
-| 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
 | 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format |
+| 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** one new `refresh_tokens` row (a new family). Every login starts its own family, so
@@ -463,9 +465,9 @@ does not reveal which emails are registered.
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | the token was active; a new pair is issued |
+| 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
 | 401 | `REFRESH_TOKEN_REUSED` | the token was already rotated; the whole family is now revoked |
 | 401 | `INVALID_REFRESH_TOKEN` | unknown token; a token that was never rotated and is revoked (logout or family revocation) or expired (`now >= expires_at`); or the user was deleted (its tokens cascade away). A token that was rotated always gives `REFRESH_TOKEN_REUSED`, even after logout or expiry. |
-| 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** `refresh_tokens`: one INSERT and one UPDATE on success; on reuse, an UPDATE of the
@@ -580,10 +582,10 @@ times are kept.
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | product exists (from cache or DB) |
-| 404 | `NOT_FOUND`, `details: { entity: "product" }` | no such product |
 | 400 | `VALIDATION_FAILED` | id not canonical or above int4 |
-| 503 | `SERVICE_UNAVAILABLE` | a cache miss and the database is unavailable; `Retry-After: 1` |
+| 404 | `NOT_FOUND`, `details: { entity: "product" }` | no such product |
 | 500 | `INTERNAL` | anything unexpected |
+| 503 | `SERVICE_UNAVAILABLE` | a cache miss and the database is unavailable; `Retry-After: 1` |
 
 **Writes:** Redis `orders:v1:products:<id>` on a miss. A 404 is not cached, so a product created
 later shows up on the next request.
@@ -652,15 +654,15 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 
 | Status | `code` | When |
 |---|---|---|
-| 201 | - | new order created |
 | 200 | - | same key, same items (after merging): the stored order, no new rows |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token; or the token's user no longer exists |
+| 201 | - | new order created |
 | 400 | `VALIDATION_FAILED` | key missing, empty, > `MAX_IDEMPOTENCY_KEY_LENGTH`, with a space or non-ASCII; items empty or > `MAX_ORDER_ITEMS`; quantity 0, negative, fractional or > `MAX_ORDER_QUANTITY`; quantities of one productId summing to > `MAX_ORDER_QUANTITY` (one issue at `["items"]`); productId 0 or > int4; no body |
+| 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
+| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token; or the token's user no longer exists |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
 | 422 | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending |
-| 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
-| 503 | `SERVICE_UNAVAILABLE` | the database is unavailable (unreachable, connection lost, refused or terminated session, pool full); `Retry-After: 1` |
 | 500 | `INTERNAL` | anything unexpected |
+| 503 | `SERVICE_UNAVAILABLE` | the database is unavailable (unreachable, connection lost, refused or terminated session, pool full); `Retry-After: 1` |
 
 **Writes** (all in one transaction, or none): `orders` (with `idempotency_key`, `request_hash`),
 `order_items` (one per distinct product, with `unit_price_minor` copied from `products`),
@@ -719,9 +721,9 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | a page, possibly `{ items: [], nextCursor: null }` |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists (checked before the query) |
 | 400 | `VALIDATION_FAILED` | bad `limit`, empty or too long `cursor` |
 | 400 | `INVALID_CURSOR` | a cursor this API could not have produced |
+| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists (checked before the query) |
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | as in section 3 (503 with `Retry-After: 1`) |
 
 **Writes:** none.
@@ -763,9 +765,9 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | the order exists and belongs to the caller |
-| 404 | `NOT_FOUND`, `details: { entity: "order" }` | no such order, **or another user's order** |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists |
 | 400 | `VALIDATION_FAILED` | bad id |
+| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists |
+| 404 | `NOT_FOUND`, `details: { entity: "order" }` | no such order, **or another user's order** |
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | as in section 3 (503 with `Retry-After: 1`) |
 
 **Writes:** none.

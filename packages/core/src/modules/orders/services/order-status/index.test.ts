@@ -27,6 +27,7 @@ import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 import { CLOCK_SLACK_MS } from '../../../../testing/timeouts/index.ts';
 import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, historyRows, insertOrder, orderRows } from '../../../../testing/order-helpers/index.ts';
 import { ANNA, BORIS, insertUser } from '../../../../testing/users/index.ts';
+import type { StatusTransition } from '../../../../shared/errors/types.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -179,7 +180,7 @@ describe('changeOrderStatus: allowed transitions', () => {
   it.each([
     { from: 'CREATED', to: 'CONFIRMED' },
     { from: 'CONFIRMED', to: 'SHIPPED' },
-  ] as const satisfies readonly { from: OrderStatus; to: OrderStatus }[])(
+  ] as const satisfies readonly StatusTransition[])(
     '$from → $to: returns the order, updates status, appends history $from → $to and one order.status_changed',
     async ({ from, to }) => {
       // Arrange
@@ -222,7 +223,7 @@ describe('changeOrderStatus: forbidden transitions', () => {
     { from: 'SHIPPED', to: 'CREATED' },
     { from: 'SHIPPED', to: 'CONFIRMED' },
     { from: 'SHIPPED', to: 'SHIPPED' },
-  ] as const satisfies readonly { from: OrderStatus; to: OrderStatus }[])(
+  ] as const satisfies readonly StatusTransition[])(
     '$from → $to → InvalidStatusTransitionError { from: $from, to: $to }; nothing is written',
     async ({ from, to }) => {
       // Arrange
@@ -328,7 +329,7 @@ describe('changeOrderStatus: concurrency', () => {
   it.each([
     { from: 'CREATED', to: 'CONFIRMED' },
     { from: 'CONFIRMED', to: 'SHIPPED' },
-  ] as const satisfies readonly { from: OrderStatus; to: OrderStatus }[])(
+  ] as const satisfies readonly StatusTransition[])(
     'two identical $from → $to after both read $from → one succeeds, one ConcurrentModificationError; one history row, one event',
     async ({ from, to }) => {
       // Arrange: both calls have read the order (status = from) and are blocked on its row before either writes
@@ -397,7 +398,7 @@ describe('changeOrderStatus: order deleted between the read and the conditional 
   it.each([
     { from: 'CREATED', to: 'CONFIRMED' },
     { from: 'CONFIRMED', to: 'SHIPPED' },
-  ] as const satisfies readonly { from: OrderStatus; to: OrderStatus }[])(
+  ] as const satisfies readonly StatusTransition[])(
     "$from → $to, the order is deleted while the UPDATE waits → NotFoundError('order') (not ConcurrentModificationError); nothing is written",
     async ({ from, to }) => {
       // Arrange: the call has read the order (status = from) and waits on its row; a gate then deletes the order

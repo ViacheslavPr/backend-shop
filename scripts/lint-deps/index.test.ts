@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { cruisedFolders, lintDeps, uncruisedFiles } from './index.ts';
+import type { ScriptRun } from '../types.ts';
 
 const CLEAN = fileURLToPath(new URL('fixtures/clean/', import.meta.url));
 const RULES = fileURLToPath(new URL('fixtures/rules/', import.meta.url));
@@ -81,6 +82,14 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
       `${CORE}/modules/orders/mappers/order/index.ts → ${CORE}/shared/money/index.ts`,
     ],
   ],
+  // allowed: platform/db and the module's entities
+  [
+    'repositories-import-only-platform-db',
+    [
+      `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/cache/index.ts`,
+      `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/http/index.ts`,
+    ],
+  ],
   // allowed: repositories -> entities
   [
     'repositories-import-no-services-or-mappers',
@@ -103,10 +112,12 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
   // allowed: a seams/ test
   ['apps-import-no-other-app', ['apps/alpha/src/main.ts → apps/beta/src/main.ts']],
   // anchored on the package segment: `zodiac` is not zod, and the tree's own node_modules/ (a path with no leading
-  // slash) counts as well as a parent one; allowed: zod, and core from a test
+  // slash) counts as well as a parent one; allowed: zod, and any npm package from a test
+  ['contracts-import-only-zod', ['packages/contracts/src/orders/index.ts → node_modules/zodiac/index.js']],
+  // tests included; allowed: contracts' own files
   [
-    'contracts-import-only-zod',
-    ['packages/contracts/src/orders/index.ts → node_modules/zodiac/index.js', `packages/contracts/src/orders/index.ts → ${CORE}/index.ts`],
+    'contracts-import-no-core',
+    [`packages/contracts/src/orders/index.test.ts → ${CORE}/index.ts`, `packages/contracts/src/orders/index.ts → ${CORE}/index.ts`],
   ],
   // allowed: a builtin in a test
   ['contracts-use-no-node-builtins', ['packages/contracts/src/orders/index.ts → crypto']],
@@ -114,7 +125,7 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
   ['core-imports-no-app', [`${CORE}/index.ts → apps/demo/src/main.ts`]],
 ];
 
-function run(root: string): { status: number | null; stdout: string } {
+function run(root: string): ScriptRun {
   const result = spawnSync(process.execPath, [SCRIPT, root], { encoding: 'utf8' });
   return { status: result.status, stdout: result.stdout };
 }

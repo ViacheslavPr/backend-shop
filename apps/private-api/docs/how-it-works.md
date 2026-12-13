@@ -253,8 +253,10 @@ A 500 has no `detail`. `CONCURRENT_MODIFICATION` and `INVALID_CURSOR` carry `det
 
 "Database unavailable" (F22) is a failure a retry may fix. The list is complete: P1001 (refused connection, unknown
 host), P1017 (connection reset), P1008 (socket timeout), P2037 (too many clients, 53300), Postgres errors of SQLSTATE
-57P01 (backend terminated), 57P02 (crash shutdown), 57P03 (starting up) and 57014 only with "canceling statement due to
-statement timeout" (a `pg_cancel_backend` cancel, "due to user request", stays 500), reported as P2039 by a model query and P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
+57P01 (backend terminated), 57P02 (crash shutdown), 57P03 (starting up) and 57014 unless it reads "canceling statement
+due to user request" (that is a `pg_cancel_backend` cancel and stays 500; any other 57014, "canceling statement due to
+statement timeout" or a text in another `lc_messages` locale, is taken for a timeout, so an unknown locale errs toward
+503; the deploy notes require `lc_messages` C or `en_*`), reported as P2039 by a model query and P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
 time" (full pool), and the node-postgres errors the adapter passes through unconverted, as plain `Error`s with the
 exact text ("timeout exceeded when trying to connect", "Connection terminated due to connection timeout", "Connection
 terminated unexpectedly"). Constraint violations, P2025, an expired transaction (also P2028), other SQLSTATEs and
@@ -352,12 +354,12 @@ request creates a product. Body `CreateProductRequest`:
 
 | Status | `code` | When |
 |---|---|---|
-| 201 | | created |
 | 200 | | replay: the same `Idempotency-Key` and the same body again; the product as it is now |
+| 201 | | created |
 | 400 | `VALIDATION_FAILED` | no body and no `content-type`; name empty / over 200 / missing; price negative / over int4 / fractional / a string / missing; `Idempotency-Key` empty, over 200, or not printable ASCII (path `["idempotency-key"]`) |
-| 409 | `IDEMPOTENCY_CONFLICT` | the `Idempotency-Key` was already used with another name or price |
 | 400 | `BAD_REQUEST` | malformed JSON, or an empty body with `content-type: application/json` |
 | 401 | `UNAUTHORIZED` | key missing or wrong (checked before the body) |
+| 409 | `IDEMPOTENCY_CONFLICT` | the `Idempotency-Key` was already used with another name or price |
 | 413 | `PAYLOAD_TOO_LARGE` | body over Fastify's body limit |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `content-type: text/plain` |
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else, e.g. the outbox INSERT failed |

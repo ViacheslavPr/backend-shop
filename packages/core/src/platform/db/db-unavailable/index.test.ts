@@ -1,12 +1,14 @@
 import { Prisma } from '@orders/core';
 import { describe, expect, it } from 'vitest';
 import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from '../../../testing/db/db-failures/index.ts';
+import { testPrisma } from '../../../testing/db/index.ts';
 import {
   ADMIN_SHUTDOWN,
   CANNOT_CONNECT_NOW,
   CRASH_SHUTDOWN,
   QUERY_CANCELED,
   STATEMENT_TIMEOUT_MESSAGE,
+  USER_CANCEL_MESSAGE,
   isDatabaseUnavailable,
   isStatementTimeout,
 } from './index.ts';
@@ -16,11 +18,17 @@ function prismaError(code: string, message = 'failure', meta?: Record<string, un
 }
 
 /** A model-query failure carrying the SQLSTATE as @prisma/adapter-pg reports a Postgres error it has no kind for. */
-function postgresError(sqlState: string): Prisma.PrismaClientKnownRequestError {
+function postgresError(sqlState: string, originalMessage?: string): Prisma.PrismaClientKnownRequestError {
   return prismaError('P2039', `Database error. Code: \`${sqlState}\`.`, {
-    driverAdapterError: { cause: { kind: 'postgres', originalCode: sqlState } },
+    driverAdapterError: { cause: { kind: 'postgres', originalCode: sqlState, originalMessage } },
   });
 }
+
+/** A 57014 as a server with a non-English lc_messages words it: any text but the English user-cancel one. */
+const LOCALIZED_TIMEOUT_TEXT = 'statement text in another lc_messages locale';
+
+/** lc_messages under which PostgreSQL words its errors in English. */
+const ENGLISH_LC_MESSAGES = /^(C|POSIX|en_[A-Z]{2})(\.|$)/;
 
 /** A subclass of Error whose own class is not Error, as a domain error would be. */
 class OtherError extends Error {}
@@ -104,8 +112,31 @@ describe('isStatementTimeout', () => {
     },
   );
 
-  it('is false for a 57014 that names no cause', () => {
+  // Only the English user-cancel text is recognised; any other 57014 is a timeout, so an unknown locale fails toward 503.
+  it.each([
+    ['names no cause', undefined],
+    ['is worded in another locale', LOCALIZED_TIMEOUT_TEXT],
+  ])('is true for a 57014 that %s', (_case, message) => {
     // Act + Assert
-    expect(isStatementTimeout(postgresError(QUERY_CANCELED))).toBe(false);
+    expect([isStatementTimeout(postgresError(QUERY_CANCELED, message)), isDatabaseUnavailable(postgresError(QUERY_CANCELED, message))]).toEqual([true, true]);
+  });
+
+  it('is false for a 57014 worded as a cancel request (pg_cancel_backend), which stays a 500', () => {
+    // Act + Assert
+    expect(USER_CANCEL_MESSAGE).toBe('canceling statement due to user request');
+    expect([isStatementTimeout(postgresError(QUERY_CANCELED, USER_CANCEL_MESSAGE)), isDatabaseUnavailable(postgresError(QUERY_CANCELED, USER_CANCEL_MESSAGE))]).toEqual([false, false]);
   });
 });
+
+describe('the server messages these texts assume (seam)', () => {
+  // STATEMENT_TIMEOUT_MESSAGE and USER_CANCEL_MESSAGE are PostgreSQL's English texts. The deploy notes require
+  // lc_messages C or en_*; the test database must speak the same, or the live captures above would test another text.
+  it('the test database runs with lc_messages C, POSIX or en_*', async () => {
+    // Act
+    const [row] = await testPrisma.$queryRaw<{ lc_messages: string }[]>`SHOW lc_messages`;
+
+    // Assert
+    expect(row?.lc_messages).toMatch(ENGLISH_LC_MESSAGES);
+  });
+});
+

@@ -24,6 +24,8 @@ const EMPHASIS = /[*_`]/g;
 /** A phase id cell: `O1`, or `O1 ✅` for the row that marks the phase done. */
 const PHASE_CELL = /^([A-Z]+\d+)( ✅)?$/u;
 const UNCHECKED_BOX = /^\s*[-*] \[ \]\s+/;
+/** A section block that starts with a checked box (its bullet already stripped). */
+const CHECKED_BOX_TEXT = /^\[[xX]\]\s/;
 const OPEN_BULLET = /^\s*[-*] open:\s*/i;
 const MAX_TEXT_LENGTH = 160;
 const ELLIPSIS = '…';
@@ -80,8 +82,20 @@ function markedLines(lines: readonly string[], marker: RegExp): LineText[] {
   return lines.flatMap((line, index) => (marker.test(line) ? [{ line: index + 1, text: line.replace(marker, '') }] : []));
 }
 
+/** The items of the matching sections; a checked `- [x]` item is done. */
 function sectionItems(lines: readonly string[], title: RegExp): LineText[] {
-  return sectionBodies(lines, title).flatMap((body) => blockStarts(lines, body));
+  return sectionBodies(lines, title)
+    .flatMap((body) => blockStarts(lines, body))
+    .filter(({ text }) => !CHECKED_BOX_TEXT.test(text));
+}
+
+/** The first item of each line: a box or an Open: bullet inside Open questions is found twice. */
+function onePerLine(items: readonly LineText[]): LineText[] {
+  const firstByLine = new Map<number, LineText>();
+  for (const item of items) {
+    if (!firstByLine.has(item.line)) firstByLine.set(item.line, item);
+  }
+  return [...firstByLine.values()];
 }
 
 /** The open markers every document may carry: unchecked boxes, Open: bullets, Open questions items. */
@@ -96,7 +110,7 @@ function planItems(lines: readonly string[]): LineText[] {
 
 function itemsOf(root: string, file: string, extract: (lines: readonly string[]) => LineText[]): OpenItem[] {
   const lines = withoutFencedCode(readFileSync(join(root, file), 'utf8').split('\n'));
-  return extract(lines)
+  return onePerLine(extract(lines))
     .toSorted((left, right) => left.line - right.line)
     .map(({ line, text }) => ({ file, line, text: shorten(text) }));
 }

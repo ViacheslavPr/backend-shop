@@ -7,8 +7,6 @@ import type { CapturedFailure } from '../../types.ts';
 import { rejectionOf } from '../../rejection-of/index.ts';
 import { waitUntil } from '../../wait-until/index.ts';
 
-/** What Postgres tells a statement cancelled with pg_cancel_backend (an administrator, or a client's cancel request). */
-export const USER_CANCEL_MESSAGE = 'canceling statement due to user request';
 /** Far past the timeout: only the server-side cancel can end the sleep. */
 const SLEEP_SECONDS = (TEST_STATEMENT_TIMEOUT_MS * 20) / MS_PER_SECOND;
 

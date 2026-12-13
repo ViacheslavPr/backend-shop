@@ -44,6 +44,8 @@ function connectTimeoutMs(transactionMaxWaitMs = 0): number {
  * (DATABASE_TRANSACTION_TIMEOUT_MS by default). `statementTimeoutMs` is the statement_timeout every connection starts
  * with (DATABASE_STATEMENT_TIMEOUT_MS by default) and must be below `transactionTimeoutMs`;
  * `set_config('statement_timeout', …, true)` inside a transaction still overrides it for that transaction only.
+ * The invariant (statement_timeout below the transaction timeout) holds for client-wide values only: a per-call
+ * `$transaction(fn, { timeout })` below `statementTimeoutMs` would bypass it, and no code passes one.
  */
 export function createPrismaClient(
   connectionString: string | undefined = process.env['DATABASE_URL'],

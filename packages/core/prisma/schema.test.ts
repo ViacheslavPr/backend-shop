@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
@@ -6,7 +7,7 @@ import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/inde
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
 import type { ItemRow } from '../src/testing/types.ts';
 import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
-import type { ColumnRow } from '../src/testing/types.ts';
+import type { ColumnRow, ConstraintColumnsRow, ForeignKeyRow, IndexDefinitionRow, ProductKeyRow } from '../src/testing/types.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';
@@ -339,7 +340,7 @@ describe('CHECK constraints', () => {
         VALUES (${MOUSE}, 100, now(), ${key}, ${hash})`;
     }
 
-    async function readKeys(): Promise<{ id: number; idempotencyKey: string | null; requestHash: string | null }[]> {
+    async function readKeys(): Promise<ProductKeyRow[]> {
       return testPrisma.$queryRaw`
         SELECT id, idempotency_key AS "idempotencyKey", request_hash AS "requestHash" FROM products ORDER BY id`;
     }
@@ -388,7 +389,7 @@ describe('CHECK constraints', () => {
   describe('hand-written CHECK constraints exist in pg_constraint (migration seam)', () => {
     it('stage-1 tables have exactly these CHECK constraints with the spec definitions', async () => {
       // Act
-      const rows = await testPrisma.$queryRaw<{ table: string; name: string; definition: string }[]>`
+      const rows = await testPrisma.$queryRaw<IndexDefinitionRow[]>`
         SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
                pg_get_constraintdef(c.oid) AS definition
         FROM pg_constraint c
@@ -422,6 +423,47 @@ describe('CHECK constraints', () => {
 });
 
 // ---------------------------------------------------------------------------
+
+describe('migrations (seam)', () => {
+  const IDEMPOTENCY_KEY_MIGRATION = new URL('migrations/20261213140000_product_idempotency_key/migration.sql', import.meta.url);
+
+  /** The SQL statements of a migration file, comments and blank lines dropped, each trimmed and without its `;`. */
+  function statementsOf(file: URL): string[] {
+    const sql = readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n');
+    return sql
+      .split(';')
+      .map((statement) => statement.replace(/\s+/g, ' ').trim())
+      .filter((statement) => statement !== '');
+  }
+
+  // Prisma 7.10 commits each statement of a migration file on its own. One ALTER TABLE is atomic: a lock_timeout
+  // leaves nothing half-applied, so `migrate resolve --rolled-back` and a redeploy are always safe.
+  it('20261213140000 is one ALTER TABLE (columns and CHECK together) after its SET lock_timeout', () => {
+    // Act + Assert
+    expect(statementsOf(IDEMPOTENCY_KEY_MIGRATION)).toEqual([
+      "SET lock_timeout = '5s'",
+      'ALTER TABLE "products" ADD COLUMN "idempotency_key" TEXT, ADD COLUMN "request_hash" TEXT, ADD CONSTRAINT "products_idempotency_key_request_hash_check" CHECK (("idempotency_key" IS NULL) = ("request_hash" IS NULL)) NOT VALID',
+    ]);
+  });
+
+  // A CREATE INDEX CONCURRENTLY that failed leaves its index INVALID: it still costs every write and enforces nothing.
+  it('leaves no INVALID or not-ready index in the database', async () => {
+    // Act
+    const rows = await testPrisma.$queryRaw<{ index: string }[]>`
+      SELECT c.relname::text AS "index"
+      FROM pg_index i
+      JOIN pg_class c ON c.oid = i.indexrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND (NOT i.indisvalid OR NOT i.indisready)
+      ORDER BY 1`;
+
+    // Assert
+    expect(rows).toEqual([]);
+  });
+});
 
 describe('foreign keys', () => {
   it.each([0, -1, 2, INT4_MAX])('rejects order for non-existent user id %i; orders stay empty', async (userId) => {
@@ -935,7 +977,7 @@ describe('physical schema', () => {
 
   it('stage-1 primary keys: order_items (order_id, product_id), others (id)', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<{ table: string; name: string; columns: string }[]>`
+    const rows = await testPrisma.$queryRaw<ConstraintColumnsRow[]>`
       SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
              (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
               FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
@@ -957,9 +999,7 @@ describe('physical schema', () => {
 
   it('stage-1 FK delete rules: RESTRICT for user/product, CASCADE for order', async () => {
     // Act
-    const rows = await testPrisma.$queryRaw<
-      { name: string; table: string; columns: string; references: string; onDelete: string }[]
-    >`
+    const rows = await testPrisma.$queryRaw<ForeignKeyRow[]>`
       SELECT c.conname::text AS name, c.conrelid::regclass::text AS "table",
              (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord)
               FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)

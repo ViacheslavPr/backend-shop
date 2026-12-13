@@ -42,7 +42,7 @@ async function postOrder(): Promise<Awaited<ReturnType<typeof app.inject>>> {
   });
 }
 
-/** Error log lines so far: message, dbFailure and the last line of the error message. */
+/** Error log lines so far: message and dbFailure (the dbFailure field is what names a statement timeout). */
 function errorLines(): Record<string, unknown>[] {
   return testApp
     .logLines()
@@ -50,7 +50,6 @@ function errorLines(): Record<string, unknown>[] {
     .map((line) => ({
       msg: line['msg'],
       dbFailure: line['dbFailure'],
-      err: String((line['err'] as { message?: unknown } | undefined)?.message ?? '').trim().split('\n').at(-1),
     }));
 }
 
@@ -100,7 +99,7 @@ describe('POST /orders: a statement cancelled at statement_timeout', () => {
     const problem = expectProblem(refused, 503, SERVICE_UNAVAILABLE_CODE);
     expect(problem.detail).toBe(DATABASE_UNAVAILABLE_DETAIL);
     expect(refused.headers['retry-after']).toBe(String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS));
-    expect(refusalErrors).toEqual([{ msg: 'Unhandled error', dbFailure: DB_FAILURE_STATEMENT_TIMEOUT, err: expect.any(String) }]);
+    expect(refusalErrors).toEqual([{ msg: 'Unhandled error', dbFailure: DB_FAILURE_STATEMENT_TIMEOUT }]);
     expect(afterRefusal).toEqual({ orders: [], items: [], history: [], events: [] });
     expect(retried.statusCode).toBe(201);
     expect(errorLines()).toEqual(refusalErrors);

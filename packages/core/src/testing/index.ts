@@ -88,11 +88,12 @@ export { ANNA, BORIS, FIXTURE_PASSWORD_HASH, insertUser } from './users/index.ts
 export { TEST_NOW } from './test-now/index.ts';
 export { pollFor, waitUntil } from './wait-until/index.ts';
 export { withTimeout } from './with-timeout/index.ts';
-export type { Deferred, FixtureHistoryStep, FixtureOrder, OpenApiGuardOptions, RouteAnswer, ServiceExit, TestEnv, Tracker, WaitUntilOptions } from './types.ts';
+export type { Deferred, FixtureHistoryStep, FixtureOrder, HistoryRowWithoutId, OpenApiGuardOptions, ProductKeyRow, ProductSeed, RouteAnswer, ServiceExit, TestEnv, Tracker, WaitUntilOptions } from './types.ts';
 // Messages the code logs or prints, for the apps' tests to assert on: test-only, so not on the production entries.
 export { CACHE_UNAVAILABLE_MESSAGE } from '../modules/catalog/index.ts';
 export { JSON_CONTENT_TYPE } from '../platform/http/openapi/build-document/index.ts';
-export { PROBLEM_CONTENT_TYPE } from '../platform/http/errors/problem/index.ts';
+export { PROBLEM_CONTENT_TYPE, PROBLEM_TYPE } from '../platform/http/errors/problem/index.ts';
+export { EXAMPLE_REQUEST_ID } from '../platform/http/openapi/problem-responses/index.ts';
 export { DATABASE_UNAVAILABLE_DETAIL } from '../platform/http/errors/classify-error/index.ts';
 export { SERVICE_UNAVAILABLE_CODE } from '../platform/http/errors/problem-code/index.ts';
 export { INVALID_ENV_HEADER } from '../platform/process/env/parse-env/index.ts';

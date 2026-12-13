@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import type { ProductSeed } from '@orders/core/testing';
 import {
   NotFoundError,
   createProduct,
@@ -37,7 +38,7 @@ afterAll(async () => {
 const LAPTOP = { id: 1, name: 'Laptop', priceMinor: 129_900 } as const;
 const MOUSE = { id: 2, name: 'Mouse', priceMinor: 2_500 } as const;
 
-function seeded(product: { readonly id: number; readonly name: string; readonly priceMinor: number }): Product {
+function seeded(product: ProductSeed): Product {
   return { ...product, createdAt: SEEDED_AT, updatedAt: SEEDED_AT };
 }
 

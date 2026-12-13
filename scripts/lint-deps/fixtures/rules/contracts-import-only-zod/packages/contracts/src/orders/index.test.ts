@@ -1,2 +1,2 @@
-import { core } from '../../../core/src/index.ts';
-export const ordersTest = core;
+import { name } from 'zodiac';
+export const ordersTest = name;

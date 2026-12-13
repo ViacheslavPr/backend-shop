@@ -4,6 +4,8 @@ import { INT4_MAX, INT4_MIN, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { createPrismaClient, getOrderTotalMinor, OrderStatus } from '../src/index.ts';
 import { seed } from './seed.ts';
 import type { SeedResult } from './types.ts';
+import type { HistoryRowWithoutId, ProductSeed } from '../src/testing/types.ts';
+import type { UserCredentials } from '../src/modules/auth/types.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers/index.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
@@ -135,7 +137,7 @@ async function readUsers(): Promise<{ id: number; email: string; name: string }[
   return testPrisma.user.findMany({ select: { id: true, email: true, name: true }, orderBy: { id: 'asc' } });
 }
 
-async function readProducts(): Promise<{ id: number; name: string; priceMinor: number }[]> {
+async function readProducts(): Promise<ProductSeed[]> {
   return testPrisma.product.findMany({ select: { id: true, name: true, priceMinor: true }, orderBy: { id: 'asc' } });
 }
 
@@ -148,7 +150,7 @@ async function readOrders(): Promise<
   });
 }
 
-async function readPasswordHashes(): Promise<{ id: number; passwordHash: string }[]> {
+async function readPasswordHashes(): Promise<UserCredentials[]> {
   return testPrisma.user.findMany({ select: { id: true, passwordHash: true }, orderBy: { id: 'asc' } });
 }
 
@@ -165,9 +167,7 @@ async function readItems(): Promise<{ orderId: number; productId: number; quanti
   });
 }
 
-async function readHistory(): Promise<
-  { orderId: number; fromStatus: OrderStatus | null; toStatus: OrderStatus; changedAt: Date }[]
-> {
+async function readHistory(): Promise<HistoryRowWithoutId[]> {
   return testPrisma.orderStatusHistory.findMany({
     select: { orderId: true, fromStatus: true, toStatus: true, changedAt: true },
     orderBy: [{ orderId: 'asc' }, { changedAt: 'asc' }, { id: 'asc' }],

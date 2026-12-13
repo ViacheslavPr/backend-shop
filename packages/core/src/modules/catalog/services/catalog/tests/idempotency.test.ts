@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
+import type { ProductKeyRow } from '@orders/core/testing';
 import { IdempotencyConflictError, createProduct, updateProductPrice } from '../../../../../index.ts';
 import { expectedSha256Hex } from '../../../../../testing/sha256-hex-oracle/index.ts';
 import { outboxRows, pendingEvent, productRows } from '../../../../../testing/domain-helpers/index.ts';
@@ -14,7 +15,7 @@ const KEYBOARD_HASH = expectedSha256Hex('{"name":"Keyboard","priceMinor":7990}')
 /** Enough concurrent requests that some of them lose the race at the unique index, not only at the first read. */
 const CONCURRENT_REQUESTS = 8;
 
-async function storedKeys(): Promise<{ id: number; idempotencyKey: string | null; requestHash: string | null }[]> {
+async function storedKeys(): Promise<ProductKeyRow[]> {
   return testPrisma.product.findMany({ select: { id: true, idempotencyKey: true, requestHash: true }, orderBy: { id: 'asc' } });
 }
 

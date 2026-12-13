@@ -18,6 +18,11 @@ describe('cellsOf', () => {
     // Act + Assert
     expect(cellsOf('| F1 |  Fix it | done |')).toEqual(['F1', 'Fix it', 'done']);
   });
+
+  it('keeps a pipe inside a code span and an escaped pipe in their cell (the escape removed)', () => {
+    // Act + Assert
+    expect(cellsOf('| `a | b` | x \\| y | ``c | d`` |')).toEqual(['`a | b`', 'x | y', '``c | d``']);
+  });
 });
 
 describe('tablesOf', () => {
@@ -79,5 +84,13 @@ describe('withoutFencedCode', () => {
 
     // Act + Assert
     expect(withoutFencedCode(lines)).toEqual(['before', '', '', '', '', '', '', 'after']);
+  });
+
+  it('closes a fence only on the marker that opened it', () => {
+    // Arrange
+    const lines = ['~~~', '```', 'inside', '~~~', 'after', '```', 'code', '~~~', '```', 'end'];
+
+    // Act + Assert
+    expect(withoutFencedCode(lines)).toEqual(['', '', '', '', 'after', '', '', '', '', 'end']);
   });
 });

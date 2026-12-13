@@ -4,6 +4,7 @@ import type { OpenApiDocument, OpenApiOperation, OpenApiParameter } from '../pla
 import type { OrderStatus } from '@orders/contracts';
 import type { OrderItem } from '../modules/orders/index.ts';
 import type { CacheLog } from '../platform/cache/types.ts';
+import type { CursorPosition } from '../shared/pagination/types.ts';
 
 export type LogLine = Record<string, unknown>;
 
@@ -192,6 +193,54 @@ export interface ColumnRow {
   readonly nullable: string;
   readonly columnDefault: string | null;
   readonly precision: number | null;
+}
+
+/** An index or a constraint of a table and its definition (pg_get_indexdef / pg_get_constraintdef), as schema tests read it. */
+export interface IndexDefinitionRow {
+  readonly table: string;
+  readonly name: string;
+  readonly definition: string;
+}
+
+/** A constraint of a table and its column list, as schema tests read it. */
+export interface ConstraintColumnsRow {
+  readonly table: string;
+  readonly name: string;
+  readonly columns: string;
+}
+
+/** A foreign key: its table and columns, the table it references and its ON DELETE action. */
+export interface ForeignKeyRow {
+  readonly name: string;
+  readonly table: string;
+  readonly columns: string;
+  readonly references: string;
+  readonly onDelete: string;
+}
+
+/** The idempotency columns of a product row (both NULL for a product created without the header). */
+export interface ProductKeyRow {
+  readonly id: number;
+  readonly idempotencyKey: string | null;
+  readonly requestHash: string | null;
+}
+
+/** A product as a test seeds it: id, name and price (the timestamps are set by the seeding helper). */
+export type ProductSeed = Pick<ProductRow, 'id' | 'name' | 'priceMinor'>;
+
+/** A history row without its generated id: what a test compares across runs. */
+export type HistoryRowWithoutId = Omit<HistoryRow, 'id'>;
+
+/** A cursor position with a label for the test name. */
+export interface LabelledCursorPosition {
+  readonly label: string;
+  readonly position: CursorPosition;
+}
+
+/** The status and parsed body of an HTTP answer. */
+export interface StatusAndBody {
+  readonly status: number;
+  readonly body: unknown;
 }
 
 /** The NOT NULL idempotency columns every fixture order needs. */

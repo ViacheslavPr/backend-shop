@@ -87,6 +87,13 @@ module.exports = {
       to: { pathNot: [`${MOD}/$1/entities/`, '^packages/contracts/src/'] },
     },
     {
+      name: 'repositories-import-only-platform-db',
+      comment: 'Of platform, a repository needs the database only: no platform/http, platform/cache or platform/process.',
+      severity: 'error',
+      from: { path: `${MOD}/[^/]+/repositories/` },
+      to: { path: `${CORE}/platform/`, pathNot: `${CORE}/platform/db/` },
+    },
+    {
       name: 'repositories-import-no-services-or-mappers',
       severity: 'error',
       from: { path: `${MOD}/[^/]+/repositories/` },
@@ -136,10 +143,17 @@ module.exports = {
     },
     {
       name: 'contracts-import-only-zod',
-      comment: '@orders/contracts is also consumed by the frontend: Zod only, no core, no apps, no Node APIs.',
+      comment: '@orders/contracts is also consumed by the frontend: of npm packages, Zod only (its tests may use any).',
       severity: 'error',
       from: { path: '^packages/contracts/src/', pathNot: TEST_FILE },
-      to: { path: ['^packages/core/', '^apps/', npmPackageExcept('zod')] },
+      to: { path: npmPackageExcept('zod') },
+    },
+    {
+      name: 'contracts-import-no-core',
+      comment: 'contracts sits below core: not even its tests import it (no package imports an app: core-imports-no-app).',
+      severity: 'error',
+      from: { path: '^packages/contracts/src/' },
+      to: { path: '^packages/core/' },
     },
     {
       name: 'contracts-use-no-node-builtins',

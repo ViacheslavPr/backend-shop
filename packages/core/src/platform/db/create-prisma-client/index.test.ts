@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { toDbErrorInfo } from '../../../testing/db/db-error/index.ts';
 import { POOL_SIZE } from '../../../testing/db/pool/index.ts';
-import { testDatabaseUrl } from '../../../testing/db/truncate/index.ts';
+import { testDatabaseUrl, truncateAll } from '../../../testing/db/truncate/index.ts';
 import { databaseUrlOnPort } from '../../../testing/db/unreachable-url/index.ts';
 import { startSilentServer } from '../../../testing/http/silent-server/index.ts';
 import { timed } from '../../../testing/timed/index.ts';
@@ -21,14 +21,11 @@ import {
   DATABASE_TRANSACTION_TIMEOUT_MS,
   createPrismaClient,
 } from './index.ts';
-import { isStatementTimeout } from '../db-unavailable/index.ts';
+import { QUERY_CANCELED, STATEMENT_TIMEOUT_MESSAGE, isStatementTimeout } from '../db-unavailable/index.ts';
 import { withProductRowLocked } from '../../../testing/product-row-lock/index.ts';
 import { seedProducts } from '../../../testing/domain-helpers/index.ts';
-import { truncateAll } from '../../../testing/db/truncate/index.ts';
 import { queryWithStatementTimeout } from '../query-with-statement-timeout/index.ts';
 import { DATABASE_PING_TIMEOUT_MS } from '../ping-database/index.ts';
-import { QUERY_CANCELED } from '../db-unavailable/index.ts';
-import { STATEMENT_TIMEOUT_MESSAGE } from '../db-unavailable/index.ts';
 import { deferred } from '../../../testing/deferred/index.ts';
 import { MS_PER_SECOND } from '../../../shared/time/index.ts';
 import type { CreatePrismaClientOptions } from '../types.ts';
