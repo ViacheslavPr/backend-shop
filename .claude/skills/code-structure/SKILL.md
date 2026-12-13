@@ -146,12 +146,12 @@ Other packages and apps import only `@orders/<pkg>` and the subpaths listed in i
 ## Migration status
 Phase 2 of `packages/core/docs/2026-12-12-core-restructure-plan.md` and the unit-folder layout (task 2.8) are applied in every package and app. This section is removed once a structure audit comes back CLEAN; until then audits report remaining deviations as findings, and new code follows this layout.
 
-Last audit (structure-keeper, 2026-12-13, `wip/tails` at `4f84a18`): NOT CLEAN, 8 findings, all about type placement and naming. The two items of the audit before it (app test-helper types, the 387-line `domain-helpers`) are fixed (`849a5a8`, `e091198`). Import directions, file layout, test placement, entities, mappers, Prisma and Fastify placement are clean.
-- One name, two shapes in public-api: `WriteSnapshot` in `routes/orders/tests/auth.test.ts` (with `users`) and in `user-deleted-mid-request.test.ts` (without; the same shape is `Snapshot` in `create.test.ts`). Name the shared shape once in the app's `src/testing/types.ts`; give the `auth.test.ts` one its own name. That also ends the clash with core's `Snapshot` (`modules/catalog/types.ts`).
-- Test types copied into two test files of core: `UserRow` (`auth/services/auth/index.test.ts`, `tests/register-with-session.test.ts`) and `TokenRow` (`register-with-session.test.ts`, `refresh-token/index.test.ts`): move to `src/testing/types.ts`.
-- `OutboxRow`: different shapes in `apps/worker/src/types.ts` and `packages/core/src/testing/types.ts`: rename the core testing one.
-- `scripts/open-items/index.ts`: 212 lines (split the Markdown parsing into its own unit) and the inline `{ line: number; text: string }` written 7 times (name it in `scripts/types.ts`).
-- Low: the worker redeclares `Tx` (import it from `@orders/core`) and `ServiceExit` (export core's from `@orders/core/testing`).
+Last audit (structure-keeper, 2026-12-13, `wip/tails` at `a17b7f7`, after the OpenAPI merge): NOT CLEAN, 7 findings. The 8 of the audit at `4f84a18` are fixed (`464a2d0`, `13bcc80`). Layout, import directions (Fastify unreachable from the non-http entries), type files and the OpenAPI units' pinned paths are clean.
+- Medium: `packages/core/src/testing/openapi/openapi-guard/index.ts` is 242 lines: move the response checks into their own unit next to `guard-request-check/`.
+- `AppDeps` and `AppConfig` have different shapes in public-api and private-api, and private-api sees both (it imports `@orders/public-api/app`): prefix them per app. This renames app exports, so it needs an agreed plan.
+- `RouteAnswer` (same shape in both API `app.test.ts`): name it once in core `src/testing/types.ts`. `DatabaseRequest` (two shapes there): rename per app or fold into core's `DatabaseRouteRequest`.
+- The inline `{ readonly reported: unknown; readonly output: string }` is written in `src/http.test.ts` and `src/process.test.ts`: name it in core `src/testing/types.ts`.
+- Borderline: `apps/public-api/src/routes/operations/index.ts` is 212 lines (declarative data); `zodIssues` in core `testing/domain-helpers` returns an inline shape equal to contracts' unexported `IssueSummary`.
 
 ## Restructuring
 Moving files is a refactor: follow `safe-refactor`.
