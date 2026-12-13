@@ -1,6 +1,7 @@
 // Import rules of .claude/skills/code-structure ("Import directions"), checked by `pnpm lint:deps`.
-// Parser: swc (@swc/core). dependency-cruiser 18.9 cannot use typescript 7.0.x (it needs <7.0 or >=7.1); without a
-// parser it cruises 0 TypeScript files and reports success. Once typescript >=7.1 is installed, `parser` can go.
+// Parser: swc (@swc/core, approved by the user together with dependency-cruiser). dependency-cruiser 18.9 cannot use
+// typescript 7.0.x (it needs <7.0 or >=7.1); without a parser it cruises 0 TypeScript files and reports success. Once
+// typescript >=7.1 is installed, `parser` can go.
 // `pnpm lint:deps` also fails when it cruised too few modules (see scripts/lint-deps), so a silent parser loss shows.
 const CORE = '^packages/core/src';
 const MOD = `${CORE}/modules`;
