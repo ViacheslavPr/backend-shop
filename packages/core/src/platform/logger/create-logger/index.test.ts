@@ -1,5 +1,6 @@
 import { API_KEY_HEADER, TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { Writable } from 'node:stream';
+import { pino } from 'pino';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../../../index.ts';
 import type { LogLevel } from '../../../index.ts';
@@ -401,5 +402,15 @@ describe('invalid level', () => {
     expect(sink.lines()).toEqual([
       { level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'ok' },
     ]);
+  });
+});
+
+describe('default destination', () => {
+  it('writes to stdout synchronously, so a process.exit right after logging loses no line and keeps their order', () => {
+    // pino's own default (sonic-boom on fd 1, sync false) leaves a write in flight; the exit handler's synchronous flush
+    // of the queued lines then overtakes it (seen as "failed to disconnect cache" before "failed to start server").
+    const stream: unknown = Reflect.get(createLogger({ service: 'sync-test' }), pino.symbols.streamSym);
+
+    expect([Reflect.get(Object(stream), 'fd'), Reflect.get(Object(stream), 'sync')]).toEqual([1, true]);
   });
 });

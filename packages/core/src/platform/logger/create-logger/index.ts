@@ -6,6 +6,9 @@ import type { CreateLoggerOptions, LogLevel } from '../types.ts';
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
 const DEFAULT_LEVEL: LogLevel = 'info';
+// Synchronous stdout: pino's own default writes asynchronously, and a process.exit right after logging (a failed
+// listen, the end of a shutdown) then reorders or drops the last lines.
+const STDOUT_FD = 1;
 
 const REDACT_PATHS = [
   'req.headers.authorization',
@@ -48,6 +51,6 @@ export function createLogger(options: CreateLoggerOptions): Logger {
       timestamp: pino.stdTimeFunctions.isoTime,
       redact: REDACT_PATHS,
     },
-    options.destination,
+    options.destination ?? pino.destination({ dest: STDOUT_FD, sync: true }),
   );
 }
