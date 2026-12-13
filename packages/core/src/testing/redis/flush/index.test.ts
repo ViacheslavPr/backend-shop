@@ -4,11 +4,11 @@ import { flushTestRedis, testRedisUrl } from '../index.ts';
 import { UnsafeTestRedisError } from '../redis-guard/index.ts';
 import { rejectionOf } from '../../rejection-of/index.ts';
 import { redisTracker } from '../redis/index.ts';
-import { LOCAL_REDIS_URL } from '../../env/index.ts';
+import { NEIGHBOUR_TEST_REDIS_DB, redisUrlOnDb } from '../redis-url-on-db/index.ts';
 
+// Every URL comes from TEST_REDIS_URL: same host and port, DB 15 or its neighbour, never the dev database 0.
 const SENTINEL = 'cache-test:flush-sentinel';
-const DB14_URL = 'redis://localhost:6380/14';
-const DB0_URL = LOCAL_REDIS_URL;
+const DB14_URL = redisUrlOnDb(NEIGHBOUR_TEST_REDIS_DB);
 
 const clients = redisTracker();
 function open(url: string): Redis {
@@ -18,8 +18,6 @@ function open(url: string): Redis {
 afterEach(async () => {
   const cleaner14 = open(DB14_URL);
   await cleaner14.del(SENTINEL);
-  const cleaner0 = open(DB0_URL);
-  await cleaner0.del(SENTINEL);
   clients.releaseAll();
 });
 
@@ -42,20 +40,6 @@ describe('flushTestRedis', () => {
     // Assert
     expect(await db15.keys('*')).toEqual([]);
     expect(await db14.get(SENTINEL)).toBe('keep');
-  });
-
-  it('refuses a client connected to DB 0 and does not delete the key stored there', async () => {
-    // Arrange
-    const db0 = open(DB0_URL);
-    await db0.set(SENTINEL, 'keep');
-
-    // Act
-    const error = await rejectionOf(flushTestRedis(db0));
-
-    // Assert
-    expect(error).toBeInstanceOf(UnsafeTestRedisError);
-    expect(error).toHaveProperty('message', 'Test connection is on Redis database 0, expected 15');
-    expect(await db0.get(SENTINEL)).toBe('keep');
   });
 
   it('refuses a client connected to DB 14 and does not delete its key', async () => {

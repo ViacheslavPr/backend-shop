@@ -4,6 +4,7 @@ import { assertConnectedToDb, resolveTestRedisDb, UnsafeTestRedisError } from '.
 import { testRedisUrl } from '../index.ts';
 import { rejectionOf } from '../../rejection-of/index.ts';
 import { LOCAL_REDIS_URL } from '../../env/index.ts';
+import { NEIGHBOUR_TEST_REDIS_DB, redisUrlOnDb } from '../redis-url-on-db/index.ts';
 
 function thrownBy(act: () => unknown): unknown {
   try {
@@ -97,24 +98,11 @@ describe('test Redis guard: live connection check', () => {
     }
   });
 
-  it('rejects a connection on DB 0 with the exact reason', async () => {
-    // Arrange
-    const redis = new Redis('redis://localhost:6380/0');
-    try {
-      // Act
-      const error = await rejectionOf(assertConnectedToDb(redis, 15));
-
-      // Assert
-      expect(error).toBeInstanceOf(UnsafeTestRedisError);
-      expect(error).toHaveProperty('message', 'Test connection is on Redis database 0, expected 15');
-    } finally {
-      redis.disconnect();
-    }
-  });
-
   it('rejects a connection on DB 14 (one below) with the exact reason', async () => {
     // Arrange
-    const redis = new Redis('redis://localhost:6380/14');
+    // Derived from TEST_REDIS_URL; no test connects to the dev database 0 (its rejection is covered by
+    // resolveTestRedisDb above, which never connects).
+    const redis = new Redis(redisUrlOnDb(NEIGHBOUR_TEST_REDIS_DB));
     try {
       // Act
       const error = await rejectionOf(assertConnectedToDb(redis, 15));
