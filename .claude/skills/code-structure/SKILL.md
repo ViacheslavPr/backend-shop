@@ -67,6 +67,7 @@ core/src/
 └── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/
 packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
+- `prisma/` is not under `src/`, so the unit-folder rule does not apply: it also holds `seed-data.ts` and `types.ts` (the seed's data and types) and the schema and migration tests (`*.test.ts`, included by core's `vitest.config.ts`).
 - A module has only the inner folders it needs (`outbox` has just `repositories/`). An empty folder is never created.
 - Inner folders of a module are fixed: `services/`, `repositories/`, `entities/`, `mappers/`, `cache/`. Never `helpers/`, `utils/`, `common/`, `lib/`.
 - A role folder holds at most 7 unit folders. Past that, group by flow: `orders/services/create/<unit>/`.
@@ -126,6 +127,10 @@ Other packages and apps import only `@orders/<pkg>` and the subpaths listed in i
 
 ## Migration status
 Phase 2 of `packages/core/docs/2026-12-12-core-restructure-plan.md` and the unit-folder layout (task 2.8) are applied in every package and app. This section is removed once a structure audit comes back CLEAN; until then audits report remaining deviations as findings, and new code follows this layout.
+
+Last audit (structure-keeper, 2026-12-13, main at `cc0e0f7`): NOT CLEAN, 15 findings. Import directions, file layout and test placement are clean in every package and app.
+- Types declared in app test helpers instead of an app `src/testing/types.ts` (none exists yet): `TestApp`, `TestAppOverrides` (public-api, private-api `testing/build-test-app`), `AuthedUser` (public-api `testing/auth`), and in the worker `TestWorker`, `TestWorkerOverrides`, `ScheduledTick`, `ManualScheduler`, `OutboxLock`, `WaitingCount`, `OutboxRowSnapshot`, `RawEventInput`, `ServiceExit` (`testing/{build-test-worker,manual-scheduler,outbox-lock,outbox-rows,worker-process}`). Core's own `TestApp` has another shape: prefix the app ones if "one name, one shape" is to hold across packages.
+- `packages/core/src/testing/domain-helpers/index.ts` is 387 lines: split the lock-race helpers (`raceBehind*`, `queueBehindRefreshTokenLock`, `withOrderRowLocked`, `settlesWithin`, …) into their own unit; `testing/index.ts` keeps the same export list.
 
 ## Restructuring
 Moving files is a refactor: follow `safe-refactor`.
