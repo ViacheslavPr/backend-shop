@@ -2,7 +2,7 @@ export { buildOpenApiDocument } from './platform/http/openapi/build-document/ind
 export { REQUEST_ID_RESPONSE_HEADER, RETRY_AFTER_RESPONSE_HEADER, withRequestId } from './platform/http/openapi/common-headers/index.ts';
 export { packageVersion } from './platform/http/openapi/package-version/index.ts';
 export { DOCS_UI_PATH, OPENAPI_JSON_PATH, docsRouteKeys, docsRoutes } from './platform/http/openapi/docs-routes/index.ts';
-export { documentFileDrift, serializeOpenApiDocument, writeOpenApiDocument } from './platform/http/openapi/document-file/index.ts';
+export { serializeOpenApiDocument, writeOpenApiDocument } from './platform/http/openapi/document-file/index.ts';
 export { createHttpApp } from './platform/http/app/create-http-app/index.ts';
 export { HEALTH_PATH, LIVENESS_ROUTES } from './platform/http/app/health/index.ts';
 export { ConfigError } from './platform/process/env/config-error/index.ts';

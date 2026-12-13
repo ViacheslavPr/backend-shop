@@ -29,11 +29,10 @@ import { API_KEY_CHALLENGE } from '../../auth/require-api-key/index.ts';
 import { StatusPageQuery } from '../request-schemas/index.ts';
 
 /** Routes the document leaves out: /health is infrastructure (liveness), the docs routes serve the document itself. */
-export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES, ...docsRouteKeys(false)];
+export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES, ...docsRouteKeys({ ui: false })];
 
 /** The committed document (`pnpm openapi:update` writes it; a test keeps it equal to the generated one). */
 export const OPENAPI_FILE = new URL('../../../openapi.json', import.meta.url);
-
 
 const API_KEY_CHALLENGE_HEADER: Readonly<Record<string, ResponseHeaderSpec>> = {
   'WWW-Authenticate': { description: 'The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.', required: true, schema: z.literal(API_KEY_CHALLENGE) },

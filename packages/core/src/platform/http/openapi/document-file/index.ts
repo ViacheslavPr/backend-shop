@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import type { OpenApiDocument } from '../../types.ts';
 
 const JSON_INDENT = 2;
@@ -11,10 +11,4 @@ export function serializeOpenApiDocument(document: OpenApiDocument): string {
 /** Writes the committed file (`pnpm openapi:update`). */
 export function writeOpenApiDocument(fileUrl: URL, document: OpenApiDocument): void {
   writeFileSync(fileUrl, serializeOpenApiDocument(document));
-}
-
-/** Why the committed file is not `document`, telling what to run; undefined when it is. */
-export function documentFileDrift(fileUrl: URL, document: OpenApiDocument): string | undefined {
-  const committed = existsSync(fileUrl) ? readFileSync(fileUrl, 'utf8') : undefined;
-  return committed === serializeOpenApiDocument(document) ? undefined : `${fileUrl.pathname} is not the generated document: run \`pnpm openapi:update\` and commit the file`;
 }

@@ -186,8 +186,8 @@ apps/<api>/src/testing/
 | O4 | private-api: то же самое |
 | O4 ✅ | Сделано: `routes/operations` private-api (`/ready` открыт, остальное под `apiKeyAuth`, 401 с `WWW-Authenticate: ApiKey header="x-api-key"`), покрытие, guard в `buildTestApp` и в `auth/require-api-key` (тестовые `/guarded` в `testRoutes`). |
 | O5 | `docs-routes`: в public-api Swagger UI на `/docs` и JSON на `/openapi.json`; в private-api только `/openapi.json` под `x-api-key` |
+| O5 ✅ | Done: `platform/http/openapi/docs-routes` (`/openapi.json` always, Swagger UI on `/docs` with `ui`, CSP with same-origin scripts and connections only) and `openapi/document-file`. public-api serves both openly; private-api serves only `/openapi.json` inside the x-api-key scope. `apps/<api>/openapi.json` committed, `pnpm openapi:update`, a test keeps it equal to the generated and the served document. Images built and run read-only: `/docs` renders in a browser with no console errors. |
 | O6 | README и правило «новый роут = новая операция» в `code-structure` |
-| O5 ✅ | Done: `platform/http/openapi/docs-routes` (`/openapi.json` always, Swagger UI on `/docs` with `ui`, self-only CSP) and `openapi/document-file`. public-api serves both openly; private-api serves only `/openapi.json` inside the x-api-key scope. `apps/<api>/openapi.json` committed, `pnpm openapi:update`, a test keeps it equal to the generated and the served document. Images built and run read-only: `/docs` renders in a browser with no console errors. |
 | O6 ✅ | Done: README section "API documentation (OpenAPI)" and the rule "new route = new operation"; where the docs are served in both apps' how-it-works; the rule in `code-structure`. |
 
 ## Решения пользователя (2026-12-12)

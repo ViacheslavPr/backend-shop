@@ -284,7 +284,7 @@ describe('every database-backed route answers 503 while PostgreSQL is down (inva
   it('covers every registered route but the probes, HEAD included (the invariant is not vacuous)', async () => {
     await withNoDatabase(async (_target, routes) => {
       // The docs routes serve a document built at startup and never reach the database.
-      const registered = routes.filter((route) => !PROBE_URLS.includes(route.url)).map(routeKey).filter((key) => !docsRouteKeys(false).includes(key));
+      const registered = routes.filter((route) => !PROBE_URLS.includes(route.url)).map(routeKey).filter((key) => !docsRouteKeys({ ui: false }).includes(key));
 
       expect(registered.toSorted()).toEqual(DATABASE_REQUESTS.map((request) => routeKey({ method: request.method, url: request.route })).toSorted());
     });

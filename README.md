@@ -112,8 +112,8 @@ parse with (`apps/<api>/src/routes/operations`):
 | Document | `GET /openapi.json`, open | `GET /openapi.json`, needs `x-api-key` (401 without it) |
 | Committed copy | `apps/public-api/openapi.json` | `apps/private-api/openapi.json` |
 
-- The committed copies make every API change visible in a PR diff. After changing a route, a schema
-  or its `.meta`, run `pnpm openapi:update` and commit the files; the operations test of each app
+- The committed copies make every API change visible in a PR diff. After changing a route, a schema,
+  its `.meta` or the app's version (`info.version` comes from its `package.json`), run `pnpm openapi:update` and commit the files; the operations test of each app
   fails while a committed file differs from the generated and served document.
 - `/health` and the docs routes themselves are the only routes left out of the document.
 - Tests keep the document honest: the coverage test fails for a route without an operation, and in

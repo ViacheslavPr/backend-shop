@@ -43,7 +43,6 @@ describe('@orders/core/http entry', () => {
       'createShutdownHandler',
       'docsRouteKeys',
       'docsRoutes',
-      'documentFileDrift',
       'handleShutdownSignals',
       'listenOrExit',
       'loadConfigOrExit',

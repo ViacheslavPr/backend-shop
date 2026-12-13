@@ -313,7 +313,7 @@ Every endpoint below is also described in the OpenAPI 3.1 document of this app: 
 `apps/public-api/openapi.json` (`pnpm openapi:update` regenerates it). The document is built in
 `src/routes/operations` from the Zod schemas the handlers parse with; `app.ts` registers
 `docsRoutes` from `@orders/core/http`. Swagger UI is served from its package files only, under a
-self-only content security policy, and writes nothing at runtime (the image runs read-only).
+content security policy that allows only same-origin scripts and connections, and writes nothing at runtime (the image runs read-only).
 
 ### 4.1 `POST /auth/register`
 

@@ -98,7 +98,8 @@ apps/<app>/src/
 **Rule: a new route is a new operation.** Every route an API registers gets an `OperationSpec` in
 `routes/operations/`, built with the very Zod instances its handler passes to `parseRequest`, and its problem codes from
 `PROBLEM_CODE`. Then run `pnpm openapi:update` and commit `apps/<api>/openapi.json`. The coverage test (routes from
-`buildTestApp().routes`, collected from the first route on) fails until the route is described; the guard checks every
+`buildTestApp().routes`, collected from the first route on; Fastify runs no onRoute hook for the `/prefix/` twin of a
+prefixed `'/'` route, so such a route needs its own request test) fails until the route is described; the guard checks every
 response of the route tests against the document; the committed-file test fails until the file is regenerated. Only
 `/health` (`LIVENESS_ROUTES`) and the docs routes (`docsRouteKeys`) stay undocumented. A route a test registers itself
 lives under `/__test` and is passed to the guard as a test route.

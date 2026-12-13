@@ -15,7 +15,6 @@ import {
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
 import { PROBLEM_CODE, SERVICE_UNAVAILABLE_CODE } from '../problem-code/index.ts';
 
-
 const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: PROBLEM_CODE.unauthorized, detail: 'Authentication required' };
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
 

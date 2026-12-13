@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ChangeOrderStatusRequest, CreateProductRequest, UpdateProductPriceRequest } from '@orders/contracts';
-import { DOCS_UI_PATH, JSON_BODY_PROBLEMS, LIVENESS_ROUTES, OPENAPI_JSON_PATH, PATH_PARAMETER_PROBLEMS, docsRouteKeys, documentFileDrift, StrictIdParam } from '@orders/core/http';
+import { API_KEY_HEADER, ChangeOrderStatusRequest, CreateProductRequest, UpdateProductPriceRequest } from '@orders/contracts';
+import { DOCS_UI_PATH, JSON_BODY_PROBLEMS, LIVENESS_ROUTES, OPENAPI_JSON_PATH, PATH_PARAMETER_PROBLEMS, StrictIdParam, docsRouteKeys } from '@orders/core/http';
 import type { OperationSpec } from '@orders/core/http';
-import { openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
-import { API_KEY_HEADER } from '@orders/contracts';
-import { expectUnauthorizedProblem } from '@orders/core/testing';
+import { documentFileDrift, expectProblem, expectUnauthorizedProblem, openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
 import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { StatusPageQuery } from '../request-schemas/index.ts';
@@ -41,7 +39,7 @@ describe('PRIVATE_API_OPERATIONS covers the app (onRoute)', () => {
   });
 
   it('leaves out only the liveness probe and the docs routes', () => {
-    expect(UNDOCUMENTED_ROUTES).toEqual([...LIVENESS_ROUTES, ...docsRouteKeys(false)]);
+    expect(UNDOCUMENTED_ROUTES).toEqual([...LIVENESS_ROUTES, ...docsRouteKeys({ ui: false })]);
   });
 
   it('names the operations verb + entity, once each', () => {
@@ -158,6 +156,6 @@ describe('the committed openapi.json and the docs routes', () => {
   it('serves no Swagger UI', async () => {
     const response = await testApp.app.inject({ method: 'GET', url: DOCS_UI_PATH, headers: { [API_KEY_HEADER]: TEST_API_KEY } });
 
-    expect(response.statusCode).toBe(404);
+    expectProblem(response, 404, 'ROUTE_NOT_FOUND');
   });
 });

@@ -1,3 +1,4 @@
+export { documentFileDrift } from './document-drift/index.ts';
 export { jsonKeyPaths } from './json-key-paths/index.ts';
 export { openApiExampleFailures } from './example-failures/index.ts';
 export { openApiProblems } from './openapi-problems/index.ts';
