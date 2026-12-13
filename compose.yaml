@@ -27,5 +27,75 @@ services:
       timeout: 3s
       retries: 30
 
+  # --- Applications: `docker compose --profile apps up -d --build` -------------------------------------------------
+  # Plain `docker compose up` still starts only postgres and redis. Every value below is a DEV-ONLY default for this
+  # local stack; override it from the shell (e.g. JWT_SECRET=... docker compose --profile apps up), never reuse it
+  # anywhere real.
+
+  migrate:
+    profiles: [apps]
+    image: orders-lab/migrate:local
+    build:
+      context: .
+      dockerfile: packages/core/Dockerfile
+    environment:
+      DATABASE_URL: &database-url postgresql://orders:orders@postgres:5432/orders
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  public-api:
+    profiles: [apps]
+    image: orders-lab/public-api:local
+    build:
+      context: .
+      dockerfile: apps/public-api/Dockerfile
+    environment:
+      DATABASE_URL: *database-url
+      REDIS_URL: &redis-url redis://redis:6379/0
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # DEV-ONLY default (>= 32 bytes).
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+    ports:
+      - "${PUBLIC_API_PORT:-3000}:3000"
+    depends_on: &app-depends-on
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    # Above SHUTDOWN_TIMEOUT_MS (HTTP default 10 s), so the graceful shutdown finishes before SIGKILL.
+    stop_grace_period: 15s
+
+  private-api:
+    profiles: [apps]
+    image: orders-lab/private-api:local
+    build:
+      context: .
+      dockerfile: apps/private-api/Dockerfile
+    environment:
+      DATABASE_URL: *database-url
+      REDIS_URL: *redis-url
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # DEV-ONLY default (>= 32 printable ASCII characters); clients send it in the x-api-key header.
+      PRIVATE_API_KEY: ${PRIVATE_API_KEY:-dev-only-private-api-key-0123456789abcdef}
+    ports:
+      - "${PRIVATE_API_PORT:-3001}:3001"
+    depends_on: *app-depends-on
+    stop_grace_period: 15s
+
+  worker:
+    profiles: [apps]
+    image: orders-lab/worker:local
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      DATABASE_URL: *database-url
+      REDIS_URL: *redis-url
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on: *app-depends-on
+    # Above the worker's SHUTDOWN_TIMEOUT_MS (35 s), so the batch in flight finishes before SIGKILL.
+    stop_grace_period: 40s
+
 volumes:
   pgdata:
