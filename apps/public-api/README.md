@@ -78,7 +78,7 @@ The API is published on `127.0.0.1:${PUBLIC_API_PORT:-3000}`.
 
 ## Operations
 
-- **Deploy order.** Migrations first (the `packages/core/Dockerfile` image runs `prisma migrate deploy`; compose starts
+- **Deploy order.** Migrations first (the `docker/migrate/Dockerfile` image runs `prisma migrate deploy`; compose starts
   the app only after `migrate` exits 0). When a release adds an event type, deploy the worker before the APIs, so the
   worker can handle the event before anyone writes it: migration, then worker, then APIs.
 - **`/health`** is static liveness: `200 {"status":"ok"}` whatever the state of Postgres and Redis.

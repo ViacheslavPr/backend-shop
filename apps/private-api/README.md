@@ -74,7 +74,7 @@ The API is published on `127.0.0.1:${PRIVATE_API_PORT:-3001}`.
 
 ## Operations
 
-- **Deploy order.** Migrations first (the `packages/core/Dockerfile` image runs `prisma migrate deploy`; compose starts
+- **Deploy order.** Migrations first (the `docker/migrate/Dockerfile` image runs `prisma migrate deploy`; compose starts
   the app only after `migrate` exits 0). This app writes `product.created`, `product.price_changed` and
   `order.status_changed`, so when a release adds an event type the order is: migration, then worker, then private-api.
 - **`/health`** is static liveness: `200 {"status":"ok"}` whatever the state of Postgres and Redis.
