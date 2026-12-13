@@ -33,7 +33,7 @@ one error on stderr, which never echoes the values, and the process exits 1 befo
 | Variable | Required | Default | Rule and use |
 |---|---|---|---|
 | `DATABASE_URL` | yes | - | non-empty string (the `orders` PostgreSQL database) |
-| `REDIS_URL` | yes | - | URL with scheme `redis` or `rediss` (the catalogue cache it invalidates) |
+| `REDIS_URL` | yes | - | URL with scheme `redis` or `rediss` (the catalog cache it invalidates) |
 | `POLL_INTERVAL_MS` | no | `1000` | 10..60000; pause between ticks. After consecutive failed ticks it doubles up to 30 s (never below the pause itself) and resets after a successful one |
 | `BATCH_SIZE` | no | `50` | 1..100; events per transaction |
 | `MAX_ATTEMPTS` | no | `10` | 1..100; attempts before an event is dead |
@@ -63,7 +63,8 @@ pnpm --filter @orders/worker tsc
 Docker: the image is built from `apps/worker/Dockerfile` with the repository root as the build context. With compose,
 the settings come from `apps/worker/.env.example` (including `SHUTDOWN_TIMEOUT_MS=35000`), with `DATABASE_URL` and
 `REDIS_URL` replaced by the compose network addresses. The worker needs no secret from the root `.env`, but
-`docker compose --profile apps up` starts the APIs too, and they do (`cp .env.docker.example .env`).
+`docker compose --profile apps up` starts the APIs too, and they need their secrets from it
+(`cp .env.docker.example .env`).
 
 ```sh
 cp .env.docker.example .env                          # once; fake values, replace them

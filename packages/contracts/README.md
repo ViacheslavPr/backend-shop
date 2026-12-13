@@ -1,6 +1,6 @@
 # @orders/contracts
 
-Zod 4 schemas and inferred types shared by all apps: auth, products, orders, pagination,
+Zod 4 schemas and inferred types shared by all apps: auth, catalog (products), orders, pagination,
 `ProblemDetails` (RFC 9457), `ReadinessResponse`, event payloads and the event envelope. The only runtime dependency is `zod`.
 
 It is also the one source of the API limits: `INT4_MAX`, `MAX_ORDER_ITEMS`, `MAX_ORDER_QUANTITY`,
@@ -16,7 +16,7 @@ are checked against the database enum and the `outbox_events_type_check` constra
 
 ## Tests
 
-Requires the Postgres from the root `compose.yaml` (database `orders_test`).
+No database or Redis needed: the contracts tests are pure schema tests.
 
 ```sh
 pnpm --filter @orders/contracts test

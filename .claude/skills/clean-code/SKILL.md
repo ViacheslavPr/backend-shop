@@ -17,7 +17,7 @@ description: Orders Lab design and code-shape rules — SOLID, KISS, YAGNI, DRY,
 - **DRY**: extract only real duplication (same reason to change), not coincidental similarity.
 
 ## Code shape
-- **No nested `if`.** Use guard clauses and early returns. Max one level of `if` in a function body; no `if` inside `if`/loop/`try`. Replace branching on type/kind with lookup maps or polymorphism.
+- **No nested `if`.** Use guard clauses and early returns. An `if` sits only at the top level of a function body, never inside another `if`, a loop or a `try`. Replace branching on type/kind with lookup maps or polymorphism.
 - **No `else` after `return`/`throw`.**
 - **No long methods.** A function does one thing; target ≤ 20 lines, hard limit 30 (excluding type declarations). Split by extracting well-named functions.
 - **Max 3 parameters**; beyond that pass a typed object.

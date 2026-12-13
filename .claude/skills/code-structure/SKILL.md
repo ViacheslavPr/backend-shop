@@ -37,11 +37,13 @@ The root `scripts/` folder (repository tooling, not a package) follows the same 
 ```
 contracts/src/
 ├── index.ts
-├── auth/  catalog/  events/      one domain, one schema file → index.ts + index.test.ts in the domain folder
+├── auth/  catalog/  events/  health/   one domain, one schema file → index.ts + index.test.ts in the domain folder
 ├── orders/  shared/              several schema files → a unit folder each: orders/order/, orders/order-status/,
-│   └── <name>/index.ts + index.test.ts           shared/pagination/, shared/params/, shared/problem/, shared/limits/
+│   └── <name>/index.ts + index.test.ts           shared/headers/, shared/limits/, shared/pagination/, shared/params/,
+│                                                 shared/problem/
+└── testing/                      test-only helpers of the contracts tests (iso-timestamp/, issues/) + types.ts
 ```
-Only Zod schemas, constants they need (`EVENT_TYPES`, limits) and `z.infer` types. No logic, no Node APIs (`node:*`), no imports from `@orders/core`.
+Only Zod schemas, constants they need (`EVENT_TYPES`, limits) and `z.infer` types. No logic, no Node APIs (`node:*`), no imports from `@orders/core`. The exception is `testing/`: helpers with logic, imported only by the contracts' own `*.test.ts` files and never exported from the entry.
 
 ## `packages/core/src`
 ```
@@ -54,7 +56,7 @@ core/src/
 │       ├── index.ts                            the module's public API
 │       ├── types.ts                            non-entity types of the module (inputs, deps, row shapes)
 │       ├── services/<name>/        business rules, owns the transaction
-│       ├── repositories/<name>/    the only code that touches Prisma / SQL
+│       ├── repositories/<name>/    the only production code (with platform/db/) that touches Prisma / SQL
 │       ├── entities/<name>/        domain types + pure rules, no I/O
 │       ├── mappers/<name>/         entity → contract DTO (raw DB rows are narrowed inside the repository)
 │       └── cache/<name>/           module-specific cache keys and wrappers
@@ -72,13 +74,14 @@ core/src/
 └── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/,
                                                 testing/openapi/<name>/ (openapi-guard, guard-request-check,
                                                 guard-response-check, document-drift, schema-gaps, example-failures,
-                                                document-validator, expected JSON of shared schemas)
+                                                document-validator, openapi-problems, json-key-paths,
+                                                problem-details-json, request-parameter-json)
 packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
 - `prisma/` is not under `src/`, so the unit-folder rule does not apply: it also holds `seed-data.ts` and `types.ts` (the seed's data and types) and the schema and migration tests (`*.test.ts`, included by core's `vitest.config.ts`).
 - A module has only the inner folders it needs (`outbox` has just `repositories/`). An empty folder is never created.
 - Inner folders of a module are fixed: `services/`, `repositories/`, `entities/`, `mappers/`, `cache/`. Never `helpers/`, `utils/`, `common/`, `lib/`.
-- A role folder holds at most 7 unit folders. Past that, group by flow: `orders/services/create/<unit>/`.
+- A module role folder (`services/`, `repositories/`, `entities/`, `mappers/`, `cache/`) holds at most 7 unit folders; `platform/` and `testing/` groups are not limited. Past that, group by flow: `orders/services/create/<unit>/`.
 - A unit whose `index.ts` grows over ~200 lines is split by responsibility into two units.
 
 ## Apps
@@ -119,7 +122,7 @@ inside core:  modules → platform → shared → contracts
 - Another module is imported only through its `index.ts`: `../catalog/index.ts`, never `../catalog/repositories/product/index.ts`.
 - Allowed module → module imports: `orders → catalog`, `orders → outbox`, `catalog → outbox`. `auth` and `outbox` import no module. A new edge needs the user's approval; a cycle is never allowed.
 - `platform` never imports `modules`. `shared` never imports `platform` or `modules`.
-- Inside a module: `services → repositories → platform/db`; `services → entities`; `repositories → entities`; `mappers → entities + contracts`. Entities never import repositories, services, Prisma, Redis or Fastify.
+- Inside a module: `services → repositories → platform/db`; `services → entities`; `repositories → entities`; `mappers → entities + contracts`. Entities never import repositories, services, Prisma, Redis or Fastify; they may import their module's `types.ts`, type-only.
 - Only `*.test.ts` files and files inside a `testing/` folder may import from `testing/`.
 - Code reachable from `src/process.ts` and `src/index.ts` must not load Fastify at runtime.
 - Exceptions, both deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password/index.ts`) so seeded data is produced the same way.
@@ -129,13 +132,13 @@ inside core:  modules → platform → shared → contracts
 - `<unit>/index.ts` is tested by `<unit>/index.test.ts`; extra flows go in `<unit>/tests/<flow>.test.ts` (see "The unit folder").
 - A test is never named after a role (`*.service.test.ts`) and never sits beside the unit folder.
 - Tests that cover several units of one module belong to the unit they drive; tests of a joint between modules go to `src/seams/<name>/`.
-- Tests of an entry point sit next to it (`src/index.test.ts`, `src/process.test.ts`, `apps/*/src/app.test.ts`).
+- Tests of an entry point sit next to it (core `src/http.test.ts` and `src/process.test.ts`, contracts `src/index.test.ts`, `apps/*/src/app.test.ts`).
 - Helpers shared by several tests go to the package's `src/testing/`; helpers more than one package needs go to core's `src/testing/` and are imported through `@orders/core/testing`. There is one Vitest global setup, core's `src/testing/global-setup.ts`, exported as `@orders/core/testing/global-setup`: `vitest.shared.mts` names it in `databaseTestOptions`, which every package that tests against orders_test spreads into its `vitest.config.ts`. Apps have no `global-setup.ts` of their own.
 - There is no top-level `test/` folder.
 
 ## Files
-- Folders kebab-case, named after the unit's main export (`create-http-app/` exports `createHttpApp`, `repositories/order/` exports `orderRepository`). No role suffixes (`.service`, `.repository`, …): the role folder carries the role. File names are only `index.ts`, `index.test.ts`, `tests/<flow>.test.ts`, `types.ts`, except the flat files listed in "The unit folder".
-- Services export named functions taking `(deps, input)`. Repositories export one `const <name>Repository` object whose methods take the client first, typed `Tx`: named `tx` when the method only makes sense inside a transaction (locks, writes that must commit with others), `db` when the service may pass either `deps.prisma` or `tx`.
+- Folders kebab-case (except the Prisma-generated `prisma/migrations/<timestamp>_<snake_case>/`), named after the unit's main export (`create-http-app/` exports `createHttpApp`, `repositories/order/` exports `orderRepository`). No role suffixes (`.service`, `.repository`, …): the role folder carries the role. File names are only `index.ts`, `index.test.ts`, `tests/<flow>.test.ts`, `types.ts`, except the flat files listed in "The unit folder".
+- Services export named functions taking `(deps, input)`, optionally followed by an extra typed parameter (`registerUserWithSession(deps, input, now)`). Repositories export one `const <name>Repository` object whose methods take the client first, typed `Tx`: named `tx` when the method only makes sense inside a transaction (locks, writes that must commit with others), `db` when the service may pass either `deps.prisma` or `tx`.
 - Small helpers a service needs and that are neither a scenario nor an entity are their own unit folder beside it (`auth/services/password/`).
 
 ## Pinned paths — never move outside an approved plan

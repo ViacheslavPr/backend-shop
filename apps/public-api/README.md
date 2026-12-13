@@ -33,7 +33,7 @@ The token check on `/orders*` runs before the body is parsed, so a request witho
 
 ## API documentation
 
-Every route is described in an OpenAPI 3.1 document built from the same Zod schemas the handlers parse with
+Every route except `/health` and the docs routes themselves (`UNDOCUMENTED_ROUTES`) is described in an OpenAPI 3.1 document built from the same Zod schemas the handlers parse with
 (`src/routes/operations`). It is served openly: Swagger UI on `GET /docs`, the JSON on `GET /openapi.json`. A copy is
 committed as `apps/public-api/openapi.json`, so API changes show in PR diffs. After changing a route, a schema, its
 `.meta` or this app's version, run `pnpm openapi:update` from the repository root and commit the file; the operations
@@ -94,9 +94,9 @@ The API is published on `127.0.0.1:${PUBLIC_API_PORT:-3000}`.
 - **`/health`** is static liveness: `200 {"status":"ok"}` whatever the state of Postgres and Redis.
 - **`/ready`** pings Postgres (`SELECT 1`) and Redis (`PING`) concurrently, each with its own timeout; concurrent probes
   share one check. It answers `200 {"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is
-  up (the catalogue falls back to Postgres when the cache is down) and `503` with `"status":"not_ready"` and
-  `"database":"down"` when it is not. Meanwhile every database-backed route answers `503 SERVICE_UNAVAILABLE` with
-  `Retry-After: 1`. Redis being down at startup is not an error.
+  up (the catalog falls back to Postgres when the cache is down) and `503` with `"status":"not_ready"` and
+  `"database":"down"` when it is not. Meanwhile every request that reaches the database answers `503 SERVICE_UNAVAILABLE`
+  with `Retry-After: 1`; a product read served from the cache still answers `200`. Redis being down at startup is not an error.
 - **Graceful shutdown.** On `SIGTERM` or `SIGINT` the app stops accepting requests and lets in-flight ones finish, then
   disconnects Redis and Postgres. It exits 0 if every step succeeded, otherwise 1. If this takes longer than
   `SHUTDOWN_TIMEOUT_MS` (10 s by default), or a second signal arrives, it exits 1 at once. The container grace period

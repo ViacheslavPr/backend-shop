@@ -78,8 +78,14 @@ Every name in here is a real file or function, checked against the code after fi
                                        instance, requestId, details? }
 ```
 
-- **An unavailable database is 503, not 500.** A failure that a retry may fix answers `SERVICE_UNAVAILABLE` with `Retry-After: 1` and the fixed detail "Database unavailable"; the driver message, which names the host, only goes to the log; the error line of a statement timeout also carries `dbFailure: 'statement_timeout'`, so an always-slow query stands out. The list is complete: Postgres unreachable (P1001), connection reset or lost (P1017, "Connection terminated unexpectedly"), socket or connect timeout (P1008, "Connection terminated due to connection timeout"), too many clients (P2037, 53300), a backend terminated or a server shutting down or starting up (SQLSTATE 57P01, 57P02, 57P03, as P2039 or P2010), a statement cancelled at `statement_timeout` (57014; only a `pg_cancel_backend` cancel, "canceling statement due to user request", stays 500, so a server in another `lc_messages` locale errs toward 503), and no pool slot or transaction start within the wait (P2028 "Unable to start a transaction in the given time", "timeout exceeded when trying to connect"). Constraint violations, missing rows, expired transactions and other SQLSTATEs stay 500. `Retry-After` is short on purpose: a closed port or a restart is often over within a second, and a full pool answers only after the client has already waited `DATABASE_CONNECT_TIMEOUT_MS` (3 s). A 503 can hide a committed write: a connection lost after `COMMIT` reached the server leaves the outcome unknown, so retrying a write that is not idempotent can apply it twice. `POST /orders` is protected by its `Idempotency-Key`; `POST /auth/register` answers 409 `EMAIL_TAKEN` on the retry; private-api's `POST /products` takes an optional `Idempotency-Key` (same rules, global per key) and can create a duplicate only for a client that does not send one. The worker has no HTTP answer to give: it fails the batch and pauses as before. Shapes and list: `isDatabaseUnavailable` in `platform/db/db-unavailable` (Prisma-free, so `@orders/core/http` never loads the Prisma runtime), pinned by `testing/db/db-failures`.
-- **Probes.** `GET /health` (liveness) is static and touches neither store. `GET /ready` (readiness, no auth in either API) runs `SELECT 1` and `PING` concurrently and answers 200 while Postgres is up (Redis is only reported) and 503 `not_ready` when it is down. Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`, `CACHE_PING_TIMEOUT_MS`); the `SELECT 1` also carries a server-side `statement_timeout` of the same length, set with `set_config(…, true)` in its own transaction (`platform/db/query-with-statement-timeout`), so PostgreSQL frees a stalled connection itself. Concurrent probes share one check (`singleFlight`, `shared/single-flight`), so a flood of unauthenticated `/ready` requests costs one connection per check, not per request. A shared check may have started shortly before a request arrived, but no request gets the result of a check that settled before it arrived: nothing is cached. Connections that cannot be opened are given up after `DATABASE_CONNECT_TIMEOUT_MS` (3 s, `platform/db/create-prisma-client`), which also bounds the wait for a free pool slot. Every connection also starts with a `statement_timeout`: `DATABASE_STATEMENT_TIMEOUT_MS` (4 s, below the 5 s `DATABASE_TRANSACTION_TIMEOUT_MS`) in the APIs, `WORKER_STATEMENT_TIMEOUT_MS` (25 s, below the 30 s batch transaction timeout) in the worker; a statement past it is cancelled (57014) and the APIs answer 503. The statement timeout is always the shorter of the pair (`createPrismaClient` refuses any other): Prisma does not abort a query in flight when its transaction expires, so the other order would turn a late lock into an expired transaction, a 500.
+- **An unavailable database is 503, not 500.**
+  - A failure that a retry may fix answers `SERVICE_UNAVAILABLE` with `Retry-After: 1` and the fixed detail "Database unavailable"; the driver message, which names the host, only goes to the log; the error line of a statement timeout also carries `dbFailure: 'statement_timeout'`, so an always-slow query stands out.
+  - The list is complete: Postgres unreachable (P1001), socket timeout (P1008), server closed the connection (P1017), too many clients (P2037, 53300), a backend terminated or a server shutting down or starting up (SQLSTATE 57P01, 57P02, 57P03, as P2039 or P2010), a statement canceled at `statement_timeout` (57014; only a `pg_cancel_backend` cancel, "canceling statement due to user request", stays 500, so a server in another `lc_messages` locale errs toward 503), no transaction start within the wait (P2028 "Unable to start a transaction in the given time"), and three plain node-postgres Errors the adapter does not convert: no pool slot in time ("timeout exceeded when trying to connect"), a new connection timed out ("Connection terminated due to connection timeout") and the server closed the socket ("Connection terminated unexpectedly").
+  - Constraint violations, missing rows, expired transactions and other SQLSTATEs stay 500.
+  - `Retry-After` is short on purpose: a closed port or a restart is often over within a second, and a full pool answers only after the client has already waited `DATABASE_CONNECT_TIMEOUT_MS` (3 s).
+  - A 503 can hide a committed write: a connection lost after `COMMIT` reached the server leaves the outcome unknown, so retrying a write that is not idempotent can apply it twice. `POST /orders` is protected by its `Idempotency-Key`; `POST /auth/register` answers 409 `EMAIL_TAKEN` on the retry; private-api's `POST /products` takes an optional `Idempotency-Key` (same rules, global per key) and can create a duplicate only for a client that does not send one. The worker has no HTTP answer to give: it fails the batch and pauses as before.
+  - Shapes and list: `isDatabaseUnavailable` in `platform/db/db-unavailable` (Prisma-free, so `@orders/core/http` never loads the Prisma runtime), pinned by `testing/db/db-failures`.
+- **Probes.** `GET /health` (liveness) is static and touches neither store. `GET /ready` (readiness, no auth in either API) runs `SELECT 1` and `PING` concurrently and answers 200 while Postgres is up (Redis is only reported) and 503 `not_ready` when it is down. Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`, `CACHE_PING_TIMEOUT_MS`); the `SELECT 1` also carries a server-side `statement_timeout` of the same length, set with `set_config(…, true)` in its own transaction (`platform/db/query-with-statement-timeout`), so PostgreSQL frees a stalled connection itself. Concurrent probes share one check (`singleFlight`, `shared/single-flight`), so a flood of unauthenticated `/ready` requests costs one connection per check, not per request. A shared check may have started shortly before a request arrived, but no request gets the result of a check that settled before it arrived: nothing is cached. Connections that cannot be opened are given up after `DATABASE_CONNECT_TIMEOUT_MS` (3 s, `platform/db/create-prisma-client`), which also bounds the wait for a free pool slot. Every connection also starts with a `statement_timeout`: `DATABASE_STATEMENT_TIMEOUT_MS` (4 s, below the 5 s `DATABASE_TRANSACTION_TIMEOUT_MS`) in the APIs, `WORKER_STATEMENT_TIMEOUT_MS` (25 s, below the 30 s batch transaction timeout) in the worker; a statement past it is canceled (57014) and the APIs answer 503. The statement timeout is always the shorter of the pair (`createPrismaClient` refuses any other): Prisma does not abort a query in flight when its transaction expires, so the other order would turn a late lock into an expired transaction, a 500.
 - **Errors have one shape everywhere:** `ProblemDetails` in `packages/contracts/src/shared/problem`. Clients switch on `code`, not on the message text.
 - **The order of the steps matters.** Auth runs in an `onRequest` hook in both APIs, before Fastify parses the body and before `parseRequest`, so a caller without credentials gets 401 rather than 400 / 413 / 415 or a validation error. In public-api only `/orders*` is guarded; on the open routes Fastify still rejects a body that is not JSON (400 / 415) before the handler.
 
@@ -154,31 +160,31 @@ Every name in here is a real file or function, checked against the code after fi
   createProduct, updateProductPrice           then waits pollInterval (longer after a
                                               failed tick: doubling, at most 30 s)
   (each in its own tx)
- ┌────────────────────────────┐             ┌──────────────────────────────────────────────┐
- │ business rows              │             │ BEGIN                                        │
- │ + INSERT outbox_events     │  commit     │ SELECT … WHERE processed_at IS NULL          │
- │   (type, payload, version) ├────────────►│        AND attempts < max                    │
- └────────────────────────────┘             │        AND next_attempt_at <= now            │
-                                            │   ORDER BY occurred_at, id LIMIT batch       │
-                                            │   FOR UPDATE SKIP LOCKED   ← many workers OK │
-                                            │ for each event:                              │
-                                            │   decode (Zod, contracts/events)             │
-                                            │   handle:                                    │
-                                            │     product.created       → invalidate list  │
-                                            │     product.price_changed → invalidate cache │
-                                            │     order.created         → notification log │
-                                            │     order.status_changed  → notification log │
-                                            │   ok   → processed_at = now                  │
-                                            │   fail → attempts + 1, last_error,           │
-                                            │          next_attempt_at = now + pause       │
-                                            │          (2, 4, 8 … 512 s, at most 600 s)    │
-                                            │          (attempts = max → "dead", stop)     │
-                                            │ COMMIT                                       │
-                                            └──────────────────────────────────────────────┘
+ ┌────────────────────────────┐             ┌──────────────────────────────────────────────────────┐
+ │ business rows              │             │ BEGIN                                                │
+ │ + INSERT outbox_events     │  commit     │ SELECT … WHERE processed_at IS NULL                  │
+ │   (type, payload, version) ├────────────►│        AND attempts < max                            │
+ └────────────────────────────┘             │        AND next_attempt_at <= clock_timestamp()      │
+                                            │   ORDER BY occurred_at, id LIMIT batch               │
+                                            │   FOR UPDATE SKIP LOCKED   ← many workers OK         │
+                                            │ for each event:                                      │
+                                            │   decode (Zod, contracts/events)                     │
+                                            │   handle:                                            │
+                                            │     product.created       → invalidate list          │
+                                            │     product.price_changed → invalidate cache         │
+                                            │     order.created         → notification log         │
+                                            │     order.status_changed  → notification log         │
+                                            │   ok   → processed_at = clock_timestamp()            │
+                                            │   fail → attempts + 1, last_error,                   │
+                                            │          next_attempt_at = clock_timestamp() + pause │
+                                            │          (2, 4, 8 … 512 s, at most 600 s)            │
+                                            │          (attempts = max → "dead", stop)             │
+                                            │ COMMIT                                               │
+                                            └──────────────────────────────────────────────────────┘
 ```
 
 - **Why an outbox?** The event is saved in the same transaction as the change. If the change commits, the event is guaranteed to exist. There is no "saved the order but lost the message" case.
-- **Delivery is at least once.** An event can run twice, so handlers must be safe to repeat: they only write logs or delete cache keys.
+- **Delivery is at least once.** An event can run twice, so handlers must be safe to repeat: they only write logs or invalidate the cache (delete keys and renew the catalog generation).
 - **The loop.** While batches come back full and clean, the worker takes the next one at once; it waits `pollInterval` after a short batch or a batch with a failed event. Each batch is its own transaction. A tick that fails as a whole (Postgres down) backs off: `max(poll, min(poll × 2^n, 30 s))` after `n` failed ticks in a row (`MAX_FAILURE_BACKOFF_MS`), back to `pollInterval` after the first success.
 - **Many workers can run side by side.** `SKIP LOCKED` keeps two workers from taking the same event.
 - **A failed event waits before its retry.** Each failure doubles the pause (2 s, 4 s, … capped at 600 s). With the default 10 attempts an event survives about 17 minutes of failures, so a short Redis outage no longer kills it.
@@ -192,7 +198,7 @@ Every name in here is a real file or function, checked against the code after fi
  public-api  GET /products/:id                         private-api  PATCH /products/:id/price
    │ cachedProduct(…) = readThrough                      │ updateProductPrice: lock row, UPDATE,
    │                                                     │   outbox product.price_changed  (one tx)
-   ▼                                                     │ invalidateProduct(id)  ← right away
+   ▼                                                     │ then the route: invalidateProduct(id)
  MGET  generation, product:<id>                          ▼
    ├─ hit  → return cached                            MULTI
    └─ miss → load from Postgres                         SET  generation = new random UUID
@@ -203,7 +209,7 @@ Every name in here is a real file or function, checked against the code after fi
 
  private-api  POST /products
    │ createProduct: INSERT product + outbox product.created  (one tx)
-   │ invalidateProductList  ← right away: MULTI SET generation, DEL product list, EXEC
+   │ then the route: invalidateProductList: MULTI SET generation, DEL product list, EXEC
    ▼
  worker, on product.created → the same MULTI again (safety net; product keys untouched)
 ```
@@ -258,7 +264,7 @@ Every name in here is a real file or function, checked against the code after fi
 packages/contracts      Zod shapes only (HTTP + events). Also used by the frontend.
         ▲
 packages/core
-  src/modules/<catalog|auth|orders|outbox>/
+  src/modules/<catalog|auth|orders|outbox>/   only the folders it needs:
         services/<name>/       business rules, owns the transaction
         repositories/<name>/   the only module code that talks SQL / Prisma
         entities/<name>/       domain types + pure rules (e.g. ALLOWED_TRANSITIONS)
