@@ -121,10 +121,8 @@ The audit after 2.5 returned NOT CLEAN. What was done:
   - brought in line with the new `project-conventions` rules: the agents `code-reviewer`, `code-writer`, `structure-keeper` and outdated comments.
 - Done (F17, `039c3d6`): the helpers `parseBase`, `configErrorMessage` and others, copied in `env-schemas/` and `parse-env/`, were extracted to `src/testing/env/`.
 
-## Open questions
-- `/dev:review` (global skill): rule 31 recommends Joi/Yup, rule 6 may treat repositories as a premature abstraction. Fix this on my side.
-
 ## Resolved questions
+- Decided: `/dev:review` (the user's global skill) does not review this repository; it is reviewed by its own `code-reviewer` agent and the project skills. Its rule 31 (Joi/Yup at the controller) and rule 6 (no abstraction with a single implementation) do not apply here: requests are validated with Zod through `parseRequest`, and the repository layer is required by `code-structure`. The global skill stays unchanged.
 - Done (F16, `5a8ac76`): `INT4_MAX` was declared in six places (contracts and core); there is now one, exported from `@orders/contracts`.
 - Done (`1504369`, JSDoc merged in `cc0fb10`): `ALLOWED_TRANSITIONS` stays in the entity. The contracts carry `OrderStatus` only; if the frontend ever needs the transitions, they move to contracts then.
 - Done: `statement_timeout` on every Postgres connection, a statement-timeout cancel answered 503 (`14fbd17`); only that cancel is a 503 and it is logged as `dbFailure: 'statement_timeout'` (`817ee0c`); the statement timeout is pinned below the transaction timeout, 4 s / 5 s in the APIs and 25 s / 30 s in the worker, tested end to end at that ratio (`e39deb0`).
