@@ -1,3 +1,4 @@
+import { DATABASE_STATEMENT_TIMEOUT_MS, DATABASE_TRANSACTION_TIMEOUT_MS } from '../../platform/db/create-prisma-client/index.ts';
 // The one source of how long tests wait and how often they poll. A value that must differ gets its own name here,
 // with the reason it differs.
 
@@ -27,3 +28,22 @@ export const TIMEOUT_SLACK_MS = 500;
 
 /** A statement_timeout for a test app: met at once behind a held lock, far above any plain test query. */
 export const TEST_STATEMENT_TIMEOUT_MS = 200;
+
+/**
+ * The statement timeout of a ratio test: a production statement/transaction pair scaled down to it, so the test sees
+ * which of the two fires first. Not TEST_STATEMENT_TIMEOUT_MS: the margin it leaves to the transaction timeout must
+ * also hold the statements that run before the blocked one, and at 200 ms (a 50 ms margin) a loaded machine ate it
+ * about once in 17 runs. 1 s leaves 250 ms at the APIs' ratio.
+ */
+export const TEST_SCALED_STATEMENT_TIMEOUT_MS = 1_000;
+
+/** The APIs' interactive-transaction timeout scaled down with TEST_SCALED_STATEMENT_TIMEOUT_MS at the production ratio. */
+export const TEST_SCALED_TRANSACTION_TIMEOUT_MS =
+  (TEST_SCALED_STATEMENT_TIMEOUT_MS * DATABASE_TRANSACTION_TIMEOUT_MS) / DATABASE_STATEMENT_TIMEOUT_MS;
+
+/**
+ * How long a ratio test holds its lock: past TEST_SCALED_TRANSACTION_TIMEOUT_MS by as much as the statement timeout is
+ * below it. Prisma does not abort a query in flight when its transaction expires, so only a lock released after the
+ * expiry tells the two orders apart: statement timeout first → 57014 (503); transaction first → P2028 (500).
+ */
+export const TEST_LOCK_HELD_PAST_TRANSACTION_MS = 2 * TEST_SCALED_TRANSACTION_TIMEOUT_MS - TEST_SCALED_STATEMENT_TIMEOUT_MS;

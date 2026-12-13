@@ -13,6 +13,7 @@ export function buildTestApp(overrides: PrivateApiTestAppOverrides = {}): Privat
   const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl, {
     transactionMaxWaitMs: TEST_WAIT_MS,
     statementTimeoutMs: overrides.statementTimeoutMs,
+    transactionTimeoutMs: overrides.transactionTimeoutMs,
   });
   const sink = createLogSink();
   const logger = createLogger({ service: 'private-api-test', level: 'info', destination: sink.destination });

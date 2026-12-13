@@ -6,7 +6,11 @@ import type { BatchResult, EventContext, OutboxRow, PendingLogs, WorkerDeps, Wor
 import { claimBatch } from '../../store/claim-batch/index.ts';
 import { markFailed, markProcessed } from '../../store/mark-event/index.ts';
 
-// Prisma's default is too short: the worst case is MAX_BATCH_SIZE events each waiting out the Redis command timeout.
+/**
+ * The batch transaction timeout, given to every interactive transaction by the worker's client
+ * (createWorkerPrismaClient). Prisma's default is too short: the worst case is MAX_BATCH_SIZE events each waiting out
+ * the Redis command timeout.
+ */
 export const BATCH_TRANSACTION_TIMEOUT_MS = 30_000;
 /** Logged when a handler fails and the event will be retried. */
 export const EVENT_FAILED_MESSAGE = 'outbox event failed';
@@ -54,13 +58,11 @@ function emitLogs(logger: Logger, logs: PendingLogs): void {
 
 export async function processBatch(deps: WorkerDeps, settings: WorkerSettings): Promise<BatchResult> {
   const logs: PendingLogs = [];
-  const result = await deps.prisma.$transaction(
-    async (tx) => {
-      const rows = await claimBatch(tx, settings);
-      return processRows({ deps, tx, logs, maxAttempts: settings.maxAttempts }, rows);
-    },
-    { timeout: BATCH_TRANSACTION_TIMEOUT_MS },
-  );
+  // No timeout of its own: the client's (BATCH_TRANSACTION_TIMEOUT_MS) applies, paired with its statement timeout.
+  const result = await deps.prisma.$transaction(async (tx) => {
+    const rows = await claimBatch(tx, settings);
+    return processRows({ deps, tx, logs, maxAttempts: settings.maxAttempts }, rows);
+  });
   emitLogs(deps.logger, logs);
   return result;
 }

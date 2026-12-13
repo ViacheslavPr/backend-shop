@@ -1,5 +1,9 @@
 // ---- database client ----
-export { DATABASE_STATEMENT_TIMEOUT_MS, createPrismaClient } from './platform/db/create-prisma-client/index.ts';
+export {
+  DATABASE_STATEMENT_TIMEOUT_MS,
+  DATABASE_TRANSACTION_TIMEOUT_MS,
+  createPrismaClient,
+} from './platform/db/create-prisma-client/index.ts';
 export { DATABASE_PING_TIMEOUT_MS, pingDatabase } from './platform/db/ping-database/index.ts';
 export { OrderStatus, Prisma, PrismaClient } from '../generated/prisma/client.ts';
 
@@ -81,6 +85,7 @@ export type {
 } from './modules/catalog/index.ts';
 export type { EventPayload } from './modules/outbox/index.ts';
 export type {
+  CreatePrismaClientOptions,
   Deps,
   Tx,
 } from './platform/db/types.ts';

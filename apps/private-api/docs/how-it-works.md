@@ -119,10 +119,15 @@ ping also carries a server-side statement timeout of the same `DATABASE_PING_TIM
 cancels the statement (57014) and the connection goes back to the pool without the setting, which ends with the
 transaction.
 Every other query has a server-side limit too: each connection the app opens starts with `statement_timeout` =
-`DATABASE_STATEMENT_TIMEOUT_MS` (5 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
+`DATABASE_STATEMENT_TIMEOUT_MS` (4 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
 runs, or waits for a lock, longer is cancelled by PostgreSQL (57014), its transaction rolls back, and the request
-answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). 5 s equals Prisma's default
-interactive-transaction timeout and is shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ping's `set_config` still
+answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). It is strictly below
+`DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
+`$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
+7.10 does not abort a query in flight when its transaction expires: were the statement timeout the longer one, a lock
+released between the two would let the statement through on an expired transaction, whose commit fails with P2028, a
+500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
+(`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
 overrides it for its own transaction only. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
 such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10

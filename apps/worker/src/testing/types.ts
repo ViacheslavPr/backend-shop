@@ -8,6 +8,9 @@ export interface TestWorkerOverrides {
   // Defaults to the test database (orders_test); a closed port simulates an unavailable Postgres.
   readonly databaseUrl?: string;
   readonly settings?: Partial<WorkerSettings>;
+  // Default to the worker's own pair (WORKER_STATEMENT_TIMEOUT_MS, BATCH_TRANSACTION_TIMEOUT_MS); a test scales them down.
+  readonly statementTimeoutMs?: number;
+  readonly transactionTimeoutMs?: number;
 }
 
 export interface TestWorker {

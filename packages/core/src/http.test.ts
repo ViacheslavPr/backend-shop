@@ -19,6 +19,7 @@ describe('@orders/core/http entry', () => {
       'CREATED',
       'ConfigError',
       'DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS',
+      'DB_FAILURE_STATEMENT_TIMEOUT',
       'HTTP_SHUTDOWN_TIMEOUT_MS',
       'NO_CONTENT',
       'OK',

@@ -17,13 +17,21 @@ export const DATABASE_CONNECT_TIMEOUT_MS = 3_000;
 export const CONNECT_TIMEOUT_PAST_MAX_WAIT_MS = 500;
 
 /**
+ * How long an interactive transaction (`$transaction(async (tx) => …)`) may run before Prisma expires it, unless the
+ * call or `transactionTimeoutMs` says otherwise (Prisma's own default, named here so the statement timeout can be set
+ * against it). An expired transaction is rolled back and its next query fails with P2028: a 500, not a 503.
+ */
+export const DATABASE_TRANSACTION_TIMEOUT_MS = 5_000;
+
+/**
  * Server-side statement_timeout of every connection a client opens, unless `statementTimeoutMs` says otherwise.
  * PostgreSQL cancels a statement that runs (or waits for a lock) longer, SQLSTATE 57014, and the connection is free
- * again. Equal to Prisma's default interactive-transaction timeout: a statement that long has already outlived the
- * transaction it runs in. Shorter than HTTP_SHUTDOWN_TIMEOUT_MS, so a request in flight ends before a graceful stop is
- * forced. A client with longer transactions (the worker's batch) passes its own, longer value.
+ * again. Strictly below DATABASE_TRANSACTION_TIMEOUT_MS: a statement stuck inside a transaction is cancelled by the
+ * server (a 503 worth retrying) before Prisma expires the transaction around it (a 500). Shorter than
+ * HTTP_SHUTDOWN_TIMEOUT_MS, so a request in flight ends before a graceful stop is forced. A client with longer
+ * transactions (the worker's batch) passes its own pair.
  */
-export const DATABASE_STATEMENT_TIMEOUT_MS = 5_000;
+export const DATABASE_STATEMENT_TIMEOUT_MS = 4_000;
 
 function connectTimeoutMs(transactionMaxWaitMs = 0): number {
   return Math.max(DATABASE_CONNECT_TIMEOUT_MS, transactionMaxWaitMs + CONNECT_TIMEOUT_PAST_MAX_WAIT_MS);
@@ -32,7 +40,9 @@ function connectTimeoutMs(transactionMaxWaitMs = 0): number {
 /**
  * A Prisma client over node-postgres. `transactionMaxWaitMs` is how long `$transaction` may wait to
  * get a connection before it fails with P2028; Prisma's default (2000 ms) applies when it is omitted.
- * `statementTimeoutMs` is the statement_timeout every connection starts with (DATABASE_STATEMENT_TIMEOUT_MS by default);
+ * `transactionTimeoutMs` is the interactive-transaction timeout of every `$transaction` that sets none
+ * (DATABASE_TRANSACTION_TIMEOUT_MS by default). `statementTimeoutMs` is the statement_timeout every connection starts
+ * with (DATABASE_STATEMENT_TIMEOUT_MS by default) and must be below `transactionTimeoutMs`;
  * `set_config('statement_timeout', …, true)` inside a transaction still overrides it for that transaction only.
  */
 export function createPrismaClient(
@@ -42,14 +52,22 @@ export function createPrismaClient(
   if (connectionString === undefined || connectionString === '') {
     throw new Error('DATABASE_URL is not set');
   }
-  const { transactionMaxWaitMs, statementTimeoutMs = DATABASE_STATEMENT_TIMEOUT_MS } = options;
+  const {
+    transactionMaxWaitMs,
+    transactionTimeoutMs = DATABASE_TRANSACTION_TIMEOUT_MS,
+    statementTimeoutMs = DATABASE_STATEMENT_TIMEOUT_MS,
+  } = options;
+  if (statementTimeoutMs >= transactionTimeoutMs) {
+    throw new Error(
+      `statementTimeoutMs (${String(statementTimeoutMs)}) must be below transactionTimeoutMs (${String(transactionTimeoutMs)})`,
+    );
+  }
   const adapter = new PrismaPg({
     connectionString,
     connectionTimeoutMillis: connectTimeoutMs(transactionMaxWaitMs),
     // Sent in the startup packet: the session has it before its first statement, no extra round trip.
     statement_timeout: statementTimeoutMs,
   });
-  return transactionMaxWaitMs === undefined
-    ? new PrismaClient({ adapter })
-    : new PrismaClient({ adapter, transactionOptions: { maxWait: transactionMaxWaitMs } });
+  const maxWait = transactionMaxWaitMs === undefined ? {} : { maxWait: transactionMaxWaitMs };
+  return new PrismaClient({ adapter, transactionOptions: { timeout: transactionTimeoutMs, ...maxWait } });
 }

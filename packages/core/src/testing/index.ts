@@ -62,9 +62,12 @@ export {
 export type { DatabaseAnswer, DatabaseRouteRequest, LogLine, RegisteredRoute, ServiceProcess } from './http/index.ts';
 export {
   TEST_CLI_TIMEOUT_MS,
+  TEST_LOCK_HELD_PAST_TRANSACTION_MS,
   TEST_POLL_MS,
   TEST_PROCESS_WAIT_MS,
   TEST_RACE_MS,
+  TEST_SCALED_STATEMENT_TIMEOUT_MS,
+  TEST_SCALED_TRANSACTION_TIMEOUT_MS,
   TEST_STATEMENT_TIMEOUT_MS,
   TEST_TX_TIMEOUT_MS,
   TEST_WAIT_MS,
@@ -72,6 +75,8 @@ export {
 // Only tests convert hours and days to seconds; production code needs just the units in @orders/core.
 export { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../shared/time/index.ts';
 export { createTracker } from './tracker/index.ts';
+// The message tests match a statement_timeout cancel by; production owns it.
+export { STATEMENT_TIMEOUT_MESSAGE } from '../platform/db/db-unavailable/index.ts';
 export { deferred } from './deferred/index.ts';
 export { fixedUuid } from './fixed-uuid/index.ts';
 export { expectedSha256Hex } from './sha256-hex-oracle/index.ts';

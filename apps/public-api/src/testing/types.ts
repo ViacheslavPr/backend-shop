@@ -31,4 +31,6 @@ export interface PublicApiTestAppOverrides extends Partial<Pick<AppDeps, 'jwtSec
   readonly databaseUrl?: string;
   // Defaults to DATABASE_STATEMENT_TIMEOUT_MS; a short one lets a test hit the timeout quickly.
   readonly statementTimeoutMs?: number;
+  // Defaults to DATABASE_TRANSACTION_TIMEOUT_MS; scaled down with statementTimeoutMs to test their ratio.
+  readonly transactionTimeoutMs?: number;
 }

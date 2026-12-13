@@ -6,8 +6,25 @@ import { testDatabaseUrl } from '../../../testing/db/truncate/index.ts';
 import { databaseUrlOnPort } from '../../../testing/db/unreachable-url/index.ts';
 import { startSilentServer } from '../../../testing/http/silent-server/index.ts';
 import { timed } from '../../../testing/timed/index.ts';
-import { TEST_STATEMENT_TIMEOUT_MS, TEST_TX_TIMEOUT_MS, TEST_WAIT_MS, TIMEOUT_SLACK_MS } from '../../../testing/timeouts/index.ts';
-import { DATABASE_CONNECT_TIMEOUT_MS, DATABASE_STATEMENT_TIMEOUT_MS, createPrismaClient } from './index.ts';
+import {
+  TEST_LOCK_HELD_PAST_TRANSACTION_MS,
+  TEST_SCALED_STATEMENT_TIMEOUT_MS,
+  TEST_SCALED_TRANSACTION_TIMEOUT_MS,
+  TEST_STATEMENT_TIMEOUT_MS,
+  TEST_TX_TIMEOUT_MS,
+  TEST_WAIT_MS,
+  TIMEOUT_SLACK_MS,
+} from '../../../testing/timeouts/index.ts';
+import {
+  DATABASE_CONNECT_TIMEOUT_MS,
+  DATABASE_STATEMENT_TIMEOUT_MS,
+  DATABASE_TRANSACTION_TIMEOUT_MS,
+  createPrismaClient,
+} from './index.ts';
+import { isStatementTimeout } from '../db-unavailable/index.ts';
+import { withProductRowLocked } from '../../../testing/product-row-lock/index.ts';
+import { seedProducts } from '../../../testing/domain-helpers/index.ts';
+import { truncateAll } from '../../../testing/db/truncate/index.ts';
 import { queryWithStatementTimeout } from '../query-with-statement-timeout/index.ts';
 import { DATABASE_PING_TIMEOUT_MS } from '../ping-database/index.ts';
 import { QUERY_CANCELED } from '../db-unavailable/index.ts';
@@ -229,12 +246,12 @@ async function sleepFor(prisma: PrismaClient, ms: number): Promise<void> {
 }
 
 describe('createPrismaClient statement timeout', () => {
-  it('opens every connection with DATABASE_STATEMENT_TIMEOUT_MS (5 s) unless told otherwise', async () => {
+  it('opens every connection with DATABASE_STATEMENT_TIMEOUT_MS (4 s) unless told otherwise', async () => {
     // Act
     const setting = await sessionStatementTimeoutMs(client());
 
     // Assert
-    expect([DATABASE_STATEMENT_TIMEOUT_MS, setting]).toEqual([5_000, 5_000]);
+    expect([DATABASE_STATEMENT_TIMEOUT_MS, setting]).toEqual([4_000, 4_000]);
   });
 
   it('opens every connection of the pool with the given statementTimeoutMs', async () => {
@@ -309,5 +326,71 @@ describe('createPrismaClient statement timeout', () => {
 
     // Assert
     expect([Number(inside[0]?.setting), after]).toEqual([DATABASE_PING_TIMEOUT_MS, TEST_STATEMENT_TIMEOUT_MS]);
+  });
+});
+
+describe('createPrismaClient transaction timeout', () => {
+  const SCALED = { statementTimeoutMs: TEST_SCALED_STATEMENT_TIMEOUT_MS, transactionTimeoutMs: TEST_SCALED_TRANSACTION_TIMEOUT_MS };
+  const PRODUCT = { id: 1, name: 'Locked', priceMinor: 100 } as const;
+
+  it('keeps the statement timeout strictly below the interactive-transaction timeout, in production and scaled down', () => {
+    // Assert: a statement cancelled by PostgreSQL ends as a 503 only if the transaction has not expired first.
+    expect([DATABASE_STATEMENT_TIMEOUT_MS, DATABASE_TRANSACTION_TIMEOUT_MS]).toEqual([4_000, 5_000]);
+    expect(DATABASE_STATEMENT_TIMEOUT_MS).toBeLessThan(DATABASE_TRANSACTION_TIMEOUT_MS);
+    expect(TEST_SCALED_STATEMENT_TIMEOUT_MS / TEST_SCALED_TRANSACTION_TIMEOUT_MS).toBe(
+      DATABASE_STATEMENT_TIMEOUT_MS / DATABASE_TRANSACTION_TIMEOUT_MS,
+    );
+  });
+
+  it.each([
+    ['equal to', { statementTimeoutMs: DATABASE_TRANSACTION_TIMEOUT_MS }, DATABASE_TRANSACTION_TIMEOUT_MS, DATABASE_TRANSACTION_TIMEOUT_MS],
+    ['above', { statementTimeoutMs: TEST_STATEMENT_TIMEOUT_MS, transactionTimeoutMs: TEST_STATEMENT_TIMEOUT_MS / 2 }, TEST_STATEMENT_TIMEOUT_MS, TEST_STATEMENT_TIMEOUT_MS / 2],
+  ] as const)('refuses a statement timeout %s the transaction timeout', (_name, options, statement, transaction) => {
+    // Act + Assert
+    expect(() => createPrismaClient(testDatabaseUrl, options)).toThrow(
+      new Error(`statementTimeoutMs (${String(statement)}) must be below transactionTimeoutMs (${String(transaction)})`),
+    );
+  });
+
+  it('expires an interactive transaction that gives no timeout of its own after transactionTimeoutMs', async () => {
+    // Arrange
+    const prisma = client(SCALED);
+
+    // Act
+    const failure = await rejectionOf(
+      prisma.$transaction(async (tx) => {
+        await sleep(TEST_SCALED_TRANSACTION_TIMEOUT_MS + TIMEOUT_SLACK_MS);
+        return tx.user.count();
+      }),
+    );
+
+    // Assert
+    expect(failure).toMatchObject({
+      code: 'P2028',
+      message: expect.stringContaining('A query cannot be executed on an expired transaction'),
+    });
+  });
+
+  // Prisma 7.10 does not abort a query in flight when its transaction expires: the query runs on until PostgreSQL
+  // ends it. So the ratio decides the outcome only for a lock released after the transaction expired: a statement
+  // timeout below the transaction timeout has cancelled the statement by then (57014, a 503); one above it lets the
+  // statement get the lock on an expired transaction, whose commit fails with P2028 (a 500).
+  it('at the production ratio scaled down, a lock held past the transaction timeout ends in a statement timeout, not an expired transaction', async () => {
+    // Arrange
+    await truncateAll();
+    await seedProducts([PRODUCT]);
+    const prisma = client(SCALED);
+
+    // Act
+    const { failure } = await withProductRowLocked(PRODUCT.id, async () => {
+      const failing = rejectionOf(
+        prisma.$transaction(async (tx) => tx.$queryRaw`SELECT id FROM products WHERE id = ${PRODUCT.id} FOR UPDATE`),
+      );
+      await sleep(TEST_LOCK_HELD_PAST_TRANSACTION_MS);
+      return { failure: failing };
+    });
+
+    // Assert
+    expect(isStatementTimeout(await failure)).toBe(true);
   });
 });

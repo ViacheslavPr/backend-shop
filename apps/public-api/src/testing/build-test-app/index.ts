@@ -18,6 +18,7 @@ export function buildTestApp(overrides: PublicApiTestAppOverrides = {}): PublicA
   const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl, {
     transactionMaxWaitMs: TEST_WAIT_MS,
     statementTimeoutMs: overrides.statementTimeoutMs,
+    transactionTimeoutMs: overrides.transactionTimeoutMs,
   });
   const sink = createLogSink();
   const logger = createLogger({ service: 'public-api-test', level: 'info', destination: sink.destination });

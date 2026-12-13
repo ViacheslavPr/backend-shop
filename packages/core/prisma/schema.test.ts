@@ -1111,6 +1111,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'ConcurrentModificationError',
       'DATABASE_PING_TIMEOUT_MS',
       'DATABASE_STATEMENT_TIMEOUT_MS',
+      'DATABASE_TRANSACTION_TIMEOUT_MS',
       'DomainError',
       'EmailTakenError',
       'HOURS_PER_DAY',
