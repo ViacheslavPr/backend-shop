@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as full from './http.ts';
 import * as processEntry from './process.ts';
 import { runNode } from './testing/db/schema-helpers/index.ts';
+import type { EntryLoadResult } from './testing/types.ts';
 
 const SRC_DIR = fileURLToPath(new URL('./', import.meta.url));
 const PACKAGE_JSON = fileURLToPath(new URL('../package.json', import.meta.url));
@@ -58,7 +59,7 @@ describe('@orders/core/process entry', () => {
 // A static scan cannot see a Fastify import reached through another folder, so a child process loads each entry
 // with a resolve hook that fails on any `fastify` import. The worker loads `@orders/core` and `/process` at runtime.
 describe('@orders/core entries without Fastify (runtime seam)', () => {
-  function loadUnderFastifyBan(specifier: string): { readonly reported: unknown; readonly output: string } {
+  function loadUnderFastifyBan(specifier: string): EntryLoadResult {
     const script = `
       import { registerHooks } from 'node:module';
       registerHooks({

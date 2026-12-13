@@ -3,7 +3,7 @@ import type { CacheDeps } from '@orders/core';
 import type { PrismaClient } from '@orders/core';
 import type { BaseConfig } from '@orders/core/http';
 
-export interface AppDeps {
+export interface PublicAppDeps {
   /** Installed before any route, so it sees every one (route-coverage tests); production leaves it out. */
   readonly onRoute?: onRouteHookHandler;
   readonly prisma: PrismaClient;
@@ -13,7 +13,7 @@ export interface AppDeps {
   readonly now: () => Date;
 }
 
-export interface AppConfig extends BaseConfig {
+export interface PublicAppConfig extends BaseConfig {
   readonly jwtSecret: string;
   readonly redisUrl: string;
 }

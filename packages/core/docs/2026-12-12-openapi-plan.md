@@ -220,7 +220,7 @@ apps/<api>/src/testing/
   - `auth/require-api-key` attaches the guard; its own routes are test routes; `/ready` and the 404 answers there are checked against the document.
   - Problem codes are typed: `ProblemCodesByStatus` takes only `PROBLEM_CODE` values, so a typo in an operation fails tsc.
 - Review follow-ups after O4 (decisions):
-  - Routes are collected by an `onRoute` hook that `createHttpApp` installs before any route (`AppDeps.onRoute`, `buildTestApp().routes`), so the coverage test and the 401/503 sweeps also see routes added directly on the root. Fastify runs no `onRoute` hook for the `/prefix/` twin of a prefixed `'/'` route (`GET /docs/`), so that one has its own request test.
+  - Routes are collected by an `onRoute` hook that `createHttpApp` installs before any route (`PublicAppDeps.onRoute` and `PrivateAppDeps.onRoute`, `buildTestApp().routes`), so the coverage test and the 401/503 sweeps also see routes added directly on the root. Fastify runs no `onRoute` hook for the `/prefix/` twin of a prefixed `'/'` route (`GET /docs/`), so that one has its own request test.
   - The guard also flags:
     - undocumented response headers, on documented and unrouted answers; only `TRANSPORT_HEADERS` (`connection`, `content-type`), derived from a `createHttpApp` app, may go undocumented, and `content-type` only beside documented content;
     - a problem+json body without `code` where the status lists codes;

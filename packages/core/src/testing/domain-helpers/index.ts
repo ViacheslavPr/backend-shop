@@ -3,7 +3,7 @@ import { EVENT_VERSION, INT4_MAX } from '@orders/contracts';
 import type { EventType } from '@orders/contracts';
 import { testPrisma } from '../db/truncate/index.ts';
 import { checkViolation } from '../db/schema-helpers/index.ts';
-import type { LockGate, OutboxRowState, ProductRow } from '../types.ts';
+import type { IssueSummary, LockGate, OutboxRowState, ProductRow } from '../types.ts';
 import { lockGateOf } from '../lock-gate/index.ts';
 import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 
@@ -84,7 +84,7 @@ export const OUTBOX_TRIGGER_FAILURE = {
 export const PRICE_CHECK_VIOLATION = checkViolation('products', 'products_price_minor_check');
 
 /** Zod issue code + path of a ZodError; anything else is a test failure. */
-export function zodIssues(error: unknown): { readonly code: string; readonly path: readonly PropertyKey[] }[] {
+export function zodIssues(error: unknown): IssueSummary[] {
   if (!(error instanceof ZodError)) {
     throw new Error('Expected a ZodError', { cause: error });
   }

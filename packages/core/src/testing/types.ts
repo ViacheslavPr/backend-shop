@@ -271,6 +271,31 @@ export interface RouteCollector {
   readonly onRoute: onRouteHookHandler;
 }
 
+/**
+ * What a child process reported after loading one package entry under a module ban: `reported` is what its script
+ * printed as JSON (the load result or the banned import), `output` its whole stdout and stderr.
+ */
+export interface EntryLoadResult {
+  readonly reported: unknown;
+  readonly output: string;
+}
+
+/**
+ * The code and path of one Zod issue. The same name and shape as contracts' test type of that name (contracts exports
+ * only its src/index.ts, and that entry may not import its testing/ folder, so core cannot import it).
+ */
+export interface IssueSummary {
+  readonly code: string;
+  readonly path: readonly PropertyKey[];
+}
+
+/** What one route answered a request without credentials: its status and its challenge header. */
+export interface RouteAnswer {
+  readonly route: string;
+  readonly status: number;
+  readonly challenge: unknown;
+}
+
 /** A valid request to one database-backed route: `route` is the registered pattern, `url` the concrete path. */
 export interface DatabaseRouteRequest {
   readonly method: HTTPMethods;

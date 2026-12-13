@@ -4,11 +4,11 @@ import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, listen
 import { createLogger } from '@orders/core';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config/index.ts';
-import type { AppConfig } from './types.ts';
+import type { PrivateAppConfig } from './types.ts';
 
 const SERVICE_NAME = 'private-api';
 
-async function start(config: AppConfig): Promise<void> {
+async function start(config: PrivateAppConfig): Promise<void> {
   const logger = createLogger({ service: SERVICE_NAME, level: config.logLevel });
   const prisma = createPrismaClient(config.databaseUrl);
   const redis = createRedisClient(config.redisUrl, logger);

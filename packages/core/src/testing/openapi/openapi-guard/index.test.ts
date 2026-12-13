@@ -8,7 +8,8 @@ import { buildTestApp } from '../../http/test-app/index.ts';
 import { REQUEST_ID_HEADER } from '../../../platform/http/app/request-id/index.ts';
 import { JSON_CONTENT_TYPE } from '../../../platform/http/openapi/build-document/index.ts';
 import { PROBLEM_CONTENT_TYPE } from '../../../platform/http/errors/problem/index.ts';
-import { OPENAPI_VIOLATIONS_MESSAGE, TEST_ROUTE_PREFIX, TRANSPORT_HEADERS, attachOpenApiGuard, expectNoOpenApiViolations, takeOpenApiViolations } from './index.ts';
+import { TRANSPORT_HEADERS } from '../guard-response-check/index.ts';
+import { OPENAPI_VIOLATIONS_MESSAGE, TEST_ROUTE_PREFIX, attachOpenApiGuard, expectNoOpenApiViolations, takeOpenApiViolations } from './index.ts';
 
 const Thing = z.object({ id: z.int(), name: z.string() }).meta({ id: 'Thing', description: 'A thing' });
 const NewThing = z.object({ name: z.string().min(1) }).meta({ id: 'NewThing', description: 'A new thing' });

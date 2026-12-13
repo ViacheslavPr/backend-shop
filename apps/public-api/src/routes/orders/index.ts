@@ -15,7 +15,7 @@ import {
   UnauthorizedError,
 } from '@orders/core/http';
 import type { PageDto } from '@orders/core/http';
-import type { AppDeps } from '../../types.ts';
+import type { PublicAppDeps } from '../../types.ts';
 import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
 import { authenticatedUser } from '../../auth/request-user/index.ts';
 
@@ -24,7 +24,7 @@ function isDeletedUser(error: unknown): boolean {
 }
 
 // The auth hook already refused deleted users; this covers a user deleted between the hook and the insert.
-async function createOrderForExistingUser(deps: AppDeps, input: CreateOrderInput): Promise<CreateOrderResult> {
+async function createOrderForExistingUser(deps: PublicAppDeps, input: CreateOrderInput): Promise<CreateOrderResult> {
   try {
     return await createOrder(deps, input);
   } catch (error: unknown) {
@@ -32,7 +32,7 @@ async function createOrderForExistingUser(deps: AppDeps, input: CreateOrderInput
   }
 }
 
-async function create(deps: AppDeps, request: FastifyRequest, reply: FastifyReply): Promise<OrderDto> {
+async function create(deps: PublicAppDeps, request: FastifyRequest, reply: FastifyReply): Promise<OrderDto> {
   const userId = authenticatedUser(request);
   const { 'idempotency-key': idempotencyKey } = parseRequest(IdempotencyKeyHeader, request.headers);
   const { items } = parseRequest(CreateOrderRequest, request.body);
@@ -41,26 +41,26 @@ async function create(deps: AppDeps, request: FastifyRequest, reply: FastifyRepl
   return toOrderDto(order);
 }
 
-async function list(deps: AppDeps, request: FastifyRequest): Promise<PageDto<OrderDto>> {
+async function list(deps: PublicAppDeps, request: FastifyRequest): Promise<PageDto<OrderDto>> {
   const userId = authenticatedUser(request);
   const { limit, cursor } = parseRequest(StrictPageQuery, request.query);
   return toPageDto(await listUserOrders(deps, { userId, limit, cursor }), toOrderDto);
 }
 
-async function getById(deps: AppDeps, request: FastifyRequest): Promise<OrderDto> {
+async function getById(deps: PublicAppDeps, request: FastifyRequest): Promise<OrderDto> {
   const userId = authenticatedUser(request);
   const { id } = parseRequest(StrictIdParam, request.params);
   return toOrderDto(await getOrder(deps, { userId, orderId: id }));
 }
 
-async function getHistory(deps: AppDeps, request: FastifyRequest): Promise<OrderStatusHistoryEntryDto[]> {
+async function getHistory(deps: PublicAppDeps, request: FastifyRequest): Promise<OrderStatusHistoryEntryDto[]> {
   const userId = authenticatedUser(request);
   const { id } = parseRequest(StrictIdParam, request.params);
   const history = await getOrderStatusHistory(deps, { userId, orderId: id });
   return history.map(toStatusHistoryEntryDto);
 }
 
-export function orderRoutes(deps: AppDeps): FastifyPluginAsync {
+export function orderRoutes(deps: PublicAppDeps): FastifyPluginAsync {
   return async (app) => {
     app.post('/orders', async (request, reply) => create(deps, request, reply));
     app.get('/orders', async (request) => list(deps, request));

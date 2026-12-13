@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { RedisUrl } from '@orders/core';
 import { baseEnvShape, parseEnv } from '@orders/core/http';
-import type { AppConfig } from '../types.ts';
+import type { PrivateAppConfig } from '../types.ts';
 
-export type { AppConfig } from '../types.ts';
+export type { PrivateAppConfig } from '../types.ts';
 
 export const DEFAULT_PORT = 3001;
 const MIN_API_KEY_LENGTH = 32;
@@ -22,7 +22,7 @@ export const EnvSchema = z.object({
   PRIVATE_API_KEY: ApiKeySchema,
 });
 
-export function loadConfig(env: Readonly<Record<string, string | undefined>>): AppConfig {
+export function loadConfig(env: Readonly<Record<string, string | undefined>>): PrivateAppConfig {
   const { PORT, HOST, DATABASE_URL, REDIS_URL, PRIVATE_API_KEY, LOG_LEVEL, SHUTDOWN_TIMEOUT_MS } = parseEnv(
     EnvSchema,
     env,
