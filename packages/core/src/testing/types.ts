@@ -249,3 +249,21 @@ export interface DatabaseAnswer {
   readonly retryAfter: unknown;
   readonly body: unknown;
 }
+
+/** A JSON value as a JSON Schema validator takes it. */
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+/** Validates values against schemas inside one OpenAPI document, addressed by JSON-pointer segments. */
+export interface DocumentValidator {
+  readonly isValid: (schemaPointer: readonly string[], value: unknown) => Promise<boolean>;
+  readonly close: () => void;
+}
+
+/** One example to check: the schema it must pass and where it sits in the document. */
+export interface ExampleCheck {
+  readonly location: string;
+  readonly schemaPointer: readonly string[];
+  /** False for an Example Object with no inline `value` (`externalValue`, `$ref`): nothing to check, so it fails. */
+  readonly hasValue: boolean;
+  readonly value: unknown;
+}

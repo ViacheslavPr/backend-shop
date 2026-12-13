@@ -4,12 +4,11 @@ import { z } from 'zod';
 import { ProblemDetails } from '@orders/contracts';
 import { StrictIdParam, StrictPageQuery, buildOpenApiDocument } from '../../../../http.ts';
 import type { ApiDocumentInfo, OperationSpec } from '../../../../http.ts';
-import { PROBLEM_DETAILS_JSON, jsonKeyPaths, openApiProblems } from '../../../../testing/openapi/index.ts';
+import { PAGE_CURSOR_JSON, PAGE_LIMIT_JSON, PROBLEM_DETAILS_JSON, PROBLEM_DETAILS_REF, STRICT_ID_JSON, jsonKeyPaths, openApiProblems } from '../../../../testing/openapi/index.ts';
 import { JSON_CONTENT_TYPE } from './index.ts';
 import { PROBLEM_CONTENT_TYPE } from '../../errors/problem/index.ts';
 
 const MINIMAL_INFO: ApiDocumentInfo = { title: 'Shop API', version: '1.2.3' };
-const CANONICAL_INTEGER_PATTERN = '^[1-9][0-9]*$';
 
 function thingOperation(overrides: Partial<OperationSpec>): OperationSpec {
   return {
@@ -98,7 +97,7 @@ describe('buildOpenApiDocument: operations and paths', () => {
           operationId: 'deleteThing',
           tags: ['things'],
           summary: 'Delete a thing',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', pattern: CANONICAL_INTEGER_PATTERN } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: STRICT_ID_JSON }],
           responses: { '204': { description: 'Deleted' } },
         },
       },
@@ -132,7 +131,7 @@ describe('buildOpenApiDocument: operations and paths', () => {
 });
 
 describe('buildOpenApiDocument: parameters (io input)', () => {
-  it('turns StrictIdParam into one required path parameter holding the wire string schema', () => {
+  it('turns StrictIdParam into one required path parameter holding the wire string schema with its int4 bounds', () => {
     const operation = thingOperation({ path: '/orders/{id}', operationId: 'getOrder', params: StrictIdParam });
 
     const document = buildOpenApiDocument(MINIMAL_INFO, [operation]);
@@ -142,13 +141,13 @@ describe('buildOpenApiDocument: parameters (io input)', () => {
         operationId: 'getOrder',
         tags: ['things'],
         summary: 'List things',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', pattern: CANONICAL_INTEGER_PATTERN } }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: STRICT_ID_JSON }],
         responses: { '200': { description: 'The things' } },
       },
     });
   });
 
-  it('turns StrictPageQuery into two optional query parameters: limit has a default, cursor is optional', () => {
+  it('turns StrictPageQuery into two optional query parameters: limit states its default and bounds, cursor its length', () => {
     const operation = thingOperation({ query: StrictPageQuery });
 
     const document = buildOpenApiDocument(MINIMAL_INFO, [operation]);
@@ -159,8 +158,8 @@ describe('buildOpenApiDocument: parameters (io input)', () => {
         tags: ['things'],
         summary: 'List things',
         parameters: [
-          { name: 'limit', in: 'query', required: false, schema: { type: 'string', pattern: CANONICAL_INTEGER_PATTERN } },
-          { name: 'cursor', in: 'query', required: false, schema: { type: 'string', minLength: 1, maxLength: 500 } },
+          { name: 'limit', in: 'query', required: false, schema: PAGE_LIMIT_JSON },
+          { name: 'cursor', in: 'query', required: false, schema: PAGE_CURSOR_JSON },
         ],
         responses: { '200': { description: 'The things' } },
       },
@@ -271,7 +270,7 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
             headers: { 'WWW-Authenticate': { description: 'the auth challenge', schema: { type: 'string', const: TOKEN_TYPE_BEARER } } },
             content: {
               [PROBLEM_CONTENT_TYPE]: {
-                schema: PROBLEM_DETAILS_JSON,
+                schema: PROBLEM_DETAILS_REF,
                 examples: { MISSING_TOKEN: { value: { type: 'about:blank', title: 'Unauthorized', status: 401, code: 'UNAUTHORIZED', requestId: 'req-1' } } },
               },
             },
@@ -279,6 +278,7 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
         },
       },
     });
+    expect(document.components.schemas).toStrictEqual({ ProblemDetails: PROBLEM_DETAILS_JSON });
   });
 
   it('gives a response without a schema no content, so a 204 has no body', () => {

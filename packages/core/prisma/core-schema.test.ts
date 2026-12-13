@@ -979,6 +979,8 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'LEVEL_INFO',
         'LEVEL_WARN',
         'LOCAL_REDIS_URL',
+        'PAGE_CURSOR_JSON',
+        'PAGE_LIMIT_JSON',
         'PROBLEM_CONTENT_TYPE',
         'PROBLEM_JSON',
         'ProblemIssues',

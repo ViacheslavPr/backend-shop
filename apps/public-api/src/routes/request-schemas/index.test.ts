@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { IdempotencyKey, MAX_IDEMPOTENCY_KEY_LENGTH } from '@orders/contracts';
+import { IDEMPOTENCY_KEY_PATTERN, IdempotencyKey, MAX_IDEMPOTENCY_KEY_LENGTH } from '@orders/contracts';
+import { buildOpenApiDocument } from '@orders/core/http';
 import { IdempotencyKeyHeader } from './index.ts';
 
 function failurePaths(schema: z.ZodType, value: unknown): readonly (readonly PropertyKey[])[] | undefined {
@@ -46,5 +47,29 @@ describe('IdempotencyKeyHeader validation issues', () => {
 
     expect(result.success).toBe(false);
     expect(JSON.stringify(result.error?.issues)).not.toContain(secret);
+  });
+});
+
+describe('IdempotencyKeyHeader in an OpenAPI document', () => {
+  it('is one required header parameter stating the length and pattern its pipe hides from the input JSON', () => {
+    const document = buildOpenApiDocument({ title: 'Header', version: '0.0.0' }, [
+      { method: 'POST', path: '/orders', operationId: 'createOrder', tags: [], summary: 'Create', headers: IdempotencyKeyHeader, responses: { 201: { description: 'Created' } } },
+    ]);
+
+    expect(document.paths['/orders']?.post?.parameters).toStrictEqual([
+      {
+        name: 'idempotency-key',
+        in: 'header',
+        required: true,
+        schema: {
+          type: 'string',
+          minLength: 1,
+          maxLength: MAX_IDEMPOTENCY_KEY_LENGTH,
+          pattern: IDEMPOTENCY_KEY_PATTERN.source,
+          description: IdempotencyKeyHeader.shape['idempotency-key'].meta()?.description,
+          examples: IdempotencyKeyHeader.shape['idempotency-key'].meta()?.examples,
+        },
+      },
+    ]);
   });
 });

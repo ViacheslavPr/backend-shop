@@ -15,6 +15,7 @@ export {
   CreateOrderRequest,
   OrderItemDto,
   OrderDto,
+  OrderPageDto,
   OrderStatusHistoryEntryDto,
   ChangeOrderStatusRequest,
   MAX_ORDER_ITEMS,
@@ -28,6 +29,7 @@ export {
   MAX_PAGE_LIMIT,
   MAX_CURSOR_LENGTH,
   MAX_IDEMPOTENCY_KEY_LENGTH,
+  IDEMPOTENCY_KEY_PATTERN,
 } from './shared/pagination/index.ts';
 export { IdParam } from './shared/params/index.ts';
 export { ReadinessResponse } from './health/index.ts';
