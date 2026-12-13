@@ -37,7 +37,7 @@ jobs:
         run: |
           want="$(tr -d '[:space:]' < .nvmrc)"
           status=0
-          for file in apps/*/Dockerfile packages/*/Dockerfile; do
+          for file in apps/*/Dockerfile docker/*/Dockerfile; do
             have="$(sed -n 's/^ARG NODE_IMAGE=node:\([0-9.]*\)-.*/\1/p' "$file")"
             case "$have" in
               "$want" | "$want".*) echo "$file: node $have matches .nvmrc $want" ;;

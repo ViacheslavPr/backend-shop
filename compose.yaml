@@ -22,7 +22,7 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql
-      - ./packages/core/docker/initdb:/docker-entrypoint-initdb.d:ro
+      - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       # Over TCP: the image's init-time server listens on the socket only, so this passes only for the real server.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U orders"]
@@ -53,7 +53,7 @@ services:
     image: orders-lab/migrate:local
     build:
       context: .
-      dockerfile: packages/core/Dockerfile
+      dockerfile: docker/migrate/Dockerfile
     environment:
       DATABASE_URL: &database-url postgresql://orders:orders@postgres:5432/orders
     depends_on:

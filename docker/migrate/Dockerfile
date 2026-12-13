@@ -1,11 +1,12 @@
 # syntax=docker/dockerfile:1
 # Migration image: applies packages/core/prisma/migrations with `prisma migrate deploy` (never resets, never seeds).
 # Build context is the repository root:
-#   docker build -f packages/core/Dockerfile -t orders-lab/migrate .
+#   docker build -f docker/migrate/Dockerfile -t orders-lab/migrate .
 # Run with DATABASE_URL set to the target database.
 
-# Pinned by digest. The Node version must start with the version in .nvmrc (ci.yml checks it).
-ARG NODE_IMAGE=node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
+# Latest Node 26 on Alpine (floating major tag, no digest: every build takes the newest 26.x).
+# The major must match .nvmrc (ci.yml checks it).
+ARG NODE_IMAGE=node:26-alpine
 
 # --- build: @orders/core with its devDependencies, the only place the Prisma CLI is installed ---------------------
 FROM ${NODE_IMAGE} AS build

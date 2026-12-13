@@ -1,17 +1,9 @@
-# Weekly update PRs for pinned versions: action SHAs, Docker base images, npm packages.
+# Weekly update PRs for pinned versions: action SHAs and npm packages. The Node base image is a floating
+# major tag (node:26-alpine), so it needs no update PRs.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-
-  - package-ecosystem: docker
-    directories:
-      - /apps/public-api
-      - /apps/private-api
-      - /apps/worker
-      - /packages/core
     schedule:
       interval: weekly
 

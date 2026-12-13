@@ -129,8 +129,8 @@ pnpm open-items                            # every open item of the plans and ho
 
 Every deployable has its own Dockerfile; the build context is always the repository root:
 `apps/public-api/Dockerfile`, `apps/private-api/Dockerfile`, `apps/worker/Dockerfile` and
-`packages/core/Dockerfile` (the migration image: `prisma migrate deploy`, nothing else). Images run
-TypeScript directly on Node 26 (base image pinned by digest, its version must start with `.nvmrc`)
+`docker/migrate/Dockerfile` (the migration image: `prisma migrate deploy`, nothing else). Images run
+TypeScript directly on Node 26 (base image `node:26-alpine`: always the latest Node 26, its major must match `.nvmrc`)
 as the non-root `node` user, with production dependencies only and no npm. The Prisma CLI is a
 devDependency of `@orders/core` and ships only in the migration image.
 
