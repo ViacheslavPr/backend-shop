@@ -1,0 +1,28 @@
+# Build context is the repository root; every Dockerfile copies only what its image needs.
+**/node_modules
+**/generated
+**/.env
+**/.env.*
+**/.npmrc
+**/*.pem
+**/*.key
+.git
+.github
+.claude
+.superpowers
+.idea
+.vscode
+.vitest
+**/.DS_Store
+**/coverage
+**/dist
+graphify-out
+**/docs
+**/*.md
+
+# Tests never ship: runtime code imports nothing from these (code-structure: only tests import testing/).
+**/*.test.ts
+**/tests
+**/testing
+**/vitest.config.ts
+vitest.shared.mts

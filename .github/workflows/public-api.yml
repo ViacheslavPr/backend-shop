@@ -1,0 +1,37 @@
+# public-api only: runs when the app, a shared package or the toolchain changes; tests the app and builds its image.
+name: public-api
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - apps/public-api/**
+      - packages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .nvmrc
+      - tsconfig.base.json
+      - vitest.shared.mts
+      - .dockerignore
+      - compose.yaml
+      - .env.docker.example
+      - .github/workflows/public-api.yml
+      - .github/workflows/_service.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push cancels a pull request run; runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  public-api:
+    uses: ./.github/workflows/_service.yml
+    with:
+      filter: '@orders/public-api'
+      images: '[{"name": "public-api", "dockerfile": "apps/public-api/Dockerfile"}]'
