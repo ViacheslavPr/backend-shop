@@ -30,11 +30,23 @@ function withRequestIdResponse(response: ResponseSpec): ResponseSpec {
   return { ...response, headers: { ...response.headers, ...REQUEST_ID_RESPONSE_HEADER } };
 }
 
+// withRequestId owns x-request-id: one the operation declares itself would be silently replaced.
+function assertNoRequestId(operation: OperationSpec): void {
+  if (operation.headers !== undefined && REQUEST_ID_HEADER in operation.headers.shape) {
+    throw new Error(`${operation.operationId} already declares the ${REQUEST_ID_HEADER} header parameter`);
+  }
+  const status = Object.keys(operation.responses).find((key) => Object.keys(operation.responses[Number(key)]?.headers ?? {}).some((name) => name.toLowerCase() === REQUEST_ID_HEADER));
+  if (status !== undefined) {
+    throw new Error(`${operation.operationId} already declares the ${REQUEST_ID_HEADER} header of response ${status}`);
+  }
+}
+
 /**
  * The operation with x-request-id described on both sides: an optional header parameter after its own headers (whose
  * field instances stay the ones the handler parses with), and a header of every response.
  */
 export function withRequestId(operation: OperationSpec): OperationSpec {
+  assertNoRequestId(operation);
   return {
     ...operation,
     headers: z.object({ ...operation.headers?.shape, [REQUEST_ID_HEADER]: RequestIdHeaderValue }),

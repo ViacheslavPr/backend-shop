@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChangeOrderStatusRequest, CreateProductRequest, UpdateProductPriceRequest } from '@orders/contracts';
-import { JSON_BODY_PROBLEMS, PATH_PARAMETER_PROBLEMS, StrictIdParam } from '@orders/core/http';
+import { JSON_BODY_PROBLEMS, LIVENESS_ROUTES, PATH_PARAMETER_PROBLEMS, StrictIdParam } from '@orders/core/http';
 import type { OperationSpec } from '@orders/core/http';
-import { collectRoutes, openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
+import { openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
 import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { StatusPageQuery } from '../request-schemas/index.ts';
 import { PRIVATE_API_OPERATIONS, UNDOCUMENTED_ROUTES, privateApiDocument } from './index.ts';
 
 const testApp = buildTestApp();
-const registeredRoutes = collectRoutes(testApp.app);
+const registeredRoutes = testApp.routes;
 
 beforeAll(async () => {
   await testApp.app.ready();
@@ -30,6 +30,15 @@ describe('PRIVATE_API_OPERATIONS covers the app (onRoute)', () => {
     expect(documented.map((route) => `${route.method} ${toOpenApiPath(route.url)}`).sort()).toEqual(PRIVATE_API_OPERATIONS.map((spec) => `${spec.method} ${spec.path}`).sort());
   });
 
+  it('sees a route added directly on the root, which a collector attached after buildApp would miss', async () => {
+    const probe = buildTestApp();
+    probe.app.post('/sneaky', async () => ({}));
+    await probe.app.ready();
+    await probe.close();
+
+    expect(probe.routes.map(routeKey)).toContain('POST /sneaky');
+  });
+
   it('sees HEAD only where Fastify adds it, beside each GET', () => {
     const heads = registeredRoutes.filter((route) => route.method === 'HEAD').map((route) => route.url);
 
@@ -37,7 +46,7 @@ describe('PRIVATE_API_OPERATIONS covers the app (onRoute)', () => {
   });
 
   it('leaves out only the liveness probe', () => {
-    expect(UNDOCUMENTED_ROUTES).toEqual(['GET /health', 'HEAD /health']);
+    expect(UNDOCUMENTED_ROUTES).toEqual(LIVENESS_ROUTES);
   });
 
   it('names the operations verb + entity, once each', () => {

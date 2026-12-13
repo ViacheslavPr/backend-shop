@@ -1,4 +1,4 @@
-import type { FastifyBaseLogger } from 'fastify';
+import type { FastifyBaseLogger, onRouteHookHandler } from 'fastify';
 import type { ZodObject, ZodType } from 'zod';
 import type { ProcessConfig } from '../process/types.ts';
 import type { PROBLEM_CODE } from './errors/problem-code/index.ts';
@@ -12,6 +12,8 @@ export interface ReadinessChecks {
 export interface HttpAppOptions {
   readonly logger: FastifyBaseLogger;
   readonly readiness: ReadinessChecks;
+  /** Called for every route the app registers, from the first one on (route-coverage tests). */
+  readonly onRoute?: onRouteHookHandler;
 }
 
 export interface BaseConfig extends ProcessConfig {

@@ -39,6 +39,10 @@ export function createHttpApp(options: HttpAppOptions): FastifyInstance {
     genReqId: resolveRequestId,
     frameworkErrors: handleFrameworkError,
   });
+  // First of all, so it sees every route, the ones a caller adds directly on the root included.
+  if (options.onRoute !== undefined) {
+    app.addHook('onRoute', options.onRoute);
+  }
 
   // onRequest runs before any handler, so error responses carry the id too.
   app.addHook('onRequest', async (request, reply) => {

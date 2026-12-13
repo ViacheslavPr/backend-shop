@@ -12,6 +12,7 @@ import {
 } from '@orders/contracts';
 import {
   JSON_BODY_PROBLEMS,
+  LIVENESS_ROUTES,
   PATH_PARAMETER_PROBLEMS,
   PROBLEM_CODE,
   StrictIdParam,
@@ -27,7 +28,7 @@ import { API_KEY_CHALLENGE } from '../../auth/require-api-key/index.ts';
 import { StatusPageQuery } from '../request-schemas/index.ts';
 
 /** Routes the document leaves out: /health is infrastructure (liveness), not API. */
-export const UNDOCUMENTED_ROUTES: readonly string[] = ['GET /health', 'HEAD /health'];
+export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES];
 
 
 const API_KEY_CHALLENGE_HEADER: Readonly<Record<string, ResponseHeaderSpec>> = {

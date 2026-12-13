@@ -15,6 +15,16 @@ const METHOD_KEYS: Readonly<Record<string, OpenApiMethodKey>> = { GET: 'get', HE
 
 const violations: string[] = [];
 
+/** Routes a test registers itself live under this prefix, so a test route can never hide a real one. */
+export const TEST_ROUTE_PREFIX = '/__test';
+
+/**
+ * The headers Fastify itself has set when onSend runs: content-type on any answer; `connection: close` and, from its
+ * default error handler, content-length on a request whose body it could not read. Only these may go undocumented;
+ * the rest (date, keep-alive, content-length of a normal answer) are written after onSend, so the guard never sees them.
+ */
+export const TRANSPORT_HEADERS: readonly string[] = ['connection', 'content-length', 'content-type'];
+
 /** The violations recorded since the last call; the record is emptied. */
 export function takeOpenApiViolations(): readonly string[] {
   return violations.splice(0);
@@ -57,6 +67,13 @@ function parseJson(text: string): { readonly isJson: boolean; readonly value: un
   }
 }
 
+function undocumentedHeaderViolations(exchange: GuardedExchange, response: OpenApiResponse): readonly string[] {
+  const documented = new Set([...TRANSPORT_HEADERS, ...Object.keys(response.headers ?? {}).map((name) => name.toLowerCase())]);
+  return Object.keys(exchange.reply.getHeaders())
+    .filter((name) => !documented.has(name.toLowerCase()))
+    .map((name) => `${exchange.label}: header ${name} is not documented`);
+}
+
 async function headerViolations(exchange: GuardedExchange, responsePointer: readonly string[], response: OpenApiResponse): Promise<readonly string[]> {
   const checks = Object.entries(response.headers ?? {}).map(async ([name, header]) => {
     const value = exchange.reply.getHeader(name.toLowerCase());
@@ -66,13 +83,19 @@ async function headerViolations(exchange: GuardedExchange, responsePointer: read
     const isValid = await exchange.validator.isValid([...responsePointer, 'headers', name, 'schema'], String(value));
     return isValid ? [] : [`${exchange.label}: header ${name} does not match the document`];
   });
-  return (await Promise.all(checks)).flat();
+  return [...(await Promise.all(checks)).flat(), ...undocumentedHeaderViolations(exchange, response)];
 }
 
 // Problem examples are keyed by code: a code without an example is a code the document does not list.
 function codeViolations(exchange: GuardedExchange, examples: Readonly<Record<string, unknown>> | undefined, body: unknown): readonly string[] {
   const code = isJsonObject(body) ? body.code : undefined;
-  if (examples === undefined || typeof code !== 'string' || Object.hasOwn(examples, code)) {
+  if (examples === undefined || Object.keys(examples).length === 0) {
+    return [];
+  }
+  if (typeof code !== 'string') {
+    return [`${exchange.label}: problem without code (documented: ${Object.keys(examples).join(', ')})`];
+  }
+  if (Object.hasOwn(examples, code)) {
     return [];
   }
   return [`${exchange.label}: code ${code} is not documented for this status`];
@@ -138,11 +161,23 @@ async function exchangeViolations(exchange: GuardedExchange, options: OpenApiGua
   if (routeUrl === undefined) {
     return unroutedViolations(exchange);
   }
-  if (options.undocumentedRoutes.includes(`${method} ${routeUrl}`)) {
+  const key = `${method} ${routeUrl}`;
+  if (options.undocumentedRoutes.includes(key) || (options.testRoutes ?? []).includes(key)) {
     return [];
   }
   const target = documentedOperation(options, method, routeUrl);
   return target === undefined ? [`${exchange.label}: route ${method} ${routeUrl} is not in the document`] : operationViolations(exchange, target);
+}
+
+// `GET /__test/me`: a documented route, or one outside the prefix, would let a test hide what the app really serves.
+function assertTestRoute(options: OpenApiGuardOptions, route: string): void {
+  const [method = '', url = ''] = route.split(' ');
+  if (documentedOperation(options, method, url) !== undefined) {
+    throw new Error(`Test route ${route} is in the document: a test may not hide it`);
+  }
+  if (url !== TEST_ROUTE_PREFIX && !url.startsWith(`${TEST_ROUTE_PREFIX}/`)) {
+    throw new Error(`Test route ${route} is not under ${TEST_ROUTE_PREFIX}`);
+  }
 }
 
 function exchangeOf(validator: DocumentValidator, request: FastifyRequest, reply: FastifyReply): Omit<GuardedExchange, 'body'> {
@@ -163,6 +198,9 @@ async function recordViolations(exchange: GuardedExchange, options: OpenApiGuard
  * onSend would turn the response into a 500. Call before `ready()`, so the routes registered later inherit the hook.
  */
 export function attachOpenApiGuard(app: FastifyInstance, options: OpenApiGuardOptions): void {
+  for (const route of options.testRoutes ?? []) {
+    assertTestRoute(options, route);
+  }
   const validator = createDocumentValidator(options.document);
   app.addHook('onSend', async (request, reply, payload) => {
     await recordViolations({ ...exchangeOf(validator, request, reply), body: bodyText(payload) }, options);

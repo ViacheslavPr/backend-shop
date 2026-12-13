@@ -113,6 +113,19 @@ describe('problemResponses: status and code boundaries', () => {
 });
 
 describe('serverProblemResponses', () => {
+  it.each([
+    [500, { 500: ['INTERNAL'] }],
+    [503, { 503: ['SERVICE_UNAVAILABLE'] }],
+  ] as const)('refuses codes the caller gives for status %i, which it sets itself', (status, codes) => {
+    expect(() => serverProblemResponses(codes)).toThrow(new Error(`Problem codes given for status ${String(status)}, which serverProblemResponses sets itself`));
+  });
+
+  it('refuses headers the caller gives for 503, which it sets itself', () => {
+    expect(() => serverProblemResponses({ 404: ['NOT_FOUND'] }, { 503: RETRY_AFTER_RESPONSE_HEADER })).toThrow(
+      new Error('Problem headers given for status 503, which serverProblemResponses sets itself'),
+    );
+  });
+
   it('adds 500 INTERNAL and 503 SERVICE_UNAVAILABLE with its Retry-After to the given problems', () => {
     expect(serverProblemResponses({ 404: ['NOT_FOUND'] })).toStrictEqual(
       problemResponses({ 404: ['NOT_FOUND'], 500: ['INTERNAL'], 503: ['SERVICE_UNAVAILABLE'] }, { 503: RETRY_AFTER_RESPONSE_HEADER }),

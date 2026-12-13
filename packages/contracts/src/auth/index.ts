@@ -26,7 +26,7 @@ function password(minLength: number): z.ZodType<string> {
     .string()
     .pipe(z.string().normalize(PASSWORD_NORMAL_FORM).min(minLength).max(MAX_PASSWORD_LENGTH))
     .meta({
-      description: `${String(minLength)}-${String(MAX_PASSWORD_LENGTH)} characters, counted after NFC normalisation (x-minLength / x-maxLength).`,
+      description: `${String(minLength)}-${String(MAX_PASSWORD_LENGTH)} UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength).`,
       'x-minLength': minLength,
       'x-maxLength': MAX_PASSWORD_LENGTH,
     });

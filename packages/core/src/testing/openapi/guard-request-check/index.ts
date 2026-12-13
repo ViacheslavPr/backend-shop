@@ -30,6 +30,9 @@ async function bodyViolations(exchange: GuardedExchange, target: GuardedOperatio
   if (mediaType === undefined) {
     return body === undefined ? [] : [`${exchange.label}: accepted a body the document does not describe`];
   }
+  if (body === undefined) {
+    return target.operation.requestBody?.required === true ? [`${exchange.label}: accepted without the required body`] : [];
+  }
   const isValid = await exchange.validator.isValid([...target.pointer, 'requestBody', 'content', mediaType, 'schema'], body);
   return isValid ? [] : [`${exchange.label}: accepted a body that does not match the document`];
 }

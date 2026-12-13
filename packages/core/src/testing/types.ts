@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
-import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, onRouteHookHandler } from 'fastify';
 import type { OpenApiDocument, OpenApiOperation, OpenApiParameter } from '../platform/http/types.ts';
 import type { OrderStatus } from '@orders/contracts';
 import type { OrderItem } from '../modules/orders/index.ts';
@@ -236,6 +236,12 @@ export interface RegisteredRoute {
   readonly url: string;
 }
 
+export interface RouteCollector {
+  /** Fills as routes are registered. */
+  readonly routes: readonly RegisteredRoute[];
+  readonly onRoute: onRouteHookHandler;
+}
+
 /** A valid request to one database-backed route: `route` is the registered pattern, `url` the concrete path. */
 export interface DatabaseRouteRequest {
   readonly method: HTTPMethods;
@@ -274,6 +280,8 @@ export interface OpenApiGuardOptions {
   readonly document: OpenApiDocument;
   /** Routes the document leaves out on purpose, as `METHOD /fastify/url` (e.g. `GET /health`). */
   readonly undocumentedRoutes: readonly string[];
+  /** Routes a test registers itself, as `METHOD /fastify/url`; each must be under TEST_ROUTE_PREFIX and undocumented. */
+  readonly testRoutes?: readonly string[];
 }
 
 /** One request and its response, as the guard sees them in onSend. */

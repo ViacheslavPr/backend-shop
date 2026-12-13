@@ -2,12 +2,12 @@ import fastify from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { TOKEN_TYPE_BEARER } from '@orders/contracts';
-import { StrictIdParam, StrictPageQuery, buildOpenApiDocument, problemResponses, withRequestId } from '../../../http.ts';
+import { LIVENESS_ROUTES, StrictIdParam, StrictPageQuery, buildOpenApiDocument, problemResponses, withRequestId } from '../../../http.ts';
 import type { OpenApiDocument, OperationSpec } from '../../../http.ts';
 import { buildTestApp } from '../../http/test-app/index.ts';
 import { JSON_CONTENT_TYPE } from '../../../platform/http/openapi/build-document/index.ts';
 import { PROBLEM_CONTENT_TYPE } from '../../../platform/http/errors/problem/index.ts';
-import { OPENAPI_VIOLATIONS_MESSAGE, attachOpenApiGuard, expectNoOpenApiViolations, takeOpenApiViolations } from './index.ts';
+import { OPENAPI_VIOLATIONS_MESSAGE, TEST_ROUTE_PREFIX, TRANSPORT_HEADERS, attachOpenApiGuard, expectNoOpenApiViolations, takeOpenApiViolations } from './index.ts';
 
 const Thing = z.object({ id: z.int(), name: z.string() }).meta({ id: 'Thing', description: 'A thing' });
 const NewThing = z.object({ name: z.string().min(1) }).meta({ id: 'NewThing', description: 'A new thing' });
@@ -56,7 +56,7 @@ const { app } = testApp;
 
 // What each route sends is steered by the request, so one app shows every kind of lie.
 beforeAll(async () => {
-  attachOpenApiGuard(app, { document: DOCUMENT, undocumentedRoutes: ['GET /health', 'HEAD /health'] });
+  attachOpenApiGuard(app, { document: DOCUMENT, undocumentedRoutes: LIVENESS_ROUTES });
   app.get('/things', async (request, reply) => {
     const lie = request.headers[LIE_HEADER];
     if (lie === 'extra-field') return [{ ...SENT_THING, secret: 'x' }];
@@ -71,6 +71,8 @@ beforeAll(async () => {
     if (id === '402') return reply.code(401).type(PROBLEM_CONTENT_TYPE).send({ type: 'about:blank', title: 'Unauthorized', status: 401, code: 'UNAUTHORIZED', requestId: request.id });
     if (id === '401') return reply.code(401).header('www-authenticate', TOKEN_TYPE_BEARER).type(PROBLEM_CONTENT_TYPE).send({ type: 'about:blank', title: 'Unauthorized', status: 401, code: 'UNAUTHORIZED', requestId: request.id });
     if (id === '404') return reply.code(404).type(PROBLEM_CONTENT_TYPE).send({ type: 'about:blank', title: 'Not Found', status: 404, code: 'NOT_FOUND', requestId: request.id });
+    if (id === '406') return reply.header('x-debug', 'on').send({ id: 406, name: 'debug' });
+    if (id === '407') return reply.code(404).type(PROBLEM_CONTENT_TYPE).send({ type: 'about:blank', title: 'Not Found', status: 404, requestId: request.id });
     if (id === '999') return reply.code(404).type(PROBLEM_CONTENT_TYPE).send({ type: 'about:blank', title: 'Not Found', status: 404, code: 'GONE', requestId: request.id });
     return { id: Number(id), name: 'got' };
   });
@@ -119,6 +121,8 @@ describe('attachOpenApiGuard: responses the document does not describe', () => {
     ['a documented header with another value', 'GET', '/things/403', {}, ['GET /things/403 -> 401: header WWW-Authenticate does not match the document']],
     ['a JSON content type over a body that is not JSON', 'GET', '/things/405', {}, ['GET /things/405 -> 200: body is not JSON']],
     ['a route the document does not have', 'GET', '/undocumented', {}, ['GET /undocumented -> 200: route GET /undocumented is not in the document']],
+    ['a header the document does not describe', 'GET', '/things/406', {}, ['GET /things/406 -> 200: header x-debug is not documented']],
+    ['a problem without a code where the status lists codes', 'GET', '/things/407', {}, ['GET /things/407 -> 404: problem without code (documented: NOT_FOUND)']],
   ] as const)('records %s', async (_case, method, url, headers, expected) => {
     await app.inject({ method, url, headers });
 
@@ -160,6 +164,7 @@ describe('attachOpenApiGuard: a 2xx proves the request matched the document', ()
     ['a path parameter the document refuses', 'GET', '/things/0x7', undefined, ['GET /things/0x7 -> 200: accepted path parameter id that the document refuses']],
     ['a query parameter the document refuses', 'GET', '/things?limit=0', undefined, ['GET /things?limit=0 -> 200: accepted query parameter limit that the document refuses']],
     ['a body the document refuses', 'POST', '/things', { name: '' }, ['POST /things -> 201: accepted a body that does not match the document']],
+    ['no body where the document requires one', 'POST', '/things', undefined, ['POST /things -> 201: accepted without the required body']],
     ['a body on an operation without one', 'DELETE', '/things/7', { name: 'x' }, ['DELETE /things/7 -> 204: accepted a body the document does not describe']],
     ['no value for a required query parameter', 'GET', '/search', undefined, ['GET /search -> 200: accepted without required query parameter q']],
     ['a query parameter the document does not name', 'GET', '/search?q=a&debug=1', undefined, ['GET /search?q=a&debug=1 -> 200: accepted undocumented query parameter debug']],
@@ -213,16 +218,63 @@ describe('expectNoOpenApiViolations: the shared after-test check', () => {
   it('fails naming every recorded violation, then leaves the record empty', async () => {
     await app.inject({ method: 'GET', url: '/undocumented' });
 
-    let failure: unknown;
+    expect(() => expectNoOpenApiViolations()).toThrow(
+      new Error(`${OPENAPI_VIOLATIONS_MESSAGE}:\nGET /undocumented -> 200: route GET /undocumented is not in the document`),
+    );
+    expect(takeOpenApiViolations()).toEqual([]);
+  });
+});
+
+describe('attachOpenApiGuard: the headers every response may carry', () => {
+  it('TRANSPORT_HEADERS are the headers Fastify itself has set when onSend runs: on any answer, and on a body it could not read', async () => {
+    const bare = fastify();
+    const seen = new Set<string>();
+    bare.addHook('onSend', async (_request, reply, payload) => {
+      for (const name of Object.keys(reply.getHeaders())) seen.add(name);
+      return payload;
+    });
+    bare.get('/plain', async () => SENT_THING);
+    bare.post('/plain', async () => SENT_THING);
     try {
-      expectNoOpenApiViolations();
-    } catch (error) {
-      failure = error;
+      await bare.inject({ method: 'GET', url: '/plain' });
+      await bare.inject({ method: 'POST', url: '/plain', headers: { 'content-type': JSON_CONTENT_TYPE }, payload: '{' });
+    } finally {
+      await bare.close();
     }
 
-    expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toContain(OPENAPI_VIOLATIONS_MESSAGE);
-    expect((failure as Error).message).toContain('GET /undocumented -> 200: route GET /undocumented is not in the document');
+    expect([...seen].sort()).toEqual([...TRANSPORT_HEADERS].sort());
+  });
+});
+
+describe('attachOpenApiGuard: test-only routes', () => {
+  function attachWith(testRoutes: readonly string[]): () => void {
+    return () => {
+      attachOpenApiGuard(fastify(), { document: DOCUMENT, undocumentedRoutes: [], testRoutes });
+    };
+  }
+
+  it('accepts routes under the test prefix', () => {
+    expect(attachWith([`GET ${TEST_ROUTE_PREFIX}/me`, `POST ${TEST_ROUTE_PREFIX}`])).not.toThrow();
+  });
+
+  it('refuses a route outside the test prefix, which could hide a real one', () => {
+    expect(attachWith(['GET /me'])).toThrow(new Error(`Test route GET /me is not under ${TEST_ROUTE_PREFIX}`));
+  });
+
+  it('refuses a test route the document describes', () => {
+    expect(attachWith([`GET ${TEST_ROUTE_PREFIX}/me`, 'GET /things/:id'])).toThrow(new Error('Test route GET /things/:id is in the document: a test may not hide it'));
+  });
+
+  it('leaves a test route out of the checks', async () => {
+    const bare = fastify();
+    attachOpenApiGuard(bare, { document: DOCUMENT, undocumentedRoutes: [], testRoutes: [`GET ${TEST_ROUTE_PREFIX}/me`] });
+    bare.get(`${TEST_ROUTE_PREFIX}/me`, async () => ({ anything: true }));
+    try {
+      await bare.inject({ method: 'GET', url: `${TEST_ROUTE_PREFIX}/me` });
+    } finally {
+      await bare.close();
+    }
+
     expect(takeOpenApiViolations()).toEqual([]);
   });
 });

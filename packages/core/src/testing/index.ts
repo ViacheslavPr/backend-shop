@@ -35,6 +35,7 @@ export {
   collectRoutes,
   databaseAnswerOf,
   expectedDatabaseUnavailable,
+  routeCollector,
   routeKey,
   createLogSink,
   expectProblem,
@@ -83,6 +84,7 @@ export { insertOrder } from './order-helpers/index.ts';
 export {
   PAGE_CURSOR_JSON,
   PAGE_LIMIT_JSON,
+  TEST_ROUTE_PREFIX,
   attachOpenApiGuard,
   expectNoOpenApiViolations,
   openApiExampleFailures,

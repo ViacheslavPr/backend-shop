@@ -9,5 +9,5 @@ const DOCUMENT = publicApiDocument();
  * `testRoutes` are routes a test adds itself (`GET /__test/me`), which no document describes.
  */
 export function attachDocumentGuard(app: FastifyInstance, testRoutes: readonly string[] = []): void {
-  attachOpenApiGuard(app, { document: DOCUMENT, undocumentedRoutes: [...UNDOCUMENTED_ROUTES, ...testRoutes] });
+  attachOpenApiGuard(app, { document: DOCUMENT, undocumentedRoutes: UNDOCUMENTED_ROUTES, testRoutes });
 }

@@ -4,8 +4,8 @@ import { TEST_NOW, flushTestRedis, testRedisUrl, waitForRedisReady } from '@orde
 import { createPrismaClient } from '@orders/core';
 import type { PrismaClient } from '@orders/core';
 import { TEST_WAIT_MS, testDatabaseUrl } from '@orders/core/testing';
-import { createLogSink } from '@orders/core/testing';
-import type { LogLine } from '@orders/core/testing';
+import { createLogSink, routeCollector } from '@orders/core/testing';
+import type { LogLine, RegisteredRoute } from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import { buildApp } from '../../app.ts';
 import type { AppDeps } from '../../app.ts';
@@ -19,6 +19,8 @@ export { TEST_NOW };
 
 export interface TestApp {
   readonly app: FastifyInstance;
+  // Every route the app registers, from its first one on (the collector is installed before buildApp adds any).
+  readonly routes: readonly RegisteredRoute[];
   readonly prisma: PrismaClient;
   // Raw chunks written by the logger; tests clear it with `rawLines.length = 0`.
   readonly rawLines: string[];
@@ -48,7 +50,9 @@ export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
   const sink = createLogSink();
   const logger = createLogger({ service: 'public-api-test', level: 'info', destination: sink.destination });
   const redis = createRedisClient(overrides.redisUrl ?? testRedisUrl, logger);
+  const collector = routeCollector();
   const app = buildApp({
+    onRoute: collector.onRoute,
     prisma,
     logger,
     redis,
@@ -58,6 +62,7 @@ export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
   attachDocumentGuard(app, overrides.testRoutes);
   return {
     app,
+    routes: collector.routes,
     prisma,
     redis,
     redisReady: () => waitForRedisReady(redis),

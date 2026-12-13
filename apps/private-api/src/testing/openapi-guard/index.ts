@@ -6,8 +6,8 @@ const DOCUMENT = privateApiDocument();
 
 /**
  * Checks every response of `app` (and the request of every 2xx) against the private API document; call before ready().
- * `testRoutes` are routes a test adds itself (`GET /guarded`), which no document describes.
+ * `testRoutes` are routes a test adds itself (`GET /__test/guarded`), which no document describes.
  */
 export function attachDocumentGuard(app: FastifyInstance, testRoutes: readonly string[] = []): void {
-  attachOpenApiGuard(app, { document: DOCUMENT, undocumentedRoutes: [...UNDOCUMENTED_ROUTES, ...testRoutes] });
+  attachOpenApiGuard(app, { document: DOCUMENT, undocumentedRoutes: UNDOCUMENTED_ROUTES, testRoutes });
 }

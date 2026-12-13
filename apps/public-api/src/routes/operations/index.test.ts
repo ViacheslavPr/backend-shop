@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CreateOrderRequest, LoginRequest, LogoutRequest, OrderDto, RefreshRequest, RegisterRequest } from '@orders/contracts';
-import { JSON_BODY_PROBLEMS, PATH_PARAMETER_PROBLEMS, StrictIdParam, StrictPageQuery } from '@orders/core/http';
+import { JSON_BODY_PROBLEMS, LIVENESS_ROUTES, PATH_PARAMETER_PROBLEMS, StrictIdParam, StrictPageQuery } from '@orders/core/http';
 import type { OperationSpec } from '@orders/core/http';
-import { collectRoutes, openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
+import { openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { IdempotencyKeyHeader } from '../request-schemas/index.ts';
 import { PUBLIC_API_OPERATIONS, UNDOCUMENTED_ROUTES, publicApiDocument } from './index.ts';
 
 const testApp = buildTestApp();
-const registeredRoutes = collectRoutes(testApp.app);
+const registeredRoutes = testApp.routes;
 
 beforeAll(async () => {
   await testApp.app.ready();
@@ -30,6 +30,15 @@ describe('PUBLIC_API_OPERATIONS covers the app (onRoute)', () => {
     expect(documented.map((route) => `${route.method} ${toOpenApiPath(route.url)}`).sort()).toEqual(PUBLIC_API_OPERATIONS.map((spec) => `${spec.method} ${spec.path}`).sort());
   });
 
+  it('sees a route added directly on the root, which a collector attached after buildApp would miss', async () => {
+    const probe = buildTestApp();
+    probe.app.post('/sneaky', async () => ({}));
+    await probe.app.ready();
+    await probe.close();
+
+    expect(probe.routes.map(routeKey)).toContain('POST /sneaky');
+  });
+
   it('sees HEAD only where Fastify adds it, beside each GET', () => {
     const heads = registeredRoutes.filter((route) => route.method === 'HEAD').map((route) => route.url);
 
@@ -37,7 +46,7 @@ describe('PUBLIC_API_OPERATIONS covers the app (onRoute)', () => {
   });
 
   it('leaves out only the liveness probe', () => {
-    expect(UNDOCUMENTED_ROUTES).toEqual(['GET /health', 'HEAD /health']);
+    expect(UNDOCUMENTED_ROUTES).toEqual(LIVENESS_ROUTES);
   });
 
   it('names the operations verb + entity, once each', () => {
@@ -104,18 +113,32 @@ describe('publicApiDocument', () => {
     const security = Object.entries(document.paths).flatMap(([path, item]) => Object.values(item).map((spec) => [path, spec?.security]));
 
     expect(document.security).toEqual([{ bearerAuth: [] }]);
-    expect(security.filter(([, value]) => value === undefined).map(([path]) => path)).toEqual(['/orders', '/orders', '/orders/{id}', '/orders/{id}/history']);
-    expect(security.filter(([, value]) => value !== undefined).every(([, value]) => Array.isArray(value) && value.length === 0)).toBe(true);
+    expect(security).toEqual([
+      ['/ready', []],
+      ['/auth/register', []],
+      ['/auth/login', []],
+      ['/auth/refresh', []],
+      ['/auth/logout', []],
+      ['/products', []],
+      ['/products/{id}', []],
+      ['/orders', undefined],
+      ['/orders', undefined],
+      ['/orders/{id}', undefined],
+      ['/orders/{id}/history', undefined],
+    ]);
   });
 
   it('gives every bearer 401 the challenge the hook sends, as a required header', () => {
-    const challenges = PUBLIC_API_OPERATIONS.filter((spec) => spec.security === undefined).map((spec) => spec.responses[401]?.headers?.['WWW-Authenticate']);
+    const challenges = PUBLIC_API_OPERATIONS.filter((spec) => spec.security === undefined).map((spec) => {
+      const header = spec.responses[401]?.headers?.['WWW-Authenticate'];
+      return [spec.operationId, header?.required, header?.schema.safeParse(BEARER_CHALLENGE).success];
+    });
 
-    expect(challenges.map((header) => [header?.required, header?.schema.safeParse(BEARER_CHALLENGE).success])).toEqual([
-      [true, true],
-      [true, true],
-      [true, true],
-      [true, true],
+    expect(challenges).toEqual([
+      ['createOrder', true, true],
+      ['listUserOrders', true, true],
+      ['getOrder', true, true],
+      ['getOrderStatusHistory', true, true],
     ]);
   });
 

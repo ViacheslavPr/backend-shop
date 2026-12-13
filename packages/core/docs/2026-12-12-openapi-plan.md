@@ -17,7 +17,7 @@
   Схемы контрактов `IdParam`/`PageQuery` с `z.coerce` роуты не используют, в документ они не попадают.
 - Аутентификация:
   - public-api: Bearer, только на `/orders*`; `/auth/*` и `/products*` открыты. Ответ 401 содержит `WWW-Authenticate: Bearer`.
-  - private-api: заголовок `x-api-key`, хук `onRequest` на весь scope; ответ 401 без `WWW-Authenticate`.
+  - private-api: `x-api-key` header, an `onRequest` hook on the whole scope; a 401 carries `WWW-Authenticate: ApiKey header="x-api-key"`.
 - `POST /orders`:
   - заголовок `Idempotency-Key` обязателен;
   - 201 — заказ создан, 200 — повтор с тем же ключом, 409 `IDEMPOTENCY_CONFLICT`.

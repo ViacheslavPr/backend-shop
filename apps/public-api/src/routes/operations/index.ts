@@ -14,6 +14,7 @@ import {
 } from '@orders/contracts';
 import {
   JSON_BODY_PROBLEMS,
+  LIVENESS_ROUTES,
   PATH_PARAMETER_PROBLEMS,
   PROBLEM_CODE,
   StrictIdParam,
@@ -30,7 +31,7 @@ import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
 import { IdempotencyKeyHeader } from '../request-schemas/index.ts';
 
 /** Routes the document leaves out: /health is infrastructure (liveness), not API. */
-export const UNDOCUMENTED_ROUTES: readonly string[] = ['GET /health', 'HEAD /health'];
+export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES];
 
 const PUBLIC_OPERATION: OperationSpec['security'] = [];
 const ProductList = z.array(ProductDto);

@@ -12,6 +12,18 @@ function operation(overrides: Partial<OperationSpec>): OperationSpec {
 }
 
 describe('withRequestId', () => {
+  it('refuses an operation that already declares the x-request-id header parameter', () => {
+    expect(() => withRequestId(operation({ headers: z.object({ [REQUEST_ID_HEADER]: KEY_FIELD }) }))).toThrow(
+      new Error(`createThing already declares the ${REQUEST_ID_HEADER} header parameter`),
+    );
+  });
+
+  it('refuses an operation whose response already declares the x-request-id header', () => {
+    expect(() => withRequestId(operation({ responses: { 201: { description: 'Created', headers: REQUEST_ID_RESPONSE_HEADER } } }))).toThrow(
+      new Error(`createThing already declares the ${REQUEST_ID_HEADER} header of response 201`),
+    );
+  });
+
   it('adds the optional x-request-id header parameter after the headers the operation already had, keeping their instances', () => {
     const headers = z.object({ 'idempotency-key': KEY_FIELD });
 

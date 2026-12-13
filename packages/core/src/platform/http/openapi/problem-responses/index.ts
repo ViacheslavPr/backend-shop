@@ -78,11 +78,21 @@ export function problemResponses(codesByStatus: ProblemCodesByStatus, headersByS
   return Object.fromEntries(Object.entries(codesByStatus).map(([status, codes]) => [status, problemResponse(Number(status), codes, headersByStatus[Number(status)])]));
 }
 
+// 500 and 503 are serverProblemResponses' own: a caller's codes or headers for them would be silently replaced.
+function assertNotServerStatus(what: string, byStatus: Readonly<Record<number, unknown>>): void {
+  const taken = [INTERNAL_SERVER_ERROR, SERVICE_UNAVAILABLE].find((status) => status in byStatus);
+  if (taken !== undefined) {
+    throw new Error(`Problem ${what} given for status ${String(taken)}, which serverProblemResponses sets itself`);
+  }
+}
+
 /**
  * problemResponses plus what any route that reaches the database may answer: 500 INTERNAL for a bug, and 503
  * SERVICE_UNAVAILABLE with Retry-After while the database is unreachable.
  */
 export function serverProblemResponses(codesByStatus: ProblemCodesByStatus, headersByStatus: ProblemHeadersByStatus = {}): Record<number, ResponseSpec> {
+  assertNotServerStatus('codes', codesByStatus);
+  assertNotServerStatus('headers', headersByStatus);
   return problemResponses(
     { ...codesByStatus, [INTERNAL_SERVER_ERROR]: [PROBLEM_CODE.internal], [SERVICE_UNAVAILABLE]: [PROBLEM_CODE.serviceUnavailable] },
     { ...headersByStatus, [SERVICE_UNAVAILABLE]: RETRY_AFTER_RESPONSE_HEADER },

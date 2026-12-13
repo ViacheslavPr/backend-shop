@@ -23,6 +23,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const app = createHttpApp({
     logger: deps.logger,
     readiness: { database: () => pingDatabase(deps.prisma), cache: () => pingCache(deps.redis) },
+    ...(deps.onRoute === undefined ? {} : { onRoute: deps.onRoute }),
   });
 
   void app.register(guardedRoutes(deps));
