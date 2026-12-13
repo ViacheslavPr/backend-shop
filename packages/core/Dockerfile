@@ -1,33 +1,34 @@
 # syntax=docker/dockerfile:1
 # Migration image: applies packages/core/prisma/migrations with `prisma migrate deploy` (never resets, never seeds).
 # Build context is the repository root:
-#   docker build -f packages/core/Dockerfile -t orders/migrate .
+#   docker build -f packages/core/Dockerfile -t orders-lab/migrate .
 # Run with DATABASE_URL set to the target database.
 
-ARG NODE_IMAGE=node:26.15.0-alpine3.25
+# Pinned by digest. The Node version must start with the version in .nvmrc (ci.yml checks it).
+ARG NODE_IMAGE=node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 
-# --- build: production dependencies of @orders/core (the Prisma CLI among them) ------------------------------------
+# --- build: @orders/core with its devDependencies, the only place the Prisma CLI is installed ---------------------
 FROM ${NODE_IMAGE} AS build
-# Node 26 no longer bundles corepack; corepack then installs the exact pnpm from package.json "packageManager".
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN npm install --global corepack@0.37.0 && corepack enable pnpm
 WORKDIR /app
-
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json ./
+# pnpm at the exact package.json "packageManager" version.
+RUN npm install --global "$(node -p "require('./package.json').packageManager.split('+')[0]")"
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/core/package.json packages/core/
 RUN --mount=type=cache,id=orders-pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --prod --filter @orders/core --store-dir=/pnpm/store
-
-COPY packages/core/prisma.config.ts packages/core/
-COPY packages/core/prisma/schema.prisma packages/core/prisma/
-COPY packages/core/prisma/migrations packages/core/prisma/migrations
+    pnpm install --frozen-lockfile --filter @orders/core --store-dir=/pnpm/store
 
 # --- runtime --------------------------------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS runtime
+# Nothing installs packages at runtime: drop npm and npx.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /app /app
+COPY packages/core/prisma.config.ts packages/core/
+COPY packages/core/prisma/schema.prisma packages/core/prisma/
+COPY packages/core/prisma/migrations packages/core/prisma/migrations
 WORKDIR /app/packages/core
 USER node
 # Exec form; the .bin/prisma shim runs the CLI with node.

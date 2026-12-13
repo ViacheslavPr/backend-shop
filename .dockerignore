@@ -3,6 +3,9 @@
 **/generated
 **/.env
 **/.env.*
+**/.npmrc
+**/*.pem
+**/*.key
 .git
 .github
 .claude
