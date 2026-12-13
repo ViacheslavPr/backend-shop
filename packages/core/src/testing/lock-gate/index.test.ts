@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '../db/truncate/index.ts';
 import { seedProducts } from '../domain-helpers/index.ts';
 import { settlesWithin } from '../settlements/index.ts';
-import { lockGateOf, waitForLockWaiters } from './index.ts';
+import { lockGateOf, lockWaitersBehind, waitForLockWaiters } from './index.ts';
 import type { LockGate } from '../types.ts';
 import { TEST_POLL_MS, TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 
@@ -160,5 +160,29 @@ describe('waitForLockWaiters', () => {
       { status: 'fulfilled', value: undefined },
       { status: 'fulfilled', value: undefined },
     ]);
+  });
+});
+
+describe('lockWaitersBehind', () => {
+  it('counts 0 before a contender queues behind the gate and 1 once it does, ignoring a foreign waiter', async () => {
+    // Arrange: a foreign holder keeps a second backend waiting on its lock for the whole test
+    const counts = await holdingAdvisoryLock(FOREIGN_KEY, async (foreignGate) => {
+      const foreignWaiter = waitForAdvisoryLock(FOREIGN_KEY);
+      await waitForLockWaiters(foreignGate, 1, [foreignWaiter]);
+      const inside = await holdingAdvisoryLock(GATE_KEY, async (gate) => {
+        // Act
+        const before = await lockWaitersBehind(gate);
+        const contender = waitForAdvisoryLock(GATE_KEY);
+        await waitForLockWaiters(gate, 1, [contender]);
+        const after = await lockWaitersBehind(gate);
+        return { before, after, contender: Promise.allSettled([contender]) };
+      });
+      await inside.contender;
+      return { before: inside.before, after: inside.after, foreign: Promise.allSettled([foreignWaiter]) };
+    });
+
+    // Assert
+    expect({ before: counts.before, after: counts.after }).toEqual({ before: 0, after: 1 });
+    expect(await counts.foreign).toEqual([{ status: 'fulfilled', value: undefined }]);
   });
 });

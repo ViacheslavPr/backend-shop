@@ -3,7 +3,8 @@ import type { LightMyRequestResponse } from 'fastify';
 import { CATALOG_GENERATION_KEY, CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
 import type { RedisClient } from '@orders/core';
 import type { ProductDto } from '@orders/contracts';
-import { TEST_TX_TIMEOUT_MS, TEST_WAIT_MS, bodyOf, deferred, openTestRedis, testPrisma, truncateAll, waitUntil } from '@orders/core/testing';
+import { TEST_TX_TIMEOUT_MS, bodyOf, deferred, lockGateOf, openTestRedis, testPrisma, truncateAll, waitForLockWaiters } from '@orders/core/testing';
+import type { LockGate } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
 // The catalog cache is the only contract between public-api (reads) and the writers (private-api, the worker): the
@@ -62,32 +63,32 @@ async function stored(key: string): Promise<unknown> {
   return text === null ? null : JSON.parse(text);
 }
 
+interface ProductsLock {
+  /** The transaction holding the lock: reads blocked behind it are counted by waitForLockWaiters. */
+  readonly gate: LockGate;
+  readonly release: () => Promise<void>;
+}
+
 /** Holds LOCK TABLE products IN ACCESS EXCLUSIVE MODE until release(): every read of products waits behind it. */
-async function lockProducts(): Promise<{ release: () => Promise<void> }> {
-  const locked = deferred();
+async function lockProducts(): Promise<ProductsLock> {
+  const locked = deferred<LockGate>();
   const released = deferred();
   const transaction = testPrisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`LOCK TABLE products IN ACCESS EXCLUSIVE MODE`;
-      locked.resolve();
+      locked.resolve(await lockGateOf(tx));
       await released.promise;
     },
     { timeout: TEST_TX_TIMEOUT_MS },
   );
   await Promise.race([locked.promise, transaction]);
   return {
+    gate: await locked.promise,
     release: async () => {
       released.resolve();
       await transaction;
     },
   };
-}
-
-async function blockedProductReads(): Promise<number> {
-  const rows = await testPrisma.$queryRaw<{ waiting: number }[]>`
-    SELECT count(*)::int AS waiting FROM pg_stat_activity
-    WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query ILIKE '%products%'`;
-  return rows[0]?.waiting ?? 0;
 }
 
 beforeAll(async () => {
@@ -138,7 +139,7 @@ describe.each(READS)('$route reads the catalog cache through the keys and genera
     const lock = await lockProducts();
     const pending = get(url(product));
     try {
-      await waitUntil(async () => (await blockedProductReads()) === 1, { timeoutMs: TEST_WAIT_MS, what: 'the read to wait on products' });
+      await waitForLockWaiters(lock.gate, 1, [pending]);
       await applyWriteState(key(product), 'generation-during-read');
     } finally {
       await lock.release();
@@ -158,7 +159,7 @@ describe.each(READS)('$route reads the catalog cache through the keys and genera
     const lock = await lockProducts();
     const pending = get(url(product));
     try {
-      await waitUntil(async () => (await blockedProductReads()) === 1, { timeoutMs: TEST_WAIT_MS, what: 'the read to wait on products' });
+      await waitForLockWaiters(lock.gate, 1, [pending]);
     } finally {
       await lock.release();
     }
@@ -166,6 +167,7 @@ describe.each(READS)('$route reads the catalog cache through the keys and genera
     const response = await pending;
 
     expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toEqual(body(product));
     expect(await stored(key(product))).toEqual(body(product));
     expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('generation-before-read');
   });

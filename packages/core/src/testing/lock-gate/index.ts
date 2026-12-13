@@ -19,7 +19,7 @@ export async function lockGateOf(tx: Tx): Promise<LockGate> {
  * contender for a row lock waits on the first contender's tuple lock, not on the gate). Lock waits elsewhere in
  * the database (other holders, autovacuum, another test process) are not counted, nor is this poll itself.
  */
-async function waitersBehind(gate: LockGate): Promise<number> {
+export async function lockWaitersBehind(gate: LockGate): Promise<number> {
   const rows = await testPrisma.$queryRaw<{ waiting: number }[]>`
     WITH RECURSIVE behind_gate(pid) AS (
       SELECT pid FROM pg_stat_activity WHERE ${gate.pid}::int = ANY (pg_blocking_pids(pid))
@@ -99,7 +99,7 @@ export async function waitForLockWaiters(
 ): Promise<void> {
   const settlements = trackSettlements(contenders);
   const deadline = Date.now() + TEST_WAIT_MS;
-  while ((await waitersBehind(gate)) < count) {
+  while ((await lockWaitersBehind(gate)) < count) {
     assertReachable(settlements, contenders.length, count);
     await assertBeforeDeadline(deadline, gate, count);
     await sleep(TEST_POLL_MS);

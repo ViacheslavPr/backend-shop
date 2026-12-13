@@ -7,7 +7,7 @@ import { testPrisma, truncateAll } from '@orders/core/testing';
 import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
 import type { ServiceExit, ServiceProcess } from '@orders/core/testing';
 import { buildTestWorker } from './testing/build-test-worker/index.ts';
-import { blockedOutboxQueries, holdOutboxLock } from './testing/outbox-lock/index.ts';
+import { holdOutboxLock, waitForBlockedOutboxQuery } from './testing/outbox-lock/index.ts';
 import type { OutboxLock } from './testing/types.ts';
 import { insertRawEvent, readOutbox } from './testing/outbox-rows/index.ts';
 import { flushRedis } from './testing/redis/index.ts';
@@ -64,8 +64,9 @@ async function insertCreated(orderId: number): Promise<string> {
   return row.id;
 }
 
-async function waitForBlockedClaim(): Promise<void> {
-  await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_PROCESS_WAIT_MS, what: 'worker blocked on the claim query' });
+/** Waits until the worker's claim query is blocked behind `held`; fails at once if the worker exits first. */
+async function waitForBlockedClaim(held: OutboxLock, running: ServiceProcess): Promise<void> {
+  await waitForBlockedOutboxQuery(held, running.exited);
 }
 
 async function closedPortUrl(scheme: string, credentials: string, path: string): Promise<string> {
@@ -261,10 +262,11 @@ describe('worker process shutdown with an in-flight batch', () => {
   it('does not exit while the batch is blocked, then finishes it and exits 0 once unblocked', async () => {
     // Arrange
     const id = await insertCreated(1);
-    lock = await holdOutboxLock();
+    const held = await holdOutboxLock();
+    lock = held;
     const running = startWorker();
     await waitForReady(running);
-    await waitForBlockedClaim();
+    await waitForBlockedClaim(held, running);
 
     // Act
     running.child.kill('SIGTERM');
@@ -285,10 +287,11 @@ describe('worker process shutdown with an in-flight batch', () => {
   it('exits 1 on shutdown timeout and the unfinished batch rolls back', async () => {
     // Arrange
     const id = await insertCreated(1);
-    lock = await holdOutboxLock();
+    const held = await holdOutboxLock();
+    lock = held;
     const running = startWorker({ SHUTDOWN_TIMEOUT_MS: '300' });
     await waitForReady(running);
-    await waitForBlockedClaim();
+    await waitForBlockedClaim(held, running);
 
     // Act
     const exit = await sigterm(running);
@@ -307,10 +310,11 @@ describe('worker process shutdown with an in-flight batch', () => {
   it('exits 1 immediately on a second SIGTERM while the batch is blocked', async () => {
     // Arrange
     const id = await insertCreated(1);
-    lock = await holdOutboxLock();
+    const held = await holdOutboxLock();
+    lock = held;
     const running = startWorker();
     await waitForReady(running);
-    await waitForBlockedClaim();
+    await waitForBlockedClaim(held, running);
     running.child.kill('SIGTERM');
     await waitForLines(running, (lines) => lines.some((line) => line['msg'] === SHUTTING_DOWN_MESSAGE), SHUTTING_DOWN_MESSAGE);
 
