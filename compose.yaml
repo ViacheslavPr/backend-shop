@@ -1,3 +1,16 @@
+# Hardening shared by every application container (profile `apps`).
+x-hardened: &hardened
+  profiles: [apps]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-app-depends-on: &app-depends-on
+  migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+
 services:
   postgres:
     image: postgres:19-alpine
@@ -6,12 +19,13 @@ services:
       POSTGRES_PASSWORD: orders
       POSTGRES_DB: orders
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql
       - ./packages/core/docker/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U orders"]
+      # Over TCP: the image's init-time server listens on the socket only, so this passes only for the real server.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U orders"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -19,13 +33,81 @@ services:
   redis:
     image: redis:8.12-alpine
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # --- Applications: `docker compose --profile apps up -d --build` -------------------------------------------------
+  # Plain `docker compose up` still starts only postgres and redis. Settings come from each app's .env.example;
+  # DATABASE_URL and REDIS_URL are replaced with the compose network addresses. JWT_SECRET and PRIVATE_API_KEY are
+  # required: set them in the shell or in the root .env (`cp .env.docker.example .env`, gitignored). Unset, they are
+  # empty here (never the .env.example values) and the app refuses to start naming the variable. Not `${VAR:?}`:
+  # compose interpolates every service, so that would also break plain `docker compose up postgres redis`.
+
+  migrate:
+    <<: *hardened
+    image: orders-lab/migrate:local
+    build:
+      context: .
+      dockerfile: packages/core/Dockerfile
+    environment:
+      DATABASE_URL: &database-url postgresql://orders:orders@postgres:5432/orders
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  public-api:
+    <<: *hardened
+    image: orders-lab/public-api:local
+    build:
+      context: .
+      dockerfile: apps/public-api/Dockerfile
+    env_file: apps/public-api/.env.example
+    environment:
+      DATABASE_URL: *database-url
+      REDIS_URL: &redis-url redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:-}
+    ports:
+      - "127.0.0.1:${PUBLIC_API_PORT:-3000}:3000"
+    depends_on: *app-depends-on
+    # Above SHUTDOWN_TIMEOUT_MS (10 s in .env.example), so the graceful shutdown finishes before SIGKILL.
+    stop_grace_period: 15s
+
+  private-api:
+    <<: *hardened
+    image: orders-lab/private-api:local
+    build:
+      context: .
+      dockerfile: apps/private-api/Dockerfile
+    env_file: apps/private-api/.env.example
+    environment:
+      DATABASE_URL: *database-url
+      REDIS_URL: *redis-url
+      PRIVATE_API_KEY: ${PRIVATE_API_KEY:-}
+    ports:
+      - "127.0.0.1:${PRIVATE_API_PORT:-3001}:3001"
+    depends_on: *app-depends-on
+    # Above SHUTDOWN_TIMEOUT_MS (10 s in .env.example), so the graceful shutdown finishes before SIGKILL.
+    stop_grace_period: 15s
+
+  worker:
+    <<: *hardened
+    image: orders-lab/worker:local
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    # SHUTDOWN_TIMEOUT_MS (35 s) comes from here, next to the grace period below.
+    env_file: apps/worker/.env.example
+    environment:
+      DATABASE_URL: *database-url
+      REDIS_URL: *redis-url
+    depends_on: *app-depends-on
+    # Above the worker's SHUTDOWN_TIMEOUT_MS (35 s), so the batch in flight finishes before SIGKILL.
+    stop_grace_period: 40s
 
 volumes:
   pgdata:

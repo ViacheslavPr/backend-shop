@@ -1,0 +1,68 @@
+# Main pipeline: every package type-checked and tested, every image built, then the whole compose stack smoke-tested.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push cancels a pull request run; runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/_service.yml
+    with:
+      images: >-
+        [
+          {"name": "migrate", "dockerfile": "packages/core/Dockerfile"},
+          {"name": "public-api", "dockerfile": "apps/public-api/Dockerfile"},
+          {"name": "private-api", "dockerfile": "apps/private-api/Dockerfile"},
+          {"name": "worker", "dockerfile": "apps/worker/Dockerfile"}
+        ]
+
+  smoke:
+    name: compose smoke
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # CI-only dummy values for a throwaway stack on the runner; not secrets.
+      JWT_SECRET: ci-only-dummy-jwt-secret-0123456789abcdef
+      PRIVATE_API_KEY: ci-only-dummy-private-api-key-0123456789abcdef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the stack
+        run: docker compose --profile apps up -d --build --wait
+
+      - name: Check
+        run: |
+          set -eu
+          for port in 3000 3001; do
+            body="$(curl -fsS "http://127.0.0.1:$port/ready")"
+            echo "$port /ready: $body"
+            echo "$body" | grep -q '"database":"up"'
+          done
+          migrate_exit="$(docker inspect "$(docker compose --profile apps ps -a -q migrate)" --format '{{.State.ExitCode}}')"
+          echo "migrate exit code: $migrate_exit"
+          [ "$migrate_exit" = 0 ]
+          worker_state="$(docker inspect "$(docker compose --profile apps ps -a -q worker)" --format '{{.State.Status}}')"
+          echo "worker: $worker_state"
+          [ "$worker_state" = running ]
+          docker compose --profile apps logs worker | grep -q 'worker started'
+
+      - name: Logs
+        if: failure()
+        run: docker compose --profile apps logs
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose --profile apps down

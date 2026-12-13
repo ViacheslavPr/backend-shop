@@ -121,6 +121,50 @@ pnpm --filter @orders/public-api exec tsc --noEmit
 - Test files in a package run sequentially (`fileParallelism: false`) and truncate the shared test
   database between tests.
 
+## Docker
+
+Every deployable has its own Dockerfile; the build context is always the repository root:
+`apps/public-api/Dockerfile`, `apps/private-api/Dockerfile`, `apps/worker/Dockerfile` and
+`packages/core/Dockerfile` (the migration image: `prisma migrate deploy`, nothing else). Images run
+TypeScript directly on Node 26 (base image pinned by digest, its version must start with `.nvmrc`)
+as the non-root `node` user, with production dependencies only and no npm. The Prisma CLI is a
+devDependency of `@orders/core` and ships only in the migration image.
+
+```sh
+docker compose up -d                              # postgres + redis only, as before
+cp .env.docker.example .env                       # once: JWT_SECRET, PRIVATE_API_KEY (fake values, replace them)
+docker compose --profile apps up -d --build       # + migrate, public-api, private-api, worker
+PUBLIC_API_PORT=3100 PRIVATE_API_PORT=3101 docker compose --profile apps up -d --build
+docker compose --profile apps stop                # graceful: worker gets 40 s, APIs 15 s
+```
+
+- Each app reads its settings from its own `.env.example` (`env_file`); compose replaces
+  `DATABASE_URL` and `REDIS_URL` with the compose network addresses.
+- `JWT_SECRET` and `PRIVATE_API_KEY` come only from the shell or the root `.env` (gitignored,
+  copied from `.env.docker.example`). Without them the APIs refuse to start with
+  `must be at least 32 bytes`; the dev values in the apps' `.env.example` are never used here.
+- `migrate` runs once against the `orders` database; the apps start after it exits 0 and Redis is
+  healthy.
+- Every published port (Postgres 5433, Redis 6380, APIs 3000/3001) is bound to `127.0.0.1`. App
+  containers run with a read-only root filesystem, all capabilities dropped and
+  `no-new-privileges`.
+
+## CI
+
+GitHub Actions in `.github/workflows/`, all with read-only permissions and every action pinned to a
+commit SHA (`.github/dependabot.yml` proposes updates weekly). A newer push cancels a running pull
+request run; runs on `main` always finish.
+
+- `ci.yml` (push to `main`, every pull request): `tsc` and Vitest for every package and app against
+  `docker compose up postgres redis` (the same services and ports as locally, with
+  `packages/core/.env.example` as `.env`), builds all four images (no push; only `main` writes the
+  layer cache), then a smoke job starts the whole compose stack with CI-only dummy secrets and checks
+  `/ready` on both APIs, that `migrate` exited 0 and that the worker is running.
+- `public-api.yml`, `private-api.yml`, `worker.yml`: only when that app, `packages/**`, the
+  lockfile, `compose.yaml` or the toolchain changes; `tsc` and Vitest for that app, then its image.
+- `_service.yml`: the reusable workflow all of them call. It also fails when a Dockerfile's Node
+  version does not start with `.nvmrc`.
+
 ## Project layout and conventions
 
 ```

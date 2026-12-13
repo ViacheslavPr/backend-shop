@@ -1,0 +1,21 @@
+# Weekly update PRs for pinned versions: action SHAs, Docker base images, npm packages.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directories:
+      - /apps/public-api
+      - /apps/private-api
+      - /apps/worker
+      - /packages/core
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
