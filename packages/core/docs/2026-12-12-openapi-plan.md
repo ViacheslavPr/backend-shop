@@ -187,6 +187,8 @@ apps/<api>/src/testing/
 | O4 ✅ | Сделано: `routes/operations` private-api (`/ready` открыт, остальное под `apiKeyAuth`, 401 с `WWW-Authenticate: ApiKey header="x-api-key"`), покрытие, guard в `buildTestApp` и в `auth/require-api-key` (тестовые `/guarded` в `testRoutes`). |
 | O5 | `docs-routes`: в public-api Swagger UI на `/docs` и JSON на `/openapi.json`; в private-api только `/openapi.json` под `x-api-key` |
 | O6 | README и правило «новый роут = новая операция» в `code-structure` |
+| O5 ✅ | Done: `platform/http/openapi/docs-routes` (`/openapi.json` always, Swagger UI on `/docs` with `ui`, self-only CSP) and `openapi/document-file`. public-api serves both openly; private-api serves only `/openapi.json` inside the x-api-key scope. `apps/<api>/openapi.json` committed, `pnpm openapi:update`, a test keeps it equal to the generated and the served document. Images built and run read-only: `/docs` renders in a browser with no console errors. |
+| O6 ✅ | Done: README section "API documentation (OpenAPI)" and the rule "new route = new operation"; where the docs are served in both apps' how-it-works; the rule in `code-structure`. |
 
 ## Решения пользователя (2026-12-12)
 1. Вариант B: документ строится из схем, валидация не меняется. Пользователь не возражал, выбор по рекомендации.
@@ -215,4 +217,23 @@ apps/<api>/src/testing/
 - O4, решения:
   - private-api: `/ready` открыт (`security: []`), остальное под `apiKeyAuth`; 401 с обязательным `WWW-Authenticate: ApiKey header="x-api-key"` (тест сверяет со спецификационным литералом `EXPECTED_API_KEY_CHALLENGE`).
   - `auth/require-api-key` подключает guard, его тестовые `/guarded` переданы как `testRoutes`; `/ready` и 404 там проверяются по документу.
-  - Открыто на потом: коды ошибок в operations — строки (`ProblemCodesByStatus` = `string[]`), опечатку ловит только guard и только если тест вызывает этот код. Можно сузить тип до объединения известных кодов в core.
+  - Done after O4: problem codes are typed. `ProblemCodesByStatus` takes only `PROBLEM_CODE` values, so a typo in an operation fails tsc.
+- Review follow-ups after O4 (decisions):
+  - Routes are collected by an `onRoute` hook that `createHttpApp` installs before any route (`AppDeps.onRoute`, `buildTestApp().routes`). The coverage test and the 401/503 sweeps therefore also see routes added directly on the root.
+  - The guard also flags:
+    - undocumented response headers; the only headers allowed without documentation are `TRANSPORT_HEADERS` (`connection`, `content-type`), taken from a `createHttpApp` app, and `content-type` only beside documented content;
+    - a problem without `code`;
+    - a 2xx that accepted no required body.
+  - The guard refuses:
+    - an `undocumentedRoutes` entry that is documented;
+    - a test route outside `/__test`.
+  - Test-only routes live under `/__test` (private `/guarded` became `/__test/guarded`).
+  - `serverProblemResponses` refuses caller 500/503 codes or headers; `withRequestId` refuses an operation that declares `x-request-id`.
+- O5, decisions:
+  - `@fastify/swagger` types a static document as mutable OpenAPI 3.0, so it gets a stub, and the UI's `/docs/json` returns our document via `transformSpecification`. `/openapi.json` is our own route.
+  - The routes `docsRoutes` registers are pinned against a real app in `docsRouteKeys`. They are left out of the document and out of the 503 sweep (they never touch the database). In the private API they are inside the key sweep.
+  - Docker: no Dockerfile change needed. `@fastify/swagger` and `@fastify/swagger-ui` are production dependencies of `@orders/core`, and each app's `package.json` is in the image at the path `packageVersion` reads. Checked:
+    - both images built and run with `--read-only --cap-drop ALL`;
+    - `/openapi.json` served equals the committed file;
+    - private-api answers 401 without the key and 200 with it;
+    - `/docs` renders in a browser with no CSP errors.

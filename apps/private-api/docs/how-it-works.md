@@ -271,6 +271,13 @@ an undefined body: 400 `VALIDATION_FAILED`. Malformed JSON, or an empty body sen
 
 ## 4. Endpoints
 
+Every endpoint below is also described in the OpenAPI 3.1 document of this app, served as JSON on
+`GET /openapi.json` inside the guarded scope: it needs `x-api-key` like the API it describes and
+answers 401 with the `ApiKey` challenge without it. There is no Swagger UI, since a browser would not
+send the key. The committed copy is `apps/private-api/openapi.json` (`pnpm openapi:update`
+regenerates it); the document is built in `src/routes/operations` from the Zod schemas the handlers
+parse with.
+
 ### 4.1 `GET /products` and `GET /products/:id`: not in this app
 
 `productRoutes` registers only `POST /products` and `PATCH /products/:id/price`. A `GET` to either

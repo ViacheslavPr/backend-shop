@@ -99,8 +99,27 @@ Postgres one also server-side, as a `statement_timeout`). It answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
 catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
-`SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of `500`. No Swagger UI or `/openapi.json` is served yet: `buildOpenApiDocument` exists in `@orders/core/http`, wiring it into
-the apps is planned in [the OpenAPI plan](packages/core/docs/2026-12-12-openapi-plan.md).
+`SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of `500`.
+
+## API documentation (OpenAPI)
+
+Each API describes itself as an OpenAPI 3.1 document built from the same Zod schemas its routes
+parse with (`apps/<api>/src/routes/operations`):
+
+| | public-api (`:3000`) | private-api (`:3001`) |
+|---|---|---|
+| Swagger UI | `GET /docs`, open | none (a browser would not send `x-api-key`) |
+| Document | `GET /openapi.json`, open | `GET /openapi.json`, needs `x-api-key` (401 without it) |
+| Committed copy | `apps/public-api/openapi.json` | `apps/private-api/openapi.json` |
+
+- The committed copies make every API change visible in a PR diff. After changing a route, a schema
+  or its `.meta`, run `pnpm openapi:update` and commit the files; the operations test of each app
+  fails while a committed file differs from the generated and served document.
+- `/health` and the docs routes themselves are the only routes left out of the document.
+- Tests keep the document honest: the coverage test fails for a route without an operation, and in
+  every app test an OpenAPI guard checks each response (status, headers, media type, body, problem
+  `code`) and, for a 2xx, the request against the document.
+- How it is built and why: [the OpenAPI plan](packages/core/docs/2026-12-12-openapi-plan.md).
 
 ## Tests
 
@@ -187,6 +206,9 @@ apps/worker/src/          main.ts, config/, outbox/, events/
   `zod`. Only `repositories/` and `platform/db/` touch Prisma; services own transactions.
 - **Apps hold no business rules:** a route parses with Zod, calls a core service, maps to a DTO.
   Errors are `application/problem+json`.
+- **New route = new operation:** every route gets an operation in `apps/<api>/src/routes/operations`,
+  using the Zod instances its handler parses with; then `pnpm openapi:update`. The coverage test and
+  the response guard fail until it is done.
 - **One named source per number:** every meaningful constant is declared once (API limits and
   `EVENT_VERSION` live in `@orders/contracts`) and tests import it instead of copying the literal.
   `packages/core/src/seams/constants/index.test.ts` scans `packages/` and `apps/` and fails on a
