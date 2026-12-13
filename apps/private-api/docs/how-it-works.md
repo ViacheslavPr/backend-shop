@@ -1,10 +1,10 @@
 # private-api: how it works
 
-A step-by-step walk through every process in `apps/private-api`, to read together with a colleague.
+A step-by-step walk through every flow in `apps/private-api`, to read together with a colleague.
 The system as a whole (outbox, worker, cache race, state machine) is in
 [the system walkthrough](../../../packages/core/docs/system-walkthrough.md). This page does not
-repeat it; it zooms in on this one app. Every statement was checked against the code after fixes
-F1–F23 (`packages/core/docs/2026-12-12-fixes-plan.md`). Paths are relative to the repo root. Two
+repeat it; it zooms in on this one app. Every statement was checked against the code. Paths are
+relative to the repo root. Two
 exceptions: inside diagrams, `modules/…` means `packages/core/src/modules/…`; the first table of
 section 6 states its own bases. Limits are named by their constant in `@orders/contracts`, with the value in
 brackets.
@@ -118,6 +118,7 @@ ping also carries a server-side statement timeout of the same `DATABASE_PING_TIM
 `packages/core/src/platform/db/query-with-statement-timeout`), so even a stalled connection is released: PostgreSQL
 cancels the statement (57014) and the connection goes back to the pool without the setting, which ends with the
 transaction.
+
 Every other query has a server-side limit too: each connection the app opens starts with `statement_timeout` =
 `DATABASE_STATEMENT_TIMEOUT_MS` (4 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
 runs, or waits for a lock, longer is cancelled by PostgreSQL (57014), its transaction rolls back, and the request
@@ -126,7 +127,9 @@ answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"
 `$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
 7.10 does not abort a query in flight when its transaction expires: were the statement timeout the longer one, a lock
 released between the two would let the statement through on an expired transaction, whose commit fails with P2028, a
-500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
+500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s).
+
+The ratio is tested end to end at a scaled-down pair
 (`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
 overrides it for its own transaction only. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
@@ -181,6 +184,7 @@ completion exits (`createExitGuard`).
    │                echoed in the response header and on every log line (reqId)
    ▼
  URL Fastify cannot decode (e.g. /orders/%) ──► 400 BAD_REQUEST     (no key check)
+ path parameter over maxParamLength ────────► 414 URI_TOO_LONG    (no key check)
    ▼
  route lookup ── no route for method+path ──► 404 ROUTE_NOT_FOUND    (no key needed)
    │ GET /health ─────────────────────────► 200 {status:"ok"}        (no key needed)
@@ -199,8 +203,8 @@ completion exits (`createExitGuard`).
 ### The API-key guard
 
 - **Where it applies.** `apps/private-api/src/app.ts` registers one plugin, `guardedRoutes`, that
-  first adds the `onRequest` hook and then registers the product and order routes inside the same
-  scope. Every business route is therefore behind it. `/health`, `/ready` and the not-found handler are
+  first adds the `onRequest` hook and then registers the product and order routes and `GET /openapi.json`
+  inside the same scope. Every business route is therefore behind it. `/health`, `/ready` and the not-found handler are
   registered on the root app by `createHttpApp`, outside the scope, so they need no key.
   `apps/private-api/src/app.test.ts` checks the invariant: every registered route except `/health` and `/ready` answers
   401 with the `ApiKey` challenge without a key, and both probes answer 200 with no challenge. Each GET also
@@ -251,7 +255,9 @@ A 500 has no `detail`. `CONCURRENT_MODIFICATION` and `INVALID_CURSOR` carry `det
 4xx are logged at `info`, 5xx at `error`; the error line of a statement timeout also carries
 `dbFailure: 'statement_timeout'`, so an always-slow query stands out in the logs.
 
-"Database unavailable" (F22) is a failure a retry may fix. The list is complete: P1001 (refused connection, unknown
+"Database unavailable" (F22) is a failure a retry may fix.
+
+The list is complete: P1001 (refused connection, unknown
 host), P1017 (connection reset), P1008 (socket timeout), P2037 (too many clients, 53300), Postgres errors of SQLSTATE
 57P01 (backend terminated), 57P02 (crash shutdown), 57P03 (starting up) and 57014 unless it reads "canceling statement
 due to user request" (that is a `pg_cancel_backend` cancel and stays 500; any other 57014, "canceling statement due to
@@ -259,7 +265,9 @@ statement timeout" or a text in another `lc_messages` locale, is taken for a tim
 503; the deploy notes require `lc_messages` C or `en_*`), reported as P2039 by a model query and P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
 time" (full pool), and the node-postgres errors the adapter passes through unconverted, as plain `Error`s with the
 exact text ("timeout exceeded when trying to connect", "Connection terminated due to connection timeout", "Connection
-terminated unexpectedly"). Constraint violations, P2025, an expired transaction (also P2028), other SQLSTATEs and
+terminated unexpectedly").
+
+Constraint violations, P2025, an expired transaction (also P2028), other SQLSTATEs and
 validation errors stay 500. The full list and the reason for `Retry-After: 1` are in
 `apps/public-api/docs/how-it-works.md`, section 3. Every DB-backed route of this app answers 503 while PostgreSQL is
 down (`app.test.ts`, invariant over the registered routes).
@@ -429,6 +437,7 @@ type) → private-api (writes it).
 | 400 | `BAD_REQUEST` | malformed JSON, or an empty body with `content-type: application/json` |
 | 401 | `UNAUTHORIZED` | key missing or wrong |
 | 404 | `NOT_FOUND`, `details: { entity: "product" }` | no product with that id; nothing is invalidated |
+| 414 | `URI_TOO_LONG` | `id` over Fastify's `maxParamLength` (before the key check) |
 | 413 | `PAYLOAD_TOO_LARGE` | body over Fastify's body limit |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `content-type: text/plain` |
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else |
@@ -488,7 +497,7 @@ Redis in both 200 cases: new generation token, `orders:v1:products:<id>` and
  200 { items: OrderDto[], nextCursor: string | null }
 ```
 
-**Responses.** 200 (an empty status gives `{ items: [], nextCursor: null }`);
+**Responses.** 200 (a status with no orders gives `{ items: [], nextCursor: null }`);
 400 `VALIDATION_FAILED` for a bad `status` / `limit` / `cursor` length;
 400 `INVALID_CURSOR` for a cursor this API could not have issued (bad base64url or JSON, id
 outside 1..2147483647, invalid timestamp); 401 `UNAUTHORIZED`; 503 `SERVICE_UNAVAILABLE` with
@@ -522,8 +531,10 @@ as a bigint; a total above 2^53−1 throws `RangeError` (`toSafeTotalMinor` in
 ```
 
 **Responses.** 200; 400 `VALIDATION_FAILED` (bad id); 401; 404 `NOT_FOUND` with
-`details: { entity: "order" }`; 503 / 500 as in section 3; 500 `INTERNAL` also if the total exceeds 2^53−1 (`totalMinor` is a
-bigint summed in SQL, and the repository throws `RangeError` rather than lose precision).
+`details: { entity: "order" }`; 414 `URI_TOO_LONG` (`id` over `maxParamLength`); 503 / 500 as in section 3.
+
+It also answers 500 `INTERNAL` if the total exceeds 2^53−1: `totalMinor` is a bigint summed in SQL, and the
+repository throws `RangeError` rather than lose precision.
 
 **Writes.** Nothing. Not cached.
 
@@ -549,8 +560,8 @@ later price change does not alter the order (tested).
        { fromStatus: "CREATED", toStatus: "CONFIRMED", changedAt }, … ]
 ```
 
-**Responses.** 200; 400 `VALIDATION_FAILED`; 401; 404 `NOT_FOUND` `{ entity: "order" }`; 503 / 500 as in
-section 3.
+**Responses.** 200; 400 `VALIDATION_FAILED`; 401; 404 `NOT_FOUND` `{ entity: "order" }`; 414 `URI_TOO_LONG` (`id` over
+`maxParamLength`); 503 / 500 as in section 3.
 
 **Writes.** Nothing. Not cached.
 
@@ -599,13 +610,16 @@ entry always has `fromStatus: null`: it is written with the order itself.
 | 404 | `NOT_FOUND` `{ entity: "order" }` | no such order |
 | 409 | `INVALID_STATUS_TRANSITION` `{ from, to }` | any move not in `ALLOWED_TRANSITIONS`, including to the same status and anything from `SHIPPED` |
 | 409 | `CONCURRENT_MODIFICATION` | another request changed the status between this request's read and its UPDATE |
+| 414 | `URI_TOO_LONG` | `id` over Fastify's `maxParamLength` (before the key check) |
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else |
 
-**Writes.** On 200: `orders.status` and `updated_at` (the `updated_at` move comes from Prisma's
-`@updatedAt` on `updateMany`; pinned in `packages/core/src/modules/orders/services/order-status/index.test.ts`:
-the moved order's `updated_at` falls inside the call, another order's stays, and a forbidden move leaves both), one `order_status_history` row, one
+**Writes.** On 200: `orders.status` and `updated_at`, one `order_status_history` row, one
 `outbox_events` row `order.status_changed` (the worker only logs a notification for it). On any
 error: nothing (all in one rolled-back transaction). Redis: nothing.
+
+The `updated_at` move comes from Prisma's `@updatedAt` on `updateMany`; pinned in
+`packages/core/src/modules/orders/services/order-status/index.test.ts`: the moved order's `updated_at` falls inside
+the call, another order's stays, and a forbidden move leaves both.
 
 **Why it works this way.**
 
@@ -703,10 +717,8 @@ Around the routes:
 
 ## Decisions and known limits
 
-The gaps noted when this page was first written (a 401 without `WWW-Authenticate`, no readiness probe, no safety net
-for `POST /products`, 500 for an unavailable database, the untested `updated_at` move) were fixed in F1–F23; the
-`GET /products` → 404 test was added after F18. What follows is decided behaviour and its known limits:
+What follows is decided behavior and its known limits:
 
 - **`Idempotency-Key` on `POST /products` is optional.** Kept optional for back-office compatibility: a client that
   does not send it can still create a duplicate when it retries after a 503 whose outcome is unknown (section 3).
-- **No `GET /products` here, by decision.** Catalogue reads live in public-api; adding them here would be a feature.
+- **No `GET /products` here, by decision.** Catalog reads live in public-api; adding them here would be a feature.
