@@ -140,7 +140,7 @@ describe('outbox row → contracts EventEnvelope', () => {
     await testPrisma.$executeRaw`SELECT setval('products_id_seq', ${MOUSE.id})`;
 
     // Act
-    const product = await createProduct(deps, { name: 'Monitor', priceMinor: 2_499_000 });
+    const { product } = await createProduct(deps, { name: 'Monitor', priceMinor: 2_499_000 });
 
     // Assert
     const envelope = await onlyEnvelope();

@@ -83,7 +83,7 @@ describe('worker process end to end', () => {
     const running = startWorker();
     await waitForReady(running);
     const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: ANNA.password });
-    const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    const { product } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     await helper.redis.set(productKey(product.id), 'stale-product');
     await helper.redis.set(productListKey(), 'stale-list');
     await helper.redis.set(productKey(product.id + 1), 'other-product');

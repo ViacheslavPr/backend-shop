@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { Product } from './entities/product/index.ts';
 
 export interface ReadThroughSpec<T> {
   readonly key: string;
@@ -22,6 +23,28 @@ export interface PendingWrite<T> {
 export interface CreateProductInput {
   readonly name: string;
   readonly priceMinor: number;
+  /** Idempotency-Key of the request, if it sent one: the same key and request again replays the stored product. */
+  readonly idempotencyKey?: string;
+}
+
+/** The created product, or with `replayed: true` the one an earlier request with the same key created. */
+export interface CreateProductResult {
+  readonly product: Product;
+  readonly replayed: boolean;
+}
+
+/** A keyed create-product request with its canonical hash, as the service and repository pass it around. */
+export interface KeyedProductRequest {
+  readonly name: string;
+  readonly priceMinor: number;
+  readonly idempotencyKey: string;
+  readonly requestHash: string;
+}
+
+/** The key's stored product id and the hash of the request that created it. */
+export interface StoredProductKey {
+  readonly id: number;
+  readonly requestHash: string | null;
 }
 
 export interface GetProductInput {

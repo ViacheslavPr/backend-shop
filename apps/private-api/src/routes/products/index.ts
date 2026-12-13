@@ -4,8 +4,9 @@ import { invalidateProduct, invalidateProductList } from '@orders/core';
 import type { CacheDeps } from '@orders/core';
 import { CreateProductRequest, UpdateProductPriceRequest } from '@orders/contracts';
 import type { ProductDto } from '@orders/contracts';
-import { CREATED, parseRequest, StrictIdParam, toProductDto } from '@orders/core/http';
+import { CREATED, OK, parseRequest, StrictIdParam, toProductDto } from '@orders/core/http';
 import type { AppDeps } from '../../types.ts';
+import { OptionalIdempotencyKeyHeader } from '../request-schemas/index.ts';
 
 function cacheDeps(deps: AppDeps, request: FastifyRequest): CacheDeps {
   return { redis: deps.redis, log: request.log };
@@ -14,11 +15,13 @@ function cacheDeps(deps: AppDeps, request: FastifyRequest): CacheDeps {
 // Invalidation runs only after the business call has returned, i.e. after the DB commit.
 // If it fails (Redis down), the worker drops the same keys when it handles the outbox event written in that commit
 // (product.created / product.price_changed); until then the stale entry lives at most CATALOG_TTL_SECONDS.
+// With Idempotency-Key a retry answers 200 with the product as it is now; a replay invalidates again, which is harmless.
 async function create(deps: AppDeps, request: FastifyRequest, reply: FastifyReply): Promise<ProductDto> {
+  const { 'idempotency-key': idempotencyKey } = parseRequest(OptionalIdempotencyKeyHeader, request.headers);
   const input = parseRequest(CreateProductRequest, request.body);
-  const product = await createProduct(deps, input);
+  const { product, replayed } = await createProduct(deps, { ...input, idempotencyKey });
   await invalidateProductList(cacheDeps(deps, request));
-  reply.code(CREATED);
+  reply.code(replayed ? OK : CREATED);
   return toProductDto(product);
 }
 

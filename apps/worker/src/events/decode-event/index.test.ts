@@ -52,7 +52,7 @@ describe('decodeEvent of real scenario rows', () => {
   it('decodes product.created, order.created, order.status_changed and product.price_changed written by the use cases', async () => {
     // Arrange
     const user = await registerUser(deps, { email: 'decode@example.com', name: 'Decode', password: ANNA.password });
-    const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 1000 });
+    const { product } = await createProduct(deps, { name: 'Keyboard', priceMinor: 1000 });
     const { order } = await createOrder(deps, {
       userId: user.id,
       idempotencyKey: '11111111-1111-4111-8111-111111111111',

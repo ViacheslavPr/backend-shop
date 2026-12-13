@@ -26,7 +26,10 @@ export async function seedProducts(
 
 /** Every products row, ordered by id. */
 export async function productRows(): Promise<ProductRow[]> {
-  return testPrisma.product.findMany({ orderBy: { id: 'asc' } });
+  return testPrisma.product.findMany({
+    select: { id: true, name: true, priceMinor: true, createdAt: true, updatedAt: true },
+    orderBy: { id: 'asc' },
+  });
 }
 
 /** Every outbox_events row (without id/occurred_at), in insertion order. */

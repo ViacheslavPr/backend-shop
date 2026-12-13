@@ -310,8 +310,8 @@ A 503 does not always mean nothing happened. When the connection is lost after t
 before the client read the answer, the write may have been committed: the outcome is unknown. Retrying a write that
 is not idempotent can then apply it twice. `POST /orders` is protected by its `Idempotency-Key`: the retry returns
 the order the first attempt created. `POST /auth/register` is not, but a retry after a committed first attempt gets
-409 `EMAIL_TAKEN` instead of a second user. private-api's `POST /products` has no idempotency key, so a retry after
-an unknown outcome can create a duplicate product. The cache stays fail-soft: Redis down alone changes nothing.
+409 `EMAIL_TAKEN` instead of a second user. private-api's `POST /products` takes an optional `Idempotency-Key`; only a
+client that does not send it can create a duplicate product by retrying after an unknown outcome. The cache stays fail-soft: Redis down alone changes nothing.
 
 ---
 

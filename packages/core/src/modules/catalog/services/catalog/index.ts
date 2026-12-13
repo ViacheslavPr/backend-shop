@@ -1,9 +1,17 @@
 import { EVENT_TYPE } from '@orders/contracts';
-import { NotFoundError } from '../../../../shared/errors/domain-errors/index.ts';
+import { isUniqueViolation } from '../../../../platform/db/db-errors/index.ts';
+import { IdempotencyConflictError, NotFoundError } from '../../../../shared/errors/domain-errors/index.ts';
 import { outboxRepository } from '../../../outbox/index.ts';
+import { computeProductRequestHash } from '../../entities/product-request-hash/index.ts';
 import { productRepository } from '../../repositories/product/index.ts';
 import type { Product } from '../../entities/product/index.ts';
-import type { CreateProductInput, GetProductInput, UpdateProductPriceInput } from '../../types.ts';
+import type {
+  CreateProductInput,
+  CreateProductResult,
+  GetProductInput,
+  KeyedProductRequest,
+  UpdateProductPriceInput,
+} from '../../types.ts';
 import type { Deps, Tx } from '../../../../platform/db/types.ts';
 
 export async function listProducts(deps: Deps): Promise<readonly Product[]> {
@@ -18,15 +26,62 @@ export async function getProduct(deps: Deps, input: GetProductInput): Promise<Pr
   return product;
 }
 
-/** Inserts the product and records product.created atomically, so the worker can drop the cached list. */
-export async function createProduct(deps: Deps, input: CreateProductInput): Promise<Product> {
-  return deps.prisma.$transaction(async (tx) => createInTx(tx, input));
+/**
+ * Inserts the product and records product.created atomically, so the worker can drop the cached list. With an
+ * idempotency key the product is created once per key: the same request again → the stored product with
+ * `replayed: true`; a different request under the key → IdempotencyConflictError. Without a key every call creates.
+ */
+export async function createProduct(deps: Deps, input: CreateProductInput): Promise<CreateProductResult> {
+  const { idempotencyKey } = input;
+  if (idempotencyKey === undefined) {
+    return { product: await deps.prisma.$transaction(async (tx) => createInTx(tx, input)), replayed: false };
+  }
+  const { name, priceMinor } = input;
+  const request = { name, priceMinor, idempotencyKey, requestHash: computeProductRequestHash(input) };
+  try {
+    return await deps.prisma.$transaction(async (tx) => createOrReplayInTx(tx, request));
+  } catch (error: unknown) {
+    return replayAfterLostRace(deps, request, error);
+  }
 }
 
-async function createInTx(tx: Tx, input: CreateProductInput): Promise<Product> {
+async function createInTx(tx: Tx, input: CreateProductInput | KeyedProductRequest): Promise<Product> {
   const product = await productRepository.create(tx, input);
   await outboxRepository.append(tx, EVENT_TYPE.productCreated, { productId: product.id });
   return product;
+}
+
+async function createOrReplayInTx(tx: Tx, request: KeyedProductRequest): Promise<CreateProductResult> {
+  const replayed = await findReplayedProduct(tx, request);
+  if (replayed !== null) {
+    return { product: replayed, replayed: true };
+  }
+  return { product: await createInTx(tx, request), replayed: false };
+}
+
+// A concurrent request with the same key committed first: UNIQUE(idempotency_key) aborted our transaction, so the
+// winner's product is read in a fresh query and judged by the same replay rule.
+async function replayAfterLostRace(deps: Deps, request: KeyedProductRequest, error: unknown): Promise<CreateProductResult> {
+  if (!isUniqueViolation(error)) {
+    throw error;
+  }
+  const replayed = await findReplayedProduct(deps.prisma, request);
+  if (replayed === null) {
+    throw error;
+  }
+  return { product: replayed, replayed: true };
+}
+
+/** The product stored under the key, re-read as it is now, or null if the key is unused; another request → conflict. */
+async function findReplayedProduct(db: Tx, request: KeyedProductRequest): Promise<Product | null> {
+  const stored = await productRepository.findByIdempotencyKey(db, request.idempotencyKey);
+  if (stored === null) {
+    return null;
+  }
+  if (stored.requestHash !== request.requestHash) {
+    throw new IdempotencyConflictError();
+  }
+  return productRepository.findById(db, stored.id);
 }
 
 /** Changes the price and records product.price_changed atomically; an unchanged price writes nothing. */

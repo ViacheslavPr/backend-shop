@@ -123,7 +123,7 @@ describe('getProduct', () => {
 describe('createProduct', () => {
   it('inserts the product and returns exactly the stored row', async () => {
     // Act
-    const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
+    const { product } = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
 
     // Assert
     const rows = await productRows();
@@ -135,7 +135,7 @@ describe('createProduct', () => {
 
   it('writes exactly one pending product.created event {productId} for the new product', async () => {
     // Act
-    const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
+    const { product } = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
 
     // Assert
     expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: product.id })]);
@@ -160,7 +160,7 @@ describe('createProduct', () => {
     expect(rows).toEqual([
       { id: 1, name: 'Keyboard', priceMinor: 7_990, createdAt: expect.any(Date), updatedAt: expect.any(Date) },
     ]);
-    expect(outcome).toEqual({ status: 'fulfilled', value: rows[0] });
+    expect(outcome).toEqual({ status: 'fulfilled', value: { product: rows[0], replayed: false } });
     expect(await outboxRows()).toEqual([pendingEvent('product.created', { productId: 1 })]);
   });
 
@@ -186,7 +186,7 @@ describe('createProduct', () => {
     await testPrisma.$executeRaw`SELECT setval('products_id_seq', 2)`;
 
     // Act
-    const product = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
+    const { product } = await createProduct(deps, { name: 'Keyboard', priceMinor: 7_990 });
 
     // Assert
     expect(await productRows()).toEqual([seeded(LAPTOP), seeded(MOUSE), product]);
@@ -199,7 +199,7 @@ describe('createProduct', () => {
     { name: 'price int4 max (highest valid)', priceMinor: INT4_MAX },
   ])('accepts $name', async ({ priceMinor }) => {
     // Act
-    const product = await createProduct(deps, { name: 'Boundary', priceMinor });
+    const { product } = await createProduct(deps, { name: 'Boundary', priceMinor });
 
     // Assert
     expect(product).toEqual({

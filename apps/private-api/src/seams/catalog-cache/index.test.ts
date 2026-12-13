@@ -60,7 +60,11 @@ afterAll(async () => {
 describe('private-api writes become visible through public-api immediately', () => {
   it('shows a price changed via PATCH in public GET /products and GET /products/:id, although both were cached', async () => {
     const product = await privateApp.prisma.product.create({ data: { name: 'Ticket', priceMinor: 100 } });
-    const other = await privateApp.prisma.product.create({ data: { name: 'Other', priceMinor: 900 } });
+    // Only the ProductDto columns: the idempotency bookkeeping of the row is not part of the public product.
+    const other = await privateApp.prisma.product.create({
+      data: { name: 'Other', priceMinor: 900 },
+      select: { id: true, name: true, priceMinor: true, createdAt: true, updatedAt: true },
+    });
     expect((await publicList()).map((item) => item.priceMinor)).toEqual([100, 900]);
     expect((await publicOne(product.id)).priceMinor).toBe(100);
     expect(await inspector.exists(productListKey(), productKey(product.id))).toBe(2);

@@ -135,7 +135,7 @@ describe('handleEvent product.price_changed', () => {
 describe('handleEvent notifications', () => {
   async function createdEvent(): Promise<{ envelope: EventEnvelope; orderId: number; userId: number }> {
     const user = await registerUser(businessDeps, { email: EMAIL, name: USER_NAME, password: ANNA.password });
-    const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    const { product } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     const { order } = await createOrder(businessDeps, {
       userId: user.id,
       idempotencyKey: '22222222-2222-4222-8222-222222222222',
@@ -170,8 +170,8 @@ describe('handleEvent notifications', () => {
   it('counts itemCount as the number of order lines, not units', async () => {
     // Arrange
     const user = await registerUser(businessDeps, { email: EMAIL, name: USER_NAME, password: ANNA.password });
-    const first = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
-    const second = await createProduct(businessDeps, { name: 'Mouse', priceMinor: 500 });
+    const { product: first } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    const { product: second } = await createProduct(businessDeps, { name: 'Mouse', priceMinor: 500 });
     await createOrder(businessDeps, {
       userId: user.id,
       idempotencyKey: '33333333-3333-4333-8333-333333333333',
@@ -265,7 +265,7 @@ describe('handleEvent notifications', () => {
 describe('handleEvent with a real price change', () => {
   it('invalidates the product written by updateProductPrice', async () => {
     // Arrange
-    const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    const { product } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     await updateProductPrice(businessDeps, { productId: product.id, priceMinor: 1200 });
     await worker.redis.set(productKey(product.id), 'stale');
     const row = await claimOfType('product.price_changed');
@@ -346,7 +346,7 @@ describe('handleEvent product.created', () => {
   it('invalidates the list for the event written by a real createProduct', async () => {
     // Arrange
     await worker.redis.set(productListKey(), 'stale-list');
-    const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    const { product } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     const envelope = decodeEvent(await claimOfType('product.created'));
 
     // Act

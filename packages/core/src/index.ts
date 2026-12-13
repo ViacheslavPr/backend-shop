@@ -75,6 +75,7 @@ export type {
 export type {
   GetProductInput,
   CreateProductInput,
+  CreateProductResult,
   UpdateProductPriceInput,
   Product,
 } from './modules/catalog/index.ts';

@@ -332,8 +332,61 @@ describe('CHECK constraints', () => {
     });
   });
 
+  describe('products idempotency_key / request_hash (POST /products Idempotency-Key)', () => {
+    async function insertProduct(key: string | null, hash: string | null): Promise<number> {
+      return testPrisma.$executeRaw`
+        INSERT INTO products (name, price_minor, updated_at, idempotency_key, request_hash)
+        VALUES (${MOUSE}, 100, now(), ${key}, ${hash})`;
+    }
+
+    async function readKeys(): Promise<{ id: number; idempotencyKey: string | null; requestHash: string | null }[]> {
+      return testPrisma.$queryRaw`
+        SELECT id, idempotency_key AS "idempotencyKey", request_hash AS "requestHash" FROM products ORDER BY id`;
+    }
+
+    it('accepts a product with neither (no header) and one with both, any number without a key', async () => {
+      // Act
+      await insertProduct(null, null);
+      await insertProduct(null, null);
+      await insertProduct('key-1', 'hash-1');
+
+      // Assert
+      expect(await readKeys()).toEqual([
+        { id: 1, idempotencyKey: null, requestHash: null },
+        { id: 2, idempotencyKey: null, requestHash: null },
+        { id: 3, idempotencyKey: 'key-1', requestHash: 'hash-1' },
+      ]);
+    });
+
+    it.each([
+      ['a key without a hash', 'key-1', null],
+      ['a hash without a key', null, 'hash-1'],
+    ])('rejects %s with products_idempotency_key_request_hash_check', async (_name, key, hash) => {
+      // Act
+      const error = await captureDbError(insertProduct(key, hash));
+
+      // Assert
+      expect(error).toMatchObject({ pgCode: '23514', constraint: undefined });
+      expect(error.pgMessage).toContain('products_idempotency_key_request_hash_check');
+      expect(await readKeys()).toEqual([]);
+    });
+
+    it('rejects a second product under the same key with products_idempotency_key_key', async () => {
+      // Arrange
+      await insertProduct('key-1', 'hash-1');
+
+      // Act
+      const error = await captureDbError(insertProduct('key-1', 'hash-2'));
+
+      // Assert
+      expect(error).toMatchObject({ prismaCode: 'P2010', pgCode: '23505' });
+      expect(error.pgMessage).toContain('products_idempotency_key_key');
+      expect(await readKeys()).toEqual([{ id: 1, idempotencyKey: 'key-1', requestHash: 'hash-1' }]);
+    });
+  });
+
   describe('hand-written CHECK constraints exist in pg_constraint (migration seam)', () => {
-    it('stage-1 tables have exactly the four CHECK constraints with the spec definitions', async () => {
+    it('stage-1 tables have exactly these CHECK constraints with the spec definitions', async () => {
       // Act
       const rows = await testPrisma.$queryRaw<{ table: string; name: string; definition: string }[]>`
         SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name,
@@ -356,6 +409,11 @@ describe('CHECK constraints', () => {
           table: 'order_items',
           name: 'order_items_unit_price_minor_check',
           definition: 'CHECK ((unit_price_minor >= 0))',
+        },
+        {
+          table: 'products',
+          name: 'products_idempotency_key_request_hash_check',
+          definition: 'CHECK (((idempotency_key IS NULL) = (request_hash IS NULL)))',
         },
         { table: 'products', name: 'products_price_minor_check', definition: 'CHECK ((price_minor >= 0))' },
       ]);
@@ -859,8 +917,11 @@ describe('physical schema', () => {
       { table: 'orders', column: 'user_id', ...int4, nullable: 'NO', columnDefault: null },
       { table: 'products', column: 'created_at', ...tstz, nullable: 'NO', columnDefault: 'CURRENT_TIMESTAMP' },
       { table: 'products', column: 'id', ...int4, nullable: 'NO', columnDefault: "nextval('products_id_seq'::regclass)" },
+      // Optional Idempotency-Key of POST /products (private-api): both null for a product created without one.
+      { table: 'products', column: 'idempotency_key', ...text, nullable: 'YES', columnDefault: null },
       { table: 'products', column: 'name', ...text, nullable: 'NO', columnDefault: null },
       { table: 'products', column: 'price_minor', ...int4, nullable: 'NO', columnDefault: null },
+      { table: 'products', column: 'request_hash', ...text, nullable: 'YES', columnDefault: null },
       { table: 'products', column: 'updated_at', ...tstz, nullable: 'NO', columnDefault: null },
       { table: 'users', column: 'created_at', ...tstz, nullable: 'NO', columnDefault: 'CURRENT_TIMESTAMP' },
       { table: 'users', column: 'email', ...text, nullable: 'NO', columnDefault: null },
@@ -975,6 +1036,10 @@ describe('physical schema', () => {
         name: 'orders_user_id_idempotency_key_key',
         definition:
           'CREATE UNIQUE INDEX orders_user_id_idempotency_key_key ON public.orders USING btree (user_id, idempotency_key)',
+      },
+      {
+        name: 'products_idempotency_key_key',
+        definition: 'CREATE UNIQUE INDEX products_idempotency_key_key ON public.products USING btree (idempotency_key)',
       },
       { name: 'products_pkey', definition: 'CREATE UNIQUE INDEX products_pkey ON public.products USING btree (id)' },
       { name: 'users_email_key', definition: 'CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)' },

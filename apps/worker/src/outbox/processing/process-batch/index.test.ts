@@ -115,7 +115,7 @@ describe('processBatch success', () => {
   it('processes product.created, order.created, order.status_changed and product.price_changed from real business operations in one batch', async () => {
     // Arrange
     const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: ANNA.password });
-    const product = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
+    const { product } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     const { order } = await createOrder(businessDeps, {
       userId: user.id,
       idempotencyKey: '22222222-2222-4222-8222-222222222222',

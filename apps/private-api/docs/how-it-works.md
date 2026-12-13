@@ -257,8 +257,9 @@ validation errors stay 500. The full list and the reason for `Retry-After: 1` ar
 down (`app.test.ts`, invariant over the registered routes).
 
 A 503 can hide a committed write: when the connection is lost after `COMMIT` reached the server, the outcome is
-unknown. `POST /products` has no idempotency key, so a client that retries it after such a 503 can create the
-product twice. In public-api, `POST /orders` is protected by its `Idempotency-Key` and `POST /auth/register` answers
+unknown. `POST /products` takes an optional `Idempotency-Key` (section 4.2): a client that sends one can retry
+after such a 503 and gets the product the first attempt created; a client that sends none can still create the
+product twice, as before. In public-api, `POST /orders` is protected by its `Idempotency-Key` and `POST /auth/register` answers
 409 `EMAIL_TAKEN` on such a retry.
 
 **Parsing rules shared by all routes.** `:id` is `StrictIdParam`: a canonical positive integer
@@ -291,7 +292,11 @@ in public-api.
 
 ### 4.2 `POST /products`: create a product
 
-**Input.** Header `x-api-key`; `content-type: application/json`. Body `CreateProductRequest`:
+**Input.** Header `x-api-key`; `content-type: application/json`; optional header `Idempotency-Key`
+(`OptionalIdempotencyKeyHeader`, `apps/private-api/src/routes/request-schemas`): when sent, 1 to
+`MAX_IDEMPOTENCY_KEY_LENGTH` (200) printable ASCII characters (`0x21`-`0x7E`), the same rule as public-api's
+`POST /orders`. It is optional so that back-office clients that never sent it keep the old behaviour: without it every
+request creates a product. Body `CreateProductRequest`:
 
 | Field | Rule |
 |---|---|
@@ -301,22 +306,29 @@ in public-api.
 **Flow.**
 
 ```
- POST /products {name, priceMinor}
+ POST /products {name, priceMinor}   [Idempotency-Key]
    │ guard (x-api-key)
+   │ parseRequest(OptionalIdempotencyKeyHeader, headers)   -> 400 at ["idempotency-key"]
    │ parseRequest(CreateProductRequest, body)
    ▼
  createProduct (modules/catalog/services/catalog)
    │ ┌──────────────────────── one transaction ─────────────────────────┐
+   │ │ with a key: product stored under it?                             │
+   │ │   same request_hash → replay it (as it is now), write nothing    │
+   │ │   other request_hash → 409 IDEMPOTENCY_CONFLICT                  │
    │ │ productRepository.create → INSERT INTO products                  │
+   │ │   (+ idempotency_key, request_hash when keyed)                   │
    │ │ INSERT outbox_events product.created { productId } (Zod-checked) │
    │ └───────────────────────────────────────────────────── commit ─────┘
+   │ unique violation on idempotency_key? (a parallel request won)
+   │   → re-read the winner's product, same replay rule
    ▼
  invalidateProductList({ redis, log: request.log })        after the commit
    │ MULTI  SET orders:v1:products:generation <new UUID>
    │        DEL orders:v1:products:list
    │ EXEC   Redis error → warn "cache unavailable", op:"invalidate"; never thrown
    ▼
- 201 ProductDto { id, name, priceMinor, createdAt, updatedAt }
+ 201 ProductDto { id, name, priceMinor, createdAt, updatedAt }   (200 for a replay)
 
  later, apps/worker on product.created:
    invalidateProductListOrThrow(redis)   same MULTI; Redis error fails the event → retry
@@ -327,17 +339,27 @@ in public-api.
 | Status | `code` | When |
 |---|---|---|
 | 201 | | created |
-| 400 | `VALIDATION_FAILED` | no body and no `content-type`; name empty / over 200 / missing; price negative / over int4 / fractional / a string / missing |
+| 200 | | replay: the same `Idempotency-Key` and the same body again; the product as it is now |
+| 400 | `VALIDATION_FAILED` | no body and no `content-type`; name empty / over 200 / missing; price negative / over int4 / fractional / a string / missing; `Idempotency-Key` empty, over 200, or not printable ASCII (path `["idempotency-key"]`) |
+| 409 | `IDEMPOTENCY_CONFLICT` | the `Idempotency-Key` was already used with another name or price |
 | 400 | `BAD_REQUEST` | malformed JSON, or an empty body with `content-type: application/json` |
 | 401 | `UNAUTHORIZED` | key missing or wrong (checked before the body) |
 | 413 | `PAYLOAD_TOO_LARGE` | body over Fastify's body limit |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | `content-type: text/plain` |
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else, e.g. the outbox INSERT failed |
 
+**Idempotency.** `request_hash` is SHA-256 of JSON `{name, priceMinor}` (`computeProductRequestHash`,
+`modules/catalog/entities/product-request-hash`). The key is unique across all products (`products_idempotency_key_key`):
+private-api has one caller identity, so there is no user to scope it by. A CHECK keeps key and hash both set or both
+NULL. Two identical requests at once create one product and one `product.created`: the loser's INSERT fails on the
+unique index and it replays the winner's product (200). A replay invalidates the list again, which is harmless.
+Pinned by `routes/products/tests/idempotency.test.ts` and `modules/catalog/services/catalog/tests/idempotency.test.ts`.
+
 **Writes.** One `products` row and one `outbox_events` row `product.created` `{ productId }`
 (version 1, `processed_at` null), committed together: if the outbox INSERT fails, the product is
 rolled back too and the request answers 500. Redis: new generation token, list key deleted;
-per-product keys are left alone (a new product has none). On 400/401/413/415 nothing is written.
+per-product keys are left alone (a new product has none). On 400/401/409/413/415 and on a replay nothing is
+written to PostgreSQL.
 
 **Why.** Only the list needs dropping: a missing product is never cached, so no
 `orders:v1:products:<id>` can exist for a brand-new id. As with a price change, the invalidation
@@ -669,6 +691,6 @@ The gaps noted when this page was first written (a 401 without `WWW-Authenticate
 for `POST /products`, 500 for an unavailable database, the untested `updated_at` move) were fixed in F1–F23; the
 `GET /products` → 404 test was added after F18. Left open or kept by decision:
 
-- **`POST /products` has no idempotency key.** A retry after a 503 whose outcome is unknown can create the product
-  twice (section 3).
+- **`Idempotency-Key` on `POST /products` is optional.** Kept optional for back-office compatibility: a client that
+  does not send it can still create a duplicate when it retries after a 503 whose outcome is unknown (section 3).
 - **No `GET /products` here, by decision.** Catalogue reads live in public-api; adding them here would be a feature.
