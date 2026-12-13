@@ -117,7 +117,13 @@ ping also carries a server-side statement timeout of the same `DATABASE_PING_TIM
 (`set_config('statement_timeout', …, true)` in the ping's own transaction,
 `packages/core/src/platform/db/query-with-statement-timeout`), so even a stalled connection is released: PostgreSQL
 cancels the statement (57014) and the connection goes back to the pool without the setting, which ends with the
-transaction. A connection to an unreachable host is released by the client's connect timeout
+transaction.
+Every other query has a server-side limit too: each connection the app opens starts with `statement_timeout` =
+`DATABASE_STATEMENT_TIMEOUT_MS` (5 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
+runs, or waits for a lock, longer is cancelled by PostgreSQL (57014), its transaction rolls back, and the request
+answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). 5 s equals Prisma's default
+interactive-transaction timeout and is shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ping's `set_config` still
+overrides it for its own transaction only. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
 such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
 connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
@@ -241,8 +247,8 @@ A 500 has no `detail`. `CONCURRENT_MODIFICATION` and `INVALID_CURSOR` carry `det
 
 "Database unavailable" (F22) is a failure a retry may fix. The list is complete: P1001 (refused connection, unknown
 host), P1017 (connection reset), P1008 (socket timeout), P2037 (too many clients, 53300), Postgres errors of SQLSTATE
-57P01 (backend terminated), 57P02 (crash shutdown) and 57P03 (starting up), reported as P2039 by a model query and
-P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
+57P01 (backend terminated), 57P02 (crash shutdown), 57P03 (starting up) and 57014 (a statement cancelled at
+`statement_timeout`), reported as P2039 by a model query and P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
 time" (full pool), and the node-postgres errors the adapter passes through unconverted, as plain `Error`s with the
 exact text ("timeout exceeded when trying to connect", "Connection terminated due to connection timeout", "Connection
 terminated unexpectedly"). Constraint violations, P2025, an expired transaction (also P2028), other SQLSTATEs and
@@ -666,4 +672,3 @@ for `POST /products`, 500 for an unavailable database, the untested `updated_at`
 - **`POST /products` has no idempotency key.** A retry after a 503 whose outcome is unknown can create the product
   twice (section 3).
 - **No `GET /products` here, by decision.** Catalogue reads live in public-api; adding them here would be a feature.
-- **No `statement_timeout` on ordinary queries.** Only the `/ready` ping carries one.

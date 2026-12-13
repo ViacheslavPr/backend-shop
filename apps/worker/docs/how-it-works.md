@@ -90,8 +90,9 @@ the same transaction as the business change. The worker polls those rows and act
  loadConfigOrExit(() => loadConfig(process.env))   bad env → print, exit 1
    │
    ├─ createLogger({ service: 'worker', level: LOG_LEVEL })
-   ├─ createPrismaClient(DATABASE_URL)               connects on first query;
-   │                                                 3 s connect timeout
+   ├─ createWorkerPrismaClient(DATABASE_URL)         connects on first query;
+   │                                                 3 s connect timeout, 30 s
+   │                                                 statement_timeout
    ├─ createRedisClient(REDIS_URL, logger)           fail-fast: no offline queue,
    │                                                 no retries, 200 ms command
    │                                                 timeout, 1 s connect timeout,
@@ -269,6 +270,13 @@ Redis only, not the DB round trips per row.)
 
 The row locks from the claim are held for the whole transaction, including while handlers talk
 to Redis.
+
+Every worker connection starts with `statement_timeout` = `WORKER_STATEMENT_TIMEOUT_MS`, equal to
+`BATCH_TRANSACTION_TIMEOUT_MS` (`outbox/processing/database-client`). A statement cannot usefully
+outlive the transaction it runs in, so the server never cuts off a batch the transaction timeout
+still allows, yet a stuck statement (the cleanup DELETE included) is cancelled and its connection
+freed. The APIs use the shorter `DATABASE_STATEMENT_TIMEOUT_MS` (5 s), which would be too short
+here. A statement cancelled this way fails the batch like any other database error.
 
 ### The claim query (`outbox/store/claim-batch`)
 

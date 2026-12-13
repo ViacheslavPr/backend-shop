@@ -36,11 +36,16 @@ export interface TestAppOverrides extends Partial<Pick<AppDeps, 'jwtSecret' | 'n
   readonly redisUrl?: string;
   // Defaults to the test database; a closed port simulates an unreachable Postgres.
   readonly databaseUrl?: string;
+  // Defaults to DATABASE_STATEMENT_TIMEOUT_MS; a short one lets a test hit the timeout quickly.
+  readonly statementTimeoutMs?: number;
 }
 
 // Builds the app on the test database with a log sink and a fixed clock unless overridden.
 export function buildTestApp(overrides: TestAppOverrides = {}): TestApp {
-  const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl, { transactionMaxWaitMs: TEST_WAIT_MS });
+  const prisma = createPrismaClient(overrides.databaseUrl ?? testDatabaseUrl, {
+    transactionMaxWaitMs: TEST_WAIT_MS,
+    statementTimeoutMs: overrides.statementTimeoutMs,
+  });
   const sink = createLogSink();
   const logger = createLogger({ service: 'public-api-test', level: 'info', destination: sink.destination });
   const redis = createRedisClient(overrides.redisUrl ?? testRedisUrl, logger);

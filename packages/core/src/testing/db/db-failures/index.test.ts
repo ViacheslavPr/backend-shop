@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ADMIN_SHUTDOWN } from '../../../platform/db/db-unavailable/index.ts';
+import { ADMIN_SHUTDOWN, QUERY_CANCELED } from '../../../platform/db/db-unavailable/index.ts';
 import { readField } from '../../../shared/read-field/index.ts';
 import { STARTING_UP, TOO_MANY_CLIENTS } from '../fake-postgres/index.ts';
+import { STATEMENT_TIMEOUT_MESSAGE } from '../statement-timeout/index.ts';
 import { TERMINATED_BY_ADMIN } from '../terminated-backend/index.ts';
 import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from './index.ts';
 import type { CapturedFailure } from '../../types.ts';
@@ -109,6 +110,22 @@ describe('captureUnavailableDatabaseFailures', () => {
         driverKind: 'postgres',
         sqlState: ADMIN_SHUTDOWN,
         reason: `Database error. Code: \`${ADMIN_SHUTDOWN}\`. Message: \`${TERMINATED_BY_ADMIN}\``,
+      },
+      {
+        name: 'statement timeout, raw query',
+        errorClass: KNOWN,
+        prismaCode: 'P2010',
+        driverKind: 'postgres',
+        sqlState: QUERY_CANCELED,
+        reason: `Raw query failed. Code: \`${QUERY_CANCELED}\`. Message: \`${STATEMENT_TIMEOUT_MESSAGE}\``,
+      },
+      {
+        name: 'statement timeout, model query waiting on a lock',
+        errorClass: KNOWN,
+        prismaCode: 'P2039',
+        driverKind: 'postgres',
+        sqlState: QUERY_CANCELED,
+        reason: `Database error. Code: \`${QUERY_CANCELED}\`. Message: \`${STATEMENT_TIMEOUT_MESSAGE}\``,
       },
       {
         name: 'pool full, transaction start timeout',

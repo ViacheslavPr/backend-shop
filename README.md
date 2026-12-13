@@ -95,7 +95,8 @@ pnpm --filter @orders/worker dev         # no HTTP port
 Health check: `GET /health` on both APIs answers `200 {"status":"ok"}` without auth and touches
 neither Postgres nor Redis. Readiness: `GET /ready` on both APIs (no auth, outside the private-api
 key check) pings Postgres and Redis; concurrent probes share one check, and each ping has its own timeout (the
-Postgres one also server-side, as a `statement_timeout`). It answers `200` with
+Postgres one also server-side, as a `statement_timeout`). Every other query is bounded server-side too: connections
+start with `statement_timeout` 5 s in the APIs and 30 s in the worker, and a statement cancelled by it answers 503. It answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
 catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`

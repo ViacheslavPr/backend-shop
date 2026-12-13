@@ -4,13 +4,13 @@ import { PrismaClient } from '../../../../generated/prisma/client.ts';
 import { MS_PER_SECOND } from '../../../shared/time/index.ts';
 import { testDatabaseUrl, toDbErrorInfo } from '../../../testing/db/index.ts';
 import { timed } from '../../../testing/timed/index.ts';
+import { QUERY_CANCELED } from '../db-unavailable/index.ts';
 import { queryWithStatementTimeout } from './index.ts';
 import { rejectionOf } from '../../../testing/rejection-of/index.ts';
 
 const STATEMENT_TIMEOUT_MS = 100;
 // Far past the timeout, so only the server-side cancel can end the statement within the assertion below.
 const SLEEP_MS = STATEMENT_TIMEOUT_MS * 20;
-const QUERY_CANCELED = '57014';
 
 // One connection: the query after a cancelled statement must run on the very connection that statement used.
 const singleConnectionPrisma = new PrismaClient({

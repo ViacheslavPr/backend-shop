@@ -24,3 +24,6 @@ export const CLOCK_SLACK_MS = 1_000;
 
 /** How far past its own timeout an operation may finish before a test calls it hung: timer and event-loop lag. */
 export const TIMEOUT_SLACK_MS = 500;
+
+/** A statement_timeout for a test app: met at once behind a held lock, far above any plain test query. */
+export const TEST_STATEMENT_TIMEOUT_MS = 200;

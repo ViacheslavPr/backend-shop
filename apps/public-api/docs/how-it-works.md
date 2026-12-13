@@ -109,7 +109,13 @@ ping also carries a server-side statement timeout of the same `DATABASE_PING_TIM
 (`set_config('statement_timeout', …, true)` in the ping's own transaction,
 `packages/core/src/platform/db/query-with-statement-timeout`), so even a stalled connection is released: PostgreSQL
 cancels the statement (57014) and the connection goes back to the pool without the setting, which ends with the
-transaction. A connection to an unreachable host is released by the client's connect timeout
+transaction.
+Every other query has a server-side limit too: each connection the app opens starts with `statement_timeout` =
+`DATABASE_STATEMENT_TIMEOUT_MS` (5 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
+runs, or waits for a lock, longer is cancelled by PostgreSQL (57014), its transaction rolls back, and the request
+answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). 5 s equals Prisma's default
+interactive-transaction timeout and is shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ping's `set_config` still
+overrides it for its own transaction only. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
 such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
 connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
@@ -281,13 +287,16 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 for Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures and pinned by
 `packages/core/src/testing/db/db-failures`): P1001 (refused connection, unknown host), P1017 (connection reset), P1008
 (socket timeout), P2037 (Postgres refused the session: too many clients, 53300), Postgres errors of SQLSTATE 57P01
-(backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown) and 57P03 (the server is starting
-up), which a model query reports as P2039 and a raw query as P2010; a P2010 raw-query error whose driver error is one
+(backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown), 57P03 (the server is starting
+up) and 57014 (a statement cancelled at `statement_timeout`, or by an administrator), which a model query reports as
+P2039 and a raw query as P2010; a P2010 raw-query error whose driver error is one
 of the above; P2028 only with "Unable to start a transaction in the given time" (full pool); and the plain
 node-postgres errors the adapter passes through, matched by exact text and only as a plain `Error`: "timeout exceeded
 when trying to connect" (pool slot wait), "Connection terminated due to connection timeout" and "Connection terminated
-unexpectedly". Constraint violations, P2025, other P2028 (an expired transaction), other SQLSTATEs (57014, a statement
-timeout, for one) and validation errors stay 500. The predicate (`isDatabaseUnavailable`,
+unexpectedly". Constraint violations, P2025, other P2028 (an expired transaction), other SQLSTATEs and validation errors
+stay 500. A statement timeout is a 503 because the database was too slow or a lock was held too long, not because the
+request is wrong: the cancelled statement and its transaction are rolled back, so a retry is safe and may pass (pinned
+end to end by `apps/public-api/src/routes/orders/tests/statement-timeout.test.ts`). The predicate (`isDatabaseUnavailable`,
 `packages/core/src/platform/db/db-unavailable`) recognises Prisma's error by its `name` and `code` instead of
 `instanceof`, so `@orders/core/http` never loads the Prisma runtime (`packages/core/src/http.test.ts` guards that). The
 client gets a fixed `detail` (the driver message names the host and port); the original error is logged at `error`
@@ -930,5 +939,3 @@ no readiness probe, 500 for an unavailable database) were fixed in F1–F23. Wha
   detection. Pinned by a test: yes.
 - **A 503 on a write may hide a commit.** See the end of section 3: `POST /orders` is safe to retry thanks to
   `Idempotency-Key`, `POST /auth/register` answers 409 on the retry.
-- **No `statement_timeout` on ordinary queries.** Only the `/ready` ping carries one. A slow business query is not
-  cancelled by the server; only its wait for a pool connection is bounded (`DATABASE_CONNECT_TIMEOUT_MS`).

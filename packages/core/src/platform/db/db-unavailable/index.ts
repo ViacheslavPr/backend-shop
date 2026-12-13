@@ -5,13 +5,19 @@ import type { PrismaKnownErrorLike } from '../types.ts';
 // @orders/core/http, which must not load the Prisma runtime. Prisma sets `name` on its error classes.
 const PRISMA_KNOWN_ERROR_NAME = 'PrismaClientKnownRequestError';
 
-/** SQLSTATEs Postgres sends when it ends or refuses a session (class 57, operator intervention). */
+/** SQLSTATEs of class 57 (operator intervention): Postgres ended or refused the session, or cancelled the statement. */
 export const ADMIN_SHUTDOWN = '57P01';
 export const CRASH_SHUTDOWN = '57P02';
 export const CANNOT_CONNECT_NOW = '57P03';
+/**
+ * The statement was cancelled: it ran or waited for a lock past statement_timeout, or an administrator cancelled it.
+ * Nothing it did is kept (the statement, and any transaction around it, is rolled back), and the same request may well
+ * pass once the load or the lock is gone: a 503 to retry, like a full pool, not a 500 bug.
+ */
+export const QUERY_CANCELED = '57014';
 /** The adapter keeps them in a driver error of kind `postgres` (P2039, or P2010 for a raw query). */
 const POSTGRES_DRIVER_KIND = 'postgres';
-const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW]);
+const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW, QUERY_CANCELED]);
 
 /** P1001 can't reach the server, P1008 socket timeout, P1017 server closed the connection, P2037 too many clients. */
 const UNAVAILABLE_PRISMA_CODES: ReadonlySet<string> = new Set(['P1001', 'P1008', 'P1017', 'P2037']);
@@ -62,8 +68,8 @@ function isUnavailableDriverMessage(error: unknown): boolean {
 }
 
 /**
- * True when the database could not be reached, refused or ended the session, or had no free connection in time: the
- * request may succeed if retried, so it is not a bug. Constraint violations, missing rows, expired transactions and
+ * True when the database could not be reached, refused or ended the session, cancelled a statement at its timeout, or
+ * had no free connection in time: the request may succeed if retried, so it is not a bug. Constraint violations, missing rows, expired transactions and
  * validation errors are false.
  */
 export function isDatabaseUnavailable(error: unknown): boolean {
