@@ -583,8 +583,9 @@ the body. If both the header and the body are
 wrong, only the header issue is reported. Prices, totals and `userId` in the body are ignored.
 The summed-quantity check runs only when every line and the array size are valid, so it adds one
 `custom` issue at `["items"]` and never stacks on a per-line issue. The database repeats the bound
-on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000)` (migration
-`20261212190000_order_item_quantity_max`); `packages/core/src/seams/contracts/index.test.ts` checks that the
+on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000) NOT VALID` (migration
+`20261212190000_order_item_quantity_max`, re-synced by `20261213120000_order_item_quantity_max_not_valid`; `NOT VALID` checks every new line but keeps lines stored before the
+limit, so the migration never fails on existing data and old orders stay readable); `packages/core/src/seams/contracts/index.test.ts` checks that the
 CHECK and `MAX_ORDER_QUANTITY` agree.
 
 **Flow**

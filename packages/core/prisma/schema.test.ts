@@ -350,7 +350,7 @@ describe('CHECK constraints', () => {
         {
           table: 'order_items',
           name: 'order_items_quantity_max_check',
-          definition: `CHECK ((quantity <= ${String(MAX_ORDER_QUANTITY)}))`,
+          definition: `CHECK ((quantity <= ${String(MAX_ORDER_QUANTITY)})) NOT VALID`,
         },
         {
           table: 'order_items',
