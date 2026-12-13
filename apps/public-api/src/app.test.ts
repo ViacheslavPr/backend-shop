@@ -7,7 +7,7 @@ import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '@ord
 import { BEARER_CHALLENGE } from './auth/authenticate/index.ts';
 import { signAccessToken } from './auth/access-token/index.ts';
 import { TEST_JWT_SECRET, TEST_NOW, buildTestApp } from './testing/build-test-app/index.ts';
-import type { TestApp } from './testing/build-test-app/index.ts';
+import type { PublicApiTestApp } from './testing/types.ts';
 import { bearerAuthorization } from './testing/auth/index.ts';
 
 interface RouteAnswer {
@@ -235,7 +235,7 @@ async function headersFor(request: DatabaseRequest, requestId: string): Promise<
   return request.needsToken === true ? { ...base, authorization: bearerAuthorization(token) } : base;
 }
 
-async function answerOf(target: TestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
+async function answerOf(target: PublicApiTestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
   const headers = await headersFor(request, requestId);
   const response = await target.app.inject({ method: request.method, url: request.url, headers, payload: request.payload });
   return databaseAnswerOf(request, response);
@@ -244,7 +244,7 @@ async function answerOf(target: TestApp, request: DatabaseRequest, requestId: st
 /** Runs `use` against the real buildApp on a closed PostgreSQL port, with the routes it registered. */
 async function withNoDatabase(
   redisUrl: string | undefined,
-  use: (target: TestApp, routes: readonly RegisteredRoute[]) => Promise<void>,
+  use: (target: PublicApiTestApp, routes: readonly RegisteredRoute[]) => Promise<void>,
 ): Promise<void> {
   const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl(), redisUrl });
   const routes = collectRoutes(target.app);

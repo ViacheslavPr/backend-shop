@@ -5,9 +5,8 @@ import { BATCH_FAILED_MESSAGE, MAX_FAILURE_BACKOFF_MS, createWorkerLoop } from '
 import { MAX_POLL_INTERVAL_MS } from '../../../config/index.ts';
 import type { WorkerLoop } from '../../../types.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
-import type { TestWorker } from '../../../testing/build-test-worker/index.ts';
+import type { OutboxLock, TestWorker } from '../../../testing/types.ts';
 import { blockedOutboxQueries, holdOutboxLock } from '../../../testing/outbox-lock/index.ts';
-import type { OutboxLock } from '../../../testing/outbox-lock/index.ts';
 import { countOutbox, insertProcessedEvents, insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
 import { createManualScheduler } from '../../../testing/manual-scheduler/index.ts';
 import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';

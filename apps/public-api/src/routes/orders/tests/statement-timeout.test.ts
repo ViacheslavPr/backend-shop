@@ -11,7 +11,7 @@ import {
   withProductRowLocked,
 } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
-import type { AuthedUser } from '../../../testing/auth/index.ts';
+import type { AuthedUser } from '../../../testing/types.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
 

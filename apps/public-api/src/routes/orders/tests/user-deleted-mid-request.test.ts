@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { OrderDto } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT_TYPE, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
-import type { AuthedUser } from '../../../testing/auth/index.ts';
+import type { AuthedUser } from '../../../testing/types.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 

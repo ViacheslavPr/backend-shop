@@ -3,9 +3,8 @@ import { hasExited, testRedisUrl } from '@orders/core/testing';
 import { testDatabaseUrl } from '@orders/core/testing';
 import { TEST_PROCESS_WAIT_MS, createTracker, killIfRunning, parseLogLines, startServiceProcess, waitUntil, withTimeout } from '@orders/core/testing';
 import type { LogLine, ServiceProcess } from '@orders/core/testing';
+import type { ServiceExit } from '../types.ts';
 import { STARTED_MESSAGE } from '../../shared/service/index.ts';
-
-type ServiceExit = Awaited<ServiceProcess['exited']>;
 
 const PACKAGE_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 const ENTRY = 'src/main.ts';

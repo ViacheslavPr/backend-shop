@@ -4,7 +4,7 @@ import { INT4_MAX, OrderDto, ProblemDetails } from '@orders/contracts';
 import { ANNA, BODY_LIMIT_BYTES, BORIS, JSON_CONTENT_TYPE, UNAUTHORIZED_PROBLEM, expectProblem, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
 import { signAccessToken } from '../../../auth/access-token/index.ts';
 import { NEVER_EXISTED_USER_ID, bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
-import type { AuthedUser } from '../../../testing/auth/index.ts';
+import type { AuthedUser } from '../../../testing/types.ts';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 

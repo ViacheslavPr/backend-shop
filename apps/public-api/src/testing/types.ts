@@ -1,0 +1,34 @@
+import type { FastifyInstance } from 'fastify';
+import type { PrismaClient, createRedisClient } from '@orders/core';
+import type { LogLine } from '@orders/core/testing';
+import type { AppDeps } from '../types.ts';
+
+export interface AuthedUser {
+  readonly id: number;
+  readonly email: string;
+  readonly accessToken: string;
+}
+
+export interface PublicApiTestApp {
+  readonly app: FastifyInstance;
+  readonly prisma: PrismaClient;
+  // Raw chunks written by the logger; tests clear it with `rawLines.length = 0`.
+  readonly rawLines: string[];
+  // The cache client the app was built with (fail-fast: commands fail until it is 'ready').
+  readonly redis: ReturnType<typeof createRedisClient>;
+  // Resolves once the cache client is connected; rejects after 5 s.
+  readonly redisReady: () => Promise<void>;
+  // Waits for the connection, then empties Redis DB 15 (FLUSHDB after the DB-index guard).
+  readonly flushRedis: () => Promise<void>;
+  readonly logLines: () => LogLine[];
+  readonly close: () => Promise<void>;
+}
+
+export interface PublicApiTestAppOverrides extends Partial<Pick<AppDeps, 'jwtSecret' | 'now'>> {
+  // Defaults to the test Redis (DB 15); a closed port simulates an unavailable cache.
+  readonly redisUrl?: string;
+  // Defaults to the test database; a closed port simulates an unreachable Postgres.
+  readonly databaseUrl?: string;
+  // Defaults to DATABASE_STATEMENT_TIMEOUT_MS; a short one lets a test hit the timeout quickly.
+  readonly statementTimeoutMs?: number;
+}

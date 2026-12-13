@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT, JSON_CONTENT_TYPE, expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
-import type { AuthedUser } from '../../../testing/auth/index.ts';
+import type { AuthedUser } from '../../../testing/types.ts';
 import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';

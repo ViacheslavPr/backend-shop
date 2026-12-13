@@ -8,7 +8,7 @@ import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
 import type { ServiceProcess } from '@orders/core/testing';
 import { buildTestWorker } from './testing/build-test-worker/index.ts';
 import { blockedOutboxQueries, holdOutboxLock } from './testing/outbox-lock/index.ts';
-import type { OutboxLock } from './testing/outbox-lock/index.ts';
+import type { OutboxLock } from './testing/types.ts';
 import { insertRawEvent, readOutbox } from './testing/outbox-rows/index.ts';
 import { flushRedis } from './testing/redis/index.ts';
 import {

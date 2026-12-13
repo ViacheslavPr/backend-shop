@@ -4,7 +4,7 @@ import { API_KEY_HEADER, ProductDto, ReadinessResponse } from '@orders/contracts
 import { JSON_CONTENT, JSON_CONTENT_TYPE, UUID_V4, bodyOf, collectRoutes, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, truncateAll, unreachableDatabaseUrl, unreachableRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { EXPECTED_API_KEY_CHALLENGE, TEST_API_KEY } from './testing/api-key/index.ts';
 import { buildTestApp } from './testing/build-test-app/index.ts';
-import type { TestApp } from './testing/build-test-app/index.ts';
+import type { PrivateApiTestApp } from './testing/types.ts';
 import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute } from '@orders/core/testing';
 
 const WRONG_KEY = 'wrong-private-api-key-0123456789-abcdef';
@@ -261,7 +261,7 @@ const DATABASE_REQUESTS: readonly DatabaseRequest[] = [
   { method: 'POST', route: '/orders/:id/status', url: '/orders/1/status', payload: { toStatus: 'CONFIRMED' } },
 ];
 
-async function answerOf(target: TestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
+async function answerOf(target: PrivateApiTestApp, request: DatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
   const headers = { [API_KEY_HEADER]: TEST_API_KEY, 'x-request-id': requestId };
   const url = `${request.url}${request.query ?? ''}`;
   const response: LightMyRequestResponse = await target.app.inject({ method: request.method, url, headers, payload: request.payload });
@@ -269,7 +269,7 @@ async function answerOf(target: TestApp, request: DatabaseRequest, requestId: st
 }
 
 /** Runs `use` against the real buildApp on a closed PostgreSQL port, with the routes it registered. */
-async function withNoDatabase(use: (target: TestApp, routes: readonly RegisteredRoute[]) => Promise<void>): Promise<void> {
+async function withNoDatabase(use: (target: PrivateApiTestApp, routes: readonly RegisteredRoute[]) => Promise<void>): Promise<void> {
   const target = buildTestApp({ databaseUrl: await unreachableDatabaseUrl() });
   const routes = collectRoutes(target.app);
   try {
