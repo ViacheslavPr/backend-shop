@@ -125,8 +125,8 @@ parse with (`apps/<api>/src/routes/operations`):
 
 ## Tests
 
-Tests are Vitest against a real PostgreSQL and Redis, so `pnpm db:up` must be running and
-`packages/core/.env` must exist.
+Core and app tests are Vitest against a real PostgreSQL and Redis, so `pnpm db:up` must be running and
+`packages/core/.env` must exist. The contracts tests need neither.
 
 ```sh
 pnpm test                                  # every package and app, one at a time
