@@ -1,4 +1,5 @@
-# Main pipeline: every package type-checked and tested, every image built, then the whole compose stack smoke-tested.
+# Main pipeline: the repository-wide checks, the shared packages and the migration image, then the whole compose stack
+# smoke-tested. Each service has its own CI in apps/<app>/.github/ci/, triggered by .github/workflows/<app>.yml.
 name: ci
 
 on:
@@ -15,21 +16,56 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
-    uses: ./.github/workflows/_service.yml
-    with:
-      root-checks: true
-      images: >-
-        [
-          {"name": "migrate", "dockerfile": "docker/migrate/Dockerfile"},
-          {"name": "public-api", "dockerfile": "apps/public-api/Dockerfile"},
-          {"name": "private-api", "dockerfile": "apps/private-api/Dockerfile"},
-          {"name": "worker", "dockerfile": "apps/worker/Dockerfile"}
-        ]
+  repo:
+    name: repository + shared packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node in Dockerfiles matches .nvmrc
+        run: |
+          want="$(tr -d '[:space:]' < .nvmrc)"
+          status=0
+          for file in apps/*/Dockerfile docker/*/Dockerfile; do
+            have="$(sed -n 's/^ARG NODE_IMAGE=node:\([0-9.]*\)-.*/\1/p' "$file")"
+            case "$have" in
+              "$want" | "$want".*) echo "$file: node $have matches .nvmrc $want" ;;
+              *) echo "::error file=$file::node '$have' does not start with .nvmrc '$want'"; status=1 ;;
+            esac
+          done
+          exit "$status"
+
+      - uses: ./.github/actions/setup
+
+      - name: Import rules and root scripts
+        # dependency-cruiser over every package and app, then scripts/ type-checked and tested (with the CI layout guard).
+        run: |
+          pnpm lint:deps
+          pnpm tsc:scripts
+          pnpm test:scripts
+
+      - name: tsc
+        run: pnpm --filter @orders/contracts --filter @orders/core run tsc
+
+      - name: vitest
+        # One package at a time: both share orders_test and Redis DB 15.
+        run: pnpm --filter @orders/contracts --filter @orders/core --workspace-concurrency=1 run test
+
+      - name: Stop PostgreSQL and Redis
+        if: always()
+        run: docker compose down
+
+      - uses: ./.github/actions/image
+        with:
+          name: migrate
+          dockerfile: docker/migrate/Dockerfile
 
   smoke:
     name: compose smoke
-    needs: ci
+    needs: repo
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

@@ -1,0 +1,27 @@
+# The CI of public-api: type-check and test @orders/public-api against real PostgreSQL and Redis, then build its image.
+# GitHub runs workflows only from the root .github/workflows/, so .github/workflows/public-api.yml triggers this.
+name: public-api CI
+description: tsc and vitest of @orders/public-api, then its Docker image (no push).
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+
+    - name: tsc
+      shell: bash
+      run: pnpm --filter @orders/public-api run tsc
+
+    - name: vitest
+      shell: bash
+      run: pnpm --filter @orders/public-api run test
+
+    - name: Stop PostgreSQL and Redis
+      if: always()
+      shell: bash
+      run: docker compose down
+
+    - uses: ./.github/actions/image
+      with:
+        name: public-api
+        dockerfile: apps/public-api/Dockerfile

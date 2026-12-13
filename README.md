@@ -175,19 +175,30 @@ docker compose --profile apps stop                # graceful: worker gets 40 s, 
 
 ## CI
 
-GitHub Actions in `.github/workflows/`, all with read-only permissions and every action pinned to a
-commit SHA (`.github/dependabot.yml` proposes updates weekly). A newer push cancels a running pull
-request run; runs on `main` always finish.
+Every service owns its CI, in `apps/<app>/.github/ci/action.yml`: `tsc` and Vitest for that app
+against `docker compose up postgres redis` (the same services and ports as locally, with
+`packages/core/.env.example` as `.env`), then its image (no push). GitHub runs workflows only from the
+root `.github/workflows/`, so each app has a trigger there that only says when to run its CI.
+All workflows have read-only permissions and every action is pinned to a commit SHA
+(`.github/dependabot.yml` proposes updates weekly). A newer push cancels a running pull request run;
+runs on `main` always finish.
 
-- `ci.yml` (push to `main`, every pull request): `tsc` and Vitest for every package and app against
-  `docker compose up postgres redis` (the same services and ports as locally, with
-  `packages/core/.env.example` as `.env`), builds all four images (no push; only `main` writes the
-  layer cache), then a smoke job starts the whole compose stack with CI-only dummy secrets and checks
+```
+apps/<app>/.github/ci/action.yml   the service's CI: tsc, Vitest, image
+.github/workflows/<app>.yml        trigger: that app, packages/**, the lockfile, compose.yaml or the
+                                   toolchain changed -> run apps/<app>/.github/ci
+.github/workflows/ci.yml           main pipeline (push to main, every pull request)
+.github/actions/setup/             shared: pnpm, Node, install, PostgreSQL and Redis, Prisma client
+.github/actions/image/             shared: build one image; only main writes the layer cache
+```
+
+- `ci.yml`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint:deps`,
+  `tsc` and tests of `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the
+  `migrate` image. Then a smoke job starts the whole compose stack with CI-only dummy secrets and checks
   `/ready` on both APIs, that `migrate` exited 0 and that the worker is running.
-- `public-api.yml`, `private-api.yml`, `worker.yml`: only when that app, `packages/**`, the
-  lockfile, `compose.yaml` or the toolchain changes; `tsc` and Vitest for that app, then its image.
-- `_service.yml`: the reusable workflow all of them call. It also fails when a Dockerfile's Node
-  version does not start with `.nvmrc`.
+- `scripts/service-ci` fails `pnpm test:scripts` when an app has no `.github/ci/action.yml`, when its
+  CI does not run its `tsc`, tests and image, when its trigger is missing or does not call it, and when
+  `.github/workflows/` holds anything but `ci.yml` and the app triggers.
 
 ## Project layout and conventions
 
