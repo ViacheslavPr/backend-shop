@@ -231,6 +231,16 @@ apps/worker/src/          main.ts, config/, outbox/, events/
   with the fourth type as `NOT VALID` (no table scan under the lock), the second runs
   `VALIDATE CONSTRAINT`. Deploy order: migrate -> worker -> private-api, so the worker can handle
   the event before the private-api writes it.
+- **Optional `Idempotency-Key` on private-api `POST /products` (migrations
+  `20261213140000_product_idempotency_key`, `20261213140100_product_idempotency_key_check_validate`,
+  `20261213140200_product_idempotency_key_unique`):** the first adds the two nullable columns and the
+  key/hash CHECK `NOT VALID`, the second validates it under SHARE UPDATE EXCLUSIVE, the third builds
+  the unique index `CONCURRENTLY`. Migrate first, then deploy private-api. Prisma 7.10 runs each
+  statement of a migration file on its own, not as one transaction (measured with `prisma migrate
+  deploy`), which is why the `CONCURRENTLY` build can run from a migration at all, and also why a
+  migration that fails halfway leaves its earlier statements applied. A failed index build leaves an
+  INVALID `products_idempotency_key_key`: drop it, then `prisma migrate resolve --rolled-back
+  20261213140200_product_idempotency_key_unique` and deploy again.
 - **Outbox retry pause and cleanup (F11, F13, migration `20261212210000_outbox_retry_and_cleanup`):**
   adds `outbox_events.next_attempt_at` and a partial index on `processed_at`. Migrate first, then
   deploy the worker and the APIs: the new code reads `RETURNING next_attempt_at` and fails against
