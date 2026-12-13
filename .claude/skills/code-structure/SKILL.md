@@ -128,9 +128,12 @@ Other packages and apps import only `@orders/<pkg>` and the subpaths listed in i
 ## Migration status
 Phase 2 of `packages/core/docs/2026-12-12-core-restructure-plan.md` and the unit-folder layout (task 2.8) are applied in every package and app. This section is removed once a structure audit comes back CLEAN; until then audits report remaining deviations as findings, and new code follows this layout.
 
-Last audit (structure-keeper, 2026-12-13, main at `cc0e0f7`): NOT CLEAN, 15 findings. Import directions, file layout and test placement are clean in every package and app.
-- Types declared in app test helpers instead of an app `src/testing/types.ts` (none exists yet): `TestApp`, `TestAppOverrides` (public-api, private-api `testing/build-test-app`), `AuthedUser` (public-api `testing/auth`), and in the worker `TestWorker`, `TestWorkerOverrides`, `ScheduledTick`, `ManualScheduler`, `OutboxLock`, `WaitingCount`, `OutboxRowSnapshot`, `RawEventInput`, `ServiceExit` (`testing/{build-test-worker,manual-scheduler,outbox-lock,outbox-rows,worker-process}`). Core's own `TestApp` has another shape: prefix the app ones if "one name, one shape" is to hold across packages.
-- `packages/core/src/testing/domain-helpers/index.ts` is 387 lines: split the lock-race helpers (`raceBehind*`, `queueBehindRefreshTokenLock`, `withOrderRowLocked`, `settlesWithin`, …) into their own unit; `testing/index.ts` keeps the same export list.
+Last audit (structure-keeper, 2026-12-13, `wip/tails` at `4f84a18`): NOT CLEAN, 8 findings, all about type placement and naming. The two items of the audit before it (app test-helper types, the 387-line `domain-helpers`) are fixed (`849a5a8`, `e091198`). Import directions, file layout, test placement, entities, mappers, Prisma and Fastify placement are clean.
+- One name, two shapes in public-api: `WriteSnapshot` in `routes/orders/tests/auth.test.ts` (with `users`) and in `user-deleted-mid-request.test.ts` (without; the same shape is `Snapshot` in `create.test.ts`). Name the shared shape once in the app's `src/testing/types.ts`; give the `auth.test.ts` one its own name. That also ends the clash with core's `Snapshot` (`modules/catalog/types.ts`).
+- Test types copied into two test files of core: `UserRow` (`auth/services/auth/index.test.ts`, `tests/register-with-session.test.ts`) and `TokenRow` (`register-with-session.test.ts`, `refresh-token/index.test.ts`): move to `src/testing/types.ts`.
+- `OutboxRow`: different shapes in `apps/worker/src/types.ts` and `packages/core/src/testing/types.ts`: rename the core testing one.
+- `scripts/open-items/index.ts`: 212 lines (split the Markdown parsing into its own unit) and the inline `{ line: number; text: string }` written 7 times (name it in `scripts/types.ts`).
+- Low: the worker redeclares `Tx` (import it from `@orders/core`) and `ServiceExit` (export core's from `@orders/core/testing`).
 
 ## Restructuring
 Moving files is a refactor: follow `safe-refactor`.
