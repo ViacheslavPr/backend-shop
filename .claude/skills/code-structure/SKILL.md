@@ -100,6 +100,7 @@ inside core:  modules → platform → shared → contracts
 - Only `*.test.ts` files and files inside a `testing/` folder may import from `testing/`.
 - Code reachable from `src/process.ts` and `src/index.ts` must not load Fastify at runtime.
 - Exceptions, both deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password/index.ts`) so seeded data is produced the same way.
+- `pnpm lint:deps` (`.dependency-cruiser.cjs`, run in CI) checks these directions, the module edges, entity purity, `testing/` imports, Fastify outside `http`, apps importing only core's entries, contracts importing only Zod, and cycles. It fails when it could not read a TypeScript file. A deliberate new exception goes into the config with its reason.
 
 ## Tests live in the unit folder
 - `<unit>/index.ts` is tested by `<unit>/index.test.ts`; extra flows go in `<unit>/tests/<flow>.test.ts` (see "The unit folder").

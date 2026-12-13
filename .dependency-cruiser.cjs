@@ -1,0 +1,132 @@
+// Import rules of .claude/skills/code-structure ("Import directions"), checked by `pnpm lint:deps`.
+// Parser: swc (@swc/core). dependency-cruiser 18.9 cannot use typescript 7.0.x (it needs <7.0 or >=7.1); without a
+// parser it cruises 0 TypeScript files and reports success. Once typescript >=7.1 is installed, `parser` can go.
+// `pnpm lint:deps` also fails when it cruised too few modules (see scripts/lint-deps), so a silent parser loss shows.
+const CORE = '^packages/core/src';
+const MOD = `${CORE}/modules`;
+const TEST_FILE = '\\.test\\.ts$';
+/** The entries in @orders/core's package.json "exports": the only core files an app may import. */
+const CORE_ENTRIES = `${CORE}/(index|http|process|testing/index|testing/prepare|testing/global-setup)\\.ts$`;
+
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: 'no-circular',
+      comment: 'A cycle is never allowed (type-only imports do not load anything at runtime).',
+      severity: 'error',
+      from: {},
+      to: { circular: true, dependencyTypesNot: ['type-only'] },
+    },
+    {
+      name: 'platform-never-imports-modules',
+      severity: 'error',
+      from: { path: `${CORE}/platform/` },
+      to: { path: `${MOD}/` },
+    },
+    {
+      name: 'shared-imports-nothing-above-it',
+      comment: 'shared imports neither platform nor modules (nor Prisma, which only platform/db and repositories touch).',
+      severity: 'error',
+      from: { path: `${CORE}/shared/` },
+      to: { path: [`${CORE}/platform/`, `${MOD}/`, '^packages/core/generated/'] },
+    },
+    {
+      name: 'other-module-only-through-its-index',
+      comment: 'A module reaches another module only through modules/<name>/index.ts.',
+      severity: 'error',
+      from: { path: `${MOD}/([^/]+)/` },
+      to: { path: `${MOD}/[^/]+/`, pathNot: [`${MOD}/$1/`, `${MOD}/[^/]+/index\\.ts$`] },
+    },
+    {
+      name: 'auth-and-outbox-import-no-module',
+      severity: 'error',
+      from: { path: `${MOD}/(auth|outbox)/` },
+      to: { path: `${MOD}/`, pathNot: `${MOD}/$1/` },
+    },
+    {
+      name: 'catalog-imports-only-outbox',
+      comment: 'Allowed module edges: orders -> catalog, orders -> outbox, catalog -> outbox.',
+      severity: 'error',
+      from: { path: `${MOD}/catalog/` },
+      to: { path: `${MOD}/(auth|orders)/` },
+    },
+    {
+      name: 'orders-imports-only-catalog-and-outbox',
+      severity: 'error',
+      from: { path: `${MOD}/orders/` },
+      to: { path: `${MOD}/auth/` },
+    },
+    {
+      name: 'entities-are-pure',
+      comment: 'Entities never import repositories, services, caches, mappers or platform (Prisma, Redis, Fastify).',
+      severity: 'error',
+      from: { path: `${MOD}/[^/]+/entities/` },
+      to: { path: [`${MOD}/[^/]+/(services|repositories|cache|mappers)/`, `${CORE}/platform/`, '^packages/core/generated/'] },
+    },
+    {
+      name: 'repositories-import-no-services-or-mappers',
+      severity: 'error',
+      from: { path: `${MOD}/[^/]+/repositories/` },
+      to: { path: `${MOD}/[^/]+/(services|mappers|cache)/` },
+    },
+    {
+      name: 'only-tests-import-testing',
+      comment: 'Only *.test.ts files and files inside a testing/ folder may import from testing/.',
+      severity: 'error',
+      from: { pathNot: [TEST_FILE, '/testing/'] },
+      to: { path: '/src/testing/' },
+    },
+    {
+      name: 'no-runtime-fastify-outside-http',
+      comment: '@orders/core and @orders/core/process load without Fastify: the worker has no HTTP server.',
+      severity: 'error',
+      from: { path: `${CORE}/`, pathNot: [`${CORE}/platform/http/`, `${CORE}/http\\.ts$`, `${CORE}/testing/`, TEST_FILE] },
+      to: { path: '/node_modules/(fastify|@fastify/)', dependencyTypesNot: ['type-only'] },
+    },
+    {
+      name: 'apps-import-only-core-entries',
+      comment: 'Apps import @orders/core and the subpaths in its package.json "exports", never its internals.',
+      severity: 'error',
+      from: { path: '^apps/' },
+      to: { path: '^packages/core/', pathNot: CORE_ENTRIES },
+    },
+    {
+      name: 'apps-import-no-other-app',
+      comment: 'Except seams/ tests, which exist to span apps (private-api seams/catalog-cache drives public-api).',
+      severity: 'error',
+      from: { path: '^apps/([^/]+)/', pathNot: '^apps/[^/]+/src/seams/' },
+      to: { path: '^apps/', pathNot: '^apps/$1/' },
+    },
+    {
+      name: 'contracts-import-only-zod',
+      comment: '@orders/contracts is also consumed by the frontend: Zod only, no core, no apps, no Node APIs.',
+      severity: 'error',
+      from: { path: '^packages/contracts/src/', pathNot: TEST_FILE },
+      to: { path: ['^packages/core/', '^apps/', '/node_modules/(?!zod/)'], pathNot: '^packages/contracts/' },
+    },
+    {
+      name: 'contracts-use-no-node-builtins',
+      severity: 'error',
+      from: { path: '^packages/contracts/src/', pathNot: TEST_FILE },
+      to: { dependencyTypes: ['core'] },
+    },
+    {
+      name: 'core-imports-no-app',
+      severity: 'error',
+      from: { path: '^packages/' },
+      to: { path: '^apps/' },
+    },
+  ],
+  options: {
+    parser: 'swc',
+    tsPreCompilationDeps: true,
+    doNotFollow: { path: ['node_modules', '^packages/core/generated/'] },
+    exclude: { path: ['/\\.vitest/', '/fixtures/'] },
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'default'],
+      extensions: ['.ts', '.js'],
+    },
+  },
+};

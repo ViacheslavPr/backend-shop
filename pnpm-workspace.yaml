@@ -6,3 +6,6 @@ allowBuilds:
   "@prisma/engines": true
   esbuild: true
   prisma: true
+  # dependency-cruiser's TypeScript parser: the native binary comes from an optional platform package, its
+  # postinstall only re-checks that, so it never needs to run.
+  "@swc/core": false

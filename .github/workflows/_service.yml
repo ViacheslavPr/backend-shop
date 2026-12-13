@@ -13,6 +13,10 @@ on:
         description: 'JSON array of {"name": ..., "dockerfile": ...} to build from the repository root.'
         type: string
         required: true
+      root-checks:
+        description: Also run the repository-wide checks (pnpm lint:deps, tsc and tests of scripts/).
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -52,6 +56,14 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      - name: Import rules and root scripts
+        # No database needed: dependency-cruiser over every package and app, then scripts/ type-checked and tested.
+        if: inputs.root-checks
+        run: |
+          pnpm lint:deps
+          pnpm tsc:scripts
+          pnpm test:scripts
 
       - name: PostgreSQL and Redis
         # The local dev services from compose.yaml: same images, initdb creates orders_test, ports 5433 and 6380.

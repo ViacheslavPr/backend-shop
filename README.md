@@ -112,6 +112,8 @@ Tests are Vitest against a real PostgreSQL and Redis, so `pnpm db:up` must be ru
 pnpm test                                  # every package and app, one at a time
 pnpm --filter @orders/core test            # one package
 pnpm --filter @orders/public-api exec tsc --noEmit
+pnpm lint:deps                             # import rules (.dependency-cruiser.cjs) over every package and app
+pnpm tsc:scripts && pnpm test:scripts      # the root scripts/ (no database)
 ```
 
 - Tests use only `TEST_DATABASE_URL` (database `orders_test`) and `TEST_REDIS_URL` (Redis DB 15).
