@@ -18,6 +18,11 @@ description: Orders Lab safety rules for any agent that runs commands — test-o
 ## Running checks
 - Node 26: `source ~/.nvm/nvm.sh && nvm use 26`.
 - From the package or app directory (`packages/core`, `packages/contracts`, `apps/<app>`): `./node_modules/.bin/tsc --noEmit -p .` and `./node_modules/.bin/vitest run` (use these if the pnpm shim fails). One test file: `./node_modules/.bin/vitest run <path/to/file.test.ts>`.
+- Prisma checks run against the test DB only, from `packages/core`; without the override they read the dev DB `orders`. The shell loads `.env`, nothing prints it:
+  ```sh
+  (set -a && . ./.env && set +a && DATABASE_URL="${TEST_DATABASE_URL:?}" ./node_modules/.bin/prisma migrate status)
+  (set -a && . ./.env && set +a && DATABASE_URL="${TEST_DATABASE_URL:?}" ./node_modules/.bin/prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code)
+  ```
 - Only one agent runs tests at a time — the test DB and Redis DB 15 are shared.
 - Report real output: test files / tests / skipped counts and the `tsc` exit code.
 - After an interrupted run, check `lsof -nP -iTCP -sTCP:LISTEN` for test servers left behind and stop only processes started from this repo.

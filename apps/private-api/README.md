@@ -62,7 +62,8 @@ pnpm --filter @orders/private-api dev                     # node --env-file-if-e
 pnpm --filter @orders/private-api start                   # the same without --watch
 ```
 
-Tests run against the test database `orders_test` and Redis DB 15 and need `packages/core/.env`:
+Tests run against the test database `orders_test` and Redis DB 15 and need `TEST_DATABASE_URL` and `TEST_REDIS_URL` in
+`packages/core/.env` (copy it from `packages/core/.env.example`):
 
 ```sh
 pnpm --filter @orders/private-api test

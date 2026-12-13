@@ -1,11 +1,11 @@
-# OpenAPI (Swagger) for public-api and private-api: plan, revision 2
+# OpenAPI (Swagger) for public-api and private-api: plan, revision 3
 
 Status: revision 3. The review of the first revision gave the verdict PLAN OK WITH CHANGES, and the changes have been made. The user's decisions are accepted and collected at the end of the document.
 
 ## Goal
 - Each API gets its own OpenAPI 3.1 document and an interactive UI.
 - Schemas in the document come from **the same Zod instances** that the routes pass to `parseRequest`. The document only describes the API and validates nothing.
-- Tests fail if the document drifts from the real behaviour: a new route appears, or a status, body or header changes.
+- Tests fail if the document drifts from the real behavior: a new route appears, or a status, body or header changes.
 
 ## Facts (checked in the code and by review scripts)
 - Validation. Routes do not set a Fastify `schema`; each handler calls `parseRequest(Schema, request.*)` itself.
@@ -39,7 +39,7 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
   - `limit`: `max 100` and `default 20` are lost;
   - `id`: the int4 bound is lost.
 
-  Solution: an explicit `.meta({ format, maximum, default, description })` on these schemas, plus a test that pins the **exact** JSON of each request schema.
+  Solution: an explicit `.meta({ format, maximum, default, description })` on these schemas (O2 used `x-minimum` / `x-maximum` / `x-default` instead, since Zod drops `default` from the input JSON of a transform), plus a test that pins the **exact** JSON of each request schema.
 - When generating through the registry, each component gets `$schema` and `$id: "#/components/schemas/X"`. This is invalid, and the generator strips them.
 - The same `meta.id` on two different schemas does not raise an error. The generator fails on its own if one id maps to two different JSON shapes. If a schema's input and output differ, they are two different schemas: `X` and `XInput`.
 - Path, query and header objects are expanded into separate `parameters`.
@@ -129,7 +129,7 @@ apps/<api>/openapi.json              the committed document
 | `@fastify/swagger-ui` | 6.1.5 | CJS | Swagger UI (the user's choice) |
 | `@hyperjump/json-schema` (dev) | 1.18.1 | ESM, `openapi-3-1` dialect | the response guard checks the body against the JSON Schema from the document |
 | `@readme/openapi-parser` (dev) | 12.0.0 | ESM | structural validity of the document |
-| `@redocly/cli` (dev, optional) | 2.91.0 | ESM | best-practice lint |
+| `@redocly/cli` (dev, optional) | 2.91.0 | ESM | best-practice lint; not added |
 
 ## Architecture (per `code-structure`: each unit is a folder with `index.ts` and `index.test.ts`)
 ```
@@ -137,10 +137,10 @@ packages/core/src/platform/http/
   openapi/build-document/       operations → OpenAPI 3.1: toJSONSchema, $defs → components, stripping $schema/$id, parameters, id conflict check
   openapi/problem-responses/    standard problem+json responses and codes by status
   openapi/docs-routes/          plugin: JSON route always, Swagger UI as an option (public yes, private no)
-  openapi/document-file/        serialise and write the document (`pnpm openapi:update`)
+  openapi/document-file/        serialize and write the document (`pnpm openapi:update`)
+  types.ts                      OperationSpec, ResponseSpec, ApiDocumentInfo (per typescript-rules: top-level types.ts)
 packages/core/src/testing/openapi/
   document-drift/               documentFileDrift for the "committed file is up to date" test
-  types.ts                      OperationSpec, ResponseSpec, ApiDocumentInfo (per typescript-rules: top-level types.ts)
 apps/<api>/src/routes/
   operations/                   description of the API's operations: the same schema instances as in parseRequest
 apps/<api>/src/testing/
@@ -210,7 +210,7 @@ apps/<api>/src/testing/
   - `/ready` is documented (200/503 `ReadinessResponse`, `security: []`): it is a probe with a contract. `/health` is not documented; it is excluded from coverage and from the guard (`LIVENESS_ROUTES`).
   - `x-request-id`: an optional request header and a required header of every response (`withRequestId`). The operation's headers object is new, but its fields are the same instances as in `parseRequest`.
   - 503 `SERVICE_UNAVAILABLE` with a required `Retry-After` on every operation that reaches the database (`serverProblemResponses`); bearer operations have a required `WWW-Authenticate` on 401.
-  - The guard found a mismatch: `password` had `maxLength: 128` in the input JSON, while the bound is counted after NFC normalisation. The password is now a pipe, with its bounds (UTF-16 code units) in `x-minLength`/`x-maxLength`.
+  - The guard found a mismatch: `password` had `maxLength: 128` in the input JSON, while the bound is counted after NFC normalization. The password is now a pipe, with its bounds (UTF-16 code units) in `x-minLength`/`x-maxLength`.
   - The guard also flags undocumented query parameters on a 2xx. Request headers are not checked, since clients and proxies send many the API never reads; response headers are checked (see the follow-ups after O4).
   - Framework errors (`frameworkErrors`: an undecodable URL → 400 `BAD_REQUEST`, a parameter over `maxParamLength` → 414 `URI_TOO_LONG`) are answered before any hook, so the guard never sees them. Their codes are in `PATH_PARAMETER_PROBLEMS` and pinned by `problem-responses/tests/framework-errors` against a real app.
   - Tests that register their own routes (`/__test/*`) pass them to `buildTestApp({ testRoutes })`.
