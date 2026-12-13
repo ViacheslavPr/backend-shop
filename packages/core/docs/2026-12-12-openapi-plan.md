@@ -1,202 +1,202 @@
-# OpenAPI (Swagger) для public-api и private-api: план, редакция 2
+# OpenAPI (Swagger) for public-api and private-api: plan, revision 2
 
-Статус: редакция 3. Ревью первой редакции дало вердикт PLAN OK WITH CHANGES, правки внесены. Решения пользователя приняты, они собраны в конце документа.
+Status: revision 3. The review of the first revision gave the verdict PLAN OK WITH CHANGES, and the changes have been made. The user's decisions are accepted and collected at the end of the document.
 
-## Цель
-- Для каждого API свой документ OpenAPI 3.1 и интерактивный UI.
-- Схемы в документе берутся из **тех же экземпляров Zod**, которые роуты передают в `parseRequest`. Документ только описывает API и ничего не валидирует.
-- Тесты падают, если документ разошёлся с реальным поведением: появился новый роут, изменился статус, тело или заголовок.
+## Goal
+- Each API gets its own OpenAPI 3.1 document and an interactive UI.
+- Schemas in the document come from **the same Zod instances** that the routes pass to `parseRequest`. The document only describes the API and validates nothing.
+- Tests fail if the document drifts from the real behaviour: a new route appears, or a status, body or header changes.
 
-## Факты (проверены в коде и скриптами ревью)
-- Валидация. Роуты не задают Fastify `schema`, каждый обработчик сам вызывает `parseRequest(Schema, request.*)`.
-- Источники request-схем:
-  - **из core**: `StrictIdParam`, `StrictPageQuery` (`platform/http/request/request-schemas/`; regex → `transform(Number)` → pipe);
-  - **из apps**: `IdempotencyKeyHeader` (public), `StatusPageQuery` (private);
-  - **из контрактов**: `CreateOrderRequest`, auth-запросы, DTO ответов.
+## Facts (checked in the code and by review scripts)
+- Validation. Routes do not set a Fastify `schema`; each handler calls `parseRequest(Schema, request.*)` itself.
+- Sources of request schemas:
+  - **from core**: `StrictIdParam`, `StrictPageQuery` (`platform/http/request/request-schemas/`; regex → `transform(Number)` → pipe);
+  - **from apps**: `IdempotencyKeyHeader` (public), `StatusPageQuery` (private);
+  - **from contracts**: `CreateOrderRequest`, auth requests, response DTOs.
 
-  Схемы контрактов `IdParam`/`PageQuery` с `z.coerce` роуты не используют, в документ они не попадают.
-- Аутентификация:
-  - public-api: Bearer, только на `/orders*`; `/auth/*` и `/products*` открыты. Ответ 401 содержит `WWW-Authenticate: Bearer`.
-  - private-api: заголовок `x-api-key`, хук `onRequest` на весь scope; ответ 401 без `WWW-Authenticate`.
+  The routes do not use the contract schemas `IdParam`/`PageQuery` with `z.coerce`, so they do not end up in the document.
+- Authentication:
+  - public-api: Bearer, only on `/orders*`; `/auth/*` and `/products*` are open. The 401 response contains `WWW-Authenticate: Bearer`.
+  - private-api: the `x-api-key` header, an `onRequest` hook on the whole scope; the 401 response has no `WWW-Authenticate`.
 - `POST /orders`:
-  - заголовок `Idempotency-Key` обязателен;
-  - 201 — заказ создан, 200 — повтор с тем же ключом, 409 `IDEMPOTENCY_CONFLICT`.
-- Ошибки отдаются как problem+json (`ProblemDetails`). Коды берутся из `domain-error-status` и `VALIDATION_FAILED`, `BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `INVALID_CURSOR`, `INTERNAL`.
-- `x-request-id` приходит в запросе и возвращается в ответе (`REQUEST_ID_HEADER`).
+  - the `Idempotency-Key` header is required;
+  - 201: order created, 200: a repeat with the same key, 409 `IDEMPOTENCY_CONFLICT`.
+- Errors are returned as problem+json (`ProblemDetails`). The codes come from `domain-error-status` and `VALIDATION_FAILED`, `BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `INVALID_CURSOR`, `INTERNAL`.
+- `x-request-id` arrives in the request and is returned in the response (`REQUEST_ID_HEADER`).
 
-## Решение: вариант B, документ строится из схем, валидация не меняется
+## Decision: option B, the document is built from the schemas, validation does not change
 
-**Вариант A** — `fastify-type-provider-zod` и Fastify `schema`. Отклонён по двум причинам:
-1. Fastify проверяет `schema` в preValidation, раньше, чем обработчик вызывает `authenticate`. Запрос без токена с плохим телом начнёт получать 400 вместо 401.
-2. Включится fast-json-stringify для ответов.
+**Option A**: `fastify-type-provider-zod` and Fastify `schema`. Rejected for two reasons:
+1. Fastify checks `schema` in preValidation, before the handler calls `authenticate`. A request without a token and with a bad body would start getting 400 instead of 401.
+2. fast-json-stringify would be switched on for responses.
 
-**Вариант B.** `z.toJSONSchema()` встроен в Zod 4 и генерирует JSON Schema 2020-12, то есть диалект OpenAPI 3.1. Но это **конвертация с потерями**, её берёт на себя фаза O1 (ниже).
+**Option B.** `z.toJSONSchema()` is built into Zod 4 and generates JSON Schema 2020-12, which is the OpenAPI 3.1 dialect. But it is a **lossy conversion**; phase O1 (below) takes care of that.
 
-## Что известно про `z.toJSONSchema` (проверено ревью на Zod 4.6.7)
-- В режиме `io: 'input'` пропадают ограничения после `pipe`/`transform`:
-  - `Email`: остаётся только `string`;
-  - `IdempotencyKeyHeader`: пропадают `max 200` и pattern;
-  - `limit`: пропадают `max 100` и `default 20`;
-  - `id`: пропадает граница int4.
+## What is known about `z.toJSONSchema` (checked by the review on Zod 4.6.7)
+- In `io: 'input'` mode, constraints after `pipe`/`transform` are lost:
+  - `Email`: only `string` remains;
+  - `IdempotencyKeyHeader`: `max 200` and the pattern are lost;
+  - `limit`: `max 100` and `default 20` are lost;
+  - `id`: the int4 bound is lost.
 
-  Решение: явная `.meta({ format, maximum, default, description })` на этих схемах, плюс тест, который фиксирует **точный** JSON каждой request-схемы.
-- При генерации через registry у каждого компонента появляются `$schema` и `$id: "#/components/schemas/X"`. Это невалидно, генератор их вырезает.
-- Одинаковый `meta.id` у двух разных схем не даёт ошибки. Генератор сам падает, если один id соответствует двум разным JSON. Если input и output у схемы различаются, это две разные схемы: `X` и `XInput`.
-- Объекты path, query и header разворачиваются в отдельные `parameters`.
-- `z.int()` даёт границы ±2^53, а каждый `IsoDateTime` повторяет regex длиной около 300 символов. Через `override` regex убирается, если задан `format: date-time`.
+  Solution: an explicit `.meta({ format, maximum, default, description })` on these schemas, plus a test that pins the **exact** JSON of each request schema.
+- When generating through the registry, each component gets `$schema` and `$id: "#/components/schemas/X"`. This is invalid, and the generator strips them.
+- The same `meta.id` on two different schemas does not raise an error. The generator fails on its own if one id maps to two different JSON shapes. If a schema's input and output differ, they are two different schemas: `X` and `XInput`.
+- Path, query and header objects are expanded into separate `parameters`.
+- `z.int()` produces bounds of ±2^53, and each `IsoDateTime` repeats a regex about 300 characters long. An `override` removes the regex when `format: date-time` is set.
 
-## Схемы
+## Diagrams
 
-### 1. Один источник: одни и те же Zod-схемы валидируют запрос и описывают документ
+### 1. One source: the same Zod schemas validate the request and describe the document
 ```
               @orders/contracts            core request-schemas         apps request-schemas
               CreateOrderRequest, DTO      StrictIdParam, PageQuery     IdempotencyKeyHeader
                       │                            │                            │
                       └──────────────┬─────────────┴──────────────┬─────────────┘
-                                     │  тот же экземпляр          │
+                                     │  the same instance         │
                      ┌───────────────▼──────────┐   ┌─────────────▼───────────────┐
                      │ routes/orders/index.ts   │   │ routes/operations/index.ts  │
                      │ parseRequest(Schema, …)  │   │ { path, params: Schema, … } │
-                     │   = валидация (как было) │   │   = описание (новое)        │
+                     │  = validation (as before)│   │   = description (new)       │
                      └──────────────────────────┘   └─────────────┬───────────────┘
                                                                   │
                                               buildOpenApiDocument(info, operations)
                                                                   │
-                                                       OpenAPI 3.1 документ
+                                                       OpenAPI 3.1 document
 ```
 
-### 2. Как строится документ (O1, `platform/http/openapi/build-document`)
+### 2. How the document is built (O1, `platform/http/openapi/build-document`)
 ```
- OperationSpec ─┬─ params / query / headers ── z.toJSONSchema(io:'input') ── разложить на parameters[]
+ OperationSpec ─┬─ params / query / headers ── z.toJSONSchema(io:'input') ── split into parameters[]
                 ├─ body ───────────────────── z.toJSONSchema(io:'input') ── requestBody
                 └─ responses[status].schema ── z.toJSONSchema(io:'output') ─ responses['200'].content
                                     │
-                  схема с .meta({id}) ──► components.schemas[id]  +  { $ref: '#/components/schemas/id' }
+                  schema with .meta({id}) ──► components.schemas[id]  +  { $ref: '#/components/schemas/id' }
                                     │
-                  чистка: убрать $schema, $id, $defs │ проверки: id → одна форма JSON,
-                                                     │ operationId уникален, {param} в пути = ключи params
+                  clean up: drop $schema, $id, $defs │ checks: id → one JSON shape,
+                                                     │ operationId is unique, {param} in path = params keys
 ```
 
-### 3. Что видит клиент
+### 3. What the client sees
 ```
   public-api                                   private-api
   ┌────────────────────────────┐               ┌──────────────────────────────────┐
   │ GET /docs         Swagger UI│               │ GET /openapi.json  ← x-api-key   │
-  │ GET /openapi.json  открыт   │               │ (UI нет: браузер не шлёт ключ)   │
+  │ GET /openapi.json  open     │               │ (no UI: browser sends no key)    │
   └────────────────────────────┘               └──────────────────────────────────┘
   apps/public-api/openapi.json  ←─ pnpm openapi:update ─→  apps/private-api/openapi.json
-                (закоммичены: любое изменение API видно в diff PR)
+                (committed: any API change is visible in the PR diff)
 ```
 
-### 4. Почему документ не может соврать: проверки в тестах
+### 4. Why the document cannot lie: checks in tests
 ```
-                      ┌──────────── существующие ~490 тестов роутов ────────────┐
-  app.inject(...)  ──►│ роут ── onSend guard ──► статус есть в документе?        │
-                      │                          тело проходит JSON Schema       │
-                      │                          из документа (лишнее поле = ✗)? │
-                      │                          content-type совпадает?         │
-                      │                          2xx → запрос прошёл документ?   │
-                      └───────── нарушения копятся → afterEach: список пуст ─────┘
+                      ┌─────────────── existing ~490 route tests ───────────────┐
+  app.inject(...)  ──►│ route ── onSend guard ──► status is in the document?     │
+                      │                          body matches the document's     │
+                      │                          JSON Schema (extra field = ✗)?  │
+                      │                          content-type matches?           │
+                      │                          2xx → request matched document? │
+                      └────── violations pile up → afterEach: list is empty ─────┘
 
-  onRoute: все роуты приложения  ══  operations      (новый роут без описания = ✗)
-  @readme/openapi-parser: документ валиден OpenAPI 3.1
-  openapi.json в git  ══  сгенерированный  ══  отдаваемый /openapi.json
-  examples из .meta проходят свою схему
+  onRoute: all app routes  ══  operations      (new route without a description = ✗)
+  @readme/openapi-parser: the document is valid OpenAPI 3.1
+  openapi.json in git  ══  generated  ══  served /openapi.json
+  examples from .meta pass their own schema
 ```
 
-### 5. Где что лежит
+### 5. Where things live
 ```
 packages/core/src/platform/http/
 ├── types.ts                         OperationSpec, ResponseSpec, ApiDocumentInfo
 └── openapi/
     ├── build-document/              index.ts + index.test.ts + tests/{components,guards}.test.ts
-    ├── problem-responses/           problem+json ответы по статусам и кодам
-    └── docs-routes/                 /openapi.json (+ Swagger UI по опции)
+    ├── problem-responses/           problem+json responses by status and code
+    └── docs-routes/                 /openapi.json (+ Swagger UI as an option)
 apps/<api>/src/
-├── routes/operations/               описание операций этого API
+├── routes/operations/               description of this API's operations
 └── testing/openapi-guard/           attachOpenApiGuard(app, document)
-apps/<api>/openapi.json              закоммиченный документ
+apps/<api>/openapi.json              the committed document
 ```
 
-## Зависимости (версии проверены `npm view`, ставятся только с согласия)
-| Пакет | Версия | Тип модуля | Зачем |
+## Dependencies (versions checked with `npm view`, installed only with consent)
+| Package | Version | Module type | Purpose |
 |---|---|---|---|
-| `@fastify/swagger` | 9.10.0 | CJS | режим `static`: отдаёт наш готовый документ, роуты не трогает |
-| `@fastify/swagger-ui` | 6.1.5 | CJS | Swagger UI (выбор пользователя) |
-| `@hyperjump/json-schema` (dev) | 1.18.1 | ESM, диалект `openapi-3-1` | guard ответов проверяет тело по JSON Schema из документа |
-| `@readme/openapi-parser` (dev) | 12.0.0 | ESM | структурная валидность документа |
-| `@redocly/cli` (dev, по желанию) | 2.91.0 | ESM | lint лучших практик |
+| `@fastify/swagger` | 9.10.0 | CJS | `static` mode: serves our ready-made document, does not touch the routes |
+| `@fastify/swagger-ui` | 6.1.5 | CJS | Swagger UI (the user's choice) |
+| `@hyperjump/json-schema` (dev) | 1.18.1 | ESM, `openapi-3-1` dialect | the response guard checks the body against the JSON Schema from the document |
+| `@readme/openapi-parser` (dev) | 12.0.0 | ESM | structural validity of the document |
+| `@redocly/cli` (dev, optional) | 2.91.0 | ESM | best-practice lint |
 
-## Архитектура (по `code-structure`: каждый юнит — папка с `index.ts` и `index.test.ts`)
+## Architecture (per `code-structure`: each unit is a folder with `index.ts` and `index.test.ts`)
 ```
 packages/core/src/platform/http/
-  openapi/build-document/       операции → OpenAPI 3.1: toJSONSchema, $defs → components, вырезание $schema/$id, параметры, проверка конфликтов id
-  openapi/problem-responses/    стандартные problem+json-ответы и коды по статусу
-  openapi/docs-routes/          плагин: JSON-роут всегда, Swagger UI по опции (public да, private нет)
-  types.ts                      OperationSpec, ResponseSpec, ApiDocumentInfo (по typescript-rules: types.ts первого уровня)
+  openapi/build-document/       operations → OpenAPI 3.1: toJSONSchema, $defs → components, stripping $schema/$id, parameters, id conflict check
+  openapi/problem-responses/    standard problem+json responses and codes by status
+  openapi/docs-routes/          plugin: JSON route always, Swagger UI as an option (public yes, private no)
+  types.ts                      OperationSpec, ResponseSpec, ApiDocumentInfo (per typescript-rules: top-level types.ts)
 apps/<api>/src/routes/
-  operations/                   описание операций API: те же экземпляры схем, что в parseRequest
+  operations/                   description of the API's operations: the same schema instances as in parseRequest
 apps/<api>/src/testing/
-  openapi-guard/                attachOpenApiGuard(app, document) для тестов
+  openapi-guard/                attachOpenApiGuard(app, document) for tests
 ```
-- `platform` не импортирует модули. Всё экспортируется только из `@orders/core/http`; `index.ts` и `process.ts` по-прежнему не тянут Fastify.
-- `code-structure` обновляется в той же фазе, где появляются папки.
+- `platform` does not import modules. Everything is exported only from `@orders/core/http`; `index.ts` and `process.ts` still do not pull in Fastify.
+- `code-structure` is updated in the same phase in which the folders appear.
 
-## Гарантии, что документ не врёт
-1. **Покрытие.** Хук `onRoute` собирает роуты приложения, и они должны совпасть с `operations` один к одному. Исключения: `HEAD`, который Fastify генерирует сам, `/health` (если он не документируется) и префикс UI.
-2. **Валидность.** Документ проходит `@readme/openapi-parser`, по желанию ещё Redocly lint.
-3. **Ответы.** Guard в каждом тестовом приложении проверяет все ответы существующих тестов роутов:
-   - статус есть в документе для этой операции;
-   - тело проходит **JSON Schema из документа**, а не Zod: Zod `z.object` молча выбрасывает лишние поля, а `additionalProperties:false` в output-схеме их ловит;
-   - media type совпадает, параметры (`; charset=utf-8`) не сравниваются;
-   - у 204 тела нет;
-   - для 404 и ошибок фреймворка, где `routeOptions.url` не задан, проверяется только `ProblemDetails`.
+## Guarantees that the document does not lie
+1. **Coverage.** An `onRoute` hook collects the app's routes, and they must match `operations` one to one. Exceptions: `HEAD`, which Fastify generates itself, `/health` (if it is not documented) and the UI prefix.
+2. **Validity.** The document passes `@readme/openapi-parser`, and optionally Redocly lint as well.
+3. **Responses.** A guard in every test app checks all responses of the existing route tests:
+   - the status is in the document for this operation;
+   - the body passes **the JSON Schema from the document**, not Zod: Zod `z.object` silently drops extra fields, while `additionalProperties:false` in the output schema catches them;
+   - the media type matches; parameters (`; charset=utf-8`) are not compared;
+   - a 204 has no body;
+   - for 404 and framework errors, where `routeOptions.url` is not set, only `ProblemDetails` is checked.
 
-   Нарушения складываются в список модуля в `testing/`, и общий `afterEach` из `setupFiles` проверяет, что он пуст. Бросать исключение прямо в `onSend` нельзя: Fastify заменит ответ на 500 и тест упадёт с непонятной ошибкой.
-4. **Запросы.** Если ответ 2xx, сам запрос обязан проходить документированные параметры, заголовки и тело. Так ловится роут, который принимает недокументированный ввод.
-5. **Тесты, которые обходят `build-test-app`.**
-   - `seams/catalog-cache` и `auth/require-api-key` подключают guard через `attachOpenApiGuard`.
-   - `server.test.ts` запускает процессы и guard не получает. Это фиксируется в плане как сознательное исключение.
-6. **Примеры.** Каждый `examples` из `meta` прогоняется через свою схему.
-7. **Изменения документа видны в PR.** Нужно решение пользователя (раздел ниже): скилл `real-tests` запрещает snapshot-файлы.
-   Решение: файл `apps/<api>/openapi.json` коммитится (исключение из правила `real-tests` для этого файла одобрено пользователем). `pnpm openapi:update` перегенерирует его, тест сравнивает файл со сгенерированным документом и отдаваемым `/openapi.json`; при расхождении тест подсказывает запустить скрипт.
+   Violations are collected in a module-level list in `testing/`, and a shared `afterEach` from `setupFiles` checks that it is empty. Throwing directly in `onSend` is not allowed: Fastify would replace the response with a 500 and the test would fail with a confusing error.
+4. **Requests.** If the response is 2xx, the request itself must pass the documented parameters, headers and body. This catches a route that accepts undocumented input.
+5. **Tests that bypass `build-test-app`.**
+   - `seams/catalog-cache` and `auth/require-api-key` attach the guard through `attachOpenApiGuard`.
+   - `server.test.ts` starts processes and does not get the guard. The plan records this as a deliberate exception.
+6. **Examples.** Every `examples` from `meta` is run through its own schema.
+7. **Document changes are visible in the PR.** A user decision is needed (section below): the `real-tests` skill forbids snapshot files.
+   Decision: the file `apps/<api>/openapi.json` is committed (the user approved an exception to the `real-tests` rule for this file). `pnpm openapi:update` regenerates it, and a test compares the file with the generated document and with the served `/openapi.json`; on a mismatch the test suggests running the script.
 
-## Профессиональная часть документа
-- `info.version`, `servers: [{url:'/'}]`, теги `auth` / `products` / `orders`.
-- Уникальный `operationId` вида глагол+сущность: `createOrder`, `listUserOrders`, `getOrderStatusHistory`.
-- Security на уровне операций:
-  - public: глобально `bearerAuth`, `security: []` на `/auth/*` и `/products*`;
+## The professional part of the document
+- `info.version`, `servers: [{url:'/'}]`, tags `auth` / `products` / `orders`.
+- A unique `operationId` in verb+entity form: `createOrder`, `listUserOrders`, `getOrderStatusHistory`.
+- Security at the operation level:
+  - public: `bearerAuth` globally, `security: []` on `/auth/*` and `/products*`;
   - private: `apiKeyAuth` (`x-api-key`).
-- У ошибок указан не только статус, но и `code` (enum или примеры). `VALIDATION_FAILED` описан вместе с формой `details.issues`. У каждой операции есть 500, у операций с телом — 400/413/415, у bearer-операций — заголовок `WWW-Authenticate`.
-- `Idempotency-Key`: описание, ответы 201 и 200 с `OrderDto`, ответ 409.
-- Пагинация: `cursor` — непрозрачный base64url; на последней странице `nextCursor: null`; при плохом курсоре 400 `INVALID_CURSOR`.
-- `x-request-id` описан как общий параметр запроса и заголовок ответа.
-- Не делаем, это лишнее: rate limits и deprecation (их нет в коде), генерацию клиента (фронт использует контракты), AsyncAPI (отдельный план, если понадобится).
+- Errors state not only the status but also the `code` (an enum or examples). `VALIDATION_FAILED` is described together with the shape of `details.issues`. Every operation has a 500; operations with a body have 400/413/415; bearer operations have the `WWW-Authenticate` header.
+- `Idempotency-Key`: a description, 201 and 200 responses with `OrderDto`, a 409 response.
+- Pagination: `cursor` is an opaque base64url string; on the last page `nextCursor: null`; with a bad cursor, 400 `INVALID_CURSOR`.
+- `x-request-id` is described as a common request parameter and a response header.
+- Not doing, as it is unnecessary: rate limits and deprecation (they are not in the code), client generation (the front end uses the contracts), AsyncAPI (a separate plan if needed).
 
-## Фазы (каждая: тесты → код → `code-reviewer` → исправления → коммит)
-| # | Что |
+## Phases (each: tests → code → `code-reviewer` → fixes → commit)
+| # | What |
 |---|---|
-| O0 | Решения пользователя и установка зависимостей |
-| O1 | `platform/http/openapi/build-document` и `problem-responses`, типы. Точные JSON-снимки в тестах (inline `toEqual`), проверка конфликтов id, параметры, валидность |
-| O1 ✅ | Сделано: генератор, problem-responses, guards (id у объекта параметров, дубль method+path, рекурсия без id, поля `$id`/`$defs`, date-time без regex). Ревью APPROVE. |
-| O2 | `.meta` на реально используемых схемах: core request-schemas, app request-schemas, контракты запросов и ответов. Тест: у каждой схемы в документе есть id и description, примеры валидны |
-| O3 | public-api: `routes/operations` + тест покрытия + guard ответов и запросов + `code-structure` |
-| O4 | private-api: то же самое |
-| O5 | `docs-routes`: в public-api Swagger UI на `/docs` и JSON на `/openapi.json`; в private-api только `/openapi.json` под `x-api-key` |
-| O6 | README и правило «новый роут = новая операция» в `code-structure` |
+| O0 | User decisions and installing dependencies |
+| O1 | `platform/http/openapi/build-document` and `problem-responses`, types. Exact JSON snapshots in tests (inline `toEqual`), id conflict check, parameters, validity |
+| O1 ✅ | Done: generator, problem-responses, guards (id on a parameters object, duplicate method+path, recursion without an id, `$id`/`$defs` fields, date-time without regex). Review APPROVE. |
+| O2 | `.meta` on the schemas actually in use: core request-schemas, app request-schemas, request and response contracts. Test: every schema in the document has an id and a description, examples are valid |
+| O3 | public-api: `routes/operations` + coverage test + response and request guard + `code-structure` |
+| O4 | private-api: the same |
+| O5 | `docs-routes`: in public-api, Swagger UI on `/docs` and JSON on `/openapi.json`; in private-api, only `/openapi.json` behind `x-api-key` |
+| O6 | README and the rule "new route = new operation" in `code-structure` |
 
-## Решения пользователя (2026-12-12)
-1. Вариант B: документ строится из схем, валидация не меняется. Пользователь не возражал, выбор по рекомендации.
-2. UI: **Swagger UI** (`@fastify/swagger` в режиме `static` + `@fastify/swagger-ui`).
-3. Доступ:
-   - public-api: `/docs` и `/openapi.json` открыты;
-   - private-api: **только JSON** на `/openapi.json`, под тем же хуком `x-api-key`, UI нет.
-4. **`openapi.json` коммитится**, к нему скрипт `pnpm openapi:update` и тест, что файл актуален.
-5. Решения по умолчанию, пользователь может изменить:
-   - `id` и `limit` описываются как на проводе: строка с pattern, а в `description` и `x-`-полях указаны числовые границы и default;
-   - `info.version` берётся из `package.json` приложения;
-   - `/health` не документируется: это инфраструктура, в тесте покрытия он в исключениях;
-   - Redocly lint не подключаем, хватает `@readme/openapi-parser` и наших guard-тестов.
+## User decisions (2026-12-12)
+1. Option B: the document is built from the schemas, validation does not change. The user did not object; the choice follows the recommendation.
+2. UI: **Swagger UI** (`@fastify/swagger` in `static` mode + `@fastify/swagger-ui`).
+3. Access:
+   - public-api: `/docs` and `/openapi.json` are open;
+   - private-api: **JSON only** on `/openapi.json`, behind the same `x-api-key` hook, no UI.
+4. **`openapi.json` is committed**, together with a `pnpm openapi:update` script and a test that the file is up to date.
+5. Default decisions, which the user can change:
+   - `id` and `limit` are described as they are on the wire: a string with a pattern, with the numeric bounds and default given in `description` and in `x-` fields;
+   - `info.version` is taken from the app's `package.json`;
+   - `/health` is not documented: it is infrastructure, and it is among the exceptions in the coverage test;
+   - Redocly lint is not added; `@readme/openapi-parser` and our guard tests are enough.
 
-## Заметки по ходу
-- O2: у `format: date-time` больше нет regex, и вместе с ним пропало ограничение «только Z». Поэтому `IsoDateTime` получает description «UTC, ends in Z». Guard ответов в O3 не может полагаться на `format`, чтобы поймать время со смещением.
+## Notes along the way
+- O2: `format: date-time` no longer has a regex, and with it the "Z only" constraint is gone. So `IsoDateTime` gets the description "UTC, ends in Z". The response guard in O3 cannot rely on `format` to catch a time with an offset.
