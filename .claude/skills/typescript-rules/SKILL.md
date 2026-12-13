@@ -24,6 +24,9 @@ Do not declare a named type in the file that uses it, even a private one used by
 | platform / shared types | `types.ts` of that first-level folder (`platform/http/types.ts`, `shared/pagination/types.ts`) |
 | HTTP and event shapes | `@orders/contracts`, inferred from the Zod schema |
 | app types | `apps/<app>/src/types.ts` |
+| seed data shapes | `packages/core/prisma/types.ts` |
+| repository scripts | `scripts/types.ts` |
+| test helper types (core, contracts, apps) | `src/testing/types.ts` of that package or app (see the Tests rule below) |
 
 - Files import them with `import type { … } from '<relative>/….ts'`. `index.ts` re-exports the public ones by name with `export type { … }`; never `export * from …` — that would make every internal type public API.
 - Always the top-level form `import type { X } from '…'`, never `import { type X } from '…'`: with `verbatimModuleSyntax` the latter is kept as a runtime side-effect import (e.g. it would load Fastify into `@orders/core/process`).
