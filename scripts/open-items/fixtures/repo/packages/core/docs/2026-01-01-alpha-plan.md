@@ -7,7 +7,7 @@
 | A1 | First problem | Fix it | done, `abc1234` |
 | A2 | Second problem | Fix it too | in progress |
 | A3 | Third problem | Later | |
-| A4 | Fourth problem | Russian status | сделано, `def5678` |
+| A4 | Fourth problem | Capitalised status | Done, `def5678` |
 
 | # | What |
 |---|---|

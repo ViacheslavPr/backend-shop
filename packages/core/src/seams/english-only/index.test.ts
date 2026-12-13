@@ -39,6 +39,10 @@ const ALLOWED_CYRILLIC: Readonly<Record<string, AllowedCyrillic>> = {
     reason: 'a 32-byte key of 16 two-byte letters: long enough in bytes, rejected for not being ASCII',
     runs: [KLYUCH],
   },
+  'apps/private-api/src/routes/products/tests/idempotency.test.ts': {
+    reason: 'a non-ASCII Idempotency-Key header on POST /products is rejected with 400',
+    runs: [KLYUCH],
+  },
   'apps/public-api/src/auth/access-token/index.test.ts': {
     reason: 'a multibyte JWT secret: the key is its UTF-8 bytes, not its characters',
     runs: [

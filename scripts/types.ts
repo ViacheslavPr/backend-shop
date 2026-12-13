@@ -13,9 +13,16 @@ export interface Heading {
   readonly title: string;
 }
 
-/** The column layout of a Markdown table whose header has a status column. */
-export interface StatusTable {
-  readonly statusColumn: number;
+/** A body row of a Markdown table: its 1-based line and trimmed cells. */
+export interface TableRow {
+  readonly line: number;
+  readonly cells: readonly string[];
+}
+
+/** A Markdown table: the cells of its header row and its body rows. */
+export interface MarkdownTable {
+  readonly header: readonly string[];
+  readonly rows: TableRow[];
 }
 
 /** What `pnpm lint:deps` found: rule violations (and their report text) and TypeScript files it could not read. */
