@@ -1026,6 +1026,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'readEnvExample',
         'rejectionOf',
         'routeKey',
+        'seed',
         'stableLogLine',
         'startServiceProcess',
         'testDatabaseUrl',

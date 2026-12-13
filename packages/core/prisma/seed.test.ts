@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { INT4_MAX, INT4_MIN, MAX_ORDER_QUANTITY } from '@orders/contracts';
-import { createPrismaClient, getOrderTotalMinor, OrderStatus, seed } from '../src/index.ts';
-import type { SeedResult } from '../src/index.ts';
+import { createPrismaClient, getOrderTotalMinor, OrderStatus } from '../src/index.ts';
+import { seed } from './seed.ts';
+import type { SeedResult } from './types.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers/index.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';

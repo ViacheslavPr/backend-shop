@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
-import { computeOrderRequestHash, seed } from '@orders/core';
-import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { computeOrderRequestHash } from '@orders/core';
+import { rejectionOf, seed, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import {
   IdempotencyConflictError,
   NotFoundError,

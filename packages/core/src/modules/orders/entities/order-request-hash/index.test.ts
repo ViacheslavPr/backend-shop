@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
-import { computeOrderRequestHash, seed } from '../../../../index.ts';
+import { computeOrderRequestHash } from '../../../../index.ts';
+import { seed } from '../../../../../prisma/seed.ts';
 import { testPrisma, truncateAll } from '../../../../testing/db/index.ts';
 
 beforeEach(async () => {

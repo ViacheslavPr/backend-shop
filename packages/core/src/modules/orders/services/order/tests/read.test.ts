@@ -1,7 +1,6 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
-import { seed } from '@orders/core';
-import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
+import { rejectionOf, seed, testPrisma, truncateAll } from '@orders/core/testing';
 import {
   DomainError,
   InvalidCursorError,
