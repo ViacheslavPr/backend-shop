@@ -1,7 +1,7 @@
+import { readmeSectionLines } from '../../readme-section/index.ts';
 import type { EnvSchemaShape, ReadmeConfigRow, ReadmeSchemaComparison } from '../../types.ts';
 
 const SECTION_HEADING = '## Configuration';
-const NEXT_SECTION = /^## /;
 /** `| \`NAME\` | required | default | ...`: the name and the default cell of a row of the Configuration table. */
 const CONFIG_ROW = /^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|[^|]*\|([^|]*)\|/;
 const CODE_SPAN = /^`(.*)`$/;
@@ -11,17 +11,6 @@ export function envNamesOf(schema: EnvSchemaShape): string[] {
   return Object.keys(schema.shape).toSorted();
 }
 
-function configSectionLines(readme: string): string[] {
-  const lines = readme.split('\n');
-  const start = lines.indexOf(SECTION_HEADING);
-  if (start === -1) {
-    return [];
-  }
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => NEXT_SECTION.test(line));
-  return end === -1 ? rest : rest.slice(0, end);
-}
-
 function unquote(cell: string): string {
   const trimmed = cell.trim();
   return CODE_SPAN.exec(trimmed)?.[1] ?? trimmed;
@@ -29,7 +18,7 @@ function unquote(cell: string): string {
 
 /** Rows of the table under `## Configuration` whose first cell is a variable name as code; other text is ignored. */
 function readmeConfigRows(readme: string): ReadmeConfigRow[] {
-  return configSectionLines(readme)
+  return readmeSectionLines(readme, SECTION_HEADING)
     .map((line) => CONFIG_ROW.exec(line))
     .filter((match) => match !== null)
     .map((match) => ({ name: match[1] ?? '', defaultValue: unquote(match[2] ?? '') }));

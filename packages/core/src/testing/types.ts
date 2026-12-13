@@ -322,3 +322,9 @@ export interface ReadmeSchemaComparison {
   readonly undocumented: readonly string[];
   readonly stale: readonly string[];
 }
+
+/** Served routes (`METHOD /path`) without a README Endpoints row, and rows the app does not serve. */
+export interface ReadmeRouteComparison {
+  readonly undocumented: readonly string[];
+  readonly stale: readonly string[];
+}
