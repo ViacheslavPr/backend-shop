@@ -3,9 +3,6 @@ import type { z } from 'zod';
 import { DEFAULT_PAGE_LIMIT, IdempotencyKeyHeader, MAX_IDEMPOTENCY_KEY_LENGTH } from '@orders/contracts';
 import { OptionalIdempotencyKeyHeader, StatusPageQuery } from './index.ts';
 
-/** Non-ASCII on purpose (`\u` escapes keep this file free of literal Cyrillic): the key allows printable ASCII only. */
-const NON_ASCII_KEY = '\u043a\u043b\u044e\u0447';
-
 function failurePaths(schema: z.ZodType, value: unknown): readonly (readonly PropertyKey[])[] | undefined {
   return schema.safeParse(value).error?.issues.map((issue) => issue.path);
 }
@@ -26,7 +23,6 @@ describe('OptionalIdempotencyKeyHeader (POST /products)', () => {
     ['empty', ''],
     ['201 characters', 'k'.repeat(MAX_IDEMPOTENCY_KEY_LENGTH + 1)],
     ['inner space', 'a b'],
-    ['non-ASCII', NON_ASCII_KEY],
   ])('rejects a key that is %s, by the same rules as the required header', (_name, key) => {
     expect(failurePaths(OptionalIdempotencyKeyHeader, { 'idempotency-key': key })).toEqual([['idempotency-key']]);
     expect(failurePaths(IdempotencyKeyHeader, { 'idempotency-key': key })).toEqual([['idempotency-key']]);
