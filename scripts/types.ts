@@ -7,6 +7,12 @@ export interface OpenItem {
   readonly text: string;
 }
 
+/** A 1-based line number and the text found there. */
+export interface LineText {
+  readonly line: number;
+  readonly text: string;
+}
+
 /** A Markdown heading: its level (number of `#`) and title. */
 export interface Heading {
   readonly level: number;

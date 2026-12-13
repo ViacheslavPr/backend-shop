@@ -692,11 +692,11 @@ Around the routes:
 
 ---
 
-## Open points
+## Decisions and known limits
 
 The gaps noted when this page was first written (a 401 without `WWW-Authenticate`, no readiness probe, no safety net
 for `POST /products`, 500 for an unavailable database, the untested `updated_at` move) were fixed in F1–F23; the
-`GET /products` → 404 test was added after F18. Left open or kept by decision:
+`GET /products` → 404 test was added after F18. What follows is decided behaviour and its known limits:
 
 - **`Idempotency-Key` on `POST /products` is optional.** Kept optional for back-office compatibility: a client that
   does not send it can still create a duplicate when it retries after a 503 whose outcome is unknown (section 3).

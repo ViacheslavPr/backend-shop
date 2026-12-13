@@ -1,6 +1,6 @@
 # Fixing the problems found while writing the documentation: plan
 
-Sources: the "Open points" sections in `apps/*/docs/how-it-works.md` and the open items of the refactoring plan. The user's decision: "fix everything" (2026-12-12).
+Sources: the "Open points" sections (now "Decisions and known limits") in `apps/*/docs/how-it-works.md` and the open items of the refactoring plan. The user's decision: "fix everything" (2026-12-12).
 
 Each task follows the cycle: test-writer (failing tests first) → code-writer → code-reviewer → fixes → commit. Tasks run one at a time, because many of them change the same files. Migrations are written by hand (SQL), without `prisma migrate dev`: it works against the dev database. They are applied through `migrate deploy` to `orders_test` only. After all tasks, `how-it-works.md` and the system overview are updated.
 
@@ -48,7 +48,7 @@ The items below are security and design decisions, not defects. Each one is reco
 - **Lowering `MAX_ATTEMPTS` silently buries events.** This behaviour is described in the README.
 
 ## Not in this plan (still open)
-- The "Migration status" section in `code-structure`: removed once the `structure-keeper` audit is clean.
+- Open: the "Migration status" section in `code-structure`: removed once the `structure-keeper` audit is clean.
 
 ## Outside this plan, since done
 - Done: `statement_timeout` on every connection (F7 had set one only on the ping): `14fbd17`, `817ee0c`, `e39deb0` (see the core restructure plan, "Resolved questions").

@@ -1,16 +1,19 @@
 # demo: how it works
 
 ## 1. Something
-- [ ] Not a plan: boxes here are not reported.
+- [ ] An unchecked box in a doc.
+- Open: a bullet marked open in a doc
 
-## Open points
+## Decisions and known limits
 
-What is left:
+Kept by decision, so not reported:
 
-- **First point.** Its text goes on
+- **First decision.** Its text goes on
   over two lines.
-- **Second point.**
-- **Long point.** yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
 
-## After the open points
+## Open questions
+
+- **Long point.** yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+
+## After the open questions
 - Not reported.

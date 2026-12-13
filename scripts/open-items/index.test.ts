@@ -19,8 +19,6 @@ const EXPECTED_ITEMS = [
   { file: ALPHA, line: 21, text: 'Where does the thing live?' },
   { file: ALPHA, line: 22, text: 'Who owns the other thing?' },
   { file: ALPHA, line: 26, text: 'Still open, nested deeper.' },
-  { file: ALPHA, line: 29, text: 'One paragraph that lists what is left open.' },
-  { file: ALPHA, line: 32, text: 'Another paragraph.' },
   // Beta: done written as **done**, ✅ done and ✅; the status column only from the header row; fenced code skipped;
   // a block stops at a heading, and a heading is never an item.
   { file: BETA, line: 8, text: '[🟡 in progress] B4: Emoji in progress' },
@@ -29,10 +27,11 @@ const EXPECTED_ITEMS = [
   // Gamma: a phase table without a status column; a phase is done by a `<id> ✅` row or a done cell.
   { file: GAMMA, line: 5, text: '[open] G0: Decisions' },
   { file: GAMMA, line: 8, text: '[open] G2: Ship it' },
-  { file: DEMO, line: 10, text: '**First point.** Its text goes on over two lines.' },
-  { file: DEMO, line: 12, text: '**Second point.**' },
+  // Demo: the same open markers as a plan (no status tables); "Decisions and known limits" is decided, not open.
+  { file: DEMO, line: 4, text: 'An unchecked box in a doc.' },
+  { file: DEMO, line: 5, text: 'a bullet marked open in a doc' },
   // 200 characters in the fixture: cut to 159 plus an ellipsis, 160 in all.
-  { file: DEMO, line: 13, text: `**Long point.** ${'y'.repeat(143)}…` },
+  { file: DEMO, line: 16, text: `**Long point.** ${'y'.repeat(143)}…` },
 ];
 
 function run(root: string): { status: number | null; stdout: string } {
@@ -41,7 +40,7 @@ function run(root: string): { status: number | null; stdout: string } {
 }
 
 describe('findOpenItems', () => {
-  it('finds open table rows, phase rows, unchecked boxes, Open: bullets, open plan sections and app Open points, with file:line', () => {
+  it('finds only open markers (open status rows, open phases, unchecked boxes, Open: bullets, Open questions), with file:line', () => {
     // Act
     const items = findOpenItems(FIXTURE_REPO);
 
