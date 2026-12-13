@@ -16,6 +16,7 @@ on:
       - tsconfig.base.json
       - vitest.shared.mts
       - .dockerignore
+      - docker/**
       - compose.yaml
       - .env.docker.example
       - .github/workflows/private-api.yml
