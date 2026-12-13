@@ -20,7 +20,7 @@ jobs:
     with:
       images: >-
         [
-          {"name": "migrate", "dockerfile": "packages/core/Dockerfile"},
+          {"name": "migrate", "dockerfile": "docker/migrate/Dockerfile"},
           {"name": "public-api", "dockerfile": "apps/public-api/Dockerfile"},
           {"name": "private-api", "dockerfile": "apps/private-api/Dockerfile"},
           {"name": "worker", "dockerfile": "apps/worker/Dockerfile"}
