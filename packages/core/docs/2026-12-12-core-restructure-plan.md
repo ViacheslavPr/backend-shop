@@ -94,7 +94,7 @@ The Phase 1 review (APPROVE after fixes) found import-direction violations that 
 - **User's decision (superseded):** no dependency-cruiser (it does not work with typescript 7.0). Boundaries are held by review and by the `structure-keeper` audit.
 - Done: `dependency-cruiser` 18.9.1 and `pnpm lint:deps` (`b2d411d`), with the swc parser; the user approved both new dependencies (`dependency-cruiser` and `@swc/core`). Rules tightened, one fixture tree per rule (`a998df7`).
 - Done: the test now reads "the db testing barrel (src/testing/db) exports exactly its documented runtime API" (`3711eb3`).
-- Remove the "Migration status" section from `code-structure` if the `structure-keeper` audit is clean.
+- Done: the "Migration status" section of `code-structure` is removed after the audits of 2026-12-13 (the last one, on `ec40cf1`, had one blocking finding, fixed with the removal).
 
 ### Task 2.7: closing the structure-keeper audit
 The audit after 2.5 returned NOT CLEAN. What was done:

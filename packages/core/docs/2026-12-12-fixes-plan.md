@@ -47,10 +47,8 @@ The items below are security and design decisions, not defects. Each one is reco
 - **private-api has no `GET /products`.** Catalogue reads live in public-api. Adding it would be new functionality, not a fix.
 - **Lowering `MAX_ATTEMPTS` silently buries events.** This behaviour is described in the README.
 
-## Not in this plan (still open)
-- Open: the "Migration status" section in `code-structure`: removed once the `structure-keeper` audit is clean.
-
 ## Outside this plan, since done
+- Done: the "Migration status" section of `code-structure` is removed; the fifth `structure-keeper` audit (`ec40cf1`) left one blocking finding, fixed in the commit that removed the section.
 - Done: `statement_timeout` on every connection (F7 had set one only on the ping): `14fbd17`, `817ee0c`, `e39deb0` (see the core restructure plan, "Resolved questions").
 - Done: `lint:deps` with `dependency-cruiser` and `@swc/core`, both approved by the user (`b2d411d`); tighter rules with a fixture tree per rule (`a998df7`).
 - Done: the testing-entry test was renamed to "the db testing barrel (src/testing/db) exports exactly its documented runtime API" (`3711eb3`).

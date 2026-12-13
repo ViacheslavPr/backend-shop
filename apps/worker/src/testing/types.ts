@@ -1,6 +1,6 @@
-import type { Logger, Prisma, PrismaClient, createRedisClient } from '@orders/core';
+import type { Prisma, PrismaClient, createRedisClient } from '@orders/core';
 import type { LogLine } from '@orders/core/testing';
-import type { TickScheduler, WorkerSettings } from '../types.ts';
+import type { TickScheduler, WorkerDeps, WorkerSettings } from '../types.ts';
 
 export interface TestWorkerOverrides {
   // Defaults to the test Redis (DB 15); a closed port simulates an unavailable cache.
@@ -14,11 +14,7 @@ export interface TestWorkerOverrides {
 }
 
 export interface TestWorker {
-  readonly deps: {
-    readonly prisma: PrismaClient;
-    readonly redis: ReturnType<typeof createRedisClient>;
-    readonly logger: Logger;
-  };
+  readonly deps: WorkerDeps;
   readonly settings: WorkerSettings;
   readonly prisma: PrismaClient;
   readonly redis: ReturnType<typeof createRedisClient>;

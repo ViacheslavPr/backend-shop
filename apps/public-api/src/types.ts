@@ -23,3 +23,6 @@ export interface IssuedTokens {
   readonly refreshToken: string;
   readonly refreshExpiresAt: Date;
 }
+
+/** What checking an access token needs of the app's dependencies: the signing secret and the clock. */
+export type TokenCheckDeps = Pick<PublicAppDeps, 'jwtSecret' | 'now'>;

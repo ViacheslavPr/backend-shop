@@ -139,21 +139,11 @@ inside core:  modules → platform → shared → contracts
 ## Pinned paths — never move outside an approved plan
 A file whose path is written outside its own imports:
 - entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `apps/<api>/src/openapi-update.ts`, `prisma/seed.ts`; the root `package.json` scripts `scripts/lint-deps/index.ts` and `scripts/open-items/index.ts`;
-- paths in tool configs: `.dependency-cruiser.cjs` (loaded by path from `scripts/lint-deps/index.ts` and its test), `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
+- paths in tool configs: `scripts/tsconfig.json` and `scripts/vitest.config.ts` (found by location by the root scripts `tsc:scripts` and `test:scripts`), `.dependency-cruiser.cjs` (loaded by path from `scripts/lint-deps/index.ts` and its test), `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
 - paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level (`routes/operations/` reads the app's `package.json` this way for `info.version` and names the committed `apps/<api>/openapi.json` as `OPENAPI_FILE`; the Docker images keep each app's `package.json` at that path).
 
 ## Public API
 Other packages and apps import only `@orders/<pkg>` and the subpaths listed in its `package.json` `exports`. A restructure must not change the names exported by any entry.
-
-## Migration status
-Phase 2 of `packages/core/docs/2026-12-12-core-restructure-plan.md` and the unit-folder layout (task 2.8) are applied in every package and app. This section is removed once a structure audit comes back CLEAN; until then audits report remaining deviations as findings, and new code follows this layout.
-
-Last audit (structure-keeper, 2026-12-13, `wip/tails` at `a17b7f7`, after the OpenAPI merge): NOT CLEAN, 7 findings. The 8 of the audit at `4f84a18` are fixed (`464a2d0`, `13bcc80`). Layout, import directions (Fastify unreachable from the non-http entries), type files and the OpenAPI units' pinned paths are clean.
-- Medium: `packages/core/src/testing/openapi/openapi-guard/index.ts` is 242 lines: move the response checks into their own unit next to `guard-request-check/`.
-- `AppDeps` and `AppConfig` have different shapes in public-api and private-api, and private-api sees both (it imports `@orders/public-api/app`): prefix them per app. This renames app exports, so it needs an agreed plan.
-- `RouteAnswer` (same shape in both API `app.test.ts`): name it once in core `src/testing/types.ts`. `DatabaseRequest` (two shapes there): rename per app or fold into core's `DatabaseRouteRequest`.
-- The inline `{ readonly reported: unknown; readonly output: string }` is written in `src/http.test.ts` and `src/process.test.ts`: name it in core `src/testing/types.ts`.
-- Borderline: `apps/public-api/src/routes/operations/index.ts` is 212 lines (declarative data); `zodIssues` in core `testing/domain-helpers` returns an inline shape equal to contracts' unexported `IssueSummary`.
 
 ## Restructuring
 Moving files is a refactor: follow `safe-refactor`.

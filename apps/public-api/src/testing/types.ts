@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, createRedisClient } from '@orders/core';
 import type { LogLine, RegisteredRoute } from '@orders/core/testing';
-import type { PublicAppDeps } from '../types.ts';
+import type { PublicAppDeps, TokenCheckDeps } from '../types.ts';
 
 export interface AuthedUser {
   readonly id: number;
@@ -45,7 +45,7 @@ export interface PublicApiTestApp {
   readonly close: () => Promise<void>;
 }
 
-export interface PublicApiTestAppOverrides extends Partial<Pick<PublicAppDeps, 'jwtSecret' | 'now'>> {
+export interface PublicApiTestAppOverrides extends Partial<TokenCheckDeps> {
   // Defaults to the test Redis (DB 15); a closed port simulates an unavailable cache.
   readonly redisUrl?: string;
   // Defaults to the test database; a closed port simulates an unreachable Postgres.
