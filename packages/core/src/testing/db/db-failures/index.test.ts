@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ADMIN_SHUTDOWN, QUERY_CANCELED } from '../../../platform/db/db-unavailable/index.ts';
 import { readField } from '../../../shared/read-field/index.ts';
 import { STARTING_UP, TOO_MANY_CLIENTS } from '../fake-postgres/index.ts';
-import { STATEMENT_TIMEOUT_MESSAGE } from '../statement-timeout/index.ts';
+import { STATEMENT_TIMEOUT_MESSAGE } from '../../../platform/db/db-unavailable/index.ts';
+import { USER_CANCEL_MESSAGE } from '../statement-timeout/index.ts';
 import { TERMINATED_BY_ADMIN } from '../terminated-backend/index.ts';
 import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from './index.ts';
 import type { CapturedFailure } from '../../types.ts';
@@ -183,6 +184,14 @@ describe('captureOtherDatabaseFailures', () => {
         prismaCode: 'P2028',
         driverKind: undefined,
         reason: expect.stringMatching(/^Transaction API error: A query cannot be executed on an expired transaction\./),
+      },
+      {
+        name: 'statement cancelled on a user request, raw query',
+        errorClass: KNOWN,
+        prismaCode: 'P2010',
+        driverKind: 'postgres',
+        sqlState: QUERY_CANCELED,
+        reason: `Raw query failed. Code: \`${QUERY_CANCELED}\`. Message: \`${USER_CANCEL_MESSAGE}\``,
       },
       {
         name: 'validation error',

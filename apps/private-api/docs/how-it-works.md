@@ -243,12 +243,13 @@ completion exits (`createExitGuard`).
 Every error body is `ProblemDetails` (`packages/contracts/src/shared/problem`):
 `{ type, title, status, code, detail?, instance (path without query), requestId, details? }`.
 A 500 has no `detail`. `CONCURRENT_MODIFICATION` and `INVALID_CURSOR` carry `details: {}`.
-4xx are logged at `info`, 5xx at `error`.
+4xx are logged at `info`, 5xx at `error`; the error line of a statement timeout also carries
+`dbFailure: 'statement_timeout'`, so an always-slow query stands out in the logs.
 
 "Database unavailable" (F22) is a failure a retry may fix. The list is complete: P1001 (refused connection, unknown
 host), P1017 (connection reset), P1008 (socket timeout), P2037 (too many clients, 53300), Postgres errors of SQLSTATE
-57P01 (backend terminated), 57P02 (crash shutdown), 57P03 (starting up) and 57014 (a statement cancelled at
-`statement_timeout`), reported as P2039 by a model query and P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
+57P01 (backend terminated), 57P02 (crash shutdown), 57P03 (starting up) and 57014 only with "canceling statement due to
+statement timeout" (a `pg_cancel_backend` cancel, "due to user request", stays 500), reported as P2039 by a model query and P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
 time" (full pool), and the node-postgres errors the adapter passes through unconverted, as plain `Error`s with the
 exact text ("timeout exceeded when trying to connect", "Connection terminated due to connection timeout", "Connection
 terminated unexpectedly"). Constraint violations, P2025, an expired transaction (also P2028), other SQLSTATEs and

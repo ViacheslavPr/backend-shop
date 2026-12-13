@@ -288,7 +288,8 @@ for Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures an
 `packages/core/src/testing/db/db-failures`): P1001 (refused connection, unknown host), P1017 (connection reset), P1008
 (socket timeout), P2037 (Postgres refused the session: too many clients, 53300), Postgres errors of SQLSTATE 57P01
 (backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown), 57P03 (the server is starting
-up) and 57014 (a statement cancelled at `statement_timeout`, or by an administrator), which a model query reports as
+up) and 57014 only with "canceling statement due to statement timeout" (a statement cancelled at `statement_timeout`;
+the same SQLSTATE from a `pg_cancel_backend` cancel says "due to user request" and stays 500), which a model query reports as
 P2039 and a raw query as P2010; a P2010 raw-query error whose driver error is one
 of the above; P2028 only with "Unable to start a transaction in the given time" (full pool); and the plain
 node-postgres errors the adapter passes through, matched by exact text and only as a plain `Error`: "timeout exceeded
@@ -300,7 +301,9 @@ end to end by `apps/public-api/src/routes/orders/tests/statement-timeout.test.ts
 `packages/core/src/platform/db/db-unavailable`) recognises Prisma's error by its `name` and `code` instead of
 `instanceof`, so `@orders/core/http` never loads the Prisma runtime (`packages/core/src/http.test.ts` guards that). The
 client gets a fixed `detail` (the driver message names the host and port); the original error is logged at `error`
-(`Unhandled error`).
+(`Unhandled error`). The error line of a statement cancelled at `statement_timeout` also carries
+`dbFailure: 'statement_timeout'` (`DB_FAILURE_STATEMENT_TIMEOUT`, `packages/core/src/platform/http/errors/error-handler`),
+so a query that is always slow, or a lock held too long, stands apart from an unreachable database in the logs.
 `Retry-After` is 1 s (`DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS`), short on purpose: a refused connection (closed port,
 Postgres restarting) fails at once and is often gone a second later, and taking an instance out of rotation is the job
 of `/ready`, not of the client's back-off. A 503 for a full pool comes only after the client has already waited

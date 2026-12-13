@@ -22,6 +22,7 @@ import { captureUnavailableDatabaseFailures } from '../../../../testing/db/db-fa
 import { STARTING_UP, TOO_MANY_CLIENTS } from '../../../../testing/db/fake-postgres/index.ts';
 import { TERMINATED_BY_ADMIN } from '../../../../testing/db/terminated-backend/index.ts';
 import { DATABASE_UNAVAILABLE_DETAIL, DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS, SERVICE_UNAVAILABLE_CODE } from '../classify-error/index.ts';
+import { DB_FAILURE_STATEMENT_TIMEOUT } from './index.ts';
 import { VALIDATION_FAILED_DETAIL } from '../request-validation-error/index.ts';
 import { PROBLEM_JSON } from '../../../../testing/http/problem/index.ts';
 import { JSON_CONTENT_TYPE } from '../../openapi/build-document/index.ts';
@@ -546,6 +547,17 @@ describe('database unavailable', () => {
     expect(errorLines).toHaveLength(1);
     expect(errorLines[0]).toMatchObject({ msg: 'Unhandled error', err: { message: expect.stringContaining(messageOf(error)) } });
     expect(lines.filter((line) => line['msg'] === DATABASE_UNAVAILABLE_DETAIL)).toEqual([]);
+  });
+
+  it.each(UNAVAILABLE)('marks the error line of $name with dbFailure only when it is a statement timeout', async ({ name, url }) => {
+    // Act
+    await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-failure-field' } });
+
+    // Assert: an always-slow query shows up as its own kind of 503 in the logs.
+    const errorLines = linesOfRequest('db-failure-field').filter((line) => line['level'] === LEVEL_ERROR);
+    expect(errorLines.map((line) => line['dbFailure'])).toEqual([
+      name.startsWith('statement timeout') ? DB_FAILURE_STATEMENT_TIMEOUT : undefined,
+    ]);
   });
 
   it('a 500 still carries no Retry-After', async () => {

@@ -1,6 +1,6 @@
 import { STARTING_UP, TOO_MANY_CLIENTS, rejectStartup, withFakePostgres } from '../fake-postgres/index.ts';
 import { fillPool } from '../pool/index.ts';
-import { captureStatementTimeoutFailures } from '../statement-timeout/index.ts';
+import { captureStatementTimeoutFailures, captureUserCancelFailure } from '../statement-timeout/index.ts';
 import { captureTerminatedBackendFailures } from '../terminated-backend/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../truncate/index.ts';
 import { databaseUrlOnPort, unreachableDatabaseUrl } from '../unreachable-url/index.ts';
@@ -171,6 +171,7 @@ export async function captureOtherDatabaseFailures(): Promise<readonly CapturedF
       error: await rejectionOf(testPrisma.user.update({ where: { id: MISSING_USER_ID }, data: { name: 'x' } })),
     },
     { name: 'expired interactive transaction (P2028)', error: await expiredTransactionFailure() },
+    await captureUserCancelFailure(),
     {
       name: 'validation error',
       error: await rejectionOf(testPrisma.user.create({ data: { ...user, createdAt: new Date(Number.NaN) } })),

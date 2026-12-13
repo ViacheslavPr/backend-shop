@@ -10,14 +10,17 @@ export const ADMIN_SHUTDOWN = '57P01';
 export const CRASH_SHUTDOWN = '57P02';
 export const CANNOT_CONNECT_NOW = '57P03';
 /**
- * The statement was cancelled: it ran or waited for a lock past statement_timeout, or an administrator cancelled it.
- * Nothing it did is kept (the statement, and any transaction around it, is rolled back), and the same request may well
- * pass once the load or the lock is gone: a 503 to retry, like a full pool, not a 500 bug.
+ * The statement was cancelled: it ran or waited for a lock past statement_timeout, or someone cancelled it
+ * (pg_cancel_backend). Only the first is an unavailable database: nothing it did is kept (the statement, and any
+ * transaction around it, is rolled back), and the same request may well pass once the load or the lock is gone, a 503
+ * to retry like a full pool. A deliberate cancel is not a load problem and stays a 500.
  */
 export const QUERY_CANCELED = '57014';
+/** What PostgreSQL says with a 57014 it raised because statement_timeout ran out (any other cause words it otherwise). */
+export const STATEMENT_TIMEOUT_MESSAGE = 'canceling statement due to statement timeout';
 /** The adapter keeps them in a driver error of kind `postgres` (P2039, or P2010 for a raw query). */
 const POSTGRES_DRIVER_KIND = 'postgres';
-const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW, QUERY_CANCELED]);
+const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW]);
 
 /** P1001 can't reach the server, P1008 socket timeout, P1017 server closed the connection, P2037 too many clients. */
 const UNAVAILABLE_PRISMA_CODES: ReadonlySet<string> = new Set(['P1001', 'P1008', 'P1017', 'P2037']);
@@ -45,11 +48,24 @@ function isPrismaKnownError(error: unknown): error is PrismaKnownErrorLike {
   return error instanceof Error && error.name === PRISMA_KNOWN_ERROR_NAME && 'code' in error && typeof error.code === 'string';
 }
 
+function driverCauseOf(error: PrismaKnownErrorLike): unknown {
+  return readField(error, 'meta', 'driverAdapterError', 'cause');
+}
+
+/** A Postgres driver error with SQLSTATE 57014 raised by statement_timeout, not by a cancel request. */
+function isStatementTimeoutCause(cause: unknown): boolean {
+  return (
+    readField(cause, 'kind') === POSTGRES_DRIVER_KIND &&
+    readField(cause, 'originalCode') === QUERY_CANCELED &&
+    readField(cause, 'originalMessage') === STATEMENT_TIMEOUT_MESSAGE
+  );
+}
+
 function isUnavailableDriverCause(cause: unknown): boolean {
   const kind = readField(cause, 'kind');
   const sqlState = readField(cause, 'originalCode');
   if (kind === POSTGRES_DRIVER_KIND) {
-    return typeof sqlState === 'string' && UNAVAILABLE_SQLSTATES.has(sqlState);
+    return (typeof sqlState === 'string' && UNAVAILABLE_SQLSTATES.has(sqlState)) || isStatementTimeoutCause(cause);
   }
   return typeof kind === 'string' && UNAVAILABLE_DRIVER_KINDS.has(kind);
 }
@@ -57,7 +73,7 @@ function isUnavailableDriverCause(cause: unknown): boolean {
 function isUnavailablePrismaError(error: PrismaKnownErrorLike): boolean {
   return (
     UNAVAILABLE_PRISMA_CODES.has(error.code) ||
-    isUnavailableDriverCause(readField(error, 'meta', 'driverAdapterError', 'cause')) ||
+    isUnavailableDriverCause(driverCauseOf(error)) ||
     (error.code === TRANSACTION_START_TIMEOUT_CODE && error.message.endsWith(TRANSACTION_START_TIMEOUT_MESSAGE))
   );
 }
@@ -74,4 +90,9 @@ function isUnavailableDriverMessage(error: unknown): boolean {
  */
 export function isDatabaseUnavailable(error: unknown): boolean {
   return isPrismaKnownError(error) ? isUnavailablePrismaError(error) : isUnavailableDriverMessage(error);
+}
+
+/** True for a statement PostgreSQL cancelled at its statement_timeout (a 503 worth its own log field), else false. */
+export function isStatementTimeout(error: unknown): boolean {
+  return isPrismaKnownError(error) && isStatementTimeoutCause(driverCauseOf(error));
 }

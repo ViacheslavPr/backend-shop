@@ -5,9 +5,10 @@ import { deferred } from '../../deferred/index.ts';
 import { TEST_STATEMENT_TIMEOUT_MS, TEST_TX_TIMEOUT_MS, TEST_WAIT_MS } from '../../timeouts/index.ts';
 import type { CapturedFailure } from '../../types.ts';
 import { rejectionOf } from '../../rejection-of/index.ts';
+import { waitUntil } from '../../wait-until/index.ts';
 
-/** What Postgres tells a statement it cancelled because it ran past statement_timeout (SQLSTATE 57014). */
-export const STATEMENT_TIMEOUT_MESSAGE = 'canceling statement due to statement timeout';
+/** What Postgres tells a statement cancelled with pg_cancel_backend (an administrator, or a client's cancel request). */
+export const USER_CANCEL_MESSAGE = 'canceling statement due to user request';
 /** Far past the timeout: only the server-side cancel can end the sleep. */
 const SLEEP_SECONDS = (TEST_STATEMENT_TIMEOUT_MS * 20) / MS_PER_SECOND;
 
@@ -55,4 +56,36 @@ async function lockWaitPastTimeoutFailure(): Promise<CapturedFailure> {
  */
 export async function captureStatementTimeoutFailures(): Promise<readonly CapturedFailure[]> {
   return [await sleepPastTimeoutFailure(), await lockWaitPastTimeoutFailure()];
+}
+
+/** The backend pid of the one session running `pg_sleep` (other than the caller), once it shows up. */
+async function sleepingBackend(): Promise<number> {
+  let pid: number | undefined;
+  await waitUntil(
+    async () => {
+      const rows = await testPrisma.$queryRaw<{ pid: number }[]>`
+        SELECT pid FROM pg_stat_activity
+        WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'active' AND query LIKE 'SELECT pg_sleep%'`;
+      pid = rows[0]?.pid;
+      return pid !== undefined;
+    },
+    { timeoutMs: TEST_WAIT_MS, what: 'a backend running pg_sleep' },
+  );
+  return pid ?? 0;
+}
+
+/**
+ * A real statement another session cancelled with pg_cancel_backend: the same SQLSTATE 57014 as a statement timeout,
+ * but a deliberate cancel, not an overloaded database. The cancel comes within a few polls, long before the client's
+ * default statement timeout could end the sleep.
+ */
+export async function captureUserCancelFailure(): Promise<CapturedFailure> {
+  return withClient(
+    testDatabaseUrl,
+    async (prisma) => {
+      const sleeping = rejectionOf(prisma.$executeRaw`SELECT pg_sleep(${SLEEP_SECONDS})`);
+      await testPrisma.$queryRaw`SELECT pg_cancel_backend(${await sleepingBackend()}::int)`;
+      return { name: 'statement cancelled on a user request, raw query', error: await sleeping };
+    },
+  );
 }

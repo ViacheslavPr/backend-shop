@@ -11,7 +11,7 @@ import { DATABASE_CONNECT_TIMEOUT_MS, DATABASE_STATEMENT_TIMEOUT_MS, createPrism
 import { queryWithStatementTimeout } from '../query-with-statement-timeout/index.ts';
 import { DATABASE_PING_TIMEOUT_MS } from '../ping-database/index.ts';
 import { QUERY_CANCELED } from '../db-unavailable/index.ts';
-import { STATEMENT_TIMEOUT_MESSAGE } from '../../../testing/db/statement-timeout/index.ts';
+import { STATEMENT_TIMEOUT_MESSAGE } from '../db-unavailable/index.ts';
 import { deferred } from '../../../testing/deferred/index.ts';
 import { MS_PER_SECOND } from '../../../shared/time/index.ts';
 import type { CreatePrismaClientOptions } from '../types.ts';

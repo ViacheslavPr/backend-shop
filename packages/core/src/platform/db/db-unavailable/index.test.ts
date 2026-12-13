@@ -1,7 +1,15 @@
 import { Prisma } from '@orders/core';
 import { describe, expect, it } from 'vitest';
 import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from '../../../testing/db/db-failures/index.ts';
-import { ADMIN_SHUTDOWN, CANNOT_CONNECT_NOW, CRASH_SHUTDOWN, QUERY_CANCELED, isDatabaseUnavailable } from './index.ts';
+import {
+  ADMIN_SHUTDOWN,
+  CANNOT_CONNECT_NOW,
+  CRASH_SHUTDOWN,
+  QUERY_CANCELED,
+  STATEMENT_TIMEOUT_MESSAGE,
+  isDatabaseUnavailable,
+  isStatementTimeout,
+} from './index.ts';
 
 function prismaError(code: string, message = 'failure', meta?: Record<string, unknown>): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test', meta });
@@ -67,5 +75,37 @@ describe('isDatabaseUnavailable', () => {
   ])('is false for %s', (_name, error) => {
     // Act + Assert
     expect(isDatabaseUnavailable(error)).toBe(false);
+  });
+});
+
+/** The captured failures that are statements PostgreSQL cancelled at statement_timeout. */
+const STATEMENT_TIMEOUTS = UNAVAILABLE.filter(({ name }) => name.startsWith('statement timeout'));
+
+describe('isStatementTimeout', () => {
+  it('pins the message PostgreSQL sends with a statement_timeout cancel', () => {
+    // Assert
+    expect(STATEMENT_TIMEOUT_MESSAGE).toBe('canceling statement due to statement timeout');
+    expect(STATEMENT_TIMEOUTS.map(({ name }) => name)).toEqual([
+      'statement timeout, raw query',
+      'statement timeout, model query waiting on a lock',
+    ]);
+  });
+
+  it.each(STATEMENT_TIMEOUTS)('is true for a real failure: $name', ({ error }) => {
+    // Act + Assert
+    expect(isStatementTimeout(error)).toBe(true);
+  });
+
+  it.each([...UNAVAILABLE.filter((failure) => !STATEMENT_TIMEOUTS.includes(failure)), ...OTHER])(
+    'is false for a real failure: $name',
+    ({ error }) => {
+      // Act + Assert
+      expect(isStatementTimeout(error)).toBe(false);
+    },
+  );
+
+  it('is false for a 57014 that names no cause', () => {
+    // Act + Assert
+    expect(isStatementTimeout(postgresError(QUERY_CANCELED))).toBe(false);
   });
 });
