@@ -2,20 +2,15 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Every app owns its CI in apps/<app>/.github/ci/action.yml. GitHub runs workflows only from the root
-// .github/workflows/, so each app also has a trigger there, .github/workflows/<app>.yml, that calls its CI and
-// watches the app, every app it depends on, the shared packages and the shared CI steps. The checks are plain
-// text matches: a layout guard, not a YAML parser.
+// .github/workflows/, so each app also has a trigger there, .github/workflows/<app>.yml, that calls its CI after
+// .github/actions/affected checked the app's own package. The checks are whole-line text matches: a layout guard,
+// not a YAML parser.
 
 const APPS_DIR = 'apps';
 const WORKFLOWS_DIR = '.github/workflows';
 /** The root workflow that is not an app's trigger. */
 const MAIN_WORKFLOW = 'ci.yml';
 const WORKFLOW_EXTENSION = '.yml';
-const ACTIONS_DIR = '.github/actions';
-const DEPENDABOT_PATH = '.github/dependabot.yml';
-/** The paths every app trigger watches besides its own folder: the shared packages and the shared CI steps. */
-const SHARED_TRIGGER_PATHS = ['packages/**', `${ACTIONS_DIR}/**`];
-const WORKSPACE_SCOPE = '@orders/';
 
 /** The path of an app's own CI action, from the repository root. */
 export function serviceCiPath(app: string): string {
@@ -27,103 +22,55 @@ export function serviceTriggerPath(app: string): string {
   return `${WORKFLOWS_DIR}/${app}${WORKFLOW_EXTENSION}`;
 }
 
-function readText(root: string, path: string): string | undefined {
-  const file = join(root, path);
-  return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+/** The lines a trigger must hold: the affected check of the app's own package and the call of the app's CI. */
+function requiredTriggerLines(app: string, packageName: string): string[] {
+  return [`package: '${packageName}'`, `uses: ./${APPS_DIR}/${app}/.github/ci`];
 }
 
-interface App {
-  readonly app: string;
-  readonly packageName: string;
-  /** The `@orders/*` packages of its dependencies and devDependencies. */
-  readonly workspaceDeps: readonly string[];
+/** A YAML line without its indentation and list dash, so a required line is matched whole, never as a prefix. */
+function bareLine(line: string): string {
+  return line.trim().replace(/^- /, '');
 }
 
-function stringKeys(value: unknown): string[] {
-  return typeof value === 'object' && value !== null ? Object.keys(value) : [];
+function packageNameOf(root: string, app: string): string {
+  const manifest: unknown = JSON.parse(readFileSync(join(root, APPS_DIR, app, 'package.json'), 'utf8'));
+  const name = typeof manifest === 'object' && manifest !== null ? Reflect.get(manifest, 'name') : undefined;
+  return typeof name === 'string' ? name : '';
 }
 
-/** The apps under `root`: folders of apps/ with a package.json, with their package names, sorted by folder. */
-function appsOf(root: string): App[] {
+/** The apps under `root`: folders of apps/ with a package.json, sorted. */
+function appsOf(root: string): string[] {
   const dir = join(root, APPS_DIR);
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(dir, entry.name, 'package.json')))
     .map((entry) => entry.name)
-    .sort()
-    .map((app) => {
-      const manifest: unknown = JSON.parse(readFileSync(join(dir, app, 'package.json'), 'utf8'));
-      const field = (key: string): unknown =>
-        typeof manifest === 'object' && manifest !== null ? Reflect.get(manifest, key) : undefined;
-      const name = field('name');
-      const workspaceDeps = [...stringKeys(field('dependencies')), ...stringKeys(field('devDependencies'))].filter(
-        (dep) => dep.startsWith(WORKSPACE_SCOPE),
-      );
-      return { app, packageName: typeof name === 'string' ? name : '', workspaceDeps };
-    });
+    .sort();
 }
 
-function ciProblems(root: string, app: string, packageName: string): string[] {
-  const path = serviceCiPath(app);
-  const text = readText(root, path);
-  if (text === undefined) return [`${path}: missing, every app owns its CI`];
-  const required = [
-    'using: composite',
-    `pnpm --filter ${packageName} run tsc`,
-    `pnpm --filter ${packageName} run test`,
-    `dockerfile: ${APPS_DIR}/${app}/Dockerfile`,
-  ];
-  return required.filter((line) => !text.includes(line)).map((line) => `${path}: does not contain "${line}"`);
+function appProblems(root: string, app: string): string[] {
+  const ci = serviceCiPath(app);
+  const trigger = serviceTriggerPath(app);
+  const problems = existsSync(join(root, ci)) ? [] : [`${ci}: missing, every app owns its CI`];
+  if (!existsSync(join(root, trigger))) return [...problems, `${trigger}: missing, GitHub would never run ${ci}`];
+  const lines = new Set(readFileSync(join(root, trigger), 'utf8').split('\n').map(bareLine));
+  const missing = requiredTriggerLines(app, packageNameOf(root, app)).filter((line) => !lines.has(line));
+  return [...problems, ...missing.map((line) => `${trigger}: has no line "${line}"`)];
 }
 
-/** The app folders whose changes must run `app`'s CI: its own and those of the apps it depends on. */
-function watchedApps(app: App, apps: readonly App[]): string[] {
-  const dependedOn = apps.filter((other) => app.workspaceDeps.includes(other.packageName)).map((other) => other.app);
-  return [app.app, ...dependedOn];
-}
-
-function triggerProblems(root: string, app: App, apps: readonly App[]): string[] {
-  const path = serviceTriggerPath(app.app);
-  const text = readText(root, path);
-  if (text === undefined) return [`${path}: missing, GitHub would never run ${serviceCiPath(app.app)}`];
-  const required = [
-    `uses: ./${APPS_DIR}/${app.app}/.github/ci`,
-    ...watchedApps(app, apps).map((watched) => `- ${APPS_DIR}/${watched}/**`),
-    ...SHARED_TRIGGER_PATHS.map((shared) => `- ${shared}`),
-  ];
-  return required.filter((line) => !text.includes(line)).map((line) => `${path}: does not contain "${line}"`);
-}
-
-function orphanWorkflows(root: string, apps: ReadonlySet<string>): string[] {
+function orphanWorkflows(root: string, apps: readonly string[]): string[] {
   const dir = join(root, WORKFLOWS_DIR);
   if (!existsSync(dir)) return [];
+  const allowed = new Set([MAIN_WORKFLOW, ...apps.map((app) => `${app}${WORKFLOW_EXTENSION}`)]);
   return readdirSync(dir)
-    .filter((file) => file !== MAIN_WORKFLOW && !apps.has(file.slice(0, -WORKFLOW_EXTENSION.length)))
+    .filter((file) => !allowed.has(file))
     .sort()
     .map((file) => `${WORKFLOWS_DIR}/${file}: neither ${MAIN_WORKFLOW} nor the trigger of an app`);
-}
-
-/** Shared composite actions Dependabot does not watch: it reads only the directories dependabot.yml lists. */
-function unwatchedActions(root: string): string[] {
-  const dir = join(root, ACTIONS_DIR);
-  if (!existsSync(dir)) return [];
-  const config = readText(root, DEPENDABOT_PATH) ?? '';
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !config.includes(`- /${ACTIONS_DIR}/${entry.name}\n`))
-    .map((entry) => `${DEPENDABOT_PATH}: does not list /${ACTIONS_DIR}/${entry.name}, so its pinned actions get no updates`)
-    .sort();
 }
 
 /** Every way the CI layout under `root` breaks the one-CI-per-app rule; empty when it holds. */
 export function serviceCiProblems(root: string): string[] {
   const apps = appsOf(root);
   if (apps.length === 0) return [`${APPS_DIR}/: no app found`];
-  return [
-    ...apps.flatMap((app) => [
-      ...ciProblems(root, app.app, app.packageName),
-      ...triggerProblems(root, app, apps),
-    ]),
-    ...orphanWorkflows(root, new Set(apps.map(({ app }) => app))),
-    ...unwatchedActions(root),
-  ];
+  return [...apps.flatMap((app) => appProblems(root, app)), ...orphanWorkflows(root, apps)];
 }

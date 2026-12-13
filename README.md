@@ -134,7 +134,6 @@ pnpm --filter @orders/core test            # one package
 pnpm --filter @orders/public-api exec tsc --noEmit
 pnpm lint:deps                             # import rules (.dependency-cruiser.cjs) over every package and app
 pnpm tsc:scripts && pnpm test:scripts      # the root scripts/ (no database)
-pnpm open-items                            # every open item of the plans and how-it-works pages, file:line
 ```
 
 - Tests use only `TEST_DATABASE_URL` (database `orders_test`) and `TEST_REDIS_URL` (Redis DB 15).
@@ -185,13 +184,19 @@ runs on `main` always finish.
 
 ```
 apps/<app>/.github/ci/action.yml   the service's CI: tsc, Vitest, image
-.github/workflows/<app>.yml        trigger: that app (apps never depend on each other),
-                                   packages/**, .github/actions/**, the lockfile, compose.yaml or the
-                                   toolchain changed -> run apps/<app>/.github/ci
+.github/workflows/<app>.yml        trigger (push to main, every pull request): job affected, then
+                                   apps/<app>/.github/ci only when affected says run=true
 .github/workflows/ci.yml           main pipeline (push to main, every pull request)
+.github/actions/affected/          shared: does this change affect a package? (below)
 .github/actions/setup/             shared: pnpm, Node, install, PostgreSQL and Redis, Prisma client
 .github/actions/image/             shared: build one image; only main writes the layer cache
 ```
+
+Affected detection uses pnpm's dependency graph, not path lists. `.github/actions/affected` diffs against the pull
+request's base commit or the commit before the push (none: run). A shared file (listed only there: lockfile, root
+manifests, toolchain, `docker/**`, `.github/actions/**`) runs every app, and a change to an app's own trigger runs only
+that app. Otherwise an app runs when `pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a
+public-api change also runs private-api.
 
 - `ci.yml`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint:deps`,
   `tsc` and tests of `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the
@@ -199,11 +204,10 @@ apps/<app>/.github/ci/action.yml   the service's CI: tsc, Vitest, image
   `/ready` on both APIs, that `migrate` exited 0 and that the worker is running. The smoke job builds
   every image itself and does not wait for the app workflows, so read every check on a pull request.
 - `.github/dependabot.yml` lists `/` and each `.github/actions/<name>`: Dependabot reads only the
-  directories it is given, and the shared actions hold most of the pinned SHAs.
+  directories it is given, so a new shared action must be added there.
 - `scripts/service-ci` fails `pnpm test:scripts` when an app has no `.github/ci/action.yml`, when its
-  CI does not run its `tsc`, tests and image, when its trigger is missing, does not call it or does not
-  watch the apps it depends on, `packages/**` and `.github/actions/**`, when `.github/workflows/` holds
-  anything but `ci.yml` and the app triggers, and when `dependabot.yml` misses a shared action.
+  trigger is missing or does not call it, when `.github/workflows/` holds anything but `ci.yml` and the
+  app triggers, and when there is no app at all.
 
 ## Project layout and conventions
 
