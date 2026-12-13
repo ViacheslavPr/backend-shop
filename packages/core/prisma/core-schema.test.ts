@@ -374,6 +374,7 @@ describe('outbox_events: defaults and payload', () => {
       userId: 1,
       totalMinor: 9007199254740991,
       items: [{ productId: 1, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 0 }],
+      // Non-ASCII on purpose: Cyrillic, an emoji and guillemets must round-trip through jsonb unchanged.
       note: 'Клавиатура ⌨️ «Pro»',
       nested: { empty: [], flag: true, nothing: null },
     };
@@ -799,7 +800,7 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
     {
       table: 'users',
       column: 'password_hash',
-      insert: () => testPrisma.$executeRaw`INSERT INTO users (email, name) VALUES (${BORIS.email}, 'Борис')`,
+      insert: () => testPrisma.$executeRaw`INSERT INTO users (email, name) VALUES (${BORIS.email}, ${BORIS.name})`,
     },
   ])('rejects a row without $column in $table (NOT NULL); nothing is written', async ({ table, column, insert }) => {
     // Arrange
@@ -822,7 +823,7 @@ describe('@orders/core/testing: truncateAll', () => {
     // Arrange: one row in every table, sequences advanced.
     const anna = await insertUser(ANNA.email, ANNA.email);
     await insertUser(BORIS.email, BORIS.email);
-    const product = await testPrisma.product.create({ data: { name: 'Мышь', priceMinor: 199000 } });
+    const product = await testPrisma.product.create({ data: { name: 'Mouse', priceMinor: 199000 } });
     await testPrisma.order.create({
       data: {
         userId: anna,
@@ -999,11 +1000,13 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'bodyOf',
         'canBind',
         'collectRoutes',
+        'compareReadmeWithSchema',
         'configErrorMessage',
         'createLogSink',
         'createTracker',
         'databaseAnswerOf',
         'deferred',
+        'envNamesOf',
         'expectProblem',
         'expectUnauthorizedProblem',
         'expectedDatabaseUnavailable',
@@ -1024,6 +1027,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'prepareTestDatabase',
         'prepareTestRedis',
         'readEnvExample',
+        'readmeDefaults',
         'rejectionOf',
         'routeKey',
         'stableLogLine',

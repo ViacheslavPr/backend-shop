@@ -88,6 +88,7 @@ describe('base variables are wired through baseEnvShape(3000)', () => {
 });
 
 describe('JWT_SECRET', () => {
+  // Non-ASCII on purpose: a two-byte UTF-8 letter, so the byte count and the character count differ.
   const cyrillic = 'ж';
 
   it.each([undefined, ''])('rejects %j naming JWT_SECRET only', (value) => {

@@ -72,7 +72,7 @@ let boris = 0;
 
 async function arrangeUsersAndProducts(): Promise<void> {
   await seedProducts([KEYBOARD, MOUSE]);
-  anna = await insertUser(ANNA.email, 'Anna');
+  anna = await insertUser(ANNA.email, ANNA.name);
   boris = await insertUser(BORIS.email, 'Boris');
 }
 

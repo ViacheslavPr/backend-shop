@@ -195,6 +195,7 @@ describe('verifyAccessToken', () => {
 });
 
 describe('multibyte secret', () => {
+  // Non-ASCII on purpose: a multibyte secret proves the HMAC key is its UTF-8 bytes, not its characters.
   const CYRILLIC_SECRET = 'секретный-ключ-для-подписи-токенов';
 
   it('has more than 32 bytes so the test exercises encoding, not length', () => {
