@@ -109,8 +109,11 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
   ['core-entries-never-reach-fastify', [`${CORE}/process.ts → ${NPM}/fastify/index.js`]],
   // allowed: an entry of core's package.json "exports"
   ['apps-import-only-core-entries', [`apps/demo/src/main.ts → ${CORE}/platform/db/index.ts`]],
-  // allowed: a seams/ test
-  ['apps-import-no-other-app', ['apps/alpha/src/main.ts → apps/beta/src/main.ts']],
+  // tests included, a seams/ test too; allowed: a test importing its own app
+  [
+    'apps-import-no-other-app',
+    ['apps/alpha/src/main.ts → apps/beta/src/main.ts', 'apps/alpha/src/seams/beta/index.test.ts → apps/beta/src/main.ts'],
+  ],
   // anchored on the package segment: `zodiac` is not zod, and the tree's own node_modules/ (a path with no leading
   // slash) counts as well as a parent one; allowed: zod, and any npm package from a test
   ['contracts-import-only-zod', ['packages/contracts/src/orders/index.ts → node_modules/zodiac/index.js']],

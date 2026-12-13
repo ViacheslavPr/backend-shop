@@ -1,7 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, RedisClient } from '@orders/core';
 import type { LogLine, RegisteredRoute } from '@orders/core/testing';
+import type { ProductDto } from '@orders/contracts';
 import type { PrivateAppDeps } from '../types.ts';
+
+/** Two products cached the way public-api caches them, before the write under test. */
+export interface CachedCatalog {
+  readonly a: ProductDto;
+  readonly b: ProductDto;
+  /** The value stored under each product key and the list key. */
+  readonly entries: Record<string, string>;
+}
 
 export interface PrivateApiTestApp {
   readonly app: FastifyInstance;

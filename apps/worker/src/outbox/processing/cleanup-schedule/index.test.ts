@@ -6,7 +6,7 @@ import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
 import type { ManualScheduler, OutboxLock, TestWorker } from '../../../testing/types.ts';
 import { createManualScheduler } from '../../../testing/manual-scheduler/index.ts';
-import { blockedOutboxQueries, holdOutboxLock } from '../../../testing/outbox-lock/index.ts';
+import { holdOutboxLock, waitForBlockedOutboxQuery } from '../../../testing/outbox-lock/index.ts';
 import { countOutbox, insertProcessedEvents } from '../../../testing/outbox-rows/index.ts';
 import { EXPIRED_AGE_SECONDS, TEST_RETENTION_HOURS } from '../../../testing/retention/index.ts';
 
@@ -90,11 +90,12 @@ describe('createCleanupSchedule', () => {
   it('stop() during a run waits for the running batch, deletes no further batch and schedules no next run', async () => {
     // Arrange: a SHARE lock holds the first DELETE
     await insertProcessedEvents(2 * CLEANUP_BATCH_SIZE + 1, EXPIRED_AGE_SECONDS);
-    lock = await holdOutboxLock('SHARE');
+    const held = await holdOutboxLock('SHARE');
+    lock = held;
     const { worker, scheduler, schedule } = buildSchedule();
     schedule.start();
     scheduler.scheduled[0]?.run();
-    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_WAIT_MS, what: 'cleanup DELETE blocked' });
+    await waitForBlockedOutboxQuery(held);
 
     // Act
     let isStopResolved = false;

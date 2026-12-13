@@ -847,6 +847,13 @@ and the worker (on `product.price_changed`); see section 6 of the system walkthr
   product request logs one warning with the request id and answers from Postgres. Nothing fails
   and nothing is written (tested with an unreachable Redis and with a client disconnected
   mid-life).
+- **The contract with the writers.** The keys and the generation of `@orders/core`
+  (`productKey`, `productListKey`, `CATALOG_GENERATION_KEY`) are all public-api shares with
+  private-api and the worker; no app imports another. `src/routes/products/tests/cache-contract.test.ts`
+  sets up by hand the state a write leaves (keys deleted, new generation token) and asserts that a
+  stale entry under the key is served, a deleted key is reloaded and stored again, and a value loaded
+  while the generation changed is not stored. private-api's `src/routes/products/tests/cache-contract.test.ts`
+  asserts that its writes leave exactly that state.
 
 ---
 
@@ -923,8 +930,8 @@ Routes are in `apps/public-api/src/routes/`; services in `packages/core/src/modu
 | `POST /auth/login` | `routes/auth/index.ts` (+ `auth/issue-tokens`) | `auth/services/auth` `verifyCredentials`, `auth/services/refresh-token` `issueRefreshToken` | `routes/auth/index.test.ts` |
 | `POST /auth/refresh` | `routes/auth/index.ts` | `auth/services/refresh-token` `rotateRefreshToken` | `routes/auth/index.test.ts` |
 | `POST /auth/logout` | `routes/auth/index.ts` | `auth/services/refresh-token` `revokeRefreshToken` | `routes/auth/index.test.ts` |
-| `GET /products` | `routes/products/index.ts` | `catalog/services/catalog` `listProducts`, `catalog/cache/catalog` `cachedProductList` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts` |
-| `GET /products/:id` | `routes/products/index.ts` | `catalog/services/catalog` `getProduct`, `catalog/cache/catalog` `cachedProduct` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts` |
+| `GET /products` | `routes/products/index.ts` | `catalog/services/catalog` `listProducts`, `catalog/cache/catalog` `cachedProductList` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts`, `routes/products/tests/cache-contract.test.ts` |
+| `GET /products/:id` | `routes/products/index.ts` | `catalog/services/catalog` `getProduct`, `catalog/cache/catalog` `cachedProduct` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts`, `routes/products/tests/cache-contract.test.ts` |
 | `POST /orders` | `routes/orders/index.ts` (+ `IdempotencyKeyHeader` of `@orders/contracts`) | `orders/services/order` `createOrder` | `routes/orders/tests/create.test.ts` |
 | `GET /orders` | `routes/orders/index.ts` | `orders/services/order` `listUserOrders` | `routes/orders/tests/read.test.ts` |
 | `GET /orders/:id` | `routes/orders/index.ts` | `orders/services/order` `getOrder` | `routes/orders/tests/read.test.ts` |

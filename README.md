@@ -229,6 +229,10 @@ apps/worker/src/          main.ts, config/, outbox/, events/
   `services/order/tests/<flow>.test.ts`. No `helpers/`, `utils/`, `common/`.
 - **Imports go one way:** apps -> `@orders/core` -> `@orders/contracts`. Contracts import only
   `zod`. Only `repositories/` and `platform/db/` touch Prisma; services own transactions.
+- **No app depends on another app,** tests included (`apps-import-no-other-app` in
+  `.dependency-cruiser.cjs`). Apps meet only through `@orders/core`: private-api and public-api share
+  the catalog cache keys and generation, and each tests its own side of that contract
+  (`routes/products/tests/cache-contract.test.ts` in each).
 - **Apps hold no business rules:** a route parses with Zod, calls a core service, maps to a DTO.
   Errors are `application/problem+json`.
 - **New route = new operation:** every route gets an operation in `apps/<api>/src/routes/operations`,

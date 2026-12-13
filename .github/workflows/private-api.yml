@@ -1,7 +1,6 @@
 # Trigger only: GitHub runs workflows from this folder alone. The CI itself lives in apps/private-api/.github/ci/.
 # Runs on every push to main and every pull request; the affected job skips the CI when nothing private-api depends
-# on changed (.github/actions/affected). Its catalog-cache seam test drives public-api (a devDependency), so a
-# public-api change runs it too.
+# on changed (.github/actions/affected).
 name: private-api
 
 on:

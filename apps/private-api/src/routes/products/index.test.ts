@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { CATALOG_GENERATION_KEY, cachedProduct, cachedProductList, invalidateProductList, productKey, productListKey } from '@orders/core';
+import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
 import type { Product, RedisClient } from '@orders/core';
 import { API_KEY_HEADER, EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
 import { JSON_CONTENT_TYPE, issuePaths, openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
-import { cacheDepsOf } from '../../testing/cache-deps/index.ts';
+import { GENERATION_BEFORE_WRITE, cacheTwoProducts, redisState } from '../../testing/catalog-cache/index.ts';
+import type { CachedCatalog } from '../../testing/types.ts';
 
 const SEED_UPDATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
@@ -262,83 +263,19 @@ describe('PATCH /products/:id/price', () => {
 });
 
 describe('cache invalidation after a committed write', () => {
-  interface Primed {
-    readonly a: ProductDto;
-    readonly b: ProductDto;
-    readonly generation: string;
-    readonly stored: Record<string, string>;
-  }
-
-  // Invalidating first gives the catalog a generation token; then both products and the list are read through the cache.
-  async function prime(): Promise<Primed> {
-    const a = await seedProduct('A', 100);
-    const b = await seedProduct('B', 200);
-    const deps = cacheDepsOf(inspector);
-    await invalidateProductList(deps);
-    await cachedProductList(deps, async () => [a, b]);
-    await cachedProduct(deps, a.id, async () => a);
-    await cachedProduct(deps, b.id, async () => b);
-    const generation = await inspector.get(CATALOG_GENERATION_KEY);
-    if (generation === null) throw new Error('generation token was not created');
-    const keys = [productListKey(), productKey(a.id), productKey(b.id)];
-    const stored: Record<string, string> = {};
-    for (const key of keys) {
-      const value = await inspector.get(key);
-      if (value === null) throw new Error(`key ${key} was not primed`);
-      stored[key] = value;
-    }
-    return { a, b, generation, stored };
-  }
-
-  async function redisState(keys: readonly string[]): Promise<Record<string, string | null>> {
-    const state: Record<string, string | null> = {};
-    for (const key of keys) state[key] = await inspector.get(key);
-    return state;
-  }
-
-  it('POST 201 drops the list key, keeps both product keys, changes the generation', async () => {
-    const primed = await prime();
-
-    const response = await post({ name: 'New', priceMinor: 1 });
-
-    expect(response.statusCode).toBe(201);
-    expect(await redisState([productListKey(), productKey(primed.a.id), productKey(primed.b.id)])).toEqual({
-      [productListKey()]: null,
-      [productKey(primed.a.id)]: primed.stored[productKey(primed.a.id)],
-      [productKey(primed.b.id)]: primed.stored[productKey(primed.b.id)],
-    });
-    const generation = await inspector.get(CATALOG_GENERATION_KEY);
-    expect(generation).not.toBeNull();
-    expect(generation).not.toBe(primed.generation);
-  });
-
-  it('PATCH 200 drops the list key and that product key, keeps the other product, changes the generation', async () => {
-    const primed = await prime();
-
-    const response = await patch(primed.a.id, { priceMinor: 300 });
-
-    expect(response.statusCode).toBe(200);
-    expect(await redisState([productListKey(), productKey(primed.a.id), productKey(primed.b.id)])).toEqual({
-      [productListKey()]: null,
-      [productKey(primed.a.id)]: null,
-      [productKey(primed.b.id)]: primed.stored[productKey(primed.b.id)],
-    });
-    const generation = await inspector.get(CATALOG_GENERATION_KEY);
-    expect(generation).not.toBeNull();
-    expect(generation).not.toBe(primed.generation);
-  });
+  // The state a successful POST and PATCH leave (the contract with public-api) is asserted in tests/cache-contract.test.ts.
 
   it('PATCH with the same price still invalidates (cheap, branch-free)', async () => {
-    const primed = await prime();
+    const primed = await cacheTwoProducts(prisma, inspector);
 
     const response = await patch(primed.a.id, { priceMinor: 100 });
 
     expect(response.statusCode).toBe(200);
     expect(await inspector.exists(productListKey(), productKey(primed.a.id))).toBe(0);
-    expect(await inspector.get(productKey(primed.b.id))).toBe(primed.stored[productKey(primed.b.id)]);
+    expect(await inspector.get(productKey(primed.b.id))).toBe(primed.entries[productKey(primed.b.id)]);
   });
 
-  type Failure = (primed: Primed) => Promise<LightMyRequestResponse>;
+  type Failure = (primed: CachedCatalog) => Promise<LightMyRequestResponse>;
   it.each<{ name: string; status: number; code: string; run: Failure }>([
     { name: 'PATCH with an invalid price (400)', status: 400, code: 'VALIDATION_FAILED', run: async (p) => patch(p.a.id, { priceMinor: -1 }) },
     { name: 'PATCH with an invalid id (400)', status: 400, code: 'VALIDATION_FAILED', run: async () => patch('0', { priceMinor: 5 }) },
@@ -351,15 +288,14 @@ describe('cache invalidation after a committed write', () => {
       run: async (p) => app.inject({ method: 'PATCH', url: `/products/${p.a.id}/price`, payload: { priceMinor: 5 } }),
     },
   ])('$name leaves every cache key and the generation untouched', async ({ status, code, run }) => {
-    const primed = await prime();
-    const keys = [productListKey(), productKey(primed.a.id), productKey(primed.b.id), CATALOG_GENERATION_KEY];
+    const primed = await cacheTwoProducts(prisma, inspector);
 
     const response = await run(primed);
 
     expectProblem(response, status, code);
-    expect(await redisState(keys)).toEqual({
-      ...primed.stored,
-      [CATALOG_GENERATION_KEY]: primed.generation,
+    expect(await redisState(inspector)).toEqual({
+      ...primed.entries,
+      [CATALOG_GENERATION_KEY]: GENERATION_BEFORE_WRITE,
     });
   });
 });

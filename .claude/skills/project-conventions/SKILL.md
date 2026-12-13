@@ -19,6 +19,7 @@ description: Orders Lab monorepo conventions — packages and apps, where files 
 
 ## Versions
 - Latest **stable** versions only (no RC/beta). Check `npm view <pkg> version` before adding a dependency.
+- Versions are exact. A dependency used by more than one `package.json` takes its version from the `catalog:` of `pnpm-workspace.yaml` and is written `"catalog:"` in each manifest; change it there, once.
 - If a combination is incompatible — **stop and report to the user**. Never silently downgrade.
 - Before using any library API, check its current docs (Context7).
 

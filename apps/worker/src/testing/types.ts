@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient, RedisClient } from '@orders/core';
-import type { LogLine } from '@orders/core/testing';
+import type { LockGate, LogLine } from '@orders/core/testing';
 import type { TickScheduler, WorkerDeps, WorkerSettings } from '../types.ts';
 
 export interface TestWorkerOverrides {
@@ -39,11 +39,9 @@ export interface ManualScheduler {
 }
 
 export interface OutboxLock {
+  /** The transaction holding the lock: only queries blocked behind it are counted. */
+  readonly gate: LockGate;
   readonly release: () => Promise<void>;
-}
-
-export interface WaitingCount {
-  readonly waiting: bigint;
 }
 
 export interface OutboxRowSnapshot {

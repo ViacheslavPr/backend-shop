@@ -6,7 +6,7 @@ import { MAX_POLL_INTERVAL_MS } from '../../../config/index.ts';
 import type { WorkerLoop } from '../../../types.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
 import type { OutboxLock, TestWorker } from '../../../testing/types.ts';
-import { blockedOutboxQueries, holdOutboxLock } from '../../../testing/outbox-lock/index.ts';
+import { blockedOutboxQueries, holdOutboxLock, waitForBlockedOutboxQuery } from '../../../testing/outbox-lock/index.ts';
 import { countOutbox, insertProcessedEvents, insertRawEvent, readOutbox } from '../../../testing/outbox-rows/index.ts';
 import { createManualScheduler } from '../../../testing/manual-scheduler/index.ts';
 import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';
@@ -134,7 +134,8 @@ describe('worker loop polling', () => {
 describe('worker loop start()', () => {
   it('a second start() does not open a second chain: exactly one claim query is in flight', async () => {
     // Arrange: a held table lock keeps each chain's first claim blocked, so blocked queries count the chains.
-    lock = await holdOutboxLock();
+    const held = await holdOutboxLock();
+    lock = held;
     const worker = buildTestWorker();
     const loop = createWorkerLoop(worker.deps, { ...worker.settings, pollIntervalMs: POLL_INTERVAL_MS });
     track(worker, loop);
@@ -142,11 +143,11 @@ describe('worker loop start()', () => {
     // Act
     loop.start();
     loop.start();
-    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_WAIT_MS, what: 'worker blocked on claim' });
+    await waitForBlockedOutboxQuery(held);
     await pause(POLL_INTERVAL_MS * 3);
 
     // Assert
-    expect(await blockedOutboxQueries()).toBe(1);
+    expect(await blockedOutboxQueries(held)).toBe(1);
   });
 
   it('start() after stop() is a no-op: a later event is never processed', async () => {
@@ -313,10 +314,11 @@ describe('worker loop stop()', () => {
   it('waits for the in-flight batch, finishes it, and processes nothing afterwards', async () => {
     // Arrange: a held table lock makes the worker's claim query block mid-tick.
     const inFlight = await insertCreated(1);
-    lock = await holdOutboxLock();
+    const held = await holdOutboxLock();
+    lock = held;
     const worker = buildTestWorker();
     const loop = startLoop(worker);
-    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_WAIT_MS, what: 'worker blocked on claim' });
+    await waitForBlockedOutboxQuery(held);
 
     // Act
     let stopResolved = false;
@@ -461,10 +463,11 @@ describe('worker loop outbox cleanup', () => {
     // Arrange: a SHARE lock blocks the cleanup's first DELETE but not the claim (FOR UPDATE), so only the cleanup is
     // running when stop() is called
     await insertProcessedEvents(2 * CLEANUP_BATCH_SIZE + 1, EXPIRED_AGE_SECONDS);
-    lock = await holdOutboxLock('SHARE');
+    const held = await holdOutboxLock('SHARE');
+    lock = held;
     const worker = buildTestWorker();
     const loop = startCleanupLoop(worker);
-    await waitUntil(async () => (await blockedOutboxQueries()) >= 1, { timeoutMs: TEST_WAIT_MS, what: 'cleanup DELETE blocked' });
+    await waitForBlockedOutboxQuery(held);
 
     // Act
     let stopResolved = false;
@@ -474,7 +477,7 @@ describe('worker loop outbox cleanup', () => {
     })();
     await pause(POLL_INTERVAL_MS * 4);
     const resolvedWhileLocked = stopResolved;
-    const blockedWhileStopping = await blockedOutboxQueries();
+    const blockedWhileStopping = await blockedOutboxQueries(held);
     await lock.release();
     lock = undefined;
     await stopping;

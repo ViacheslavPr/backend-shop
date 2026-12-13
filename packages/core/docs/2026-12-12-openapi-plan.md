@@ -162,7 +162,7 @@ apps/<api>/src/testing/
    Violations are collected in a module-level list in `testing/`, and a shared `afterEach` from `setupFiles` checks that it is empty. Throwing directly in `onSend` is not allowed: Fastify would replace the response with a 500 and the test would fail with a confusing error.
 4. **Requests.** If the response is 2xx, the request itself must pass the documented parameters and body. This catches a route that accepts undocumented input.
 5. **Tests that bypass `build-test-app`.**
-   - `seams/catalog-cache` and `auth/require-api-key` attach the guard through `attachOpenApiGuard`.
+   - `auth/require-api-key` attaches the guard through `attachOpenApiGuard`.
    - `server.test.ts` starts processes and does not get the guard. The plan records this as a deliberate exception.
 6. **Examples.** Every `examples` from `meta` is run through its own schema.
 7. **Document changes are visible in the PR.** A user decision is needed (section below): the `real-tests` skill forbids snapshot files.
@@ -214,7 +214,7 @@ apps/<api>/src/testing/
   - The guard also flags undocumented query parameters on a 2xx. Request headers are not checked, since clients and proxies send many the API never reads; response headers are checked (see the follow-ups after O4).
   - Framework errors (`frameworkErrors`: an undecodable URL → 400 `BAD_REQUEST`, a parameter over `maxParamLength` → 414 `URI_TOO_LONG`) are answered before any hook, so the guard never sees them. Their codes are in `PATH_PARAMETER_PROBLEMS` and pinned by `problem-responses/tests/framework-errors` against a real app.
   - Tests that register their own routes (`/__test/*`) pass them to `buildTestApp({ testRoutes })`.
-  - Deliberate guard exceptions: `server.test.ts` (child processes); in `seams/catalog-cache` the public app is built through `@orders/public-api/app`, which does not export its document, so only the private app there is guarded.
+  - Deliberate guard exceptions: `server.test.ts` (child processes); in `seams/catalog-cache` the public app is built through `@orders/public-api/app`, which does not export its document, so only the private app there is guarded. (Superseded 2026-12-13: the seam is gone; `routes/products/tests/cache-contract.test.ts` asserts the Redis state a private-api write leaves without building public-api; `@orders/public-api` has no `exports` any more.)
 - O4, decisions:
   - private-api: `/ready` is open (`security: []`), the rest is under `apiKeyAuth`; the 401 has a required `WWW-Authenticate: ApiKey header="x-api-key"`, checked against the spec literal `EXPECTED_API_KEY_CHALLENGE`.
   - `auth/require-api-key` attaches the guard; its own routes are test routes; `/ready` and the 404 answers there are checked against the document.

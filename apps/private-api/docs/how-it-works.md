@@ -457,9 +457,10 @@ Redis in both 200 cases: new generation token, `orders:v1:products:<id>` and
 - **The unchanged price.** The service skips the UPDATE so `updated_at` does not move and no event
   is written. The route still invalidates: "cheaper than a branch, and harmless" (route comment).
 - **Invalidating twice.** The API invalidates right after the commit, so the change is visible in
-  public-api at once (`apps/private-api/src/seams/catalog-cache/index.test.ts` proves it end to
-  end). The API's
-  attempt only logs on failure, so the worker repeats it from the outbox event with the throwing
+  public-api at once. The two apps share only the Redis contract of section 5:
+  `apps/private-api/src/routes/products/tests/cache-contract.test.ts` asserts the state a write leaves, and
+  public-api's `routes/products/tests/cache-contract.test.ts` asserts its reads from that state. The
+  API's attempt only logs on failure, so the worker repeats it from the outbox event with the throwing
   variant: if Redis was down, the event is retried until it succeeds or runs out of attempts. For
   an unchanged price there is no event, so only the API's invalidation happens.
 - **Why invalidation runs after the transaction.** It is called only once the service has
@@ -658,6 +659,15 @@ So a reader that loaded the old price before the PATCH cannot write it back afte
 invalidation. A random UUID, unlike a counter, cannot come back to an old value after a Redis
 restart. The full race is drawn in section 6 of the system walkthrough.
 
+**The contract with public-api.** These keys and the generation, as `@orders/core` names them
+(`productKey`, `productListKey`, `CATALOG_GENERATION_KEY`), are all the two apps share; neither
+imports the other (`.dependency-cruiser.cjs`, rule `apps-import-no-other-app`, tests included).
+`src/routes/products/tests/cache-contract.test.ts` asserts the whole Redis state after `POST /products` and
+`PATCH /products/:id/price`: the changed keys are gone, the rest is untouched and the generation is a
+new token. public-api's `src/routes/products/tests/cache-contract.test.ts` starts from that state and
+asserts its reads: a stale entry under the key is served, a deleted key is reloaded, and a value
+loaded across a generation change is not stored.
+
 **When Redis is down or slow.** The API **only logs, it never throws**:
 
 ```
@@ -691,8 +701,8 @@ to `packages/core/src/modules/`. Each GET also answers HEAD (Fastify default), b
 
 | Endpoint | Route file | Core service | Tests |
 |---|---|---|---|
-| `POST /products` | `routes/products/index.ts` (`create`) | `catalog/services/catalog` `createProduct` | `routes/products/index.test.ts`, `app.test.ts`, `seams/catalog-cache/index.test.ts` |
-| `PATCH /products/:id/price` | `routes/products/index.ts` (`changePrice`) | `catalog/services/catalog` `updateProductPrice` | `routes/products/index.test.ts`, `app.test.ts`, `seams/catalog-cache/index.test.ts` |
+| `POST /products` | `routes/products/index.ts` (`create`) | `catalog/services/catalog` `createProduct` | `routes/products/index.test.ts`, `app.test.ts`, `routes/products/tests/cache-contract.test.ts` (Redis state after the write) |
+| `PATCH /products/:id/price` | `routes/products/index.ts` (`changePrice`) | `catalog/services/catalog` `updateProductPrice` | `routes/products/index.test.ts`, `app.test.ts`, `routes/products/tests/cache-contract.test.ts` (Redis state after the write) |
 | `GET /orders?status=` | `routes/orders/index.ts` (`list`), query in `routes/request-schemas/index.ts` | `orders/services/order` `listOrdersByStatus` | `routes/orders/tests/read.test.ts` |
 | `GET /orders/:id` | `routes/orders/index.ts` (`getById`) | `orders/services/order` `getOrderById` | `routes/orders/tests/read.test.ts` |
 | `GET /orders/:id/history` | `routes/orders/index.ts` (`getHistory`) | `orders/services/order-status` `getOrderStatusHistoryById` | `routes/orders/tests/read.test.ts` |
