@@ -647,6 +647,8 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
    | |     SELECT id, price_minor FROM products WHERE id IN (...)                  |
    | |       any missing         -> UnknownProductsError(all missing) -> 422       |
    | |     INSERT orders + order_items (current prices) + history null->CREATED    |
+   | |       orders_user_id_fkey fails (user deleted since the check)              |
+   | |                           -> NotFoundError('user') -> route makes 401       |
    | |     re-read the order (items, total summed in SQL)                          |
    | |     INSERT outbox_events 'order.created' {orderId,userId,totalMinor,items}  |
    | +--------------------------------------------------------------- commit ------+
@@ -693,6 +695,9 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 - **Why a deleted user gets 401, not 404.** The token is valid, but its subject is gone. That is a
   credential problem, so the hook answers the same 401 as a bad token. The route still turns
   `NotFoundError('user')` from `createOrder` into that 401 for a user deleted after the hook ran.
+  The existence check is a plain read, so a user deleted after it is caught by the foreign-key check of the
+  orders INSERT: `createOrder` maps that violation (`orders_user_id_fkey` only; a product deleted meanwhile still
+  fails as before) to the same `NotFoundError('user')`.
   `users` rows with orders cannot be deleted (`orders.user_id` is `ON DELETE RESTRICT`), so this
   only happens for a user who had no orders.
 
@@ -949,7 +954,7 @@ Cross-cutting:
 | Concern | File |
 |---|---|
 | Bearer check | `apps/public-api/src/auth/authenticate` (tests next to it) |
-| `/orders*` guard (token, then user exists) | `apps/public-api/src/auth/require-user`, wired in `apps/public-api/src/app.ts`; tests in `routes/orders/tests/auth.test.ts`, `routes/orders/tests/unreachable-db.test.ts`, `routes/orders/tests/user-deleted-mid-request.test.ts` (user deleted after the hook, before the insert), `app.test.ts` (every `/orders*` route requires the token) |
+| `/orders*` guard (token, then user exists) | `apps/public-api/src/auth/require-user`, wired in `apps/public-api/src/app.ts`; tests in `routes/orders/tests/auth.test.ts`, `routes/orders/tests/unreachable-db.test.ts`, `routes/orders/tests/user-deleted-mid-request.test.ts` (user deleted after the hook, before the insert, and during the insert's foreign-key check), `app.test.ts` (every `/orders*` route requires the token) |
 | User id for the handler | `apps/public-api/src/auth/request-user` (`rememberUser`, `authenticatedUser`) |
 | User still exists | `packages/core/src/modules/auth/services/user-exists` (`userExists`) |
 | JWT sign / verify | `apps/public-api/src/auth/access-token` |

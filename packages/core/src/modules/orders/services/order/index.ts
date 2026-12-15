@@ -1,5 +1,5 @@
 import { EVENT_TYPE } from '@orders/contracts';
-import { isUniqueViolation } from '../../../../platform/db/db-errors/index.ts';
+import { isForeignKeyViolationOf, isUniqueViolation } from '../../../../platform/db/db-errors/index.ts';
 import { IdempotencyConflictError, NotFoundError, UnknownProductsError } from '../../../../shared/errors/domain-errors/index.ts';
 import { findProductPrices } from '../../../catalog/index.ts';
 import { outboxRepository } from '../../../outbox/index.ts';
@@ -71,17 +71,30 @@ async function findReplayedOrder(db: Tx, request: CanonicalOrderRequest): Promis
   return orderReadRepository.getExisting(db, stored.id);
 }
 
+/** The foreign key from orders to users, as PostgreSQL names it (migration 20261209130629_init). */
+const ORDER_USER_FOREIGN_KEY = 'orders_user_id_fkey';
+
 /** Inside the caller's transaction: order, items at current prices, history null → CREATED and order.created. */
 async function insertOrder(tx: Tx, request: CanonicalOrderRequest): Promise<Order> {
   if (!(await orderRepository.userExists(tx, request.userId))) {
     throw new NotFoundError('user');
   }
   const items = await priceItems(tx, request.items);
-  const id = await orderRepository.create(tx, request, items);
+  const id = await createOrderRow(tx, request, items);
   const order = await orderReadRepository.getExisting(tx, id);
   const { userId, totalMinor } = order;
   await outboxRepository.append(tx, EVENT_TYPE.orderCreated, { orderId: id, userId, totalMinor, items: [...order.items] });
   return order;
+}
+
+// The existence check is a plain read, so the user may be deleted and committed before the INSERT's foreign-key check:
+// that check then reports the user missing, which is the same answer as the existence check, not a 500.
+async function createOrderRow(tx: Tx, request: CanonicalOrderRequest, items: readonly OrderItem[]): Promise<number> {
+  try {
+    return await orderRepository.create(tx, request, items);
+  } catch (error: unknown) {
+    throw isForeignKeyViolationOf(error, ORDER_USER_FOREIGN_KEY) ? new NotFoundError('user') : error;
+  }
 }
 
 /** Snapshots each product's current price; every missing product id is reported at once (input order: ascending). */
