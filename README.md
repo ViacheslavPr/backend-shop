@@ -251,8 +251,8 @@ every app: diffing against the commit before the push would skip an app changed 
 `.github/actions/affected` diffs against the pull request's base commit (`--no-renames`, so a renamed file lists its old
 path too; no base: run). A shared file (listed only there: lockfile, root manifests, toolchain, `compose.yaml`,
 `.dockerignore`, `docker/**`, `.github/actions/**`, `ci.yml`) runs every app. Otherwise an app runs when
-`pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the worker. Dependabot reads
-only the directories it is given, so a new shared action must be added to `.github/dependabot.yml`.
+`pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the worker.
+Dependabot reads only the directories it is given, so a new shared action must be added to `.github/dependabot.yml`.
 
 ## Project layout and conventions
 
