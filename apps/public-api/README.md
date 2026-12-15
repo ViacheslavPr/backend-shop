@@ -75,9 +75,11 @@ limit the answer is `429 RATE_LIMITED` (problem+json) with `Retry-After`. The co
 `/orders*` requests refused with `401` count too. A path that matches no route (`404`) is not counted.
 
 - **Client IP and `TRUST_PROXY`.** By default the client IP is the TCP peer and `X-Forwarded-For` is ignored. Behind a
-  load balancer, list its addresses or networks in `TRUST_PROXY`: the client is then the entry that the nearest
-  untrusted hop appended, never one a client wrote itself. Without it every client behind the balancer shares one
-  count. Never list a network that clients can reach the API from directly. IPv6 clients are counted per /64.
+  load balancer, list its addresses or networks in `TRUST_PROXY`: the client is then the rightmost `X-Forwarded-For`
+  entry that is not a trusted proxy (the address your balancer saw), never one a client wrote itself. Without it every
+  client behind the balancer shares one count. `true` is refused: trusting every hop would make the client-written
+  leftmost entry the client IP, a new rate-limit key per request. Never list a network that clients can reach the API
+  from directly. IPv6 clients are counted per /64.
 - **Redis down: fail open.** When a count cannot be made, the request is served without a limit (headers then show the
   full limit, reset `0`) and one warning a minute is logged, `rate limit unavailable, serving without a limit`, with
   the number suppressed. Trade-off: while Redis is down there is no brute-force protection on `/auth/login`; the
@@ -123,8 +125,9 @@ The API is published on `127.0.0.1:${PUBLIC_API_PORT:-3000}`.
 - **`/ready`** pings Postgres (`SELECT 1`) and Redis (`PING`) concurrently, each with its own timeout; concurrent probes
   share one check. It answers `200 {"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is
   up (the catalog falls back to Postgres when the cache is down) and `503` with `"status":"not_ready"` and
-  `"database":"down"` when it is not. Meanwhile every request that reaches the database answers `503 SERVICE_UNAVAILABLE`
-  with `Retry-After: 1`; a product read served from the cache still answers `200`. Redis being down at startup is not an error.
+  `"database":"down"` when it is not. Meanwhile every request that reaches the database answers
+  `503 SERVICE_UNAVAILABLE` with `Retry-After: 1`; a product read served from the cache still answers `200`. With the
+  cache down, rate limits also fail open. Redis being down at startup is not an error.
 - **Graceful shutdown.** On `SIGTERM` or `SIGINT` the app stops accepting requests and lets in-flight ones finish, then
   disconnects Redis and Postgres. It exits 0 if every step succeeded, otherwise 1. If this takes longer than
   `SHUTDOWN_TIMEOUT_MS` (10 s by default), or a second signal arrives, it exits 1 at once. The container grace period

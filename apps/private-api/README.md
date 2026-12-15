@@ -57,10 +57,11 @@ names the variable but never echoes its value, and the process exits 1 before an
 
 `RATE_LIMIT_MAX` (300) requests per minute per client IP, one bucket for every route, counted in Redis
 (`orders:rate-limit:global:<ip>`, fixed one-minute window) and shared by every replica. `GET /health` and `/ready` are
-never limited; `/openapi.json` is behind the key and counted like every other route. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`;
-over the limit the answer is `429 RATE_LIMITED` (problem+json) with `Retry-After`. The count runs before the key check,
-so guessing keys is limited too. `TRUST_PROXY` and the fail-open behaviour while Redis is down are as in public-api
-(see its README, Rate limits): with Redis down there is no limit on key guessing.
+never limited; `/openapi.json` is behind the key and counted like every other route. Responses carry
+`X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`; over the limit the answer is `429 RATE_LIMITED`
+(problem+json) with `Retry-After`. The count runs before the key check, so guessing keys is limited too. `TRUST_PROXY`
+and the fail-open behavior while Redis is down are as in public-api (see its README, Rate limits): with Redis down
+there is no limit on key guessing.
 
 ## Run locally
 
@@ -103,7 +104,8 @@ The API is published on `127.0.0.1:${PRIVATE_API_PORT:-3001}`.
 - **`/ready`** needs no key. It pings Postgres (`SELECT 1`) and Redis (`PING`) concurrently, each with its own timeout;
   concurrent probes share one check. It answers `200 {"status":"ready","checks":{"database":"up","cache":"up"|"down"}}`
   while Postgres is up and `503` with `"status":"not_ready"` and `"database":"down"` when it is not. Meanwhile every
-  database-backed route answers `503 SERVICE_UNAVAILABLE` with `Retry-After: 1`.
+  database-backed route answers `503 SERVICE_UNAVAILABLE` with `Retry-After: 1`. With the cache down, rate limits also
+  fail open.
 - **Graceful shutdown.** On `SIGTERM` or `SIGINT` the app stops accepting requests and lets in-flight ones finish
   (including their cache invalidation), then disconnects Redis and Postgres. It exits 0 if every step succeeded,
   otherwise 1. If this takes longer than `SHUTDOWN_TIMEOUT_MS` (10 s by default), or a second signal arrives, it exits 1

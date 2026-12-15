@@ -37,7 +37,7 @@ Every name in here is a real file or function, checked against the code after fi
 
 - **Three processes, one database.** Every app uses `@orders/core` for business rules, and `@orders/contracts` holds the Zod shapes of every request, response and event.
 - **The APIs contain no business rules.** A route only parses the request, calls a core service, and maps the result to a DTO. The worker is the exception: it owns the outbox loop, including its own claim/mark SQL and the retry rules.
-- **Redis is only a cache.** If Redis is down, API reads fall back to Postgres and API invalidations only log a warning, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` or `product.created` event is retried with a growing pause (2 s, 4 s, ... up to 512 s) and, after `MAX_ATTEMPTS` (default 10, about 17 minutes), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
+- **Redis holds the product cache and the rate-limit counters, and neither is required.** If Redis is down, API reads fall back to Postgres, API invalidations only log a warning and the rate limits fail open, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` or `product.created` event is retried with a growing pause (2 s, 4 s, ... up to 512 s) and, after `MAX_ATTEMPTS` (default 10, about 17 minutes), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
 
 ---
 
@@ -51,7 +51,8 @@ Every name in here is a real file or function, checked against the code after fi
                │              header and as reqId in every log line of that request
                ├─ rate limit: root onRequest hook, before any auth; count the client IP in Redis
                │  in the bucket of the matched route → over the limit 429 RATE_LIMITED
-               │  (/health, /ready, docs exempt; Redis down → served, warning logged)
+               │  (/health, /ready exempt, public-api also /docs and /openapi.json;
+               │  Redis down → served, warning logged)
                ├─ private-api: x-api-key onRequest hook on the whole scope (before body parsing)
                ├─ public-api, /orders* only: onRequest hook (before body parsing) checks the
                │  Bearer JWT (15 min) without a query, then userExists; deleted user → same 401
@@ -94,11 +95,11 @@ Every name in here is a real file or function, checked against the code after fi
   Redis: an atomic Lua `INCR` + `PEXPIRE` on `orders:rate-limit:<bucket>:<ip>`, a fixed window, so all replicas share
   one count. A bucket is a named set of `METHOD /pattern` routes with a stricter limit (public-api's `credentials` and
   `session`); the rest count in `global`. The client IP is the TCP peer, or with `TRUST_PROXY` (a list of proxies, never
-  `true`) the first `X-Forwarded-For` hop that is not a trusted proxy. When Redis cannot count, the request is served
-  (fail open) and `throttledWarn` logs one warning a minute: a Redis outage must not become an API outage, at the cost
-  of no brute-force limit meanwhile.
+  `true`) the nearest (rightmost) `X-Forwarded-For` hop that is not a trusted proxy. When Redis cannot count, the
+  request is served (fail open) and `throttledWarn` logs one warning a minute: a Redis outage must not become an API
+  outage, at the cost of no brute-force limit meanwhile.
 - **Errors have one shape everywhere:** `ProblemDetails` in `packages/contracts/src/shared/problem`. Clients switch on `code`, not on the message text.
-- **The order of the steps matters.** Auth runs in an `onRequest` hook in both APIs, before Fastify parses the body and before `parseRequest`, so a caller without credentials gets 401 rather than 400 / 413 / 415 or a validation error. In public-api only `/orders*` is guarded; on the open routes Fastify still rejects a body that is not JSON (400 / 415) before the handler.
+- **The order of the steps matters.** Auth runs in an `onRequest` hook in both APIs, before Fastify parses the body and before `parseRequest`, so a caller without credentials gets 401 rather than 400 / 413 / 415 or a validation error. In public-api only `/orders*` is guarded; on the open routes Fastify still rejects a body that is not JSON (400 / 415) before the handler. Only the rate limit runs earlier: a client over its limit gets 429 even with bad credentials.
 
 ---
 

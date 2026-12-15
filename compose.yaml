@@ -71,6 +71,8 @@ services:
       DATABASE_URL: *database-url
       REDIS_URL: &redis-url redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-}
+    # Published ports put every host client behind the bridge gateway IP: all local clients share one rate-limit count
+    # (a 429 on login after 10 tries).
     ports:
       - "127.0.0.1:${PUBLIC_API_PORT:-3000}:3000"
     depends_on: *app-depends-on

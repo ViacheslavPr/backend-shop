@@ -96,7 +96,8 @@ value. Every invalid variable is reported in one `ConfigError`; `loadConfigOrExi
  createRedisClient(redisUrl, logger)                fail-fast ioredis (see section 5)
     │
     ▼
- buildApp({ prisma, redis, logger, apiKey })        Fastify app + guarded routes
+ buildApp({ prisma, redis, logger, apiKey,          Fastify app + guarded routes
+           rateLimit, trustProxy })
  buildShutdownDeps(app, { prisma, redis }, shutdownTimeoutMs)
  handleShutdownSignals(createShutdownHandler(deps)) on SIGTERM and SIGINT
     │
@@ -194,7 +195,7 @@ completion exits (`createExitGuard`).
    │ GET /health ─────────────────────────► 200 {status:"ok"}        (no key needed)
    │ GET /ready ──── DB + Redis pings ────► 200 ready | 503 not_ready (no key needed)
    ▼ any business route, and GET /openapi.json (counted like the others: it is behind the key)
- onRequest: rate limit  count the client IP in Redis ──► over 300/min: 429 RATE_LIMITED + Retry-After
+ onRequest: rate limit  count the client IP in Redis ──► over RATE_LIMIT_MAX (300)/min: 429 RATE_LIMITED + Retry-After
                         (Redis down: served, one warning a minute)
    ▼
  onRequest: requireApiKey  ── bad/missing ──► 401 UNAUTHORIZED + www-authenticate: ApiKey header="x-api-key"
@@ -252,6 +253,8 @@ completion exits (`createExitGuard`).
 | `DomainError` | status from `DOMAIN_ERROR_STATUS`, `code` = the error's code, `details` from the error |
 | `RequestValidationError` (from `parseRequest`) | 400 `VALIDATION_FAILED`, `details.issues: [{ path, message }]` |
 | `UnauthorizedError` | 401 `UNAUTHORIZED`, `www-authenticate` set to the error's challenge (`ApiKey header="x-api-key"` here) |
+| `RateLimitedError` (the rate limiter) | 429 `RATE_LIMITED`, no `details` (`detail` "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
+| `RateLimitedError` (the rate limiter) | 429 `RATE_LIMITED`, no `details` (`detail` "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
 | Fastify's own `FST_*` 4xx error | that status, `code` derived from the phrase (`UNSUPPORTED_MEDIA_TYPE`, `BAD_REQUEST`, …) |
 | the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 `SERVICE_UNAVAILABLE`, `detail` "Database unavailable", header `Retry-After: 1`; the original error logged at `error` |
 | anything else | 500 `INTERNAL`, logged at `error`, never described to the client |
@@ -295,7 +298,9 @@ an undefined body: 400 `VALIDATION_FAILED`. Malformed JSON, or an empty body sen
 `content-type: application/json`, is refused by Fastify's parser: 400 `BAD_REQUEST`.
 
 **Common errors.** Every business route can also answer 503 `SERVICE_UNAVAILABLE` (database unavailable, with
-`Retry-After: 1`) and 500 `INTERNAL`. The tables in section 4 list them once per route as "503 / 500". Any route,
+`Retry-After: 1`) and 500 `INTERNAL`. The tables in section 4 list them once per route as "503 / 500". Every route but
+`/health` and `/ready` can also answer 429 `RATE_LIMITED` (over `RATE_LIMIT_MAX` a minute per client IP, with
+`Retry-After`; counted before the key check); the tables in section 4 do not repeat it. Any route,
 `/health` and `/ready` included, answers `408 Request Timeout` when the headers and body do not arrive within
 `HTTP_REQUEST_TIMEOUT_MS` (30 s): Node sends it before routing, with no body, and closes the connection. It is not in
 `openapi.json`, as it carries no problem+json body.
@@ -303,6 +308,9 @@ an undefined body: 400 `VALIDATION_FAILED`. Malformed JSON, or an empty body sen
 ---
 
 ## 4. Endpoints
+
+The Writes lines leave out the rate-limit counter (`orders:rate-limit:<bucket>:<ip>`) that every limited request
+increments.
 
 Every endpoint below is also described in the OpenAPI 3.1 document of this app, served as JSON on
 `GET /openapi.json` inside the guarded scope: it needs `x-api-key` like the API it describes and
@@ -659,6 +667,7 @@ private-api never reads the cache. It only invalidates catalog entries that publ
 | `orders:v1:products:list` | public `GET /products` body | POST /products, PATCH price; worker on `product.created` and `product.price_changed` |
 | `orders:v1:products:<id>` | public `GET /products/:id` body | PATCH price of that id; worker on `product.price_changed` |
 | `orders:v1:products:generation` | a random UUID | replaced on every invalidation |
+| `orders:rate-limit:<bucket>:<ip>` | a request count of this app's rate limit, not a cache entry | expires 60 s after the window's first request |
 
 Entries are written by public-api with a 60-second TTL. `v1` is bumped when `ProductDto` changes.
 

@@ -61,11 +61,15 @@ core/src/
 │       ├── mappers/<name>/         entity → contract DTO (raw DB rows are narrowed inside the repository)
 │       └── cache/<name>/           module-specific cache keys and wrappers
 ├── platform/                                   technical plumbing, no business words; each file is a unit folder
-│   ├── db/  cache/  logger/                    platform/db/db-errors/index.ts, platform/cache/redis-client/index.ts, …
+│   ├── db/  cache/  logger/                    platform/db/db-errors/index.ts,
+│   │                                           platform/cache/redis-client/index.ts,
+│   │                                           platform/logger/throttled-warn/index.ts, …
 │   ├── http/{app,errors,request,openapi}/<name>/   platform/http/errors/error-handler/index.ts, openapi/build-document/, …
 │   │                                           (openapi/: build-document, component-schemas, operation-parameters,
-│   │                                            problem-responses, common-headers, package-version, json-object,
-│   │                                            docs-routes, document-file)
+│   │                                            problem-responses, rate-limit-responses, common-headers,
+│   │                                            package-version, json-object, docs-routes, document-file;
+│   │                                            app/: also rate-limit, rate-limit-store; errors/: also
+│   │                                            rate-limited-error)
 │   └── process/{env,lifecycle}/<name>/
 ├── shared/                                     small code every module uses
 │   ├── errors/<name>/      domain errors (no Prisma)

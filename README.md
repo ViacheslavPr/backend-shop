@@ -32,6 +32,7 @@ product cache. All three share one PostgreSQL database; Redis is only a cache.
               order_status_history, outbox_events  <---- polled by the worker --+
   Redis:      product cache (read-through in public-api, invalidated by private-api
               and by the worker on product.created and product.price_changed)
+              and the APIs' per-IP rate-limit counters
 ```
 
 Every business write that produces an event appends a row to `outbox_events` in the same
@@ -110,15 +111,15 @@ catalog falls back to Postgres when the cache is down, and `503` with `"status":
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
 `SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of `500`.
 
-Both APIs limit requests per client IP, counted in Redis so replicas share one count: public-api 100 a minute overall,
-10 for login and register together, 30 for refresh and logout; private-api 300. `/health` and `/ready` are exempt
-everywhere, and so are public-api's docs routes (private-api's `/openapi.json` is behind the key and counted). Over the
-limit: `429 RATE_LIMITED` with `Retry-After` and `X-RateLimit-*`. The client IP is the TCP peer unless `TRUST_PROXY`
-lists the load balancers in front. While Redis is down the limits fail open (served, one warning a minute): no
-brute-force protection until it is back. A Redis that is down answers at once; one that is connected but stalled adds
-its 200 ms command timeout to every request. The counters share Redis with the catalog cache, so run it with a
-`volatile-*` or `noeviction` policy: under `allkeys-*` memory pressure would evict counters and reset limits. Details:
-`apps/public-api/README.md`, Rate limits.
+Both APIs limit requests per client IP, counted in Redis so replicas share one count: public-api 100 a minute for every
+other route, 10 for login and register together, 30 for refresh and logout; private-api 300. `/health` and `/ready` are
+exempt everywhere, and so are public-api's docs routes (private-api's `/openapi.json` is behind the key and counted).
+Over the limit: `429 RATE_LIMITED` with `Retry-After` and `X-RateLimit-*`. The client IP is the TCP peer unless
+`TRUST_PROXY` lists the load balancers in front. While Redis is down the limits fail open (served, one warning a
+minute): no brute-force protection until it is back. A Redis that is down answers at once; one that is connected but
+stalled adds its 200 ms command timeout to every request. The counters share Redis with the catalog cache, so run it
+with a `volatile-*` or `noeviction` policy: under `allkeys-*` memory pressure would evict counters and reset limits.
+Details: `apps/public-api/README.md`, Rate limits.
 
 ## API documentation (OpenAPI)
 
@@ -196,7 +197,7 @@ docker compose --profile apps stop                # graceful: worker gets 40 s, 
 
 The whole CI is one workflow, `.github/workflows/ci.yml` (push to `main`, every pull request), with read-only
 permissions and every action pinned to a commit SHA (`.github/dependabot.yml` proposes updates weekly). A newer
-push cancels a running pull request run. A `main` run is never cancelled in progress, but GitHub drops a pending one
+push cancels a running pull request run. A `main` run is never canceled in progress, but GitHub drops a pending one
 when a newer push queues behind it, so every `main` run tests every app.
 
 ```

@@ -10,7 +10,7 @@ export interface PrivateAppDeps {
   readonly logger: FastifyBaseLogger;
   readonly redis: CacheDeps['redis'];
   readonly apiKey: string;
-  /** Per client IP, over every route but the probes and the API description. */
+  /** Per client IP, over every route but the probes (/health, /ready). */
   readonly rateLimit: RateLimit;
   /** TRUST_PROXY: the proxies whose X-Forwarded-For names the client IP, the rate-limit key; empty trusts none. */
   readonly trustProxy: readonly string[];

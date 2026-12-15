@@ -21,7 +21,6 @@ function guardedOrderRoutes(deps: PublicAppDeps): FastifyPluginAsync {
 }
 
 // Counted per client IP in Redis: login and register share the strictest bucket, so alternating them gains nothing.
-// The API description is exempt like the probes: it is static and costs nothing to serve.
 /** The rate-limit bucket of login and register: the stricter limit against password guessing. */
 export const LOGIN_BUCKET = 'credentials';
 /** The rate-limit bucket of refresh and logout. */
@@ -35,6 +34,7 @@ function rateLimitOf(deps: PublicAppDeps): RateLimitOptions {
       { name: LOGIN_BUCKET, limit: deps.rateLimits.credentials, routes: ['POST /auth/login', 'POST /auth/register'] },
       { name: TOKEN_BUCKET, limit: deps.rateLimits.session, routes: ['POST /auth/refresh', 'POST /auth/logout'] },
     ],
+    // The API description is exempt like the probes: it is static and costs nothing to serve.
     exemptPaths: [OPENAPI_JSON_PATH, DOCS_UI_PATH],
   };
 }
