@@ -56,8 +56,8 @@ names the variable but never echoes its value, and the process exits 1 before an
 ## Rate limits
 
 `RATE_LIMIT_MAX` (300) requests per minute per client IP, one bucket for every route, counted in Redis
-(`orders:rate-limit:global:<ip>`, fixed one-minute window) and shared by every replica. `GET /health`, `/ready` and
-`/openapi.json` are never limited. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`;
+(`orders:rate-limit:global:<ip>`, fixed one-minute window) and shared by every replica. `GET /health` and `/ready` are
+never limited; `/openapi.json` is behind the key and counted like every other route. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`;
 over the limit the answer is `429 RATE_LIMITED` (problem+json) with `Retry-After`. The count runs before the key check,
 so guessing keys is limited too. `TRUST_PROXY` and the fail-open behaviour while Redis is down are as in public-api
 (see its README, Rate limits): with Redis down there is no limit on key guessing.

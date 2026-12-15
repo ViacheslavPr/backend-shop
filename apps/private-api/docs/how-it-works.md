@@ -193,7 +193,7 @@ completion exits (`createExitGuard`).
  route lookup ── no route for method+path ──► 404 ROUTE_NOT_FOUND    (no key needed)
    │ GET /health ─────────────────────────► 200 {status:"ok"}        (no key needed)
    │ GET /ready ──── DB + Redis pings ────► 200 ready | 503 not_ready (no key needed)
-   ▼ any business route, and GET /openapi.json (exempt from the limit)
+   ▼ any business route, and GET /openapi.json (counted like the others: it is behind the key)
  onRequest: rate limit  count the client IP in Redis ──► over 300/min: 429 RATE_LIMITED + Retry-After
                         (Redis down: served, one warning a minute)
    ▼

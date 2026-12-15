@@ -127,7 +127,6 @@ describe('private API: one limit per client IP', () => {
   it.each([
     { url: '/health', headers: {} },
     { url: '/ready', headers: {} },
-    { url: '/openapi.json', headers: KEYED },
   ])('never limits GET $url, and keeps no counter for it', async (request) => {
     const testApp = await readyApp();
     await sendTimes(testApp, LIMIT.max + 1, { url: '/orders?status=CREATED', headers: KEYED });
@@ -135,6 +134,19 @@ describe('private API: one limit per client IP', () => {
     const responses = await sendTimes(testApp, LIMIT.max + 1, request);
 
     expect(responses.map(summary)).toEqual(responses.map(() => ({ status: 200, headers: {} })));
+    expect(await counterKeys()).toEqual([GLOBAL_KEY]);
+  });
+
+  // /openapi.json sits behind the key, so it is counted like any keyed route: an exemption would let a client guess keys
+  // there without limit.
+  it('counts GET /openapi.json, keyed or not, in the global bucket', async () => {
+    const testApp = await readyApp();
+
+    const responses = await sendTimes(testApp, LIMIT.max, { url: '/openapi.json', headers: {} });
+    const over = await testApp.app.inject({ method: 'GET', url: '/openapi.json', headers: KEYED });
+
+    expect(responses.map((response) => response.statusCode)).toEqual(responses.map(() => 401));
+    expect(summary(over)).toEqual({ status: 429, headers: EXCEEDED });
     expect(await counterKeys()).toEqual([GLOBAL_KEY]);
   });
 
