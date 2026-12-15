@@ -104,8 +104,8 @@ client's transaction timeout (`idle_in_transaction_session_timeout`: 10 s in the
 production clients no transaction outlives its timeout, so this only ends sessions the client gave up; a
 `$transaction(fn, { timeout })` longer than the client's would need a longer idle timeout too (the test client sets one
 for its lock gates). Every connection has TCP keepalive on, with the first probe after 10 s of silence
-(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`; the OS default is about 2 h on Linux). The HTTP server itself gives a client 30
-s (`HTTP_REQUEST_TIMEOUT_MS`) to send a whole request and answers `408` and closes the connection after that; an idle
+(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`; the OS default is about 2 h on Linux). The HTTP server itself gives a client
+30 s (`HTTP_REQUEST_TIMEOUT_MS`) to send a whole request and answers `408` and closes the connection after that; an idle
 keep-alive connection is not affected. `/ready` answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the catalog falls back
 to Postgres when the cache is down, and `503` with `"status":"not_ready"` and `"database":"down"` when Postgres is down.
@@ -250,8 +250,8 @@ Affected detection runs only on pull requests and uses pnpm's dependency graph, 
 every app: diffing against the commit before the push would skip an app changed only in a dropped pending run.
 `.github/actions/affected` diffs against the pull request's base commit (`--no-renames`, so a renamed file lists its old
 path too; no base: run). A shared file (listed only there: lockfile, root manifests, toolchain, `compose.yaml`,
-`.dockerignore`, `docker/**`, `.github/actions/**`, `ci.yml`) runs every app. Otherwise an app runs when `pnpm --filter
-"...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the worker. Dependabot reads
+`.dockerignore`, `docker/**`, `.github/actions/**`, `ci.yml`) runs every app. Otherwise an app runs when
+`pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the worker. Dependabot reads
 only the directories it is given, so a new shared action must be added to `.github/dependabot.yml`.
 
 ## Project layout and conventions
