@@ -1,0 +1,37 @@
+# The load-test stack: the root compose.yaml plus this file, under its own project name (`-p orders-load`), so it has
+# its own containers and volume and never touches the dev database. Commands: load-test/README.md.
+# Its own database name too: seed.sql truncates every table and refuses to run anywhere but `orders_load`.
+# `!override` replaces the root file's port lists (compose would otherwise append to them and clash with the dev stack).
+
+x-load-database-url: &load-database-url postgresql://orders:orders@postgres:5432/orders_load
+
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: orders_load
+    ports: !override ['127.0.0.1:5435:5432']
+  redis:
+    ports: !override ['127.0.0.1:6382:6379']
+  migrate:
+    environment:
+      DATABASE_URL: *load-database-url
+  public-api:
+    ports: !override ['127.0.0.1:3020:3000']
+    environment:
+      DATABASE_URL: *load-database-url
+      # Every host client reaches a published port through the bridge gateway IP, so k6 is one client to the rate
+      # limiter: the limits go to the env schema's maximum, or the run measures 429s.
+      RATE_LIMIT_MAX: '1000000'
+      RATE_LIMIT_CREDENTIALS_MAX: '1000000'
+      RATE_LIMIT_SESSION_MAX: '1000000'
+      LOG_LEVEL: warn
+  private-api:
+    ports: !override ['127.0.0.1:3021:3001']
+    environment:
+      DATABASE_URL: *load-database-url
+      RATE_LIMIT_MAX: '1000000'
+      LOG_LEVEL: warn
+  worker:
+    environment:
+      DATABASE_URL: *load-database-url
+      LOG_LEVEL: warn

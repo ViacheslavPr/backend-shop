@@ -16,7 +16,8 @@
     "node": true,
     "es2024": true
   },
-  "ignorePatterns": ["**/generated/**", "scripts/lint-deps/fixtures/**"],
+  // load-test/ runs in k6, not Node: its k6/* imports have no types here, so the type-aware rules would see `error` types.
+  "ignorePatterns": ["**/generated/**", "scripts/lint-deps/fixtures/**", "load-test/**"],
   "rules": {
     // Type-aware.
     // `void` stays the deliberate escape hatch for a fire-and-forget call that handles its own errors
