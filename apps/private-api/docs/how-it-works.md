@@ -179,6 +179,8 @@ completion exits (`createExitGuard`).
 ## 3. Request pipeline
 
 ```
+ bytes arrive ── headers + body not complete within HTTP_REQUEST_TIMEOUT_MS (30 s) ──►
+                 408 Request Timeout from Node: no body, no x-request-id, connection closed
  request
    │ request-id     valid x-request-id ([A-Za-z0-9._-]{1,128}) kept, else a new UUID;
    │                echoed in the response header and on every log line (reqId)
@@ -288,7 +290,10 @@ an undefined body: 400 `VALIDATION_FAILED`. Malformed JSON, or an empty body sen
 `content-type: application/json`, is refused by Fastify's parser: 400 `BAD_REQUEST`.
 
 **Common errors.** Every business route can also answer 503 `SERVICE_UNAVAILABLE` (database unavailable, with
-`Retry-After: 1`) and 500 `INTERNAL`. The tables in section 4 list them once per route as "503 / 500".
+`Retry-After: 1`) and 500 `INTERNAL`. The tables in section 4 list them once per route as "503 / 500". Any route,
+`/health` and `/ready` included, answers `408 Request Timeout` when the headers and body do not arrive within
+`HTTP_REQUEST_TIMEOUT_MS` (30 s): Node sends it before routing, with no body, and closes the connection. It is not in
+`openapi.json`, as it carries no problem+json body.
 
 ---
 

@@ -221,7 +221,9 @@ hidden cast); the WeakMap needs no named type, so `types.ts` is unchanged.
 Common errors: every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, every
 endpoint with a path parameter 414 `URI_TOO_LONG` (a parameter over Fastify's default `maxParamLength`,
 answered before any hook), and every DB-backed endpoint 503 `SERVICE_UNAVAILABLE` (database unavailable) and 500 `INTERNAL`.
-The tables in section 4 do not repeat them.
+Any request whose headers and body do not arrive within `HTTP_REQUEST_TIMEOUT_MS` (30 s) gets `408 Request Timeout`
+from Node itself, before routing and hooks: no body (no problem+json, no `x-request-id`), and the connection is
+closed. The tables in section 4 do not repeat them.
 
 ### `authenticate` (`apps/public-api/src/auth/authenticate`)
 

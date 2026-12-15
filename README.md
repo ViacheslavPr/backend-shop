@@ -125,6 +125,9 @@ parse with (`apps/<api>/src/routes/operations`):
   its `.meta` or the app's version (`info.version` comes from its `package.json`), run `pnpm openapi:update` and commit the files; the operations test of each app
   fails while a committed file differs from the generated and served document.
 - `/health` and the docs routes themselves are the only routes left out of the document.
+- `408 Request Timeout` is not in the document either: Node sends it itself, before Fastify routes the request, with
+  no body (no problem+json `ProblemDetails`) and closes the connection, so no operation could describe it honestly
+  (see `HTTP_REQUEST_TIMEOUT_MS` above).
 - Tests keep the document honest: the coverage test fails for a route without an operation, and in
   every app test an OpenAPI guard checks each response (status, headers, media type, body, problem
   `code`) and, for a 2xx, the request against the document.
