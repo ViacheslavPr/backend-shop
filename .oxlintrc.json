@@ -1,0 +1,110 @@
+{
+  // One config for the whole repository: `pnpm lint` (oxlint + oxlint-tsgolint for the type-aware rules).
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "vitest", "node", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    // Type-aware rules through oxlint-tsgolint (typescript-go, TypeScript 7); each file uses the tsconfig.json that
+    // includes it, so the per-package tsconfigs (extending tsconfig.base.json) are the ones tsc checks.
+    "typeAware": true
+  },
+  "env": {
+    "builtin": true,
+    "node": true,
+    "es2024": true
+  },
+  "ignorePatterns": ["**/generated/**", "scripts/lint-deps/fixtures/**"],
+  "rules": {
+    // Type-aware.
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/restrict-template-expressions": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/return-await": "error",
+    "typescript/no-base-to-string": "error",
+
+    // typescript-rules skill: no any, no `as` casts (`as const` stays allowed), no `!`, `import type` for types,
+    // explicit return types on exports.
+    "typescript/no-explicit-any": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/explicit-module-boundary-types": "error",
+    "eslint/no-unused-vars": ["error", { "ignoreRestSiblings": true }],
+    "import/no-default-export": "error",
+    "import/no-duplicates": "error",
+    "promise/prefer-await-to-then": "error",
+    "promise/no-return-wrap": "error",
+    "promise/no-nesting": "error",
+    "promise/param-names": "error",
+
+    // clean-code skill: functions of at most 30 lines and 3 parameters, no `else` after `return`, no nested ternary,
+    // no `if` as the only statement of an `else` (part of "no nested if"; the rest has no lint rule).
+    "eslint/max-lines-per-function": ["error", { "max": 30, "skipBlankLines": true, "skipComments": true }],
+    "eslint/max-params": ["error", { "max": 3 }],
+    "eslint/no-else-return": "error",
+    "unicorn/no-lonely-if": "error",
+    "eslint/no-nested-ternary": "error",
+    // Production code logs through pino.
+    "eslint/no-console": "error",
+
+    // Express-only rule: Fastify handlers and hooks are async by design.
+    "oxc/no-async-endpoint-handlers": "off",
+
+    // real-tests skill: no skip/only, no conditional assertions, exact failure reasons.
+    "vitest/no-focused-tests": "error",
+    "vitest/no-disabled-tests": "error",
+    "vitest/no-identical-title": "error",
+    "vitest/no-conditional-expect": "error",
+    "vitest/no-conditional-tests": "error",
+    "vitest/require-to-throw-message": "error",
+    "vitest/no-commented-out-tests": "error",
+    // Vitest's expect takes an optional message as its second argument.
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    // The shared assertion helpers (expectProblem, expectOrderNotFound, ...) count as assertions.
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*", "assert"] }]
+  },
+  "overrides": [
+    {
+      // Tests and test helpers. clean-code's size limits are for production code: a describe/it callback is long by
+      // nature and test builders take the case's fields. Helpers stay beside the tests that use them. Vitest's
+      // asymmetric matchers (expect.any, expect.stringMatching, ...) are typed `any`, so every full-row toEqual would
+      // trip no-unsafe-assignment.
+      "files": ["**/*.test.ts", "**/testing/**/*.ts", "**/fixtures/**/*.ts"],
+      "rules": {
+        "eslint/max-lines-per-function": "off",
+        "eslint/max-params": "off",
+        "unicorn/consistent-function-scoping": "off",
+        "typescript/no-unsafe-assignment": "off"
+      }
+    },
+    {
+      // Vitest and Prisma load their config from the module's default export.
+      "files": ["**/vitest.config.ts", "packages/core/prisma.config.ts"],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      // Command-line entries and child-process fixtures: stdout and stderr are their output.
+      "files": ["packages/core/prisma/seed.ts", "scripts/lint-deps/index.ts", "**/fixtures/**/*.ts"],
+      "rules": {
+        "eslint/no-console": "off"
+      }
+    }
+  ]
+}

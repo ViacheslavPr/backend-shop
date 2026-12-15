@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "singleQuote": true,
+  "sortPackageJson": false,
+  "ignorePatterns": ["**/generated/**", "scripts/lint-deps/fixtures/**", "apps/*/openapi.json", "pnpm-lock.yaml"]
+}
