@@ -102,6 +102,9 @@ The API is published on `127.0.0.1:${PRIVATE_API_PORT:-3001}`.
 - **Deploy order.** Migrations first (the `docker/migrate/Dockerfile` image runs `prisma migrate deploy`; compose starts
   the app only after `migrate` exits 0). This app writes `product.created`, `product.price_changed` and
   `order.status_changed`, so when a release adds an event type the order is: migration, then worker, then private-api.
+  The request id migrations (`20261215120000_outbox_request_id`, `20261215120100_outbox_request_id_check`,
+  `20261215120200_outbox_request_id_check_validate`) must be applied before this release is deployed: the app stores
+  the request id with every outbox event, so without the column every write that emits an event fails (P2022).
 - **`/health`** is static liveness: `200 {"status":"ok"}` whatever the state of Postgres and Redis.
 - **`/ready`** needs no key. It pings Postgres (`SELECT 1`) and Redis (`PING`) concurrently, each with its own timeout;
   concurrent probes share one check. It answers `200 {"status":"ready","checks":{"database":"up","cache":"up"|"down"}}`

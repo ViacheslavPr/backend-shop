@@ -6,7 +6,7 @@ Everything the three apps share: business modules, the Prisma schema, Redis cach
 
 | Import                         | For                                                                                                                                                                                                                                                            | Loads Fastify |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `@orders/core`                 | all apps: services, errors, Prisma client, cache, logger                                                                                                                                                                                                       | no            |
+| `@orders/core`                 | all apps: services, errors, Prisma client (slow-query logging), cache (slow-command logging), logger with the request-id log context                                                                                                                           | no            |
 | `@orders/core/http`            | public-api, private-api: `createHttpApp` (request ids, problem+json errors incl. 503 for an unavailable database, per-IP rate limits in Redis with 429 `RATE_LIMITED`, `/health`, `/ready`), env schemas, request parsing, DTO mappers, `buildOpenApiDocument` | yes           |
 | `@orders/core/process`         | worker: env parsing, exit codes, graceful shutdown                                                                                                                                                                                                             | no            |
 | `@orders/core/testing`         | tests: test DB (`orders_test`), test Redis (DB 15), HTTP test helpers, `seed` (empties every table, then writes the dev data; needs vitest)                                                                                                                    | no            |
@@ -17,10 +17,11 @@ Everything the three apps share: business modules, the Prisma schema, Redis cach
 ```
 prisma/        schema.prisma, migrations/, seed.ts (+ schema tests)
 src/modules/   catalog, auth, orders, outbox — services/, repositories/, entities/, mappers/, cache/
-src/platform/  db, cache, logger, http/{app,errors,request,openapi}, process/{env,lifecycle}
+src/platform/  db (+ slow-query), cache (+ slow-commands), logger/{create-logger,log-context,timed-operation,duration},
+               http/{app,errors,request,openapi}, process/{env,lifecycle}
 src/shared/    errors, pagination, time, single-flight, succeeds-within, read-field
 src/seams/     tests of the joints between modules
-src/testing/   db/, redis/, http/, env/, openapi/, global-setup.ts
+src/testing/   db/, redis/, http/, env/, openapi/, service-deps/, global-setup.ts
 ```
 
 Every unit is a folder: `services/order/index.ts` + `index.test.ts`, extra test files in `services/order/tests/`. Rules: `.claude/skills/code-structure`.

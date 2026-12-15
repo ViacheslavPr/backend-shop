@@ -86,12 +86,13 @@ docker compose --profile apps stop                   # graceful stop: the worker
 - **Request id migration.** `20261215120000_outbox_request_id`, `20261215120100_outbox_request_id_check` and
   `20261215120200_outbox_request_id_check_validate` first, then the worker and the APIs: the worker selects
   `request_id` in its claim, the APIs write it, and both fail against a database without the column.
-- **Logs.** One JSON line per event. Every line written while an event is processed carries `eventId` and, when the
-  event was written inside an HTTP request, that request's `requestId`: `notification: order created`, `outbox event
-  failed`, `outbox event dead`. `jq -c 'select(.requestId == "<id>")' public-api.log worker.log` follows one request
-  into the worker. At `debug`: `outbox batch finished` `{ claimed, processed, failed, durationMs }` per non-empty batch.
-  `outbox cleanup finished` has `durationMs`; a graceful stop ends with `shutdown complete` `{ signal, exitCode,
-  durationMs }`. Slower than `SLOW_QUERY_MS` / `SLOW_REDIS_MS`: `slow query` / `slow redis command` at warn.
+- **Logs.** Every line is one JSON object. Every line written while an event is processed carries `eventId` and, when
+  the event was written inside an HTTP request, that request's `requestId`: `notification: order created`, `outbox event
+  processed` (debug), `outbox event failed`, `outbox event dead`. `jq -c 'select(.requestId == "<id>")' public-api.log
+  private-api.log worker.log` follows one request into the worker. At `debug`: `outbox batch finished` `{ claimed,
+  processed, failed, durationMs }` per non-empty batch. `outbox cleanup finished` has `durationMs`; a graceful stop ends
+  with `shutdown complete` `{ signal, exitCode, durationMs }`. Slower than `SLOW_QUERY_MS` / `SLOW_REDIS_MS`: `slow
+  query` / `slow redis command` at warn.
 - **Health and readiness.** The worker has no `/health` or `/ready`: it has no HTTP listener. It does not check
   Postgres or Redis at startup; while Postgres is down every tick logs `outbox batch failed` and the process keeps
   running. A running process is a live worker.

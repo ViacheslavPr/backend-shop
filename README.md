@@ -274,7 +274,9 @@ apps/worker/src/          main.ts, config/, outbox/, events/, shared/ (timer cha
 - **One folder per unit:** `services/order/index.ts` + `index.test.ts`; extra flows go to
   `services/order/tests/<flow>.test.ts`. No `helpers/`, `utils/`, `common/`.
 - **Imports go one way:** apps -> `@orders/core` -> `@orders/contracts`. Contracts import only
-  `zod`. Only `repositories/` and `platform/db/` touch Prisma; services own transactions.
+  `zod`. Only `repositories/` and `platform/db/` touch Prisma; services own transactions. Of
+  platform, a repository imports only `platform/db/`; the one exception is the outbox repository,
+  which also reads `platform/logger/log-context` to store the request id with each event.
 - **No app depends on another app,** tests included (`apps-import-no-other-app` in
   `.dependency-cruiser.cjs`). Apps meet only through `@orders/core`: private-api and public-api share
   the catalog cache keys and generation, and each tests its own side of that contract
@@ -310,14 +312,14 @@ Every service writes one JSON object per line to stdout (pino). Messages are sta
 - **Rate limits.** The request id hook is the first root `onRequest` hook, ahead of the rate limiter and every auth
   hook: the `429 RATE_LIMITED` line and the fail-open warning `rate limit unavailable, serving without a limit` carry
   `requestId` (the warning, logged once a minute, carries the id of the request whose count failed first). The
-  limiter's Lua script reaches the slow-command hook as one `eval`/`evalsha` per counted request, by command name only:
-  never the counter key or the client IP.
+  limiter's Lua script reaches the slow-command hook as one `eval` per counted request, by command name only: never
+  the counter key or the client IP.
 - **Across the outbox.** Every outbox event stores the id of the request that wrote it
   (`request_id`, NULL outside a request: seed, scripts). The worker processes each event inside a
   log context with that `requestId` and the event's `eventId`, so `notification: order created`,
   `outbox event failed` and `outbox event dead` carry the id of the HTTP request that caused them.
-- **Start/finish lines (debug).** `operation started` / `operation finished` `{ operation, outcome,
-  durationMs }` around order creation (`order.create`), order status change
+- **Start/finish lines (debug).** `operation started` `{ operation, <ids> }` and `operation
+  finished` `{ operation, <ids>, outcome: 'success' | 'failure', durationMs }` around order creation (`order.create`), order status change
   (`order.status_change`), refresh-token rotation (`refresh_token.rotate`) and product price change
   (`product.price_change`). The worker logs `outbox batch finished` `{ claimed, processed, failed,
   durationMs }` after every batch that claimed events (an empty poll logs nothing). `outbox cleanup
@@ -326,18 +328,24 @@ Every service writes one JSON object per line to stdout (pino). Messages are sta
 - **Slow operations (warn).** `slow query` `{ durationMs, query }` for a statement that ran longer
   than `SLOW_QUERY_MS` (default 200): the SQL text with `$1` placeholders, never the parameters.
   Outside a transaction the time includes waiting for a free pool connection, so with the pool
-  exhausted even `SELECT 1` shows up here.
+  exhausted even `SELECT 1` shows up here. Only a statement that succeeded is reported: a failed or
+  cancelled one (a statement timeout) shows only as the request's error line, under the same
+  `requestId`.
   `slow redis command` `{ command, durationMs }` for a Redis command longer than `SLOW_REDIS_MS`
   (default 50): the command name only, never the key or the arguments. The Redis hook subscribes to
   ioredis's own `diagnostics_channel` tracing channel (`ioredis:command`): a command that failed at
   the 200 ms command timeout is reported too, and the commands of a `multi()` one by one. Both carry
   `requestId`.
+- **Shared work logs under the first caller's id.** Work that several requests share runs once,
+  inside the request that started it: a `/ready` check joined by concurrent `/ready` calls
+  (singleFlight), and a throttled warning written once a minute (`rate limit unavailable…`). Their
+  lines carry the `requestId` of that first request, not of the others.
 
 Tracing one request through both APIs and the worker:
 
 ```sh
 # every line of one request, in the API and in the worker, from collected logs
-jq -c 'select(.requestId == "3f1c...")' public-api.log worker.log
+jq -c 'select(.requestId == "3f1c...")' public-api.log private-api.log worker.log
 # live, from compose
 docker compose logs --no-log-prefix public-api worker | jq -cR 'fromjson? | select(.requestId? == "3f1c...")'
 # the slow statements of one request
@@ -424,7 +432,8 @@ jq -c 'select(.requestId == "3f1c..." and .msg == "slow query") | {durationMs, q
   APIs: the APIs write the column and the worker reads it, and both fail against a database without
   it. After a `lock_timeout` on the first or second file: `prisma migrate resolve --rolled-back
   <migration>`, then deploy again. New env vars of every app: `SLOW_QUERY_MS` (default 200) and
-  `SLOW_REDIS_MS` (default 50).
+  `SLOW_REDIS_MS` (default 50). The request id log field is renamed from Fastify's `reqId` to
+  `requestId`: update saved log queries and alerts that filter on `reqId`.
 - **Dead outbox events** (attempts exhausted) are not retried automatically; how to find and replay
   them is in the [worker README](apps/worker/README.md).
 

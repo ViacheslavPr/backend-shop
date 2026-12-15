@@ -32,9 +32,17 @@ Node 26 (nvm, `.nvmrc`), TypeScript 7, pnpm 12, PostgreSQL 19 (Docker), Prisma 7
 
 - `prisma.config.ts` (`defineConfig` from `prisma/config`), datasource URL from env there.
 - Generator `provider = "prisma-client"` with explicit `output`; generated code is gitignored.
-- Client only via `createPrismaClient` (`platform/db/create-prisma-client`): a `PrismaClient` over `PrismaPg` with a connect timeout, a server-side `statement_timeout` on every connection and an interactive-transaction timeout, the statement timeout always below the transaction timeout.
+- Client only via `createPrismaClient` (`platform/db/create-prisma-client`): a `PrismaClient` over `PrismaPg` with a connect timeout, a server-side `statement_timeout` on every connection and an interactive-transaction timeout, the statement timeout always below the transaction timeout. Every app passes `slowQueries: { log, thresholdMs: config.slowQueryMs }`: a statement slower than `SLOW_QUERY_MS` is logged at warn as `slow query` (SQL text only).
 - CHECK constraints are added by hand to the SQL migration (`migrate dev --create-only`, edit, apply).
 - In production `src/`, only `repositories/` and `platform/db/` touch the Prisma client; `prisma/seed.ts`, the `testing/` helpers and tests also use it. A service opens `prisma.$transaction` and passes `tx` to every repository call that must be atomic (e.g. an order write and its outbox event).
+
+## Logging
+
+- pino, one JSON object per line on stdout (`createLogger`, `platform/logger/create-logger`).
+- The message is a static string; the data goes in the object: `log.warn({ orderId, durationMs }, 'slow thing')`, never `${...}` in the message.
+- `requestId` and `eventId` come from the ambient log context (`runWithLogContext`, `platform/logger/log-context`), which the logger's mixin adds to every line. The HTTP request hook and the worker's per-event processing open it; code never passes the id by hand or adds it to a log call.
+- A long service operation runs inside `timedOperation(deps.logger, { operation: '<area>.<verb>', ...ids }, run)` (`platform/logger/timed-operation`): `operation started` and `operation finished` with `outcome` and `durationMs`, at debug.
+- Never log SQL parameters, Redis keys or arguments, tokens, passwords or PII (emails, names). Slow-query and slow-command lines carry the SQL text and the command name only.
 
 ## Database
 
