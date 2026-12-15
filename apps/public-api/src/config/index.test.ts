@@ -4,10 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { FAKE_DATABASE_URL, FAKE_REDIS_URL, INVALID_ENV_HEADER, LOCAL_REDIS_URL, configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
-import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
-import { loadConfig } from './index.ts';
+import { HTTP_SHUTDOWN_TIMEOUT_MS, RATE_LIMIT_WINDOW_MS } from '@orders/core/http';
+import { DEFAULT_CREDENTIALS_RATE_LIMIT_MAX, DEFAULT_RATE_LIMIT_MAX, DEFAULT_SESSION_RATE_LIMIT_MAX, loadConfig } from './index.ts';
 
 const SECRET = 'a'.repeat(32);
+
+const DEFAULT_RATE_LIMITS = {
+  global: { max: DEFAULT_RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS },
+  credentials: { max: DEFAULT_CREDENTIALS_RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS },
+  session: { max: DEFAULT_SESSION_RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS },
+};
 
 function configErrorMessage(env: TestEnv): string {
   return configErrorMessageOf(() => loadConfig(env));
@@ -25,6 +31,8 @@ describe('loadConfig defaults', () => {
       jwtSecret: SECRET,
       logLevel: undefined,
       shutdownTimeoutMs: HTTP_SHUTDOWN_TIMEOUT_MS,
+      trustProxy: [],
+      rateLimits: DEFAULT_RATE_LIMITS,
     });
   });
 
@@ -35,6 +43,10 @@ describe('loadConfig defaults', () => {
       DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL, JWT_SECRET: SECRET,
       LOG_LEVEL: 'debug',
       SHUTDOWN_TIMEOUT_MS: '5000',
+      TRUST_PROXY: '10.0.0.0/8, 192.0.2.10',
+      RATE_LIMIT_MAX: '500',
+      RATE_LIMIT_CREDENTIALS_MAX: '5',
+      RATE_LIMIT_SESSION_MAX: '50',
     });
 
     expect(config).toEqual({
@@ -45,6 +57,12 @@ describe('loadConfig defaults', () => {
       jwtSecret: SECRET,
       logLevel: 'debug',
       shutdownTimeoutMs: 5000,
+      trustProxy: ['10.0.0.0/8', '192.0.2.10'],
+      rateLimits: {
+        global: { max: 500, windowMs: RATE_LIMIT_WINDOW_MS },
+        credentials: { max: 5, windowMs: RATE_LIMIT_WINDOW_MS },
+        session: { max: 50, windowMs: RATE_LIMIT_WINDOW_MS },
+      },
     });
   });
 
@@ -182,15 +200,63 @@ describe('REDIS_URL', () => {
   });
 });
 
+describe('rate limits', () => {
+  const base = { DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL, JWT_SECRET: SECRET };
+
+  it('defaults to 100 a minute overall, 10 for login and register, 30 for refresh and logout (the spec values)', () => {
+    expect([DEFAULT_RATE_LIMIT_MAX, DEFAULT_CREDENTIALS_RATE_LIMIT_MAX, DEFAULT_SESSION_RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS]).toEqual([100, 10, 30, 60_000]);
+  });
+
+  it.each([
+    ['RATE_LIMIT_MAX', 'global'],
+    ['RATE_LIMIT_CREDENTIALS_MAX', 'credentials'],
+    ['RATE_LIMIT_SESSION_MAX', 'session'],
+  ] as const)('reads %s into rateLimits.%s alone, from 1 to 1000000', (variable, bucket) => {
+    const lowest = loadConfig({ ...base, [variable]: '1' });
+    const highest = loadConfig({ ...base, [variable]: '1000000' });
+
+    expect(lowest.rateLimits).toEqual({ ...DEFAULT_RATE_LIMITS, [bucket]: { max: 1, windowMs: RATE_LIMIT_WINDOW_MS } });
+    expect(highest.rateLimits[bucket]).toEqual({ max: 1_000_000, windowMs: RATE_LIMIT_WINDOW_MS });
+  });
+
+  it.each(['RATE_LIMIT_MAX', 'RATE_LIMIT_CREDENTIALS_MAX', 'RATE_LIMIT_SESSION_MAX'])('rejects %s of 0, 1000001, -1, 1.5, empty or text, naming it only', (variable) => {
+    const messages = ['0', '1000001', '-1', '1.5', '', 'ten'].map((value) => configErrorMessage({ ...base, [variable]: value }));
+
+    expect(messages.every((message) => message.startsWith(`${INVALID_ENV_HEADER}\n  ${variable}: `) && message.split('\n').length === 2)).toBe(true);
+  });
+});
+
+describe('TRUST_PROXY', () => {
+  const base = { DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL, JWT_SECRET: SECRET };
+
+  it.each([
+    ['192.0.2.10', ['192.0.2.10']],
+    ['10.0.0.0/8,loopback', ['10.0.0.0/8', 'loopback']],
+    ['', []],
+  ])('reads %j as trustProxy %j', (value, expected) => {
+    expect(loadConfig({ ...base, TRUST_PROXY: value }).trustProxy).toEqual(expected);
+  });
+
+  it.each(['true', '1', '10.0.0.0/33'])('rejects %j naming TRUST_PROXY only', (value) => {
+    expect(configErrorMessage({ ...base, TRUST_PROXY: value }).split('\n')).toEqual([
+      INVALID_ENV_HEADER,
+      '  TRUST_PROXY: must list proxy addresses or networks (CIDR), or loopback, linklocal, uniquelocal',
+    ]);
+  });
+});
+
 describe('.env.example and scripts seam', () => {
   const packageDir = fileURLToPath(new URL('../..', import.meta.url));
 
   it('has .env.example whose every key loadConfig accepts', async () => {
     const env = await readEnvExample(packageDir);
 
-    expect(Object.keys(env)).toEqual(expect.arrayContaining(['PORT', 'HOST', 'DATABASE_URL', 'REDIS_URL', 'JWT_SECRET', 'LOG_LEVEL']));
+    expect(Object.keys(env)).toEqual(
+      expect.arrayContaining(['PORT', 'HOST', 'DATABASE_URL', 'REDIS_URL', 'JWT_SECRET', 'LOG_LEVEL', 'TRUST_PROXY', 'RATE_LIMIT_MAX', 'RATE_LIMIT_CREDENTIALS_MAX', 'RATE_LIMIT_SESSION_MAX']),
+    );
     expect(env['REDIS_URL']).toBe(LOCAL_REDIS_URL);
     expect(() => loadConfig(env)).not.toThrow();
+    expect(loadConfig(env)).toMatchObject({ trustProxy: [], rateLimits: DEFAULT_RATE_LIMITS });
   });
 
   it('loads .env in start and dev scripts', async () => {

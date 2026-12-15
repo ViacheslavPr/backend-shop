@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
 import { INT4_MAX, ProductDto } from '@orders/contracts';
 import type { RedisClient } from '@orders/core';
-import { CACHE_UNAVAILABLE_MESSAGE, openTestRedis, truncateAll } from '@orders/core/testing';
+import { CACHE_UNAVAILABLE_MESSAGE, keysExceptRateLimits, openTestRedis, truncateAll } from '@orders/core/testing';
 import { LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
@@ -72,7 +72,7 @@ describe('GET /products through the cache', () => {
 
     await app.inject({ method: 'GET', url: '/products' });
 
-    expect(await inspector.keys('*')).toEqual([LIST_KEY]);
+    expect(await keysExceptRateLimits(inspector)).toEqual([LIST_KEY]);
   });
 
   it('serves the second answer from the cache: a price changed behind the cache stays invisible', async () => {
@@ -121,7 +121,7 @@ describe('GET /products/:id through the cache', () => {
     const ttl = await inspector.ttl(key);
     expect(ttl).toBeGreaterThanOrEqual(1);
     expect(ttl).toBeLessThanOrEqual(CATALOG_TTL_SECONDS);
-    expect(await inspector.keys('*')).toEqual([key]);
+    expect(await keysExceptRateLimits(inspector)).toEqual([key]);
   });
 
   it('serves the second answer from the cache and leaves the other product uncached', async () => {
@@ -150,7 +150,7 @@ describe('GET /products/:id through the cache', () => {
 
   it('does not cache a 404: no key, the repeat is 404 too, and a later insert becomes visible', async () => {
     const first = await app.inject({ method: 'GET', url: '/products/7' });
-    const keysAfterFirst = await inspector.keys('*');
+    const keysAfterFirst = await keysExceptRateLimits(inspector);
     const second = await app.inject({ method: 'GET', url: '/products/7' });
     await prisma.product.create({ data: { id: 7, name: 'Late product', priceMinor: 5 } });
     const third = await app.inject({ method: 'GET', url: '/products/7' });
@@ -166,18 +166,18 @@ describe('GET /products/:id through the cache', () => {
     const response = await app.inject({ method: 'GET', url: `/products/${INT4_MAX}` });
 
     expectProblem(response, 404, 'NOT_FOUND');
-    expect(await inspector.dbsize()).toBe(0);
+    expect(await keysExceptRateLimits(inspector)).toEqual([]);
   });
 
   it.each(['0', '-1', '01', '1e1', 'abc', String(INT4_MAX + 1)])(
-    'rejects id %s with 400 VALIDATION_FAILED before the cache is touched (no keys in Redis)',
+    'rejects id %s with 400 VALIDATION_FAILED before the cache is touched (no cache keys in Redis)',
     async (id) => {
       await seedProducts();
 
       const response = await app.inject({ method: 'GET', url: `/products/${id}` });
 
       expectProblem(response, 400, 'VALIDATION_FAILED');
-      expect(await inspector.dbsize()).toBe(0);
+      expect(await keysExceptRateLimits(inspector)).toEqual([]);
     },
   );
 });

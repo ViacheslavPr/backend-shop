@@ -61,6 +61,10 @@ alive with refresh tokens, browse the catalog, place orders and read their own o
 | `JWT_SECRET` | yes | - | at least 32 **bytes** (UTF-8); the length check trims the value, signing uses it exactly as given |
 | `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | digits only, 1..600000 |
+| `TRUST_PROXY` | no | empty | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated; never `true` |
+| `RATE_LIMIT_MAX` | no | `100` | 1..1000000, per minute per IP, the `global` bucket |
+| `RATE_LIMIT_CREDENTIALS_MAX` | no | `10` | 1..1000000, `credentials` bucket (login, register) |
+| `RATE_LIMIT_SESSION_MAX` | no | `30` | 1..1000000, `session` bucket (refresh, logout) |
 
 Shared rules come from `baseEnvShape` in `packages/core/src/platform/process/env/env-schemas`.
 Every invalid variable is reported in one `ConfigError`. `loadConfigOrExit` prints it to stderr
@@ -190,6 +194,9 @@ registers (core's `createHttpApp` adds its own `onRequest` hook for the request 
    | Fastify routing (method + path); unknown -> 404 ROUTE_NOT_FOUND
    | request id: x-request-id if it matches ^[A-Za-z0-9._-]{1,128}$, else a new UUID
    |             (a repeated header is also replaced); onRequest hook echoes it back
+   | rate limit (root onRequest, before requireUser): /health, /ready, /docs*, /openapi.json
+   |     skip it; otherwise count the client IP in Redis in the route's bucket (credentials,
+   |     session or global) -> over the limit 429 RATE_LIMITED + Retry-After; Redis down -> served
    | requireUser (onRequest, only /orders*):
    |     1. authenticate(request)  bad or missing token -> 401, no database query
    |     2. userExists(userId)     one read by primary key; missing -> the same 401
@@ -209,6 +216,16 @@ registers (core's `createHttpApp` adds its own `onRequest` hook for the request 
  error handler (anything thrown)  -> application/problem+json
 ```
 
+### Rate limits (`packages/core/src/platform/http/app/rate-limit`)
+
+`buildApp` passes `rateLimitOf(deps)` to `createHttpApp`, which registers `@fastify/rate-limit` with `global: false`
+and adds one root `onRequest` hook that picks the limiter by method and Fastify's matched route pattern
+(`request.routeOptions.url`), so a query string or a percent-encoded path counts in the same bucket, and a `HEAD`
+counts in the bucket of its `GET`. Variants Fastify does not route (trailing slash, other case) are 404 and not
+counted. The counter is one Lua `INCR` + `PEXPIRE` in Redis (`rate-limit-store`), atomic across replicas. Because the
+hook is on the root it runs before `requireUser`: a refused token still uses up the client's count. A bucket naming a
+route the app does not register makes `app.ready()` fail. Limits, `TRUST_PROXY` and fail-open: the README, Rate limits.
+
 Note the order: on `/orders*` the token and the user are checked in `onRequest`, **before**
 Fastify parses the body, so "401 before 400" holds for the framework errors (415, 400
 `BAD_REQUEST`, 413) as well as for the Zod validation in the handler. On the other routes body
@@ -218,7 +235,7 @@ The user id is passed from the hook to the handler via a WeakMap accessor (`auth
 rather than Fastify's `request.getDecorator<T>`, because that generic returns an unchecked `T` (a
 hidden cast); the WeakMap needs no named type, so `types.ts` is unchanged.
 
-Common errors: every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, every
+Common errors: every limited endpoint can answer 429 `RATE_LIMITED`, every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, every
 endpoint with a path parameter 414 `URI_TOO_LONG` (a parameter over Fastify's default `maxParamLength`,
 answered before any hook), and every DB-backed endpoint 503 `SERVICE_UNAVAILABLE` (database unavailable) and 500 `INTERNAL`.
 Any request whose headers and body do not arrive within `HTTP_REQUEST_TIMEOUT_MS` (30 s) gets `408 Request Timeout`
@@ -979,6 +996,9 @@ Cross-cutting:
 
 What follows is decided behavior and its known limits:
 
+- **Rate limits fail open.** While Redis is down nothing is counted, so `/auth/login` has no brute-force limit
+  until it is back; one warning a minute says so. Pinned by `seams/rate-limit/index.test.ts`.
+- **The count is per IP, not per account.** A password-spraying attacker with many addresses is not stopped by it.
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family. By design: a grace window would weaken the theft
   detection. Pinned by `routes/auth/index.test.ts`, "answers 401 REFRESH_TOKEN_REUSED for a replayed token

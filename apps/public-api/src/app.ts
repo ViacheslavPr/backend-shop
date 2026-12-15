@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { pingCache, pingDatabase } from '@orders/core';
-import { createHttpApp, docsRoutes } from '@orders/core/http';
+import { DOCS_UI_PATH, OPENAPI_JSON_PATH, createHttpApp, docsRoutes } from '@orders/core/http';
+import type { RateLimitOptions } from '@orders/core/http';
 import { requireUser } from './auth/require-user/index.ts';
 import { authRoutes } from './routes/auth/index.ts';
 import { orderRoutes } from './routes/orders/index.ts';
@@ -19,10 +20,31 @@ function guardedOrderRoutes(deps: PublicAppDeps): FastifyPluginAsync {
   };
 }
 
+// Counted per client IP in Redis: login and register share the strictest bucket, so alternating them gains nothing.
+// The API description is exempt like the probes: it is static and costs nothing to serve.
+/** The rate-limit bucket of login and register: the stricter limit against password guessing. */
+export const LOGIN_BUCKET = 'credentials';
+/** The rate-limit bucket of refresh and logout. */
+export const TOKEN_BUCKET = 'session';
+
+function rateLimitOf(deps: PublicAppDeps): RateLimitOptions {
+  return {
+    redis: deps.redis,
+    global: deps.rateLimits.global,
+    buckets: [
+      { name: LOGIN_BUCKET, limit: deps.rateLimits.credentials, routes: ['POST /auth/login', 'POST /auth/register'] },
+      { name: TOKEN_BUCKET, limit: deps.rateLimits.session, routes: ['POST /auth/refresh', 'POST /auth/logout'] },
+    ],
+    exemptPaths: [OPENAPI_JSON_PATH, DOCS_UI_PATH],
+  };
+}
+
 export function buildApp(deps: PublicAppDeps): FastifyInstance {
   const app = createHttpApp({
     logger: deps.logger,
     readiness: { database: () => pingDatabase(deps.prisma), cache: () => pingCache(deps.redis) },
+    rateLimit: rateLimitOf(deps),
+    trustProxy: deps.trustProxy,
     ...(deps.onRoute === undefined ? {} : { onRoute: deps.onRoute }),
   });
 
