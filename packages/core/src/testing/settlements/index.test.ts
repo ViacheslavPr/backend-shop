@@ -82,13 +82,13 @@ describe('settlesWithin', () => {
   });
 
   it("answers 'still pending' for a promise that does not settle in time and leaves it pending", async () => {
-    let resolve: (value: string) => void = () => undefined;
-    const pending = new Promise<string>((done) => {
-      resolve = done;
+    let settle: (value: string) => void = () => undefined;
+    const pending = new Promise<string>((resolve) => {
+      settle = resolve;
     });
 
     const answer = await settlesWithin(pending, TEST_POLL_MS);
-    resolve('late');
+    settle('late');
 
     expect(answer).toBe('still pending');
     expect(await pending).toBe('late');

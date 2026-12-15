@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
+import { Client } from 'pg';
 import { assertConnectedTo, resolveTestDatabaseName } from '../db-guard/index.ts';
 import { devDatabaseUrl, requireEnv } from '../test-env/index.ts';
 
@@ -17,7 +17,7 @@ function runPrisma(args: readonly string[], databaseUrl: string): void {
 
 /** Connects with TEST_DATABASE_URL and checks `current_database()` before anything is applied. */
 async function assertLiveDatabase(testDatabaseUrl: string, expectedName: string): Promise<void> {
-  const client = new pg.Client({ connectionString: testDatabaseUrl });
+  const client = new Client({ connectionString: testDatabaseUrl });
   await client.connect();
   try {
     const result = await client.query<{ db: string }>('SELECT current_database()::text AS db');

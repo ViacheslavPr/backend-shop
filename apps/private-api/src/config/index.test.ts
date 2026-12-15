@@ -178,7 +178,7 @@ describe('.env.example and scripts seam', () => {
   it('has .env.example that loadConfig accepts as a whole, with port 3001 and the dev Redis', async () => {
     const env = await readEnvExample(packageDir);
 
-    expect(Object.keys(env).sort()).toEqual(
+    expect(Object.keys(env).toSorted()).toEqual(
       ['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'PRIVATE_API_KEY', 'RATE_LIMIT_MAX', 'REDIS_URL', 'SHUTDOWN_TIMEOUT_MS', 'TRUST_PROXY'],
     );
     expect(env['PORT']).toBe('3001');

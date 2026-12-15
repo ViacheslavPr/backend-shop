@@ -63,7 +63,7 @@ describe('GET /products and GET /products/:id are not routes of this app', () =>
 
   describe.each(KEY_CASES)('$name', ({ headers }) => {
     it.each(['GET', 'HEAD'] as const)(
-      '%s /products and /products/<existing id> answer 404 ROUTE_NOT_FOUND without a challenge',
+      '%s /products and /products/<existing id> answer 404 without a challenge',
       async (method) => {
         // Arrange: the product exists, so a 404 can only mean "no such route"
         const id = await seededProductId();
@@ -75,22 +75,33 @@ describe('GET /products and GET /products/:id are not routes of this app', () =>
           // Assert
           expect(response.statusCode).toBe(404);
           expect(response.headers['www-authenticate']).toBeUndefined();
-          if (method === 'GET') {
-            expectProblem(response, 404, 'ROUTE_NOT_FOUND');
-            expect(response.json()).toEqual({
-              type: 'about:blank',
-              title: 'Not Found',
-              status: 404,
-              code: 'ROUTE_NOT_FOUND',
-              detail: 'Route not found',
-              instance: url,
-              requestId: 'req-no-route',
-            });
-          }
         }
         expect(await prisma.product.count()).toBe(1);
       },
     );
+
+    it('GET /products and /products/<existing id> answer the ROUTE_NOT_FOUND problem', async () => {
+      // Arrange: the product exists, so a 404 can only mean "no such route"
+      const id = await seededProductId();
+
+      for (const url of ['/products', `/products/${id}`]) {
+        // Act
+        const response = await app.inject({ method: 'GET', url, headers: { ...headers, 'x-request-id': 'req-no-route' } });
+
+        // Assert
+        expectProblem(response, 404, 'ROUTE_NOT_FOUND');
+        expect(response.json()).toEqual({
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          code: 'ROUTE_NOT_FOUND',
+          detail: 'Route not found',
+          instance: url,
+          requestId: 'req-no-route',
+        });
+      }
+      expect(await prisma.product.count()).toBe(1);
+    });
   });
 });
 

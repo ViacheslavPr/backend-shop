@@ -2,11 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
-import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatusHistoryEntryDto, page, ProblemDetails } from '@orders/contracts';
-import { ANNA, BORIS, JSON_CONTENT_TYPE, truncateAll } from '@orders/core/testing';
+import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatusHistoryEntryDto, page } from '@orders/contracts';
+import type { ProblemDetails } from '@orders/contracts';
+import { ANNA, BORIS, JSON_CONTENT_TYPE, truncateAll, expectProblem } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/types.ts';
-import { expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 
@@ -142,7 +142,7 @@ describe('GET /orders: pages', () => {
       pages += 1;
     } while (cursor !== null);
 
-    expect(walked).toEqual([...ids].reverse());
+    expect(walked).toEqual([...ids].toReversed());
     expect(pages).toBe(5);
   });
 
@@ -163,7 +163,7 @@ describe('GET /orders: pages', () => {
       pages += 1;
     } while (cursor !== null);
 
-    expect(walked).toEqual([...ids].reverse());
+    expect(walked).toEqual([...ids].toReversed());
     expect(pages).toBe(3);
   });
 
@@ -182,7 +182,7 @@ describe('GET /orders: pages', () => {
       cursor = result.nextCursor;
     } while (cursor !== null);
 
-    expect(walked).toEqual([...ids].sort((a, b) => b - a));
+    expect(walked).toEqual([...ids].toSorted((a, b) => b - a));
   });
 
   it('does not return a next cursor when the count equals the limit exactly', async () => {
@@ -265,7 +265,7 @@ describe('GET /orders: cursor', () => {
 
   it.each([
     { name: 'valid base64url of non-JSON', cursor: Buffer.from('not json').toString('base64url') },
-    { name: 'padded base64', cursor: `${Buffer.from('{"createdAt":"x","id":1}').toString('base64')}` },
+    { name: 'padded base64', cursor: Buffer.from('{"createdAt":"x","id":1}').toString('base64') },
     { name: 'id zero', cursor: encodeCursor({ createdAt: '2026-01-01T00:00:00.000000Z', id: 0 }) },
     { name: 'id above int4', cursor: encodeCursor({ createdAt: '2026-01-01T00:00:00.000000Z', id: INT4_MAX + 1 }) },
     { name: 'createdAt without microseconds', cursor: encodeCursor({ createdAt: '2026-01-01T00:00:00Z', id: 1 }) },

@@ -276,7 +276,7 @@ describe('attachOpenApiGuard: the headers every response may carry', () => {
       await probe.close();
     }
 
-    expect([...seen].sort()).toEqual([...TRANSPORT_HEADERS, REQUEST_ID_HEADER].sort());
+    expect([...seen].toSorted()).toEqual([...TRANSPORT_HEADERS, REQUEST_ID_HEADER].toSorted());
   });
 });
 

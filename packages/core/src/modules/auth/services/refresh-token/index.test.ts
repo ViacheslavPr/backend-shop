@@ -428,7 +428,7 @@ describe('rotateRefreshToken', () => {
           revokedAt: now,
           replacedById: null,
         },
-      ].sort((a, b) => a.id.localeCompare(b.id)),
+      ].toSorted((a, b) => a.id.localeCompare(b.id)),
     );
   });
 });
@@ -560,7 +560,7 @@ describe('logout racing a rotation of the same token', () => {
       [
         { ...original, revokedAt: rotateAt, replacedById: handedOut.id },
         { ...handedOut, familyId: original.familyId, expiresAt: FAMILY_EXPIRES_AT, revokedAt: logoutAt, replacedById: null },
-      ].sort((a, b) => a.id.localeCompare(b.id)),
+      ].toSorted((a, b) => a.id.localeCompare(b.id)),
     );
   });
 
@@ -620,7 +620,7 @@ describe('family revocation racing a legitimate rotation in the same family', ()
       [
         ...withChanges(before, { [secondRow.id]: { revokedAt: rotateAt, replacedById: third.id } }),
         { ...third, familyId: secondRow.familyId, expiresAt: FAMILY_EXPIRES_AT, revokedAt: revokeAt, replacedById: null },
-      ].sort((a, b) => a.id.localeCompare(b.id)),
+      ].toSorted((a, b) => a.id.localeCompare(b.id)),
     );
   });
 });

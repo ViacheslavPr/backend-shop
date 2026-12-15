@@ -1,7 +1,6 @@
-import { API_KEY_HEADER, TOKEN_TYPE_BEARER } from '@orders/contracts';
+import { API_KEY_HEADER, TOKEN_TYPE_BEARER, ProblemDetails } from '@orders/contracts';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { ProblemDetails } from '@orders/contracts';
 import { StrictIdParam, StrictPageQuery, buildOpenApiDocument } from '../../../../http.ts';
 import type { ApiDocumentInfo, OperationSpec } from '../../../../http.ts';
 import { PAGE_CURSOR_JSON, PAGE_LIMIT_JSON, PROBLEM_DETAILS_JSON, PROBLEM_DETAILS_REF, STRICT_ID_JSON, jsonKeyPaths, openApiProblems } from '../../../../testing/openapi/index.ts';

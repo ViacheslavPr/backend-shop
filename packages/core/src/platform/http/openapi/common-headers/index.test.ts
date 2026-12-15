@@ -31,7 +31,8 @@ describe('withRequestId', () => {
 
     expect(Object.keys(withId.headers?.shape ?? {})).toEqual(['idempotency-key', REQUEST_ID_HEADER]);
     expect(withId.headers?.shape['idempotency-key']).toBe(KEY_FIELD);
-    expect(withId.headers?.shape[REQUEST_ID_HEADER]?.safeParse(undefined).success).toBe(true);
+    const requestIdSchema = z.instanceof(z.ZodType).parse(withId.headers?.shape[REQUEST_ID_HEADER]);
+    expect(requestIdSchema.safeParse(undefined).success).toBe(true);
   });
 
   it('adds x-request-id to the headers of every response, next to the headers a response already had', () => {

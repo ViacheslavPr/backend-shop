@@ -70,7 +70,7 @@ function routeSchemasDocument(): OpenApiDocument {
 
 describe('the schemas the routes use, as one OpenAPI document', () => {
   it('turn into exactly these components, nested ones (OrderItemDto, OrderStatus) included', () => {
-    expect(Object.keys(routeSchemasDocument().components.schemas).sort()).toEqual(
+    expect(Object.keys(routeSchemasDocument().components.schemas).toSorted()).toEqual(
       [
         'RegisterRequest',
         'LoginRequest',
@@ -89,7 +89,7 @@ describe('the schemas the routes use, as one OpenAPI document', () => {
         'OrderItemDto',
         'OrderStatus',
         'ProblemDetails',
-      ].sort(),
+      ].toSorted(),
     );
   });
 

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Redis } from 'ioredis';
-import { NotFoundError } from '@orders/core';
+import type { ProductDto } from '@orders/contracts';
 import {
   CATALOG_TTL_SECONDS,
+  NotFoundError,
   cachedProduct,
   cachedProductList,
   createRedisClient,
@@ -44,7 +45,7 @@ describe('catalog cache', () => {
 
     // Act
     const first = await cachedProductList(deps, async () => products);
-    const load = vi.fn(async () => [productFixture(3, 300)]);
+    const load = vi.fn<() => Promise<ProductDto[]>>(async () => [productFixture(3, 300)]);
     const second = await cachedProductList(deps, load);
 
     // Assert
@@ -61,7 +62,7 @@ describe('catalog cache', () => {
   it('caches an empty product list (an empty array is a valid hit)', async () => {
     // Arrange
     const deps = { redis, log: recordingLog() };
-    const load = vi.fn(async () => []);
+    const load = vi.fn<() => Promise<ProductDto[]>>(async () => []);
 
     // Act
     await cachedProductList(deps, load);
@@ -80,7 +81,7 @@ describe('catalog cache', () => {
 
     // Act
     const first = await cachedProduct(deps, 5, async () => product);
-    const load = vi.fn(async () => productFixture(5, 999));
+    const load = vi.fn<() => Promise<ProductDto>>(async () => productFixture(5, 999));
     const second = await cachedProduct(deps, 5, load);
 
     // Assert
@@ -98,7 +99,7 @@ describe('catalog cache', () => {
     // Arrange
     const deps = { redis, log: recordingLog() };
     const notFound = new NotFoundError('product');
-    const load = vi.fn(async () => {
+    const load = vi.fn<() => Promise<ProductDto>>(async () => {
       throw notFound;
     });
 

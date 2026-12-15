@@ -75,7 +75,7 @@ const clients: PrismaClient[] = [];
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await Promise.all(clients.splice(0).map(async (client) => client.$disconnect()));
+  await Promise.all(clients.splice(0).map(async (created) => created.$disconnect()));
 });
 
 function client(options?: CreatePrismaClientOptions, url: string = testDatabaseUrl): PrismaClient {

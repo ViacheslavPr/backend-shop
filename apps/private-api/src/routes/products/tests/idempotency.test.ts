@@ -95,7 +95,7 @@ describe('POST /products with Idempotency-Key', () => {
     const responses = await Promise.all([post(KEYBOARD, PRODUCT_KEY), post(KEYBOARD, PRODUCT_KEY)]);
 
     // Assert
-    expect(responses.map(({ statusCode }) => statusCode).toSorted()).toEqual([200, 201]);
+    expect(responses.map(({ statusCode }) => statusCode).toSorted((a, b) => a - b)).toEqual([200, 201]);
     const [firstBody, secondBody] = responses.map((response) => ProductDto.parse(bodyOf(response)));
     expect(secondBody).toEqual(firstBody);
     expect(await snapshot()).toEqual({

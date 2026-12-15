@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Prisma, Tx } from '@orders/core';
+import type { Tx } from '@orders/core';
 import { UUID_V4, rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { appendOutboxEvent } from '../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';

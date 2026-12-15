@@ -294,7 +294,7 @@ describe('processEnvShape', () => {
   });
 
   it('declares exactly the three process variables', () => {
-    expect(Object.keys(processEnvShape(SERVICE_DEFAULT_MS)).sort()).toEqual(['DATABASE_URL', 'LOG_LEVEL', 'SHUTDOWN_TIMEOUT_MS']);
+    expect(Object.keys(processEnvShape(SERVICE_DEFAULT_MS)).toSorted()).toEqual(['DATABASE_URL', 'LOG_LEVEL', 'SHUTDOWN_TIMEOUT_MS']);
   });
 
   it('does not validate variables it does not declare (PORT: abc is ignored)', () => {
@@ -334,7 +334,7 @@ describe('processEnvShape', () => {
     const base = baseEnvShape(BASE_DEFAULT_PORT);
     const process = processEnvShape(SERVICE_DEFAULT_MS);
 
-    expect(Object.keys(base).sort()).toEqual(['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'SHUTDOWN_TIMEOUT_MS', 'TRUST_PROXY']);
+    expect(Object.keys(base).toSorted()).toEqual(['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'SHUTDOWN_TIMEOUT_MS', 'TRUST_PROXY']);
     expect(parseEnv(z.object(base), { DATABASE_URL: FAKE_DATABASE_URL }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
     expect(process).not.toHaveProperty('PORT');
     expect(process).not.toHaveProperty('HOST');

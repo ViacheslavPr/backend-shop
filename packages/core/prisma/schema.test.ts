@@ -4,10 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { createPrismaClient, OrderStatus } from '../src/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
-import type { DbErrorInfo } from '../src/testing/db/index.ts';
-import type { ItemRow } from '../src/testing/types.ts';
-import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
-import type {
+import type { ItemRow,
   ColumnRow,
   ConstraintColumnsRow,
   ForeignKeyRow,
@@ -15,8 +12,8 @@ import type {
   IndexNameDefinitionRow,
   ProductKeyRow,
   SeededProductRow,
-  UserIdentityRow,
-} from '../src/testing/types.ts';
+  UserIdentityRow } from '../src/testing/types.ts';
+import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';

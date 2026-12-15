@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
-import { ANNA, BORIS, JSON_CONTENT, JSON_CONTENT_TYPE, expectUnauthorizedProblem, issuePathsOf, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT, JSON_CONTENT_TYPE, expectUnauthorizedProblem, issuePathsOf, truncateAll, bodyOf, expectProblem } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser, OrderWriteCounts } from '../../../testing/types.ts';
-import { bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 import type { OrderItemRequest } from '@orders/core';
@@ -63,6 +62,7 @@ async function snapshot(): Promise<OrderWriteCounts> {
 }
 
 const NOTHING: OrderWriteCounts = { orders: 0, items: 0, history: 0, events: 0 };
+const NO_ITEMS: OrderItemRequest[] = [];
 
 async function createProduct(name: string, priceMinor: number): Promise<number> {
   return (await prisma.product.create({ data: { name, priceMinor } })).id;
@@ -99,7 +99,7 @@ describe('POST /orders: creation', () => {
     const expectedItems = [
       { productId: ticketA, quantity: 2, unitPriceMinor: 150000 },
       { productId: ticketB, quantity: 3, unitPriceMinor: 2500 },
-    ].sort((a, b) => a.productId - b.productId);
+    ].toSorted((a, b) => a.productId - b.productId);
     expect(body).toEqual({
       id: order.id,
       userId: user.id,
@@ -237,7 +237,7 @@ describe('POST /orders: idempotency', () => {
 
     const responses = await Promise.all(Array.from({ length: 5 }, () => postOrder(items)));
 
-    expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 200, 200, 200, 201]);
+    expect(responses.map((r) => r.statusCode).toSorted((a, b) => a - b)).toEqual([200, 200, 200, 200, 201]);
     const bodies = responses.map((r) => OrderDto.parse(bodyOf(r)));
     for (const body of bodies) {
       expect(body).toEqual(bodies[0]);
@@ -260,7 +260,7 @@ describe('POST /orders: idempotency', () => {
       postOrder([{ productId: ticketB, quantity: 1 }]),
     ]);
 
-    const [winner, loser] = [...responses].sort((a, b) => a.statusCode - b.statusCode);
+    const [winner, loser] = [...responses].toSorted((a, b) => a.statusCode - b.statusCode);
     expect(winner?.statusCode).toBe(201);
     expectProblem(present(loser), 409, 'IDEMPOTENCY_CONFLICT');
     expect(await snapshot()).toEqual({ orders: 1, items: 1, history: 1, events: 1 });
@@ -344,7 +344,7 @@ describe('POST /orders: body validation', () => {
   });
 
   it.each([
-    { name: '0 items', items: [] as OrderItemRequest[], path: ['items'] },
+    { name: '0 items', items: NO_ITEMS, path: ['items'] },
     { name: '51 items', items: Array.from({ length: MAX_ORDER_ITEMS + 1 }, () => item(1)), path: ['items'] },
     { name: 'quantity 0', items: [item(0)], path: ['items', 0, 'quantity'] },
     { name: 'quantity 10001', items: [item(MAX_ORDER_QUANTITY + 1)], path: ['items', 0, 'quantity'] },

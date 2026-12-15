@@ -6,11 +6,10 @@ import {
   InvalidCursorError,
   encodeCursor,
   getOrder,
-  getOrderStatusHistory,
   listOrdersByStatus,
   listUserOrders,
 } from '../../../../../index.ts';
-import type { Order, Page, StatusHistoryEntry } from '../../../../../index.ts';
+import type { getOrderStatusHistory, Order, Page, StatusHistoryEntry } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
 import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';

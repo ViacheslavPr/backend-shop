@@ -66,7 +66,7 @@ const INVALID_CREDENTIALS = {
 } as const;
 
 function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = [...values].toSorted((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
 }
 
@@ -96,7 +96,7 @@ describe('registerUser', () => {
 
     // Assert: the result has exactly the domain fields, and they are the stored row's values
     const [row] = await userRows();
-    expect(Object.keys(user).sort()).toEqual(['createdAt', 'email', 'id', 'name']);
+    expect(Object.keys(user).toSorted()).toEqual(['createdAt', 'email', 'id', 'name']);
     expect(user).toEqual({ id: row?.id, email: ANNA.email, name: ANNA.name, createdAt: row?.createdAt });
     expect(await userRows()).toEqual([
       { id: user.id, email: ANNA.email, name: ANNA.name, passwordHash: expect.any(String), createdAt: user.createdAt },

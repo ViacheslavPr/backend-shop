@@ -152,7 +152,7 @@ describe('createProduct: concurrent requests with one key', () => {
     expect(rows).toHaveLength(1);
     const winners = outcomes.filter((outcome) => outcome.status === 'fulfilled');
     expect(winners).toEqual([{ status: 'fulfilled', value: { product: rows[0], replayed: false } }]);
-    const losers = outcomes.flatMap((outcome) => (outcome.status === 'rejected' ? [outcome.reason] : []));
+    const losers = outcomes.flatMap((outcome): unknown[] => (outcome.status === 'rejected' ? [outcome.reason] : []));
     expect(losers).toHaveLength(CONCURRENT_REQUESTS - 1);
     for (const reason of losers) {
       expect(reason).toBeInstanceOf(IdempotencyConflictError);

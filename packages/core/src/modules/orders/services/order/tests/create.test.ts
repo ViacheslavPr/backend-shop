@@ -630,7 +630,7 @@ describe('createOrder: concurrent requests with one key', () => {
     expect(rejections(results)).toEqual([]);
     const outcomes = fulfilled(results);
     const winner = outcomes.find(({ replayed }) => !replayed);
-    expect(outcomes.map(({ replayed }) => replayed).toSorted()).toEqual([false, true, true, true, true]);
+    expect(outcomes.map(({ replayed }) => replayed).toSorted((a, b) => Number(a) - Number(b))).toEqual([false, true, true, true, true]);
     expect(outcomes.map(({ order }) => order)).toEqual(Array.from({ length: 5 }, () => winner?.order));
     const expectedItems = [
       { productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 },

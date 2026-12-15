@@ -1,6 +1,5 @@
 import { expect } from 'vitest';
 import { Redis } from 'ioredis';
-import type { CacheLog } from '../../../platform/cache/types.ts';
 import type { RecordingLog, Tracker, WarnEntry } from '../../types.ts';
 import { createTracker } from '../../tracker/index.ts';
 

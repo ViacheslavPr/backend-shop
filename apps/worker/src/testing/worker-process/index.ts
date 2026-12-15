@@ -1,7 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { hasExited, testRedisUrl } from '@orders/core/testing';
-import { testDatabaseUrl } from '@orders/core/testing';
-import { TEST_PROCESS_WAIT_MS, createTracker, killIfRunning, parseLogLines, startServiceProcess, waitUntil, withTimeout } from '@orders/core/testing';
+import { hasExited, testRedisUrl, testDatabaseUrl, TEST_PROCESS_WAIT_MS, createTracker, killIfRunning, parseLogLines, startServiceProcess, waitUntil, withTimeout } from '@orders/core/testing';
 import type { LogLine, ServiceExit, ServiceProcess } from '@orders/core/testing';
 import { STARTED_MESSAGE } from '../../shared/service/index.ts';
 

@@ -21,9 +21,9 @@ describe('createHttpApp onRoute: sees every route, whatever adds it and when', (
       const late = collectRoutes(app);
       await app.ready();
 
-      expect([collector.routes.map(routeKey).sort(), late.map(routeKey).sort()]).toEqual([
-        [...LIVENESS_ROUTES, 'GET /ready', 'HEAD /ready', 'POST /sneaky'].sort(),
-        [...LIVENESS_ROUTES, 'GET /ready', 'HEAD /ready'].sort(),
+      expect([collector.routes.map(routeKey).toSorted(), late.map(routeKey).toSorted()]).toEqual([
+        [...LIVENESS_ROUTES, 'GET /ready', 'HEAD /ready', 'POST /sneaky'].toSorted(),
+        [...LIVENESS_ROUTES, 'GET /ready', 'HEAD /ready'].toSorted(),
       ]);
     } finally {
       await app.close();

@@ -1,9 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { MS_PER_SECOND, changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
-import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { ANNA, fixedUuid, rejectionOf, stableLogLine, waitForRedisReady } from '@orders/core/testing';
-import { testPrisma, truncateAll } from '@orders/core/testing';
-import { freePort } from '@orders/core/testing';
+import { MS_PER_SECOND, changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice, CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
+import { ANNA, fixedUuid, rejectionOf, stableLogLine, waitForRedisReady, testPrisma, truncateAll, freePort, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { drain } from '../drain/index.ts';
 import { EVENT_DEAD_MESSAGE, EVENT_FAILED_MESSAGE, processBatch } from './index.ts';
@@ -12,7 +9,6 @@ import type { OutboxRowSnapshot, TestWorker } from '../../../testing/types.ts';
 import type { BatchResult } from '../../../types.ts';
 import { flushRedis } from '../../../testing/redis/index.ts';
 import { insertRawEvent, makeRetriesDue, readOutbox } from '../../../testing/outbox-rows/index.ts';
-import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '@orders/core/testing';
 import { EVENT_VERSION } from '@orders/contracts';
 import { NOTIFICATION_MESSAGE } from '../../../events/handle-event/index.ts';
 
@@ -519,7 +515,7 @@ describe('processBatch concurrency', () => {
       expect(a.failed + b.failed).toBe(0);
       expect(await readOutbox()).toEqual(rows.map(processed));
       const notified = [...notificationEventIds(worker), ...notificationEventIds(second)];
-      expect([...notified].map(String).sort()).toEqual(rows.map((row) => row.id).sort());
+      expect([...notified].map(String).toSorted()).toEqual(rows.map((row) => row.id).toSorted());
     } finally {
       await second.close();
     }

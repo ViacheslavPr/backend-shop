@@ -142,9 +142,11 @@ beforeAll(async () => {
     throw new Error('secret db detail');
   });
   app.get('/__test/throw-string', () => {
+    // oxlint-disable-next-line typescript/only-throw-error -- the handler under test must cope with a thrown non-Error
     throw 'secret string';
   });
   app.get('/__test/throw-object', () => {
+    // oxlint-disable-next-line typescript/only-throw-error -- the handler under test must cope with a thrown non-Error
     throw { secret: 'plain object' };
   });
   app.post('/__test/schema', { schema: { body: { type: 'object', required: ['a'] } } }, () => ({ ok: true }));
@@ -163,7 +165,7 @@ beforeAll(async () => {
           throw new Error('log sink failure');
         };
         request.log = new Proxy(request.log, {
-          get: (target, property, receiver) => (property === 'info' ? failingInfo : Reflect.get(target, property, receiver)),
+          get: (target, property, receiver): unknown => (property === 'info' ? failingInfo : Reflect.get(target, property, receiver)),
         });
       },
     },

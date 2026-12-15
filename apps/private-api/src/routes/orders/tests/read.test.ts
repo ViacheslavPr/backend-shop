@@ -4,8 +4,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
 import { API_KEY_HEADER, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page } from '@orders/contracts';
-import { ANNA, BORIS, insertOrder, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
-import { bodyOf, expectProblem } from '@orders/core/testing';
+import { ANNA, BORIS, insertOrder, insertUser, issuePaths, truncateAll, bodyOf, expectProblem } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
@@ -124,8 +123,8 @@ describe('GET /orders?status=', () => {
     }
 
     for (const status of OrderStatus.options) {
-      const page = await listPage(`?status=${status}`);
-      expect(page.items.map((order) => ({ id: order.id, status: order.status }))).toEqual([{ id: seeded.get(status), status }]);
+      const listed = await listPage(`?status=${status}`);
+      expect(listed.items.map((order) => ({ id: order.id, status: order.status }))).toEqual([{ id: seeded.get(status), status }]);
     }
   });
 });

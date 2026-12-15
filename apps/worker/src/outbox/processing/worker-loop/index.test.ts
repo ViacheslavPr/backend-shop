@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { testDatabaseUrl, testPrisma, truncateAll, waitUntil } from '@orders/core/testing';
-import { LEVEL_ERROR, LEVEL_INFO, TEST_WAIT_MS, freePort } from '@orders/core/testing';
+import { testDatabaseUrl, testPrisma, truncateAll, waitUntil, LEVEL_ERROR, LEVEL_INFO, TEST_WAIT_MS, freePort } from '@orders/core/testing';
 import { BATCH_FAILED_MESSAGE, MAX_FAILURE_BACKOFF_MS, createWorkerLoop } from './index.ts';
 import { MAX_POLL_INTERVAL_MS } from '../../../config/index.ts';
 import type { WorkerLoop } from '../../../types.ts';

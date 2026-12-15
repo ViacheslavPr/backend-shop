@@ -19,6 +19,16 @@ const LIMITS = { batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS }
 
 class RollbackSignal extends Error {}
 
+/** How a transaction ended: committed, rolled back by a RollbackSignal, or failed with any other error. */
+async function outcomeOf(transaction: Promise<unknown>): Promise<string> {
+  try {
+    await transaction;
+    return 'committed';
+  } catch (error) {
+    return error instanceof RollbackSignal ? 'rolled back' : 'failed';
+  }
+}
+
 function row(id: string, occurredAt: Date, n: number, attempts = 0): OutboxRow {
   return { id, type: 'order.created', version: EVENT_VERSION, payload: { n }, occurredAt, attempts };
 }
@@ -187,10 +197,7 @@ describe('claimBatch row locking (SKIP LOCKED)', () => {
       await gate;
       throw new RollbackSignal('rollback A');
     });
-    const outcomeA = txA.then(
-      () => 'committed',
-      (error: unknown) => (error instanceof RollbackSignal ? 'rolled back' : 'failed'),
-    );
+    const outcomeA = outcomeOf(txA);
 
     // Act: B runs while A is still open and holds its rows
     const rowsA = await claimedByA;
@@ -229,7 +236,7 @@ describe('markProcessed', () => {
     const processedAt = after[0]?.processedAt;
     expect(processedAt).toBeInstanceOf(Date);
     expect(processedAt?.getTime()).toBeGreaterThanOrEqual(startedAt - 1000);
-    expect(after).toEqual([{ ...(before[0] ?? {}), processedAt }, before[1]]);
+    expect(after).toEqual([{ ...before[0], processedAt }, before[1]]);
     expect(after[1]?.processedAt).toBeNull();
   });
 
@@ -318,15 +325,12 @@ describe('markFailed', () => {
     const before = await readOutbox();
 
     // Act
-    const outcome = await testPrisma
-      .$transaction(async (tx) => {
+    const outcome = await outcomeOf(
+      testPrisma.$transaction(async (tx) => {
         await markFailed(tx, ID_1, 'Error: boom');
         throw new RollbackSignal('abort');
-      })
-      .then(
-        () => 'committed',
-        (error: unknown) => (error instanceof RollbackSignal ? 'rolled back' : 'failed'),
-      );
+      }),
+    );
 
     // Assert
     expect(outcome).toBe('rolled back');

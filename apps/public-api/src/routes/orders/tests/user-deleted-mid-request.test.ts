@@ -55,6 +55,7 @@ beforeEach(async () => {
   anna = await registerUser(app, prisma, ANNA.email);
   boris = await registerUser(app, prisma, BORIS.email);
   ticket = (await prisma.product.create({ data: { name: 'Ticket', priceMinor: 1000 } })).id;
+  // oxlint-disable-next-line vitest/no-standalone-expect -- a setup precondition: Boris's order must exist before each test
   expect((await postOrder(boris, 'boris-key', false)).statusCode).toBe(201);
 });
 

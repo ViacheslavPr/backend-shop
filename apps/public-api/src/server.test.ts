@@ -2,14 +2,11 @@ import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RedisClient } from '@orders/core';
-import { canBind, createTracker, killIfRunning, openTestRedis, pollFor, testRedisUrl, withTimeout } from '@orders/core/testing';
-import { testDatabaseUrl, truncateAll } from '@orders/core/testing';
+import { canBind, createTracker, killIfRunning, openTestRedis, pollFor, testRedisUrl, withTimeout, testDatabaseUrl, truncateAll, TEST_PROCESS_WAIT_MS, TEST_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth, LEVEL_ERROR } from '@orders/core/testing';
 import { createPrismaClient, productListKey } from '@orders/core';
-import { TEST_PROCESS_WAIT_MS, TEST_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
-import type { LogLine, ServiceProcess } from '@orders/core/testing';
+import type { ServiceProcess } from '@orders/core/testing';
 import { TEST_JWT_SECRET } from './testing/build-test-app/index.ts';
-import { LEVEL_ERROR } from '@orders/core/testing';
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { TOKEN_TYPE_BEARER } from '@orders/contracts';
-import { ProblemDetails } from '@orders/contracts';
+import { TOKEN_TYPE_BEARER, ProblemDetails } from '@orders/contracts';
 import { JSON_BODY_PROBLEMS, PATH_PARAMETER_PROBLEMS, RETRY_AFTER_RESPONSE_HEADER, combineProblemCodes, serverProblemResponses, problemResponses } from '../../../../http.ts';
 import type { ProblemCodesByStatus } from '../../../../http.ts';
 import { EXAMPLE_REQUEST_ID } from './index.ts';

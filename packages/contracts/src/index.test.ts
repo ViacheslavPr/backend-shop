@@ -59,7 +59,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
 
 describe('@orders/contracts public API', () => {
   it('the entry point exports exactly the schemas, constants and helpers of the plan', () => {
-    expect(Object.keys(contracts).sort()).toEqual([...EXPECTED_RUNTIME_EXPORTS].sort());
+    expect(Object.keys(contracts).toSorted()).toEqual([...EXPECTED_RUNTIME_EXPORTS].toSorted());
   });
 
   it('INT4_MAX is the PostgreSQL int4 maximum, the one bound every app and core share', () => {
@@ -88,7 +88,7 @@ describe('@orders/contracts public API', () => {
       exports: { '.': './src/index.ts' },
       dependencies: { zod: 'catalog:' },
     });
-    expect(Object.keys(Reflect.get(Object(manifest), 'dependencies'))).toEqual(['zod']);
+    expect(Reflect.get(Object(manifest), 'dependencies')).toEqual({ zod: 'catalog:' });
     expect(workspace).toMatch(/^catalog:\n(?: {2}.+\n)*? {2}zod: \d+\.\d+\.\d+\n/m);
   });
 });
@@ -123,7 +123,7 @@ function examplesOf(schema: z.ZodType): readonly unknown[] {
 
 describe('OpenAPI metadata of the HTTP schemas', () => {
   it('names exactly these schemas as components', () => {
-    expect(componentSchemas().map(([name]) => name).sort()).toEqual([
+    expect(componentSchemas().map(([name]) => name).toSorted()).toEqual([
       'ChangeOrderStatusRequest',
       'CreateOrderRequest',
       'CreateProductRequest',

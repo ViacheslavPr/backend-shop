@@ -3,9 +3,8 @@ import type { LightMyRequestResponse } from 'fastify';
 import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS, registerUser } from '@orders/core';
 import { MAX_EMAIL_LENGTH, MAX_USER_NAME_LENGTH, TOKEN_TYPE_BEARER, ProblemDetails, TokenResponse } from '@orders/contracts';
 import type { RegisterRequest } from '@orders/contracts';
-import { ANNA, BORIS, JSON_CONTENT_TYPE, expectedSha256Hex, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT_TYPE, expectedSha256Hex, truncateAll, bodyOf, expectProblem, issuePaths } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../../auth/access-token/index.ts';
-import { bodyOf, expectProblem, issuePaths } from '@orders/core/testing';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 import { TEST_PASSWORD } from '../../testing/auth/index.ts';
 
@@ -248,7 +247,7 @@ describe('POST /auth/register', () => {
   it('answers [201, 409] for two concurrent registrations of one email and keeps one user', async () => {
     const responses = await Promise.all([register(), register({ ...ANNA_CREDENTIALS, email: 'ANNA@example.com' })]);
 
-    expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    expect(responses.map((response) => response.statusCode).toSorted((a, b) => a - b)).toEqual([201, 409]);
     const conflict = responses.find((response) => response.statusCode === 409);
     expect(conflict).toBeDefined();
     expect(ProblemDetails.parse(conflict?.json()).code).toBe('EMAIL_TAKEN');
@@ -577,7 +576,7 @@ describe('POST /auth/refresh', () => {
 
     const responses = await Promise.all([refresh(tokens.refreshToken), refresh(tokens.refreshToken)]);
 
-    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 401]);
+    expect(responses.map((response) => response.statusCode).toSorted((a, b) => a - b)).toEqual([200, 401]);
     const rejected = responses.find((response) => response.statusCode === 401);
     expect(rejected).toBeDefined();
     expect(ProblemDetails.parse(rejected?.json()).code).toBe('REFRESH_TOKEN_REUSED');

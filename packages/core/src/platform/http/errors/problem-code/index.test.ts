@@ -20,7 +20,7 @@ describe('PROBLEM_CODE: every code a problem response can carry', () => {
   });
 
   it('lists exactly these codes, each once', () => {
-    expect(Object.values(PROBLEM_CODE).sort()).toEqual([
+    expect(Object.values(PROBLEM_CODE).toSorted()).toEqual([
       'BAD_REQUEST',
       'CONCURRENT_MODIFICATION',
       'EMAIL_TAKEN',

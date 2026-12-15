@@ -15,7 +15,7 @@ describe('@orders/core/http entry', () => {
   });
 
   it('exports exactly the HTTP runtime API the apps use', () => {
-    expect(Object.keys(httpEntry).sort()).toEqual([
+    expect(Object.keys(httpEntry).toSorted()).toEqual([
       'CANONICAL_POSITIVE_INTEGER',
       'CREATED',
       'ConfigError',

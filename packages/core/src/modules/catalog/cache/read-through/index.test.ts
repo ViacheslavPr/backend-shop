@@ -41,7 +41,7 @@ describe('readThrough: miss, hit, ttl', () => {
   it('loads once on a miss, stores the JSON of the result and sets a ttl in 1..ttlSeconds', async () => {
     // Arrange
     const log = recordingLog();
-    const load = vi.fn(async () => STALE);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => STALE);
 
     // Act
     const result = await readThrough({ redis, log }, spec(load));
@@ -72,7 +72,7 @@ describe('readThrough: miss, hit, ttl', () => {
     // Arrange
     const log = recordingLog();
     await readThrough({ redis, log }, spec(async () => STALE));
-    const load = vi.fn(async () => FRESH);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => FRESH);
 
     // Act
     const result = await readThrough({ redis, log }, spec(load));
@@ -121,7 +121,7 @@ describe('readThrough: invalid cached entries', () => {
     // Arrange
     await inspector.set(KEY, stored);
     const log = recordingLog();
-    const load = vi.fn(async () => FRESH);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => FRESH);
 
     // Act
     const result = await readThrough({ redis, log }, spec(load));
@@ -198,7 +198,7 @@ describe('readThrough: race with invalidation (writer commits between DB read an
     // Arrange
     const log = recordingLog();
     const deps = { redis, log };
-    const staleLoad = vi.fn(async () => {
+    const staleLoad = vi.fn<() => Promise<ProductDto>>(async () => {
       await invalidateProduct(deps, 7);
       return STALE;
     });
@@ -215,7 +215,7 @@ describe('readThrough: race with invalidation (writer commits between DB read an
     expect(log.entries).toEqual([]);
 
     // Act: the next reader loads again and stores the fresh value
-    const freshLoad = vi.fn(async () => FRESH);
+    const freshLoad = vi.fn<() => Promise<ProductDto>>(async () => FRESH);
     const second = await readThrough(deps, spec(freshLoad));
 
     // Assert
@@ -263,7 +263,7 @@ describe('readThrough: Redis unavailable', () => {
     // Arrange
     const down = track(createRedisClient(`redis://127.0.0.1:${await freePort()}/0`, recordingLog()));
     const log = recordingLog();
-    const load = vi.fn(async () => STALE);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => STALE);
 
     // Act
     const result = await readThrough({ redis: down, log }, spec(load));
@@ -295,7 +295,7 @@ describe('readThrough: Redis unavailable', () => {
   it('returns the loaded value within the command timeout when Redis hangs (CLIENT PAUSE 600)', async () => {
     // Arrange
     const log = recordingLog();
-    const load = vi.fn(async () => STALE);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => STALE);
     await inspector.call('CLIENT', 'PAUSE', String(REDIS_PAUSE_MS), 'ALL');
     const startedAt = performance.now();
 

@@ -149,7 +149,7 @@ describe('buildOpenApiDocument: schemas with meta id become components', () => {
     const document = buildOpenApiDocument(INFO, operations);
 
     expect({ $schema: jsonKeyPaths(document, '$schema'), $id: jsonKeyPaths(document, '$id'), $defs: jsonKeyPaths(document, '$defs') }).toEqual({ $schema: [], $id: [], $defs: [] });
-    expect(Object.keys(document.components.schemas).sort()).toEqual(['Address', 'Category', 'Line', 'Money', 'SortOrder']);
+    expect(Object.keys(document.components.schemas).toSorted()).toEqual(['Address', 'Category', 'Line', 'Money', 'SortOrder']);
     expect(await openApiProblems(document)).toEqual([]);
   });
 });

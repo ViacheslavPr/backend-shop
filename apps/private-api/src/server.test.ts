@@ -1,11 +1,9 @@
 import { API_KEY_HEADER } from '@orders/contracts';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { canBind, createTracker, killIfRunning, testRedisUrl, withTimeout } from '@orders/core/testing';
-import { testDatabaseUrl } from '@orders/core/testing';
-import { TEST_PROCESS_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
+import { canBind, createTracker, killIfRunning, testRedisUrl, withTimeout, testDatabaseUrl, TEST_PROCESS_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
-import type { LogLine, ServiceProcess } from '@orders/core/testing';
+import type { ServiceProcess } from '@orders/core/testing';
 import { TEST_API_KEY } from './testing/api-key/index.ts';
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));

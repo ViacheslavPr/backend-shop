@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
-import { DomainError, getOrderById, getOrderStatusHistoryById } from '../../../../../index.ts';
-import type { Order, StatusHistoryEntry } from '../../../../../index.ts';
+import { DomainError, getOrderById } from '../../../../../index.ts';
+import type { getOrderStatusHistoryById, Order, StatusHistoryEntry } from '../../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
 import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';

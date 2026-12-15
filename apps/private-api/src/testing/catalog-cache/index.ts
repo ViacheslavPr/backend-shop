@@ -38,7 +38,7 @@ export async function cacheTwoProducts(prisma: PrismaClient, redis: RedisClient)
  * out: they are not catalog state, and the request under test moves them.
  */
 export async function redisState(redis: RedisClient): Promise<Record<string, string | null>> {
-  const keys = (await keysExceptRateLimits(redis)).sort();
+  const keys = (await keysExceptRateLimits(redis)).toSorted();
   const state: Record<string, string | null> = {};
   for (const key of keys) state[key] = await redis.get(key);
   return state;

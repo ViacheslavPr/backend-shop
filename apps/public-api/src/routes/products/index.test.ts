@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { INT4_MAX, ProductDto } from '@orders/contracts';
-import { JSON_CONTENT, ProblemIssues, truncateAll } from '@orders/core/testing';
-import { bodyOf, expectProblem } from '@orders/core/testing';
+import { JSON_CONTENT, ProblemIssues, truncateAll, bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { bearerAuthorization } from '../../testing/auth/index.ts';
 
@@ -76,7 +75,7 @@ describe('GET /products', () => {
     const body = bodyOf(response);
     expect(z.array(ProductDto).parse(body)).toEqual(expected);
     expect(body).toEqual(expected);
-    expect(expected.map((p) => p.id)).toEqual([...expected.map((p) => p.id)].sort((a, b) => a - b));
+    expect(expected.map((p) => p.id)).toEqual(expected.map((p) => p.id).toSorted((a, b) => a - b));
   });
 
   it('is public: a garbage Authorization header does not change the answer', async () => {

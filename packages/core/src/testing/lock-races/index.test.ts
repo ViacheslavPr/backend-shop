@@ -2,8 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '../db/truncate/index.ts';
 import { productRows, seedProducts, SEEDED_AT } from '../domain-helpers/index.ts';
 import { raceBehindRowLock, raceBehindUncommittedOrder } from './index.ts';
-import { insertUser } from '../users/index.ts';
-import { ANNA } from '../users/index.ts';
+import { insertUser, ANNA } from '../users/index.ts';
 import { IDEMPOTENCY_KEY, orderRows } from '../order-helpers/index.ts';
 
 // The race helpers open the gate only once every contender is blocked behind it, then hand back how each
@@ -45,9 +44,10 @@ describe('raceBehindRowLock', () => {
 
     // Act
     const raced = raceBehindRowLock(PRODUCT.id, 1, () => [
-      raisePrice().then(() => {
+      (async () => {
+        await raisePrice();
         throw reason;
-      }),
+      })(),
     ]);
 
     // Assert

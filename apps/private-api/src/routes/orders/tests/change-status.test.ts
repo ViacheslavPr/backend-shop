@@ -4,8 +4,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { API_KEY_HEADER, INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
-import { ANNA, BORIS, JSON_CONTENT_TYPE, insertOrder, insertUser, issuePaths, truncateAll } from '@orders/core/testing';
-import { bodyOf, expectProblem } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT_TYPE, insertOrder, insertUser, issuePaths, truncateAll, bodyOf, expectProblem } from '@orders/core/testing';
 import type { HistoryRowWithoutId } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -288,7 +287,7 @@ describe('POST /orders/:id/status: concurrency', () => {
       changeStatus(id, { toStatus: 'CONFIRMED' }),
     ]);
 
-    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+    expect(responses.map((response) => response.statusCode).toSorted((a, b) => a - b)).toEqual([200, 409]);
     const loser = responses.filter((response) => response.statusCode === 409);
     const loserCodes = loser.map((response) => ProblemDetails.parse(bodyOf(response)).code);
     expect(['CONCURRENT_MODIFICATION', 'INVALID_STATUS_TRANSITION']).toContain(loserCodes[0]);

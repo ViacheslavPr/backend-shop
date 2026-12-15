@@ -28,14 +28,14 @@ describe('PRIVATE_API_OPERATIONS covers the app (onRoute)', () => {
   it('describes exactly the routes the app registers, but the undocumented ones and the HEAD Fastify adds', () => {
     const documented = registeredRoutes.filter((route) => route.method !== 'HEAD' && !UNDOCUMENTED_ROUTES.includes(routeKey(route)));
 
-    expect(documented.map((route) => `${route.method} ${toOpenApiPath(route.url)}`).sort()).toEqual(PRIVATE_API_OPERATIONS.map((spec) => `${spec.method} ${spec.path}`).sort());
+    expect(documented.map((route) => `${route.method} ${toOpenApiPath(route.url)}`).toSorted()).toEqual(PRIVATE_API_OPERATIONS.map((spec) => `${spec.method} ${spec.path}`).toSorted());
   });
 
   it('sees HEAD only where Fastify adds it, beside each GET', () => {
     const api = registeredRoutes.filter((route) => !UNDOCUMENTED_ROUTES.includes(routeKey(route)));
     const heads = api.filter((route) => route.method === 'HEAD').map((route) => route.url);
 
-    expect(heads.sort()).toEqual(api.filter((route) => route.method === 'GET').map((route) => route.url).sort());
+    expect(heads.toSorted()).toEqual(api.filter((route) => route.method === 'GET').map((route) => route.url).toSorted());
   });
 
   it('leaves out only the liveness probe and the docs routes', () => {

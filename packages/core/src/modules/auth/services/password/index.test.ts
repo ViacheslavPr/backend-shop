@@ -23,7 +23,7 @@ async function cpuMsOf(passwordHash: string): Promise<{ readonly isValid: boolea
 }
 
 function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = [...values].toSorted((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
 }
 

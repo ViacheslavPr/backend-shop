@@ -1,10 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
-import { productKey, productListKey } from '@orders/core';
-import { ANNA, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE, hasExited, waitForRedisReady, waitUntil } from '@orders/core/testing';
+import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice, productKey, productListKey } from '@orders/core';
+import { ANNA, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE, hasExited, waitForRedisReady, waitUntil, testPrisma, truncateAll, TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
-import { testPrisma, truncateAll } from '@orders/core/testing';
-import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
 import type { ServiceExit, ServiceProcess } from '@orders/core/testing';
 import { buildTestWorker } from './testing/build-test-worker/index.ts';
 import { holdOutboxLock, waitForBlockedOutboxQuery } from './testing/outbox-lock/index.ts';

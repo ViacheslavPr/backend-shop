@@ -349,7 +349,7 @@ function duplicateDeclarations(files: readonly RepositoryFile[]): Record<string,
     filesByDeclaration.set(key, (filesByDeclaration.get(key) ?? new Set()).add(path));
   }
   const duplicates = [...filesByDeclaration].filter(([key, paths]) => paths.size > 1 && !ALLOWED_DUPLICATES.includes(key));
-  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].sort()]));
+  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].toSorted()]));
 }
 
 function describeDeclaration({ path, name, value }: Declaration): string {
@@ -423,7 +423,7 @@ function duplicateTextDeclarations(files: readonly RepositoryFile[]): Record<str
     }
   }
   const duplicates = [...filesByDeclaration].filter(([, paths]) => paths.size > 1);
-  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].sort()]));
+  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].toSorted()]));
 }
 
 function isSameText(a: TextDeclaration, b: TextDeclaration): boolean {

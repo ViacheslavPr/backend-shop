@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LEVEL_INFO, TEST_POLL_MS, TEST_WAIT_MS, truncateAll, waitUntil } from '@orders/core/testing';
+import { LEVEL_INFO, TEST_POLL_MS, truncateAll } from '@orders/core/testing';
 import { createCleanupSchedule } from './index.ts';
 import type { Schedule } from '../../../types.ts';
 import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';

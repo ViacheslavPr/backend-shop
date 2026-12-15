@@ -65,7 +65,7 @@ describe('EVENT_TYPES', () => {
 
 describe('eventPayloadSchemas', () => {
   it('has exactly one schema per event type', () => {
-    expect(Object.keys(eventPayloadSchemas).sort()).toEqual([...EVENT_TYPES].sort());
+    expect(Object.keys(eventPayloadSchemas).toSorted()).toEqual([...EVENT_TYPES].toSorted());
   });
 
   it.each([

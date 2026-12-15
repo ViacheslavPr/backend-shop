@@ -1,7 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { InvalidCredentialsError, REFRESH_TOKEN_TTL_MS } from '@orders/core';
+import { InvalidCredentialsError, REFRESH_TOKEN_TTL_MS, Prisma } from '@orders/core';
 import { INT4_MAX, TOKEN_TYPE_BEARER, TokenResponse } from '@orders/contracts';
-import { Prisma } from '@orders/core';
 import { ANNA, insertUser, rejectionOf, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../access-token/index.ts';
 import { issueTokens } from './index.ts';

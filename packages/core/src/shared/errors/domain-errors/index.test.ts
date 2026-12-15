@@ -47,7 +47,7 @@ describe('DomainError hierarchy', () => {
     const codes = ONE_OF_EACH.map(({ error }) => error.code);
 
     // Assert
-    expect([...codes].sort()).toEqual([...SPEC_CODES].sort());
+    expect([...codes].toSorted()).toEqual([...SPEC_CODES].toSorted());
   });
 
   it('DomainErrorCode is exactly the union of the spec codes', () => {
