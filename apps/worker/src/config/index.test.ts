@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { REDIS_COMMAND_TIMEOUT_MS } from '@orders/core';
+import { DEFAULT_SLOW_QUERY_MS, DEFAULT_SLOW_REDIS_MS } from '@orders/core/process';
 import {
   FAKE_REDIS_URL,
   INVALID_ENV_HEADER,
@@ -47,6 +48,8 @@ describe('loadConfig defaults', () => {
       redisUrl: FAKE_REDIS_URL,
       logLevel: undefined,
       shutdownTimeoutMs: DEFAULT_SHUTDOWN_TIMEOUT_MS,
+      slowQueryMs: DEFAULT_SLOW_QUERY_MS,
+      slowRedisMs: DEFAULT_SLOW_REDIS_MS,
       pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
       batchSize: DEFAULT_BATCH_SIZE,
       maxAttempts: DEFAULT_MAX_ATTEMPTS,
@@ -61,6 +64,8 @@ describe('loadConfig defaults', () => {
         ...BASE,
         LOG_LEVEL: 'debug',
         SHUTDOWN_TIMEOUT_MS: '5000',
+        SLOW_QUERY_MS: '500',
+        SLOW_REDIS_MS: '0',
         POLL_INTERVAL_MS: '250',
         BATCH_SIZE: '7',
         MAX_ATTEMPTS: '3',
@@ -72,6 +77,8 @@ describe('loadConfig defaults', () => {
       redisUrl: FAKE_REDIS_URL,
       logLevel: 'debug',
       shutdownTimeoutMs: 5000,
+      slowQueryMs: 500,
+      slowRedisMs: 0,
       pollIntervalMs: 250,
       batchSize: 7,
       maxAttempts: 3,
@@ -243,6 +250,8 @@ describe('.env.example seam', () => {
       BATCH_SIZE: '50',
       MAX_ATTEMPTS: '10',
       SHUTDOWN_TIMEOUT_MS: '35000',
+      SLOW_QUERY_MS: '200',
+      SLOW_REDIS_MS: '50',
       OUTBOX_RETENTION_HOURS: '168',
       OUTBOX_CLEANUP_INTERVAL_MS: '3600000',
     });
@@ -251,6 +260,8 @@ describe('.env.example seam', () => {
       redisUrl: LOCAL_REDIS_URL,
       logLevel: 'info',
       shutdownTimeoutMs: DEFAULT_SHUTDOWN_TIMEOUT_MS,
+      slowQueryMs: DEFAULT_SLOW_QUERY_MS,
+      slowRedisMs: DEFAULT_SLOW_REDIS_MS,
       pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
       batchSize: DEFAULT_BATCH_SIZE,
       maxAttempts: DEFAULT_MAX_ATTEMPTS,

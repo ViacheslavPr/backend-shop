@@ -13,6 +13,8 @@ import type {
   UpdateProductPriceInput,
 } from '../../types.ts';
 import type { Deps, Tx } from '../../../../platform/db/types.ts';
+import { timedOperation } from '../../../../platform/logger/timed-operation/index.ts';
+import type { LogDeps } from '../../../../platform/logger/types.ts';
 
 export async function listProducts(deps: Deps): Promise<readonly Product[]> {
   return productRepository.findAll(deps.prisma);
@@ -89,8 +91,11 @@ async function findReplayedProduct(db: Tx, request: KeyedProductRequest): Promis
 }
 
 /** Changes the price and records product.price_changed atomically; an unchanged price writes nothing. */
-export async function updateProductPrice(deps: Deps, input: UpdateProductPriceInput): Promise<Product> {
-  return deps.prisma.$transaction(async (tx) => updatePriceInTx(tx, input));
+export async function updateProductPrice(deps: Deps & LogDeps, input: UpdateProductPriceInput): Promise<Product> {
+  const fields = { operation: 'product.price_change', productId: input.productId };
+  return timedOperation(deps.logger, fields, async () =>
+    deps.prisma.$transaction(async (tx) => updatePriceInTx(tx, input)),
+  );
 }
 
 async function updatePriceInTx(tx: Tx, input: UpdateProductPriceInput): Promise<Product> {

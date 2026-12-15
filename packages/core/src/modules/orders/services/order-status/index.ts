@@ -15,6 +15,8 @@ import type {
 } from '../../types.ts';
 import type { Order } from '../../entities/order/index.ts';
 import type { Deps, Tx } from '../../../../platform/db/types.ts';
+import { timedOperation } from '../../../../platform/logger/timed-operation/index.ts';
+import type { LogDeps } from '../../../../platform/logger/types.ts';
 
 /**
  * Moves an order along ALLOWED_TRANSITIONS: status (and updated_at), history from → to and outbox
@@ -22,8 +24,11 @@ import type { Deps, Tx } from '../../../../platform/db/types.ts';
  * forbidden → InvalidStatusTransitionError;
  * the status changed after it was read → ConcurrentModificationError.
  */
-export async function changeOrderStatus(deps: Deps, input: ChangeOrderStatusInput): Promise<Order> {
-  return deps.prisma.$transaction(async (tx) => changeStatusInTx(tx, input));
+export async function changeOrderStatus(deps: Deps & LogDeps, input: ChangeOrderStatusInput): Promise<Order> {
+  const fields = { operation: 'order.status_change', orderId: input.orderId, toStatus: input.toStatus };
+  return timedOperation(deps.logger, fields, async () =>
+    deps.prisma.$transaction(async (tx) => changeStatusInTx(tx, input)),
+  );
 }
 
 async function changeStatusInTx(tx: Tx, input: ChangeOrderStatusInput): Promise<Order> {

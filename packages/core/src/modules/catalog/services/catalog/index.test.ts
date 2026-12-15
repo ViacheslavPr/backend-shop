@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
-import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, testServiceDeps, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import type { SeededProductRow } from '@orders/core/testing';
 import { NotFoundError, createProduct, getProduct, listProducts, updateProductPrice } from '../../../../index.ts';
 import type { Product } from '../../../../index.ts';
@@ -19,7 +19,7 @@ import {
 import { raceBehindRowLock } from '../../../../testing/lock-races/index.ts';
 import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 
 beforeEach(async () => {
   await truncateAll();

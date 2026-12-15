@@ -31,6 +31,8 @@ function loadConfig(): BaseConfig {
     logLevel: env.LOG_LEVEL,
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
     trustProxy: env.TRUST_PROXY,
+    slowQueryMs: env.SLOW_QUERY_MS,
+    slowRedisMs: env.SLOW_REDIS_MS,
   };
 }
 

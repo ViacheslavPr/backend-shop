@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
-import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, testServiceDeps, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import {
   ALLOWED_TRANSITIONS,
   ConcurrentModificationError,
@@ -10,7 +10,7 @@ import {
   getOrderStatusHistory,
   listOrdersByStatus,
 } from '../../../../index.ts';
-import type { Deps, Order } from '../../../../index.ts';
+import type { Deps, LogDeps, Order } from '../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import {
   OUTBOX_TRIGGER_FAILURE,
@@ -36,7 +36,7 @@ import {
 import { ANNA, BORIS, insertUser } from '../../../../testing/users/index.ts';
 import type { StatusTransition } from '../../../../shared/errors/types.ts';
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 
 beforeEach(async () => {
   await truncateAll();
@@ -180,7 +180,7 @@ describe('types', () => {
   it('ALLOWED_TRANSITIONS is a readonly lookup; changeOrderStatus(deps, { orderId, toStatus }) resolves to Order', () => {
     expectTypeOf(ALLOWED_TRANSITIONS).toEqualTypeOf<Readonly<Record<OrderStatus, readonly OrderStatus[]>>>();
     expectTypeOf(changeOrderStatus).parameters.toEqualTypeOf<
-      [Deps, { readonly orderId: number; readonly toStatus: OrderStatus }]
+      [Deps & LogDeps, { readonly orderId: number; readonly toStatus: OrderStatus }]
     >();
     expectTypeOf(changeOrderStatus).returns.toEqualTypeOf<Promise<Order>>();
   });

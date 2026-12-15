@@ -10,6 +10,8 @@ import type {
   StoredRefreshToken,
 } from '../../types.ts';
 import type { Deps, Tx } from '../../../../platform/db/types.ts';
+import { timedOperation } from '../../../../platform/logger/timed-operation/index.ts';
+import type { LogDeps } from '../../../../platform/logger/types.ts';
 import { MS_PER_DAY } from '../../../../shared/time/index.ts';
 
 const REFRESH_TOKEN_TTL_DAYS = 30;
@@ -38,7 +40,17 @@ export async function startTokenFamily(db: Tx, input: IssueRefreshTokenInput): P
  * Replaces an active token with a new one of the same family and expiry. Presenting a token already replaced
  * by rotation is reuse: the whole family is revoked (committed) and RefreshTokenReusedError is thrown.
  */
-export async function rotateRefreshToken(deps: Deps, input: RotateRefreshTokenInput): Promise<RotatedRefreshToken> {
+export async function rotateRefreshToken(
+  deps: Deps & LogDeps,
+  input: RotateRefreshTokenInput,
+): Promise<RotatedRefreshToken> {
+  // No token in the fields: it is a secret.
+  return timedOperation(deps.logger, { operation: 'refresh_token.rotate' }, async () =>
+    rotateRefreshTokenUntimed(deps, input),
+  );
+}
+
+async function rotateRefreshTokenUntimed(deps: Deps, input: RotateRefreshTokenInput): Promise<RotatedRefreshToken> {
   const result = await deps.prisma.$transaction(async (tx) => rotateInTx(tx, input));
   if (result === REUSED) {
     throw new RefreshTokenReusedError();

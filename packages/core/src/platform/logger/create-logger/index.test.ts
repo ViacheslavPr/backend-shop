@@ -9,6 +9,7 @@ import { startServiceProcess } from '../../../testing/http/service-process/index
 import { TEST_PROCESS_WAIT_MS } from '../../../testing/timeouts/index.ts';
 import { withTimeout } from '../../../testing/with-timeout/index.ts';
 import { EXIT_FAILURE } from '../../process/lifecycle/exit-codes/index.ts';
+import { REQUEST_ID_LOG_KEY, runWithLogContext } from '../log-context/index.ts';
 import { LOG_LINES_ENV } from './fixtures/log-lines-env.ts';
 
 const NOW = new Date('2026-01-02T03:04:05.678Z');
@@ -103,6 +104,110 @@ describe('log line format', () => {
     expect(sink.lines()).toEqual([
       { level: LEVEL_INFO, time: NOW_ISO, service: 'private-api', requestId: 'r-1', msg: 'inside' },
       { level: LEVEL_INFO, time: NOW_ISO, service: 'private-api', msg: 'outside' },
+    ]);
+  });
+});
+
+describe('ambient log context', () => {
+  it('adds the context fields to every line written inside it, root logger and children alike', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'worker', destination: sink.stream });
+
+    runWithLogContext({ [REQUEST_ID_LOG_KEY]: 'r-ctx', eventId: 'e-ctx' }, () => {
+      logger.info('root');
+      logger.child({ op: 'read' }).warn({ key: 'k' }, 'child');
+    });
+
+    expect(sink.lines()).toEqual([
+      {
+        level: LEVEL_INFO,
+        time: NOW_ISO,
+        service: 'worker',
+        [REQUEST_ID_LOG_KEY]: 'r-ctx',
+        eventId: 'e-ctx',
+        msg: 'root',
+      },
+      {
+        level: LEVEL_WARN,
+        time: NOW_ISO,
+        service: 'worker',
+        op: 'read',
+        [REQUEST_ID_LOG_KEY]: 'r-ctx',
+        eventId: 'e-ctx',
+        key: 'k',
+        msg: 'child',
+      },
+    ]);
+  });
+
+  it('reads what a logger binds once, not on every line: its bindings are fixed at creation', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'worker', destination: sink.stream }).child({ op: 'read' });
+    const bindings = vi.spyOn(logger, 'bindings');
+
+    runWithLogContext({ [REQUEST_ID_LOG_KEY]: 'r-cached' }, () => {
+      logger.info('first');
+      logger.info('second');
+      logger.info('third');
+    });
+
+    expect(bindings).toHaveBeenCalledTimes(1);
+    expect(sink.lines()).toEqual(
+      ['first', 'second', 'third'].map((msg) => ({
+        level: LEVEL_INFO,
+        time: NOW_ISO,
+        service: 'worker',
+        op: 'read',
+        [REQUEST_ID_LOG_KEY]: 'r-cached',
+        msg,
+      })),
+    );
+  });
+
+  it('adds nothing outside a context', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'worker', destination: sink.stream });
+
+    runWithLogContext({ [REQUEST_ID_LOG_KEY]: 'r-done' }, () => undefined);
+    logger.info('after');
+
+    expect(sink.lines()).toEqual([{ level: LEVEL_INFO, time: NOW_ISO, service: 'worker', msg: 'after' }]);
+  });
+
+  it('adds only the fields the context has', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'worker', destination: sink.stream });
+
+    runWithLogContext({ eventId: 'e-only' }, () => logger.info('event'));
+
+    expect(sink.lines()).toEqual([
+      { level: LEVEL_INFO, time: NOW_ISO, service: 'worker', eventId: 'e-only', msg: 'event' },
+    ]);
+  });
+
+  it('writes the request id once on a line of a logger already bound to it (no duplicate JSON key)', () => {
+    const sink = createSink();
+    const requestLogger = createLogger({ service: 'public-api', destination: sink.stream }).child({
+      [REQUEST_ID_LOG_KEY]: 'r-bound',
+    });
+
+    runWithLogContext({ [REQUEST_ID_LOG_KEY]: 'r-bound' }, () => requestLogger.info('bound'));
+
+    expect(sink.raw().split(`"${REQUEST_ID_LOG_KEY}"`)).toHaveLength(2);
+    expect(sink.lines()).toEqual([
+      { level: LEVEL_INFO, time: NOW_ISO, service: 'public-api', [REQUEST_ID_LOG_KEY]: 'r-bound', msg: 'bound' },
+    ]);
+  });
+
+  it('a field the line passes itself wins over the context', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'worker', destination: sink.stream });
+
+    runWithLogContext({ eventId: 'from-context' }, () => logger.info({ eventId: 'from-line' }, 'explicit'));
+
+    expect(sink.raw().split('"eventId"')).toHaveLength(2);
+    expect(sink.lines()).toEqual([
+      { level: LEVEL_INFO, time: NOW_ISO, service: 'worker', eventId: 'from-line', msg: 'explicit' },
     ]);
   });
 });

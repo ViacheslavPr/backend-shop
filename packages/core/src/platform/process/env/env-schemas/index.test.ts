@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  DEFAULT_SLOW_QUERY_MS,
+  DEFAULT_SLOW_REDIS_MS,
   HTTP_SHUTDOWN_TIMEOUT_MS,
   baseEnvShape,
   boundedIntegerSchema,
@@ -18,6 +20,7 @@ import {
 } from '../../../../testing/env/index.ts';
 import type { TestEnv } from '../../../../testing/types.ts';
 import { INVALID_ENV_HEADER } from '../parse-env/index.ts';
+import { MAX_SLOW_THRESHOLD_MS } from './index.ts';
 
 describe('baseEnvShape defaults', () => {
   it('applies defaults when only DATABASE_URL is set', () => {
@@ -29,6 +32,8 @@ describe('baseEnvShape defaults', () => {
       DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: undefined,
       SHUTDOWN_TIMEOUT_MS: HTTP_SHUTDOWN_TIMEOUT_MS,
+      SLOW_QUERY_MS: DEFAULT_SLOW_QUERY_MS,
+      SLOW_REDIS_MS: DEFAULT_SLOW_REDIS_MS,
       TRUST_PROXY: [],
     });
   });
@@ -46,6 +51,8 @@ describe('baseEnvShape defaults', () => {
       DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: 'debug',
       SHUTDOWN_TIMEOUT_MS: '5000',
+      SLOW_QUERY_MS: '500',
+      SLOW_REDIS_MS: '0',
       TRUST_PROXY: '10.0.0.0/8',
     });
 
@@ -55,6 +62,8 @@ describe('baseEnvShape defaults', () => {
       DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: 'debug',
       SHUTDOWN_TIMEOUT_MS: 5000,
+      SLOW_QUERY_MS: 500,
+      SLOW_REDIS_MS: 0,
       TRUST_PROXY: ['10.0.0.0/8'],
     });
   });
@@ -288,6 +297,35 @@ describe('minBytesSecretSchema', () => {
   });
 });
 
+describe('SLOW_QUERY_MS and SLOW_REDIS_MS', () => {
+  it('default to 200 ms for a statement and 50 ms for a Redis command', () => {
+    expect([DEFAULT_SLOW_QUERY_MS, DEFAULT_SLOW_REDIS_MS, MAX_SLOW_THRESHOLD_MS]).toEqual([200, 50, 60_000]);
+  });
+
+  it.each([
+    ['SLOW_QUERY_MS', '0'],
+    ['SLOW_QUERY_MS', '60000'],
+    ['SLOW_REDIS_MS', '0'],
+    ['SLOW_REDIS_MS', '60000'],
+  ])('accepts %s %j (0 logs every operation that took any time)', (key, value) => {
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, [key]: value })).toHaveProperty(key, Number(value));
+  });
+
+  it.each([
+    ['SLOW_QUERY_MS', '-1'],
+    ['SLOW_QUERY_MS', '60001'],
+    ['SLOW_QUERY_MS', '1.5'],
+    ['SLOW_REDIS_MS', ''],
+    ['SLOW_REDIS_MS', '60001'],
+    ['SLOW_REDIS_MS', 'abc'],
+  ])('rejects %s %j naming it only', (key, value) => {
+    const message = baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, [key]: value });
+
+    expect(message).toContain(`${INVALID_ENV_HEADER}\n  ${key}: `);
+    expect(message.split('\n')).toHaveLength(2);
+  });
+});
+
 describe('processEnvShape', () => {
   // Deliberately not the HTTP default: proves the parameter, not a constant, sets the default.
   const SERVICE_DEFAULT_MS = 2 * HTTP_SHUTDOWN_TIMEOUT_MS;
@@ -304,6 +342,8 @@ describe('processEnvShape', () => {
       DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: undefined,
       SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS,
+      SLOW_QUERY_MS: DEFAULT_SLOW_QUERY_MS,
+      SLOW_REDIS_MS: DEFAULT_SLOW_REDIS_MS,
     });
     expect(Object.keys(env)).not.toContain('PORT');
     expect(Object.keys(env)).not.toContain('HOST');
@@ -330,11 +370,13 @@ describe('processEnvShape', () => {
     );
   });
 
-  it('declares exactly the three process variables', () => {
+  it('declares exactly the five process variables', () => {
     expect(Object.keys(processEnvShape(SERVICE_DEFAULT_MS)).toSorted()).toEqual([
       'DATABASE_URL',
       'LOG_LEVEL',
       'SHUTDOWN_TIMEOUT_MS',
+      'SLOW_QUERY_MS',
+      'SLOW_REDIS_MS',
     ]);
   });
 
@@ -345,13 +387,27 @@ describe('processEnvShape', () => {
       DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: undefined,
       SHUTDOWN_TIMEOUT_MS: SERVICE_DEFAULT_MS,
+      SLOW_QUERY_MS: DEFAULT_SLOW_QUERY_MS,
+      SLOW_REDIS_MS: DEFAULT_SLOW_REDIS_MS,
     });
   });
 
   it('reads every declared variable when all are set', () => {
-    const env = parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: '5000' });
+    const env = parseProcess({
+      DATABASE_URL: FAKE_DATABASE_URL,
+      LOG_LEVEL: 'debug',
+      SHUTDOWN_TIMEOUT_MS: '5000',
+      SLOW_QUERY_MS: '500',
+      SLOW_REDIS_MS: '0',
+    });
 
-    expect(env).toEqual({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: 5000 });
+    expect(env).toEqual({
+      DATABASE_URL: FAKE_DATABASE_URL,
+      LOG_LEVEL: 'debug',
+      SHUTDOWN_TIMEOUT_MS: 5000,
+      SLOW_QUERY_MS: 500,
+      SLOW_REDIS_MS: 0,
+    });
   });
 
   it.each([['1'], ['600000']])('accepts SHUTDOWN_TIMEOUT_MS %j whatever the default', (value) => {
@@ -396,6 +452,8 @@ describe('processEnvShape', () => {
       'LOG_LEVEL',
       'PORT',
       'SHUTDOWN_TIMEOUT_MS',
+      'SLOW_QUERY_MS',
+      'SLOW_REDIS_MS',
       'TRUST_PROXY',
     ]);
     expect(parseEnv(z.object(base), { DATABASE_URL: FAKE_DATABASE_URL }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);

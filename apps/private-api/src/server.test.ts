@@ -14,7 +14,13 @@ import {
   parseLogLines,
   startServiceProcess,
   waitForHealth,
+  JSON_CONTENT_TYPE,
+  LEVEL_WARN,
+  TEST_WAIT_MS,
+  pollFor,
+  truncateAll,
 } from '@orders/core/testing';
+import { SLOW_QUERY_MESSAGE, SLOW_REDIS_COMMAND_MESSAGE } from '@orders/core';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import type { ServiceProcess } from '@orders/core/testing';
 import { TEST_API_KEY } from './testing/api-key/index.ts';
@@ -130,6 +136,48 @@ describe('server process', () => {
 
     expect(exit.code).toBe(EXIT_FAILURE);
     expect(running.output()).toContain('DATABASE_URL');
+  });
+});
+
+describe('server process slow-operation lines', () => {
+  it('with SLOW_QUERY_MS=0 and SLOW_REDIS_MS=0 logs the statements and Redis commands of a request at warn, under its id', async () => {
+    // Arrange: a zero threshold makes every operation that took any time slow
+    await truncateAll();
+    const port = await freePort();
+    const running = startServer({ ...validEnv(port), SLOW_QUERY_MS: '0', SLOW_REDIS_MS: '0' });
+    await waitForHealth(running, port);
+    const requestId = 'req-private-slow';
+
+    // Act: POST /products writes in a transaction, then invalidates the list; repeat until Redis is ready
+    const lines = await pollFor(
+      async () => {
+        await fetch(`http://127.0.0.1:${port}/products`, {
+          method: 'POST',
+          headers: { 'content-type': JSON_CONTENT_TYPE, [API_KEY_HEADER]: TEST_API_KEY, 'x-request-id': requestId },
+          body: JSON.stringify({ name: 'Slow Lamp', priceMinor: 1500 }),
+        });
+        const ofRequest = parseLogLines(running.output()).filter((line) => line['requestId'] === requestId);
+        const messages = new Set(ofRequest.map((line) => line['msg']));
+        return messages.has(SLOW_QUERY_MESSAGE) && messages.has(SLOW_REDIS_COMMAND_MESSAGE) ? ofRequest : undefined;
+      },
+      { timeoutMs: TEST_WAIT_MS, what: 'slow query and slow redis command lines' },
+    );
+    running.child.kill('SIGTERM');
+    await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
+
+    // Assert
+    expect(lines.find((line) => line['msg'] === SLOW_QUERY_MESSAGE)).toMatchObject({
+      level: LEVEL_WARN,
+      service: 'private-api',
+      durationMs: expect.any(Number),
+      query: expect.any(String),
+    });
+    expect(lines.find((line) => line['msg'] === SLOW_REDIS_COMMAND_MESSAGE)).toMatchObject({
+      level: LEVEL_WARN,
+      service: 'private-api',
+      command: expect.any(String),
+      durationMs: expect.any(Number),
+    });
   });
 });
 

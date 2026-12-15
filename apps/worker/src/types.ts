@@ -1,5 +1,5 @@
 import type { EventEnvelope, EventType } from '@orders/contracts';
-import type { Logger, PrismaClient, RedisClient, Tx } from '@orders/core';
+import type { LogContext, Logger, PrismaClient, RedisClient, Tx } from '@orders/core';
 import type { ProcessConfig } from '@orders/core/process';
 
 export interface WorkerDeps {
@@ -55,6 +55,8 @@ export interface OutboxRow {
   readonly payload: unknown;
   readonly occurredAt: Date;
   readonly attempts: number;
+  /** The x-request-id of the request that wrote the event; null when it was written outside a request. */
+  readonly requestId: string | null;
 }
 
 export interface RawOutboxRow {
@@ -64,6 +66,7 @@ export interface RawOutboxRow {
   readonly payload: unknown;
   readonly occurred_at: Date;
   readonly attempts: number;
+  readonly request_id: string | null;
 }
 
 export interface ClaimLimits {
@@ -80,6 +83,8 @@ export interface LogEntry {
   readonly level: 'debug' | 'warn' | 'error';
   readonly fields: Readonly<Record<string, unknown>>;
   readonly message: string;
+  /** The log context of the event the line is about, re-entered when the line is written after the commit. */
+  readonly context: LogContext;
 }
 
 // Only outbox bookkeeping lines are held until the transaction commits: a rolled back batch is retried and must not

@@ -5,6 +5,8 @@ import {
   CACHE_DISCONNECT_FAILED_MESSAGE,
   CLOSE_FAILED_MESSAGE,
   DATABASE_DISCONNECT_FAILED_MESSAGE,
+  SHUTDOWN_COMPLETE_MESSAGE,
+  SHUTTING_DOWN_MESSAGE,
   disconnectSafely,
 } from './index.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
@@ -137,11 +139,44 @@ describe('graceful shutdown', () => {
 
     await h.handler('SIGTERM');
 
-    expect(h.infoCalls).toHaveLength(1);
-    expect(h.infoCalls[0]).toEqual([{ signal: 'SIGTERM' }, expect.any(String)]);
+    expect(h.infoCalls).toEqual([
+      [{ signal: 'SIGTERM' }, SHUTTING_DOWN_MESSAGE],
+      [{ signal: 'SIGTERM', exitCode: EXIT_SUCCESS, durationMs: 0 }, SHUTDOWN_COMPLETE_MESSAGE],
+    ]);
     expect(h.errorCalls).toEqual([]);
     expect(steps(h.events)).toEqual(['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:0']);
     expect(h.exitCodes).toEqual([EXIT_SUCCESS]);
+  });
+
+  it('logs the completion line, with how long the shutdown took, before it exits', async () => {
+    const closeTakesMs = 300;
+    const slowClose = (): Promise<void> =>
+      new Promise((resolve) => {
+        setTimeout(resolve, closeTakesMs);
+      });
+    const h = createHarness({ closeApp: slowClose });
+
+    const done = h.handler('SIGTERM');
+    await vi.advanceTimersByTimeAsync(closeTakesMs);
+    await done;
+
+    expect(h.infoCalls.at(-1)).toEqual([
+      { signal: 'SIGTERM', exitCode: EXIT_SUCCESS, durationMs: closeTakesMs },
+      SHUTDOWN_COMPLETE_MESSAGE,
+    ]);
+    expect(h.events.slice(-2)).toEqual([`info:${SHUTDOWN_COMPLETE_MESSAGE}`, 'exit:0']);
+  });
+
+  it('a failed step still logs the completion line, with exit code 1', async () => {
+    const h = createHarness({ disconnectCache: rejectsWith('cache down') });
+
+    await h.handler('SIGTERM');
+
+    expect(h.infoCalls.at(-1)).toEqual([
+      { signal: 'SIGTERM', exitCode: EXIT_FAILURE, durationMs: 0 },
+      SHUTDOWN_COMPLETE_MESSAGE,
+    ]);
+    expect(h.exitCodes).toEqual([EXIT_FAILURE]);
   });
 
   it('does not exit a second time when the timeout elapses after a normal completion', async () => {

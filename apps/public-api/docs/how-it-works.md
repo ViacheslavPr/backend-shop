@@ -67,6 +67,8 @@ alive with refresh tokens, browse the catalog, place orders and read their own o
 | `RATE_LIMIT_MAX`             | no       | `100`     | digits only, 1..1000000, per minute per IP, the `global` bucket                                       |
 | `RATE_LIMIT_CREDENTIALS_MAX` | no       | `10`      | digits only, 1..1000000, `credentials` bucket (login, register)                                       |
 | `RATE_LIMIT_SESSION_MAX`     | no       | `30`      | digits only, 1..1000000, `session` bucket (refresh, logout)                                           |
+| `SLOW_QUERY_MS`              | no       | `200`     | digits only, 0..60000; slower statements are logged at warn as `slow query`                           |
+| `SLOW_REDIS_MS`              | no       | `50`      | digits only, 0..60000; slower Redis commands are logged at warn as `slow redis command`               |
 
 Shared rules come from `baseEnvShape` in `packages/core/src/platform/process/env/env-schemas`.
 Every invalid variable is reported in one `ConfigError`. `loadConfigOrExit` prints it to stderr
@@ -85,10 +87,12 @@ the variable but never echoes a secret value. `pnpm start` / `pnpm dev` run
    |                                                    password, token, refreshToken,
    |                                                    accessToken (top level and one
    |                                                    level deep only)
-   | 3. createPrismaClient(DATABASE_URL)               PrismaPg adapter; no query runs
-   |                                                    before listen; connect timeout
+   | 3. createPrismaClient(DATABASE_URL, { slowQueries: PrismaPg adapter; no query runs
+   |      { log, thresholdMs: SLOW_QUERY_MS } })        before listen; connect timeout
    |                                                    3000 ms (also bounds the wait
    |                                                    for a free pool slot)
+   |    observeSlowRedisCommands({ log,                 warn per slow Redis command
+   |      thresholdMs: SLOW_REDIS_MS })
    | 4. createRedisClient(REDIS_URL, logger)    fail-fast ioredis:
    |                                             no offline queue, no retries,
    |                                             command timeout 200 ms,
@@ -181,6 +185,22 @@ Both are `application/json` (not a problem), with the shape `ReadinessResponse` 
 Only the first of "done", "timeout" and "second signal" exits the process.
 
 ---
+
+### Logs and the request id
+
+Every line of a request carries `requestId` (the id echoed in `x-request-id`), written by any logger: the request id
+`onRequest` hook runs the rest of the request inside `runWithLogContext({ requestId })`
+(`packages/core/src/platform/logger/log-context`) and the logger's mixin adds the field. Fastify's own label is
+`requestId` too (`LogController({ requestIdLogLabel })` in `createHttpApp`), so `incoming request` and `request
+completed` carry it once. `POST /orders` stores it on the `order.created` outbox event (`outbox_events.request_id`),
+so the worker's `notification: order created` line has the same id. At `debug`, `createOrder` and `rotateRefreshToken`
+write `operation started` / `operation finished` (`order.create`, `refresh_token.rotate`; the token is never logged)
+with `outcome` and `durationMs`. A statement slower than `SLOW_QUERY_MS` logs `slow query` (SQL text only), a Redis
+command slower than `SLOW_REDIS_MS` logs `slow redis command` (command name only), both at warn.
+`jq -c 'select(.requestId == "<id>")'` over the API and worker logs shows one request end to end.
+The request id hook is the first root `onRequest` hook (request id, then rate limit, then auth), so the `429
+RATE_LIMITED` line and the fail-open warning carry the id too, and the limiter's counting script shows up in the
+slow-command hook as one `eval` per counted request, without its key or the client IP.
 
 ## 3. Request pipeline in this app
 
@@ -317,7 +337,7 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 `INVALID_CURSOR`), `{ entity }` for `NOT_FOUND`, `{ productIds }` for `UNKNOWN_PRODUCTS`.
 `VALIDATION_FAILED` carries `details.issues`. `UNAUTHORIZED`, `RATE_LIMITED`, framework errors, 503 and 500 have no
 `details`, and a 500 has no `detail`. 4xx are logged at `info`, 5xx at
-`error` with the stack. Every log line of a request carries `reqId`.
+`error` with the stack. Every log line of a request carries `requestId`.
 
 "Database unavailable" means the request may succeed when retried, so it is not a bug (F22). The list is complete
 for Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures and pinned by

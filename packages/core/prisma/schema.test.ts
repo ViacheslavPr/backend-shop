@@ -437,6 +437,14 @@ describe('migrations (seam)', () => {
     'migrations/20261213140000_product_idempotency_key/migration.sql',
     import.meta.url,
   );
+  const OUTBOX_REQUEST_ID_MIGRATION = new URL(
+    'migrations/20261215120000_outbox_request_id/migration.sql',
+    import.meta.url,
+  );
+  const OUTBOX_REQUEST_ID_CHECK_MIGRATION = new URL(
+    'migrations/20261215120100_outbox_request_id_check/migration.sql',
+    import.meta.url,
+  );
 
   /** The SQL statements of a migration file, comments and blank lines dropped, each trimmed and without its `;`. */
   function statementsOf(file: URL): string[] {
@@ -457,6 +465,22 @@ describe('migrations (seam)', () => {
     expect(statementsOf(IDEMPOTENCY_KEY_MIGRATION)).toEqual([
       "SET lock_timeout = '5s'",
       'ALTER TABLE "products" ADD COLUMN "idempotency_key" TEXT, ADD COLUMN "request_hash" TEXT, ADD CONSTRAINT "products_idempotency_key_request_hash_check" CHECK (("idempotency_key" IS NULL) = ("request_hash" IS NULL)) NOT VALID',
+    ]);
+  });
+
+  it('20261215120000 adds outbox_events.request_id nullable with no default (no rewrite) after its SET lock_timeout', () => {
+    // Act + Assert
+    expect(statementsOf(OUTBOX_REQUEST_ID_MIGRATION)).toEqual([
+      "SET lock_timeout = '5s'",
+      'ALTER TABLE "outbox_events" ADD COLUMN "request_id" TEXT',
+    ]);
+  });
+
+  it('20261215120100 adds the request_id CHECK NOT VALID (no scan under the lock) after its SET lock_timeout', () => {
+    // Act + Assert
+    expect(statementsOf(OUTBOX_REQUEST_ID_CHECK_MIGRATION)).toEqual([
+      "SET lock_timeout = '5s'",
+      `ALTER TABLE "outbox_events" ADD CONSTRAINT "outbox_events_request_id_check" CHECK ("request_id" <> '') NOT VALID`,
     ]);
   });
 
@@ -1223,8 +1247,11 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'PrismaClient',
       'REDIS_COMMAND_TIMEOUT_MS',
       'REFRESH_TOKEN_TTL_MS',
+      'REQUEST_ID_LOG_KEY',
       'RedisUrl',
       'RefreshTokenReusedError',
+      'SLOW_QUERY_MESSAGE',
+      'SLOW_REDIS_COMMAND_MESSAGE',
       'UnknownProductsError',
       'appendOutboxEvent',
       'cachedProduct',
@@ -1236,6 +1263,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'createPrismaClient',
       'createProduct',
       'createRedisClient',
+      'currentLogContext',
       'decodeCursor',
       'encodeCursor',
       'getOrder',
@@ -1254,6 +1282,7 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'listOrdersByStatus',
       'listProducts',
       'listUserOrders',
+      'observeSlowRedisCommands',
       'pingCache',
       'pingDatabase',
       'productKey',
@@ -1263,6 +1292,8 @@ describe('seams: Prisma schema <-> migrations <-> database <-> package API', () 
       'registerUserWithSession',
       'revokeRefreshToken',
       'rotateRefreshToken',
+      'runWithLogContext',
+      'startTimer',
       'updateProductPrice',
       'userExists',
       'verifyCredentials',

@@ -38,6 +38,8 @@ one error on stderr, which never echoes the values, and the process exits 1 befo
 | `BATCH_SIZE`                 | no       | `50`      | 1..100; events per transaction                                                                                                                        |
 | `MAX_ATTEMPTS`               | no       | `10`      | 1..100; attempts before an event is dead                                                                                                              |
 | `SHUTDOWN_TIMEOUT_MS`        | no       | `35000`   | 1..600000; how long a graceful stop may take                                                                                                          |
+| `SLOW_QUERY_MS`              | no       | `200`     | 0..60000; a statement that runs longer is logged at warn as `slow query` (SQL text and `durationMs`, never the parameters)                            |
+| `SLOW_REDIS_MS`              | no       | `50`      | 0..60000; a Redis command that takes longer is logged at warn as `slow redis command` (command name and `durationMs`, never the key or arguments)     |
 | `OUTBOX_RETENTION_HOURS`     | no       | `168`     | 1..8760; how many hours processed events are kept                                                                                                     |
 | `OUTBOX_CLEANUP_INTERVAL_MS` | no       | `3600000` | 60000..86400000; pause between cleanup runs                                                                                                           |
 | `LOG_LEVEL`                  | no       | `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset                                                                       |
@@ -81,6 +83,16 @@ docker compose --profile apps stop                   # graceful stop: the worker
   `20261212210000_outbox_retry_and_cleanup`: the migration, then the worker and the APIs; the new code reads
   `next_attempt_at` and Prisma's `create` in the APIs returns it in `RETURNING`, so before the migration the queries fail
   with P2022. Roll back in the reverse order.
+- **Request id migration.** `20261215120000_outbox_request_id`, `20261215120100_outbox_request_id_check` and
+  `20261215120200_outbox_request_id_check_validate` first, then the worker and the APIs: the worker selects
+  `request_id` in its claim, the APIs write it, and both fail against a database without the column.
+- **Logs.** Every line is one JSON object. Every line written while an event is processed carries `eventId` and, when
+  the event was written inside an HTTP request, that request's `requestId`: `notification: order created`, `outbox event
+  processed` (debug), `outbox event failed`, `outbox event dead`. `jq -c 'select(.requestId == "<id>")' public-api.log
+  private-api.log worker.log` follows one request into the worker. At `debug`: `outbox batch finished` `{ claimed,
+  processed, failed, durationMs }` per non-empty batch. `outbox cleanup finished` has `durationMs`; a graceful stop ends
+  with `shutdown complete` `{ signal, exitCode, durationMs }`. Slower than `SLOW_QUERY_MS` / `SLOW_REDIS_MS`: `slow
+  query` / `slow redis command` at warn.
 - **Health and readiness.** The worker has no `/health` or `/ready`: it has no HTTP listener. It does not check
   Postgres or Redis at startup; while Postgres is down every tick logs `outbox batch failed` and the process keeps
   running. A running process is a live worker.

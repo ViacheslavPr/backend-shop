@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '../../../generated/prisma/client.ts';
+import type { SlowOperationLogging } from '../logger/types.ts';
 
 /** Effects injected into every scenario; business-logic never creates its own connection. */
 export interface Deps {
@@ -23,6 +24,8 @@ export interface CreatePrismaClientOptions {
    * transactionTimeoutMs); above transactionTimeoutMs.
    */
   readonly idleInTransactionTimeoutMs?: number;
+  /** Warn about every statement that runs longer than thresholdMs (SQL text and durationMs, never parameters). */
+  readonly slowQueries?: SlowOperationLogging;
 }
 
 /** A PrismaClientKnownRequestError recognised by its name and code, without loading the Prisma runtime. */

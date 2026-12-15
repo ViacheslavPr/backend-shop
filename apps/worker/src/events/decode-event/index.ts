@@ -9,7 +9,7 @@ function formatIssues(issues: readonly { readonly path: readonly PropertyKey[]; 
   return issues.map((issue) => `${issue.path.map(String).join('.')}: ${issue.message}`).join('; ');
 }
 
-/** Error messages carry zod paths and messages only, never payload values. */
+/** Error messages carry zod paths and messages only, never payload values. requestId is left out when the row has none. */
 export function decodeEvent(row: OutboxRow): EventEnvelope {
   const parsed = EventEnvelope.safeParse({
     id: row.id,
@@ -17,6 +17,7 @@ export function decodeEvent(row: OutboxRow): EventEnvelope {
     version: row.version,
     occurredAt: row.occurredAt.toISOString(),
     payload: row.payload,
+    ...(row.requestId === null ? {} : { requestId: row.requestId }),
   });
   if (!parsed.success) {
     throw new InvalidEventError(`invalid event envelope: ${formatIssues(parsed.error.issues)}`);

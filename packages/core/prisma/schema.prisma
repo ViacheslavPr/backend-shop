@@ -98,6 +98,8 @@ model OutboxEvent {
   attempts      Int       @default(0)
   lastError     String?   @map("last_error")
   nextAttemptAt DateTime  @default(dbgenerated("clock_timestamp()")) @map("next_attempt_at") @db.Timestamptz(6)
+  /// x-request-id of the HTTP request that wrote the event; null outside a request.
+  requestId     String?   @map("request_id")
 
   @@map("outbox_events")
 }

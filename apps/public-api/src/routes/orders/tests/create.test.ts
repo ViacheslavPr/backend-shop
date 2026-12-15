@@ -13,6 +13,7 @@ import {
   BORIS,
   JSON_CONTENT,
   JSON_CONTENT_TYPE,
+  UUID_V4,
   expectUnauthorizedProblem,
   issuePathsOf,
   truncateAll,
@@ -47,6 +48,7 @@ interface PostOptions {
   readonly token?: string | null;
   readonly key?: string | null;
   readonly payload?: string;
+  readonly requestId?: string;
 }
 
 async function postOrder(
@@ -68,6 +70,9 @@ async function postRaw(options: PostOptions): Promise<LightMyRequestResponse> {
   }
   if (key !== null) {
     headers['idempotency-key'] = key;
+  }
+  if (options.requestId !== undefined) {
+    headers['x-request-id'] = options.requestId;
   }
   return app.inject({ method: 'POST', url: '/orders', headers, payload: options.payload });
 }
@@ -186,6 +191,49 @@ describe('POST /orders: creation', () => {
     expect(await prisma.orderItem.findMany({ select: { productId: true, quantity: true } })).toEqual([
       { productId: ticketA, quantity: 5 },
     ]);
+  });
+});
+
+describe('POST /orders: request id on the order.created event', () => {
+  async function storedRequestIds(): Promise<(string | null)[]> {
+    const events = await prisma.outboxEvent.findMany({ select: { requestId: true } });
+    return events.map(({ requestId }) => requestId);
+  }
+
+  it('stores the x-request-id the client sent on the outbox row', async () => {
+    const response = await postOrder([{ productId: ticketA, quantity: 1 }], { requestId: 'order-req-1' });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.headers['x-request-id']).toBe('order-req-1');
+    expect(await storedRequestIds()).toEqual(['order-req-1']);
+  });
+
+  it('stores the generated id, the one echoed in the response, when the client sent none', async () => {
+    const response = await postOrder([{ productId: ticketA, quantity: 1 }]);
+
+    const echoed = response.headers['x-request-id'];
+    expect(echoed).toMatch(UUID_V4);
+    expect(await storedRequestIds()).toEqual([echoed]);
+  });
+
+  it('stores the generated id, never an invalid incoming one', async () => {
+    const invalidIncomingId = 'bad id/with space';
+
+    const response = await postOrder([{ productId: ticketA, quantity: 1 }], { requestId: invalidIncomingId });
+
+    const echoed = response.headers['x-request-id'];
+    expect(echoed).toMatch(UUID_V4);
+    expect(await storedRequestIds()).toEqual([echoed]);
+  });
+
+  it('a replay under another request id writes no event and leaves the first id on the stored one', async () => {
+    const items = [{ productId: ticketA, quantity: 1 }];
+    await postOrder(items, { requestId: 'first-attempt' });
+
+    const replay = await postOrder(items, { requestId: 'retry-attempt' });
+
+    expect(replay.statusCode).toBe(200);
+    expect(await storedRequestIds()).toEqual(['first-attempt']);
   });
 });
 

@@ -20,8 +20,9 @@ import {
   startServiceProcess,
   waitForHealth,
   LEVEL_ERROR,
+  LEVEL_WARN,
 } from '@orders/core/testing';
-import { createPrismaClient, productListKey } from '@orders/core';
+import { SLOW_QUERY_MESSAGE, SLOW_REDIS_COMMAND_MESSAGE, createPrismaClient, productListKey } from '@orders/core';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import type { ServiceProcess } from '@orders/core/testing';
 import { TEST_JWT_SECRET } from './testing/build-test-app/index.ts';
@@ -230,6 +231,50 @@ describe('server process with a live Redis', () => {
       await redis.flushdb();
       redis.disconnect();
     }
+  });
+});
+
+describe('server process slow-operation lines', () => {
+  it('with SLOW_QUERY_MS=0 and SLOW_REDIS_MS=0 logs every statement and Redis command of a request at warn, under its id', async () => {
+    // Arrange: a zero threshold makes every operation that took any time slow
+    await truncateAll();
+    const port = await freePort();
+    const running = startServer({
+      DATABASE_URL: testDatabaseUrl,
+      JWT_SECRET: TEST_JWT_SECRET,
+      PORT: String(port),
+      SLOW_QUERY_MS: '0',
+      SLOW_REDIS_MS: '0',
+    });
+    await waitForHealth(running, port);
+    const requestId = 'req-slow-wired';
+
+    // Act: until Redis is ready a request skips the cache, so repeat until both kinds of line are there
+    const lines = await pollFor(
+      async () => {
+        await fetch(`http://127.0.0.1:${port}/products`, { headers: { 'x-request-id': requestId } });
+        const ofRequest = parseLogLines(running.output()).filter((line) => line['requestId'] === requestId);
+        const messages = new Set(ofRequest.map((line) => line['msg']));
+        return messages.has(SLOW_QUERY_MESSAGE) && messages.has(SLOW_REDIS_COMMAND_MESSAGE) ? ofRequest : undefined;
+      },
+      { timeoutMs: TEST_WAIT_MS, what: 'slow query and slow redis command lines' },
+    );
+    running.child.kill('SIGTERM');
+    await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
+
+    // Assert
+    expect(lines.find((line) => line['msg'] === SLOW_QUERY_MESSAGE)).toMatchObject({
+      level: LEVEL_WARN,
+      service: 'public-api',
+      durationMs: expect.any(Number),
+      query: expect.stringContaining('"products"'),
+    });
+    expect(lines.find((line) => line['msg'] === SLOW_REDIS_COMMAND_MESSAGE)).toMatchObject({
+      level: LEVEL_WARN,
+      service: 'public-api',
+      command: expect.any(String),
+      durationMs: expect.any(Number),
+    });
   });
 });
 

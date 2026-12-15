@@ -1,6 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../../../generated/prisma/client.ts';
 import type { CreatePrismaClientOptions } from '../types.ts';
+import { slowQueryListener } from '../slow-query/index.ts';
 
 /**
  * How long node-postgres may take to open a connection before it gives up (its default is to wait forever, so a host
@@ -88,6 +89,9 @@ function assertTimeoutOrder(
  * on, first probe after DATABASE_KEEPALIVE_INITIAL_DELAY_MS.
  * The invariant (statement_timeout below the transaction timeout) holds for client-wide values only: a per-call
  * `$transaction(fn, { timeout })` below `statementTimeoutMs` would bypass it, and no code passes one.
+ * With `slowQueries`, every statement longer than its thresholdMs is logged at warn (slow-query). The cost is per
+ * statement: Prisma builds a 'query' event (SQL text, serialized parameters, duration) for each one and calls the
+ * listener, which compares one number and writes nothing below the threshold. Every app passes it.
  */
 export function createPrismaClient(
   connectionString: string | undefined = process.env['DATABASE_URL'],
@@ -115,5 +119,9 @@ export function createPrismaClient(
     keepAliveInitialDelayMillis: DATABASE_KEEPALIVE_INITIAL_DELAY_MS,
   });
   const maxWait = transactionMaxWaitMs === undefined ? {} : { maxWait: transactionMaxWaitMs };
-  return new PrismaClient({ adapter, transactionOptions: { timeout: transactionTimeoutMs, ...maxWait } });
+  const transactionOptions = { timeout: transactionTimeoutMs, ...maxWait };
+  if (options.slowQueries === undefined) return new PrismaClient({ adapter, transactionOptions });
+  const client = new PrismaClient({ adapter, transactionOptions, log: [{ emit: 'event', level: 'query' }] });
+  client.$on('query', slowQueryListener(options.slowQueries));
+  return client;
 }

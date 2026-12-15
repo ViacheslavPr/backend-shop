@@ -11,8 +11,13 @@ import {
   readEnvExample,
 } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
-import { HTTP_SHUTDOWN_TIMEOUT_MS, RATE_LIMIT_WINDOW_MS } from '@orders/core/http';
-import { DEFAULT_RATE_LIMIT_MAX, loadConfig } from './index.ts';
+import {
+  DEFAULT_SLOW_QUERY_MS,
+  DEFAULT_SLOW_REDIS_MS,
+  HTTP_SHUTDOWN_TIMEOUT_MS,
+  RATE_LIMIT_WINDOW_MS,
+} from '@orders/core/http';
+import { DEFAULT_RATE_LIMIT_MAX, EnvSchema, loadConfig } from './index.ts';
 
 const KEY = 'k'.repeat(32);
 const BASE = { DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL, PRIVATE_API_KEY: KEY };
@@ -33,6 +38,8 @@ describe('loadConfig defaults', () => {
       shutdownTimeoutMs: HTTP_SHUTDOWN_TIMEOUT_MS,
       trustProxy: [],
       rateLimit: { max: DEFAULT_RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS },
+      slowQueryMs: DEFAULT_SLOW_QUERY_MS,
+      slowRedisMs: DEFAULT_SLOW_REDIS_MS,
     });
   });
 
@@ -46,6 +53,8 @@ describe('loadConfig defaults', () => {
         SHUTDOWN_TIMEOUT_MS: '5000',
         TRUST_PROXY: '192.0.2.0/24',
         RATE_LIMIT_MAX: '40',
+        SLOW_QUERY_MS: '500',
+        SLOW_REDIS_MS: '0',
       }),
     ).toEqual({
       port: 8081,
@@ -57,12 +66,16 @@ describe('loadConfig defaults', () => {
       shutdownTimeoutMs: 5000,
       trustProxy: ['192.0.2.0/24'],
       rateLimit: { max: 40, windowMs: RATE_LIMIT_WINDOW_MS },
+      slowQueryMs: 500,
+      slowRedisMs: 0,
     });
   });
 
   it.each([
     ['PORT', '0'],
     ['SHUTDOWN_TIMEOUT_MS', '0'],
+    ['SLOW_QUERY_MS', '-1'],
+    ['SLOW_REDIS_MS', '60001'],
     ['LOG_LEVEL', 'loud'],
     ['HOST', ''],
     ['DATABASE_URL', ''],
@@ -204,17 +217,7 @@ describe('.env.example and scripts seam', () => {
   it('has .env.example that loadConfig accepts as a whole, with port 3001 and the dev Redis', async () => {
     const env = await readEnvExample(packageDir);
 
-    expect(Object.keys(env).toSorted()).toEqual([
-      'DATABASE_URL',
-      'HOST',
-      'LOG_LEVEL',
-      'PORT',
-      'PRIVATE_API_KEY',
-      'RATE_LIMIT_MAX',
-      'REDIS_URL',
-      'SHUTDOWN_TIMEOUT_MS',
-      'TRUST_PROXY',
-    ]);
+    expect(Object.keys(env).toSorted()).toEqual(Object.keys(EnvSchema.shape).toSorted());
     expect(env['PORT']).toBe('3001');
     expect(env['REDIS_URL']).toBe(LOCAL_REDIS_URL);
     expect(() => loadConfig(env)).not.toThrow();

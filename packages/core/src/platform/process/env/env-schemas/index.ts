@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
-import { LOG_LEVELS } from '../../../logger/create-logger/index.ts';
+import { LOG_LEVELS } from '../../../logger/log-levels/index.ts';
 import type { BaseEnvShape, BoundedIntegerSchema, ProcessEnvShape, RateLimitMaxSchema } from '../../types.ts';
 
 const DEFAULT_HOST = '0.0.0.0';
@@ -12,6 +12,12 @@ const MIN_SHUTDOWN_TIMEOUT_MS = 1;
 const MAX_SHUTDOWN_TIMEOUT_MS = 600_000;
 const MIN_RATE_LIMIT_MAX = 1;
 const MAX_RATE_LIMIT_MAX = 1_000_000;
+/** A statement that takes longer is logged at warn as 'slow query' (SLOW_QUERY_MS). */
+export const DEFAULT_SLOW_QUERY_MS = 200;
+/** A Redis command that takes longer is logged at warn as 'slow redis command' (SLOW_REDIS_MS). */
+export const DEFAULT_SLOW_REDIS_MS = 50;
+export const MIN_SLOW_THRESHOLD_MS = 0;
+export const MAX_SLOW_THRESHOLD_MS = 60_000;
 // Digits only: Number() would also accept ' 3000', '0x10', '1e3', '+80'.
 const DIGITS_ONLY = /^\d+$/;
 
@@ -89,6 +95,8 @@ export function processEnvShape(defaultShutdownTimeoutMs: number): ProcessEnvSha
     SHUTDOWN_TIMEOUT_MS: boundedIntegerSchema(MIN_SHUTDOWN_TIMEOUT_MS, MAX_SHUTDOWN_TIMEOUT_MS).prefault(
       String(defaultShutdownTimeoutMs),
     ),
+    SLOW_QUERY_MS: boundedIntegerSchema(MIN_SLOW_THRESHOLD_MS, MAX_SLOW_THRESHOLD_MS).default(DEFAULT_SLOW_QUERY_MS),
+    SLOW_REDIS_MS: boundedIntegerSchema(MIN_SLOW_THRESHOLD_MS, MAX_SLOW_THRESHOLD_MS).default(DEFAULT_SLOW_REDIS_MS),
   };
 }
 

@@ -30,13 +30,24 @@ export async function productRows(): Promise<Product[]> {
 export async function outboxRows(): Promise<OutboxRowState[]> {
   return testPrisma.outboxEvent.findMany({
     orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
-    select: { type: true, version: true, payload: true, processedAt: true, attempts: true, lastError: true },
+    select: {
+      type: true,
+      version: true,
+      payload: true,
+      processedAt: true,
+      attempts: true,
+      lastError: true,
+      requestId: true,
+    },
   });
 }
 
-/** The outbox row a freshly appended event must produce: EVENT_VERSION, unprocessed, no attempts. */
-export function pendingEvent(type: string, payload: unknown): OutboxRowState {
-  return { type, version: EVENT_VERSION, payload, processedAt: null, attempts: 0, lastError: null };
+/**
+ * The outbox row a freshly appended event must produce: EVENT_VERSION, unprocessed, no attempts, and the id of the
+ * request that wrote it (null: written outside a request).
+ */
+export function pendingEvent(type: string, payload: unknown, requestId: string | null = null): OutboxRowState {
+  return { type, version: EVENT_VERSION, payload, processedAt: null, attempts: 0, lastError: null, requestId };
 }
 
 /**

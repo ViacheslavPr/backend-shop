@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
+import { CATALOG_GENERATION_KEY, REQUEST_ID_LOG_KEY, productKey, productListKey } from '@orders/core';
 import type { Product, RedisClient } from '@orders/core';
 import {
   API_KEY_HEADER,
@@ -371,7 +371,7 @@ describe('with an unavailable Redis', () => {
     lines: readonly Record<string, unknown>[],
     requestId: unknown,
   ): Record<string, unknown>[] {
-    return lines.filter((line) => line['op'] === 'invalidate' && line['reqId'] === requestId);
+    return lines.filter((line) => line['op'] === 'invalidate' && line[REQUEST_ID_LOG_KEY] === requestId);
   }
 
   it('POST still answers 201, row and product.created event are committed, and one warn op "invalidate" carries the request id', async () => {
@@ -393,7 +393,7 @@ describe('with an unavailable Redis', () => {
     ]);
     const requestId = response.headers['x-request-id'];
     expect(invalidateWarnings(logLines(), requestId)).toEqual([
-      expect.objectContaining({ level: LEVEL_WARN, op: 'invalidate', reqId: requestId }),
+      expect.objectContaining({ level: LEVEL_WARN, op: 'invalidate', [REQUEST_ID_LOG_KEY]: requestId }),
     ]);
   });
 
@@ -417,7 +417,7 @@ describe('with an unavailable Redis', () => {
     ]);
     const requestId = response.headers['x-request-id'];
     expect(invalidateWarnings(logLines(), requestId)).toEqual([
-      expect.objectContaining({ level: LEVEL_WARN, op: 'invalidate', reqId: requestId }),
+      expect.objectContaining({ level: LEVEL_WARN, op: 'invalidate', [REQUEST_ID_LOG_KEY]: requestId }),
     ]);
   });
 

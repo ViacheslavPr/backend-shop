@@ -13,6 +13,7 @@ import {
   ANNA,
   rejectionOf,
   stableLogLine,
+  testServiceDeps,
   waitForRedisReady,
   testPrisma,
   truncateAll,
@@ -27,7 +28,7 @@ import { claimOfType } from '../../testing/claimed-events/index.ts';
 import { flushRedis } from '../../testing/redis/index.ts';
 import { EVENT_VERSION } from '@orders/contracts';
 
-const businessDeps = { prisma: testPrisma };
+const businessDeps = testServiceDeps;
 const EVENT_ID = '00000000-0000-4000-8000-0000000000bb';
 const OCCURRED_AT = '2026-01-01T10:00:00.000Z';
 const EMAIL = 'notify-me@example.com';

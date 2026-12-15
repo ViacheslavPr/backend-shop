@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UUID_V4 } from '../../../../testing/http/index.ts';
 import { buildTestApp } from '../../../../testing/http/test-app/index.ts';
+import { REQUEST_ID_LOG_KEY } from '../../../logger/log-context/index.ts';
 import { MAX_REQUEST_ID_LENGTH } from './index.ts';
 
 const testApp = buildTestApp();
@@ -77,16 +78,16 @@ describe('invalid incoming requestId is replaced', () => {
 });
 
 describe('requestId in logs', () => {
-  it('writes the response requestId as reqId in the log lines of that request', async () => {
+  it('writes the response requestId as requestId in the log lines of that request', async () => {
     rawLines.length = 0;
     const incoming = 'log-check-1';
 
     const result = await getHealth({ 'x-request-id': incoming });
-    const requestLines = logLines().filter((line) => line['reqId'] !== undefined);
+    const requestLines = logLines().filter((line) => line[REQUEST_ID_LOG_KEY] !== undefined);
 
     expect(result.requestId).toBe(incoming);
     expect(requestLines.length).toBeGreaterThan(0);
-    expect(requestLines.map((line) => line['reqId'])).toEqual(requestLines.map(() => incoming));
+    expect(requestLines.map((line) => line[REQUEST_ID_LOG_KEY])).toEqual(requestLines.map(() => incoming));
     expect(requestLines.every((line) => line['service'] === 'http-kit-test')).toBe(true);
   });
 
@@ -95,13 +96,13 @@ describe('requestId in logs', () => {
     const invalid = 'bad id/with space';
 
     const result = await getHealth({ 'x-request-id': invalid });
-    const reqIds = logLines()
-      .map((line) => line['reqId'])
-      .filter((reqId) => reqId !== undefined);
+    const requestIds = logLines()
+      .map((line) => line[REQUEST_ID_LOG_KEY])
+      .filter((requestId) => requestId !== undefined);
 
     expect(result.requestId).toMatch(UUID_V4);
-    expect(reqIds.length).toBeGreaterThan(0);
-    expect(reqIds).toEqual(reqIds.map(() => result.requestId));
+    expect(requestIds.length).toBeGreaterThan(0);
+    expect(requestIds).toEqual(requestIds.map(() => result.requestId));
   });
 
   it('never writes the invalid incoming id anywhere in the raw log text', async () => {
@@ -116,19 +117,19 @@ describe('requestId in logs', () => {
     expect(rawText).not.toContain('evil');
   });
 
-  it('keeps the log lines of two requests apart by reqId', async () => {
+  it('keeps the log lines of two requests apart by requestId', async () => {
     rawLines.length = 0;
 
     const first = await getHealth({ 'x-request-id': 'first-req' });
     const second = await getHealth({ 'x-request-id': 'second-req' });
-    const reqIds = new Set(
+    const requestIds = new Set(
       logLines()
-        .map((line) => line['reqId'])
-        .filter((reqId) => reqId !== undefined),
+        .map((line) => line[REQUEST_ID_LOG_KEY])
+        .filter((requestId) => requestId !== undefined),
     );
 
     expect(first.requestId).toBe('first-req');
     expect(second.requestId).toBe('second-req');
-    expect(reqIds).toEqual(new Set(['first-req', 'second-req']));
+    expect(requestIds).toEqual(new Set(['first-req', 'second-req']));
   });
 });

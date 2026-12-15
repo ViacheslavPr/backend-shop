@@ -36,6 +36,7 @@ export {
   PROBLEM_JSON,
   ProblemIssues,
   UNAUTHORIZED_PROBLEM,
+  LEVEL_DEBUG,
   LEVEL_ERROR,
   LEVEL_INFO,
   LEVEL_WARN,
@@ -79,6 +80,7 @@ export {
 // Only tests convert hours and days to seconds; production code needs just the units in @orders/core.
 export { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../shared/time/index.ts';
 export { createTracker } from './tracker/index.ts';
+export { loggedServiceDeps, testServiceDeps } from './service-deps/index.ts';
 // The message tests match a statement_timeout cancel by; production owns it.
 export { STATEMENT_TIMEOUT_MESSAGE } from './db/statement-timeout/index.ts';
 export { deferred } from './deferred/index.ts';

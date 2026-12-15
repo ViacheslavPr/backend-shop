@@ -15,6 +15,7 @@ import {
   fixedUuid,
   rejectionOf,
   stableLogLine,
+  testServiceDeps,
   waitForRedisReady,
   testPrisma,
   truncateAll,
@@ -34,7 +35,7 @@ import { insertRawEvent, makeRetriesDue, readOutbox } from '../../../testing/out
 import { EVENT_VERSION } from '@orders/contracts';
 import { NOTIFICATION_MESSAGE } from '../../../events/handle-event/index.ts';
 
-const businessDeps = { prisma: testPrisma };
+const businessDeps = testServiceDeps;
 const worker = buildTestWorker();
 
 const T0 = Date.parse('2026-01-01T10:00:00.000Z');

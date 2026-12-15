@@ -98,10 +98,20 @@ module.exports = {
     {
       name: 'repositories-import-only-platform-db',
       comment:
-        'Of platform, a repository needs the database only: no platform/http, platform/cache or platform/process.',
+        'Of platform, a repository needs the database only: no platform/http, platform/cache, platform/logger or ' +
+        'platform/process. The outbox repository has its own rule below.',
       severity: 'error',
-      from: { path: `${MOD}/[^/]+/repositories/` },
+      from: { path: `${MOD}/[^/]+/repositories/`, pathNot: `${MOD}/outbox/repositories/outbox/` },
       to: { path: `${CORE}/platform/`, pathNot: `${CORE}/platform/db/` },
+    },
+    {
+      name: 'outbox-repository-imports-only-platform-db-and-log-context',
+      comment:
+        'The one exception to the rule above: the outbox repository also reads platform/logger/log-context ' +
+        '(AsyncLocalStorage, no I/O) to store the request id with each event, so no service signature carries it.',
+      severity: 'error',
+      from: { path: `${MOD}/outbox/repositories/outbox/` },
+      to: { path: `${CORE}/platform/`, pathNot: [`${CORE}/platform/db/`, `${CORE}/platform/logger/log-context/`] },
     },
     {
       name: 'repositories-import-no-services-or-mappers',

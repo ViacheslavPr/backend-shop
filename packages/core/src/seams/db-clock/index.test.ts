@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { testPrisma, truncateAll } from '@orders/core/testing';
+import { testPrisma, testServiceDeps, truncateAll } from '@orders/core/testing';
 import { appendOutboxEvent, changeOrderStatus, createOrder, issueRefreshToken } from '../../index.ts';
 import { seedProducts } from '../../testing/domain-helpers/index.ts';
 import { insertOrder } from '../../testing/order-helpers/index.ts';
@@ -13,7 +13,7 @@ import { TEST_NOW } from '../../testing/test-now/index.ts';
 // full microsecond precision against a window read from the same DB clock.
 // ---------------------------------------------------------------------------
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 
 /** How many rows each operation writes; with real microseconds, all of them landing on a whole millisecond is ~1e-15. */
 const RUNS = 5;

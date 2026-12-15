@@ -22,13 +22,21 @@ import type {
   ListUserOrdersInput,
 } from '../../types.ts';
 import type { Deps, Tx } from '../../../../platform/db/types.ts';
+import { timedOperation } from '../../../../platform/logger/timed-operation/index.ts';
+import type { LogDeps } from '../../../../platform/logger/types.ts';
 import type { Page } from '../../../../shared/pagination/types.ts';
 
 /**
  * Creates an order once per (userId, idempotencyKey): the same request again → the stored order with
  * `replayed: true`; a different request under the key → IdempotencyConflictError.
  */
-export async function createOrder(deps: Deps, input: CreateOrderInput): Promise<CreateOrderResult> {
+export async function createOrder(deps: Deps & LogDeps, input: CreateOrderInput): Promise<CreateOrderResult> {
+  return timedOperation(deps.logger, { operation: 'order.create', userId: input.userId }, async () =>
+    createOrderInTransaction(deps, input),
+  );
+}
+
+async function createOrderInTransaction(deps: Deps, input: CreateOrderInput): Promise<CreateOrderResult> {
   const items = mergeOrderItems(input.items);
   const { userId, idempotencyKey } = input;
   const request = { userId, idempotencyKey, items, requestHash: computeOrderRequestHash(items) };

@@ -1,12 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { rejectionOf, testPrisma, truncateAll } from '@orders/core/testing';
+import { rejectionOf, testPrisma, testServiceDeps, truncateAll } from '@orders/core/testing';
 import type { ProductKeyRow } from '@orders/core/testing';
 import { IdempotencyConflictError, createProduct, updateProductPrice } from '../../../../../index.ts';
 import { expectedSha256Hex } from '../../../../../testing/sha256-hex-oracle/index.ts';
 import { outboxRows, pendingEvent, productRows } from '../../../../../testing/domain-helpers/index.ts';
 import { raceBehindUncommittedProduct } from '../../../../../testing/lock-races/index.ts';
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 const PRODUCT_KEY = 'product-key-1';
 /** IdempotencyKey's lower bound: one printable ASCII character. */
 const SHORTEST_KEY = 'k';

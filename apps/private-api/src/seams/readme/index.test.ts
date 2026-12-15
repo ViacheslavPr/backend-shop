@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
+import { DEFAULT_SLOW_QUERY_MS, DEFAULT_SLOW_REDIS_MS, HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { compareReadmeWithRoutes, compareReadmeWithSchema, readmeDefaults } from '@orders/core/testing';
 import { DEFAULT_PORT, DEFAULT_RATE_LIMIT_MAX, EnvSchema } from '../../config/index.ts';
 import { PRIVATE_API_OPERATIONS, UNDOCUMENTED_ROUTES } from '../../routes/operations/index.ts';
@@ -18,6 +18,8 @@ describe('README against config and routes', () => {
     ['PORT', DEFAULT_PORT],
     ['SHUTDOWN_TIMEOUT_MS', HTTP_SHUTDOWN_TIMEOUT_MS],
     ['RATE_LIMIT_MAX', DEFAULT_RATE_LIMIT_MAX],
+    ['SLOW_QUERY_MS', DEFAULT_SLOW_QUERY_MS],
+    ['SLOW_REDIS_MS', DEFAULT_SLOW_REDIS_MS],
   ])('states the code default of %s', (name, value) => {
     expect(readmeDefaults(README)[name]).toBe(String(value));
   });

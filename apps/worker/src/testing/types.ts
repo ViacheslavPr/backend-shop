@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient, RedisClient } from '@orders/core';
+import type { LogLevel, Prisma, PrismaClient, RedisClient } from '@orders/core';
 import type { LockGate, LogLine } from '@orders/core/testing';
 import type { TickScheduler, WorkerDeps, WorkerSettings } from '../types.ts';
 
@@ -11,6 +11,8 @@ export interface TestWorkerOverrides {
   // Default to the worker's own pair (WORKER_STATEMENT_TIMEOUT_MS, BATCH_TRANSACTION_TIMEOUT_MS); a test scales them down.
   readonly statementTimeoutMs?: number;
   readonly transactionTimeoutMs?: number;
+  // Defaults to info; a test of the debug lines asks for debug.
+  readonly logLevel?: LogLevel;
 }
 
 export interface TestWorker {
@@ -53,6 +55,7 @@ export interface OutboxRowSnapshot {
   readonly processedAt: Date | null;
   readonly attempts: number;
   readonly lastError: string | null;
+  readonly requestId: string | null;
 }
 
 export interface RawEventInput {
@@ -62,4 +65,6 @@ export interface RawEventInput {
   readonly payload: Prisma.InputJsonValue;
   readonly occurredAt?: Date;
   readonly attempts?: number;
+  // The x-request-id of the request that wrote the event; absent: written outside a request (NULL).
+  readonly requestId?: string;
 }

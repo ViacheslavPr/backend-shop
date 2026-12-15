@@ -1,7 +1,9 @@
+import { startTimer } from '../../../logger/duration/index.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 import type { ExitGuard, ShutdownDeps, ShutdownHandler, ShutdownLog } from '../../types.ts';
 
 export const SHUTTING_DOWN_MESSAGE = 'shutting down';
+export const SHUTDOWN_COMPLETE_MESSAGE = 'shutdown complete';
 export const FORCED_EXIT_MESSAGE = 'forcing exit before shutdown completed';
 export const CLOSE_FAILED_MESSAGE = 'failed to close server';
 export const CACHE_DISCONNECT_FAILED_MESSAGE = 'failed to disconnect cache';
@@ -62,8 +64,11 @@ export function createShutdownHandler(deps: ShutdownDeps): ShutdownHandler {
     }
     isShuttingDown = true;
     deps.log.info({ signal }, SHUTTING_DOWN_MESSAGE);
+    const elapsedMs = startTimer();
     // unref: the timer alone must not keep the process alive once everything has closed.
     setTimeout(() => guard.force(TIMEOUT_REASON), deps.timeoutMs).unref();
-    guard.exit(await closeResources(deps));
+    const exitCode = await closeResources(deps);
+    deps.log.info({ signal, exitCode, durationMs: elapsedMs() }, SHUTDOWN_COMPLETE_MESSAGE);
+    guard.exit(exitCode);
   };
 }

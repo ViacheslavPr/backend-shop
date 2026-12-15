@@ -71,6 +71,9 @@ core/src/
 │   ├── db/  cache/  logger/                    platform/db/db-errors/index.ts,
 │   │                                           platform/cache/redis-client/index.ts,
 │   │                                           platform/logger/throttled-warn/index.ts, …
+│   │                                           (logger/: create-logger, log-levels, log-context (the request
+│   │                                            context the mixin reads), duration, timed-operation, throttled-warn;
+│   │                                            db/: also slow-query; cache/: also slow-commands)
 │   ├── http/{app,errors,request,openapi}/<name>/   platform/http/errors/error-handler/index.ts, openapi/build-document/, …
 │   │                                           (openapi/: build-document, component-schemas, operation-parameters,
 │   │                                            problem-responses, rate-limit-responses, common-headers,
@@ -81,8 +84,10 @@ core/src/
 ├── shared/                                     small code every module uses
 │   ├── errors/<name>/      domain errors (no Prisma)
 │   └── pagination/<name>/  cursor, page DTO
-├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts)
+├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts,
+│                                               operation timing)
 └── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/,
+                                                testing/service-deps/ (service deps with a logger),
                                                 testing/openapi/<name>/ (openapi-guard, guard-request-check,
                                                 guard-response-check, document-drift, schema-gaps, example-failures,
                                                 document-validator, openapi-problems, json-key-paths,
@@ -141,8 +146,8 @@ inside core:  modules → platform → shared → contracts
 - Inside a module: `services → repositories → platform/db`; `services → entities`; `repositories → entities`; `mappers → entities + contracts`. Entities never import repositories, services, Prisma, Redis or Fastify; they may import their module's `types.ts`, type-only.
 - Only `*.test.ts` files and files inside a `testing/` folder may import from `testing/`.
 - Code reachable from `src/process.ts` and `src/index.ts` must not load Fastify at runtime.
-- Exceptions, both deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password/index.ts`) so seeded data is produced the same way.
-- `pnpm lint:deps` (`.dependency-cruiser.cjs`, run in CI) checks these directions, the module edges as allow-lists (orders -> catalog, outbox; catalog -> outbox; any other module imports none until it is added on purpose), entity purity (no platform, Prisma, pg, ioredis or Fastify, type-only included), mappers importing only their module's entities and contracts, repositories importing only `platform/db/` of platform, Prisma loaded only in `repositories/` and `platform/db/`, `testing/` imports, Fastify unreachable from `@orders/core` and `@orders/core/process` (through any chain of imports, type-only included), apps importing only core's entries and never another app (tests included), contracts importing only Zod of npm packages (its tests any npm package, but never core), and cycles. It fails when it could not read a TypeScript file. Every rule has a fixture tree in `scripts/lint-deps/fixtures/rules/<rule>/` with the imports it must refuse and the allowed counterparts; a new rule needs one (a test checks). A deliberate new exception goes into the config with its reason.
+- Exceptions, all three deliberate: the package entries (`src/index.ts`, `src/http.ts`) may import a module's inner files, because `http.ts` going through a module `index.ts` would load services and Prisma into `@orders/core/http`; `prisma/seed.ts` may import the exact helpers it must share with the app (`auth/services/password/index.ts`) so seeded data is produced the same way; the outbox repository (`modules/outbox/repositories/outbox/`), and no other repository, may read `platform/logger/log-context` (AsyncLocalStorage, no I/O) to store the request id with each event, so no service signature has to carry it.
+- `pnpm lint:deps` (`.dependency-cruiser.cjs`, run in CI) checks these directions, the module edges as allow-lists (orders -> catalog, outbox; catalog -> outbox; any other module imports none until it is added on purpose), entity purity (no platform, Prisma, pg, ioredis or Fastify, type-only included), mappers importing only their module's entities and contracts, repositories importing only `platform/db/` of platform (the outbox repository also `platform/logger/log-context`, a rule of its own), Prisma loaded only in `repositories/` and `platform/db/`, `testing/` imports, Fastify unreachable from `@orders/core` and `@orders/core/process` (through any chain of imports, type-only included), apps importing only core's entries and never another app (tests included), contracts importing only Zod of npm packages (its tests any npm package, but never core), and cycles. It fails when it could not read a TypeScript file. Every rule has a fixture tree in `scripts/lint-deps/fixtures/rules/<rule>/` with the imports it must refuse and the allowed counterparts; a new rule needs one (a test checks). A deliberate new exception goes into the config with its reason.
 
 ## Tests live in the unit folder
 

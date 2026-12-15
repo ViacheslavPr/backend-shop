@@ -6,6 +6,10 @@ export interface ProcessConfig {
   readonly databaseUrl: string;
   readonly logLevel?: LogLevel;
   readonly shutdownTimeoutMs: number;
+  /** Statements slower than this are logged at warn. */
+  readonly slowQueryMs: number;
+  /** Redis commands slower than this are logged at warn. */
+  readonly slowRedisMs: number;
 }
 
 export type BoundedIntegerSchema = z.ZodPipe<z.ZodPipe<z.ZodString, z.ZodTransform<number, string>>, z.ZodNumber>;
@@ -14,6 +18,8 @@ export interface ProcessEnvShape {
   readonly DATABASE_URL: z.ZodString;
   readonly LOG_LEVEL: typeof LogLevelSchema;
   readonly SHUTDOWN_TIMEOUT_MS: z.ZodPrefault<BoundedIntegerSchema>;
+  readonly SLOW_QUERY_MS: z.ZodDefault<BoundedIntegerSchema>;
+  readonly SLOW_REDIS_MS: z.ZodDefault<BoundedIntegerSchema>;
 }
 
 export type RateLimitMaxSchema = z.ZodPrefault<BoundedIntegerSchema>;

@@ -30,7 +30,7 @@ async function outcomeOf(transaction: Promise<unknown>): Promise<string> {
 }
 
 function row(id: string, occurredAt: Date, n: number, attempts = 0): OutboxRow {
-  return { id, type: 'order.created', version: EVENT_VERSION, payload: { n }, occurredAt, attempts };
+  return { id, type: 'order.created', version: EVENT_VERSION, payload: { n }, occurredAt, attempts, requestId: null };
 }
 
 async function seed(id: string, occurredAt: Date, n: number, attempts = 0): Promise<void> {
@@ -69,6 +69,24 @@ describe('claimBatch ordering', () => {
     expect(rows[0]?.occurredAt).toBeInstanceOf(Date);
     expect(typeof rows[0]?.version).toBe('number');
     expect(typeof rows[0]?.attempts).toBe('number');
+  });
+
+  it('claims request_id as requestId: the stored id, or null for an event written outside a request', async () => {
+    // Arrange
+    await insertRawEvent({
+      id: ID_1,
+      type: 'order.created',
+      payload: { n: 1 },
+      occurredAt: T1,
+      requestId: 'req-claimed',
+    });
+    await seed(ID_2, T2, 2);
+
+    // Act
+    const rows = await claim(LIMITS);
+
+    // Assert
+    expect(rows).toEqual([{ ...row(ID_1, T1, 1), requestId: 'req-claimed' }, row(ID_2, T2, 2)]);
   });
 });
 
@@ -295,6 +313,7 @@ describe('markFailed', () => {
         processedAt: null,
         attempts: 2,
         lastError: 'TypeError: again',
+        requestId: null,
       },
       {
         id: ID_2,
@@ -305,6 +324,7 @@ describe('markFailed', () => {
         processedAt: null,
         attempts: 0,
         lastError: null,
+        requestId: null,
       },
     ]);
   });

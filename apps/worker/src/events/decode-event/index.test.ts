@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
 import type { Prisma } from '@orders/core';
 import { EVENT_VERSION, EventEnvelope, INT4_MAX } from '@orders/contracts';
-import { ANNA, testPrisma, truncateAll } from '@orders/core/testing';
+import { ANNA, testServiceDeps, truncateAll } from '@orders/core/testing';
 import { InvalidEventError, decodeEvent } from './index.ts';
 import type { OutboxRow } from '../../types.ts';
 import { claimAll } from '../../testing/claimed-events/index.ts';
 import { insertRawEvent } from '../../testing/outbox-rows/index.ts';
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 const EVENT_ID = '00000000-0000-4000-8000-0000000000aa';
 const OCCURRED_AT = new Date('2026-01-01T10:00:00.123Z');
 const VALID_CREATED = {
@@ -48,6 +48,7 @@ function inMemoryRow(overrides: Partial<OutboxRow>): OutboxRow {
     payload: VALID_CREATED,
     occurredAt: OCCURRED_AT,
     attempts: 0,
+    requestId: null,
     ...overrides,
   };
 }
@@ -119,6 +120,40 @@ describe('decodeEvent of real scenario rows', () => {
       occurredAt: '2026-01-01T10:00:00.123Z',
       payload: VALID_CREATED,
     });
+  });
+
+  it("carries the row's request_id as the envelope's requestId", async () => {
+    // Arrange
+    await insertRawEvent({
+      id: EVENT_ID,
+      occurredAt: OCCURRED_AT,
+      type: 'order.created',
+      payload: VALID_CREATED,
+      requestId: 'req-decoded',
+    });
+    const [row] = await claimAll();
+
+    // Act
+    const envelope = row === undefined ? undefined : decodeEvent(row);
+
+    // Assert
+    expect(envelope).toEqual({
+      id: EVENT_ID,
+      type: 'order.created',
+      version: EVENT_VERSION,
+      occurredAt: '2026-01-01T10:00:00.123Z',
+      payload: VALID_CREATED,
+      requestId: 'req-decoded',
+    });
+  });
+
+  it('leaves requestId out for a row written outside a request (request_id NULL), so the envelope still parses', () => {
+    // Act
+    const envelope = decodeEvent(inMemoryRow({ requestId: null }));
+
+    // Assert
+    expect('requestId' in envelope).toBe(false);
+    expect(EventEnvelope.parse(envelope)).toEqual(envelope);
   });
 });
 

@@ -27,6 +27,7 @@ import { DB_FAILURE_STATEMENT_TIMEOUT } from './index.ts';
 import { VALIDATION_FAILED_DETAIL } from '../request-validation-error/index.ts';
 import { PROBLEM_JSON } from '../../../../testing/http/problem/index.ts';
 import { JSON_CONTENT_TYPE } from '../../openapi/build-document/index.ts';
+import { REQUEST_ID_LOG_KEY } from '../../../logger/log-context/index.ts';
 
 interface DomainCase {
   readonly error: DomainError;
@@ -129,8 +130,8 @@ function messageOf(error: unknown): string {
 const testApp = buildTestApp();
 const { app, rawLines, logLines } = testApp;
 
-function linesOfRequest(reqId: unknown): LogLine[] {
-  return logLines().filter((line) => line['reqId'] === reqId);
+function linesOfRequest(requestId: unknown): LogLine[] {
+  return logLines().filter((line) => line[REQUEST_ID_LOG_KEY] === requestId);
 }
 
 beforeAll(async () => {
@@ -260,7 +261,12 @@ describe('domain errors', () => {
     expect(response.statusCode).toBe(404);
     expect(errorLine.length).toBeGreaterThan(0);
     expect(errorLine.map((line) => line['level'])).toEqual(errorLine.map(() => LEVEL_INFO));
-    expect(errorLine[0]).toMatchObject({ code: 'NOT_FOUND', status: 404, level: LEVEL_INFO, reqId: 'log-4xx' });
+    expect(errorLine[0]).toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+      level: LEVEL_INFO,
+      [REQUEST_ID_LOG_KEY]: 'log-4xx',
+    });
     expect(levels.every((level) => level === LEVEL_INFO)).toBe(true);
   });
 });
@@ -427,13 +433,13 @@ describe('framework-level errors', () => {
     expect(body).toMatchObject({ status: 400, code: 'BAD_REQUEST', requestId, instance: '/%' });
   });
 
-  it('logs a completion line for the unroutable URL (/%) with the same reqId and status 400', async () => {
+  it('logs a completion line for the unroutable URL (/%) with the same requestId and status 400', async () => {
     const response = await app.inject({ method: 'GET', url: '/%' });
 
     const requestId = response.headers['x-request-id'];
     const completed = linesOfRequest(requestId).filter((line) => line['msg'] === 'request completed');
     expect(completed).toHaveLength(1);
-    expect(completed[0]).toMatchObject({ reqId: requestId, res: { statusCode: 400 } });
+    expect(completed[0]).toMatchObject({ [REQUEST_ID_LOG_KEY]: requestId, res: { statusCode: 400 } });
   });
 });
 
@@ -461,7 +467,7 @@ describe('unexpected errors', () => {
     expect(response.body).not.toMatch(/\bat\s.+\.ts/);
   });
 
-  it('logs the message and stack at error level with the same reqId', async () => {
+  it('logs the message and stack at error level with the same requestId', async () => {
     await app.inject({ method: 'GET', url: '/__test/generic', headers: { 'x-request-id': 'log-500' } });
 
     const errorLines = linesOfRequest('log-500').filter((line) => line['level'] === LEVEL_ERROR);
@@ -493,7 +499,7 @@ describe('unexpected errors', () => {
     expect(response.body).not.toContain('issues');
   });
 
-  it('logs a raw ZodError at error level with its stack and the same reqId', async () => {
+  it('logs a raw ZodError at error level with its stack and the same requestId', async () => {
     await app.inject({
       method: 'POST',
       url: '/__test/raw-zod',

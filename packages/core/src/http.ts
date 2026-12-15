@@ -18,6 +18,8 @@ export { RATE_LIMIT_WINDOW_MS } from './platform/http/app/rate-limit/index.ts';
 export { HEALTH_PATH, LIVENESS_ROUTES } from './platform/http/app/health/index.ts';
 export { ConfigError } from './platform/process/env/config-error/index.ts';
 export {
+  DEFAULT_SLOW_QUERY_MS,
+  DEFAULT_SLOW_REDIS_MS,
   HTTP_SHUTDOWN_TIMEOUT_MS,
   baseEnvShape,
   boundedIntegerSchema,

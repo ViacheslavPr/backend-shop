@@ -11,11 +11,17 @@ import {
   readEnvExample,
 } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
-import { HTTP_SHUTDOWN_TIMEOUT_MS, RATE_LIMIT_WINDOW_MS } from '@orders/core/http';
+import {
+  DEFAULT_SLOW_QUERY_MS,
+  DEFAULT_SLOW_REDIS_MS,
+  HTTP_SHUTDOWN_TIMEOUT_MS,
+  RATE_LIMIT_WINDOW_MS,
+} from '@orders/core/http';
 import {
   DEFAULT_CREDENTIALS_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_SESSION_RATE_LIMIT_MAX,
+  EnvSchema,
   loadConfig,
 } from './index.ts';
 
@@ -45,6 +51,8 @@ describe('loadConfig defaults', () => {
       shutdownTimeoutMs: HTTP_SHUTDOWN_TIMEOUT_MS,
       trustProxy: [],
       rateLimits: DEFAULT_RATE_LIMITS,
+      slowQueryMs: DEFAULT_SLOW_QUERY_MS,
+      slowRedisMs: DEFAULT_SLOW_REDIS_MS,
     });
   });
 
@@ -61,6 +69,8 @@ describe('loadConfig defaults', () => {
       RATE_LIMIT_MAX: '500',
       RATE_LIMIT_CREDENTIALS_MAX: '5',
       RATE_LIMIT_SESSION_MAX: '50',
+      SLOW_QUERY_MS: '500',
+      SLOW_REDIS_MS: '0',
     });
 
     expect(config).toEqual({
@@ -77,6 +87,8 @@ describe('loadConfig defaults', () => {
         credentials: { max: 5, windowMs: RATE_LIMIT_WINDOW_MS },
         session: { max: 50, windowMs: RATE_LIMIT_WINDOW_MS },
       },
+      slowQueryMs: 500,
+      slowRedisMs: 0,
     });
   });
 
@@ -315,23 +327,10 @@ describe('TRUST_PROXY', () => {
 describe('.env.example and scripts seam', () => {
   const packageDir = fileURLToPath(new URL('../..', import.meta.url));
 
-  it('has .env.example whose every key loadConfig accepts', async () => {
+  it('has .env.example with exactly the keys the app reads, which loadConfig accepts', async () => {
     const env = await readEnvExample(packageDir);
 
-    expect(Object.keys(env)).toEqual(
-      expect.arrayContaining([
-        'PORT',
-        'HOST',
-        'DATABASE_URL',
-        'REDIS_URL',
-        'JWT_SECRET',
-        'LOG_LEVEL',
-        'TRUST_PROXY',
-        'RATE_LIMIT_MAX',
-        'RATE_LIMIT_CREDENTIALS_MAX',
-        'RATE_LIMIT_SESSION_MAX',
-      ]),
-    );
+    expect(Object.keys(env).toSorted()).toEqual(Object.keys(EnvSchema.shape).toSorted());
     expect(env['REDIS_URL']).toBe(LOCAL_REDIS_URL);
     expect(() => loadConfig(env)).not.toThrow();
     expect(loadConfig(env)).toMatchObject({ trustProxy: [], rateLimits: DEFAULT_RATE_LIMITS });

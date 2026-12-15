@@ -7,6 +7,7 @@ import {
   expectedSha256Hex,
   rejectionOf,
   testPrisma,
+  testServiceDeps,
   toDbErrorInfo,
   truncateAll,
 } from '@orders/core/testing';
@@ -27,7 +28,7 @@ import { fulfilled, rejectionReason, rejections } from '../../../../testing/sett
 import { queueBehindRefreshTokenLock, raceBehindRefreshTokenLock } from '../../../../testing/lock-races/index.ts';
 import type { RefreshTokenRow } from '../../../../testing/types.ts';
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 
 beforeEach(async () => {
   await truncateAll();
