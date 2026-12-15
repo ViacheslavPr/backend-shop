@@ -94,23 +94,23 @@ pnpm --filter @orders/private-api dev    # http://localhost:3001
 pnpm --filter @orders/worker dev         # no HTTP port
 ```
 
-Health check: `GET /health` on both APIs answers `200 {"status":"ok"}` without auth and touches
-neither Postgres nor Redis. Readiness: `GET /ready` on both APIs (no auth, outside the private-api
-key check) pings Postgres and Redis; concurrent probes share one check, and each ping has its own timeout (the
-Postgres one also server-side, as a `statement_timeout`). Every other query is bounded server-side too: connections
-start with `statement_timeout` 4 s in the APIs (transactions 5 s) and 25 s in the worker (batch transaction 30 s), always
-below the transaction timeout, and a statement canceled by it answers 503. A session left idle inside a transaction
-is ended by PostgreSQL 5 s past the client's transaction timeout (`idle_in_transaction_session_timeout`: 10 s in the
-APIs, 35 s in the worker). With the production clients no transaction outlives its timeout, so this only ends sessions
-the client gave up; a `$transaction(fn, { timeout })` longer than the client's would need a longer idle timeout too
-(the test client sets one for its lock gates). Every connection has TCP keepalive on, with the first probe after 10 s of silence
-(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`; the OS default is about 2 h on Linux). The HTTP server itself gives a client
-30 s (`HTTP_REQUEST_TIMEOUT_MS`) to send a whole request and answers `408` and closes the connection after that; an
-idle keep-alive connection is not affected. `/ready` answers `200` with
-`{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
-catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
-`"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
-`SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of `500`.
+Health check: `GET /health` on both APIs answers `200 {"status":"ok"}` without auth and touches neither Postgres nor
+Redis. Readiness: `GET /ready` on both APIs (no auth, outside the private-api key check) pings Postgres and Redis;
+concurrent probes share one check, and each ping has its own timeout (the Postgres one also server-side, as a
+`statement_timeout`). Every other query is bounded server-side too: connections start with `statement_timeout` 4 s in
+the APIs (transactions 5 s) and 25 s in the worker (batch transaction 30 s), always below the transaction timeout, and a
+statement canceled by it answers 503. A session left idle inside a transaction is ended by PostgreSQL 5 s past the
+client's transaction timeout (`idle_in_transaction_session_timeout`: 10 s in the APIs, 35 s in the worker). With the
+production clients no transaction outlives its timeout, so this only ends sessions the client gave up; a
+`$transaction(fn, { timeout })` longer than the client's would need a longer idle timeout too (the test client sets one
+for its lock gates). Every connection has TCP keepalive on, with the first probe after 10 s of silence
+(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`; the OS default is about 2 h on Linux). The HTTP server itself gives a client 30
+s (`HTTP_REQUEST_TIMEOUT_MS`) to send a whole request and answers `408` and closes the connection after that; an idle
+keep-alive connection is not affected. `/ready` answers `200` with
+`{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the catalog falls back
+to Postgres when the cache is down, and `503` with `"status":"not_ready"` and `"database":"down"` when Postgres is down.
+Meanwhile every database-backed route answers `503` `SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of
+`500`.
 
 Both APIs limit requests per client IP, counted in Redis so replicas share one count: public-api 100 a minute for every
 other route, 10 for login and register together, 30 for refresh and logout; private-api 300. `/health` and `/ready` are
@@ -135,9 +135,9 @@ parse with (`apps/<api>/src/routes/operations`):
 | Document       | `GET /openapi.json`, open      | `GET /openapi.json`, needs `x-api-key` (401 without it) |
 | Committed copy | `apps/public-api/openapi.json` | `apps/private-api/openapi.json`                         |
 
-- The committed copies make every API change visible in a PR diff. After changing a route, a schema,
-  its `.meta` or the app's version (`info.version` comes from its `package.json`), run `pnpm openapi:update` and commit the files; the operations test of each app
-  fails while a committed file differs from the generated and served document.
+- The committed copies make every API change visible in a PR diff. After changing a route, a schema, its `.meta` or the
+  app's version (`info.version` comes from its `package.json`), run `pnpm openapi:update` and commit the files; the
+  operations test of each app fails while a committed file differs from the generated and served document.
 - `/health` and the docs routes themselves are the only routes left out of the document.
 - `408 Request Timeout` is not in the document either: Node sends it itself, before Fastify routes the request, with
   no body (no problem+json `ProblemDetails`) and closes the connection, so no operation could describe it honestly
@@ -246,14 +246,13 @@ when a newer push queues behind it, so every `main` run tests every app.
 - `smoke`: starts the whole compose stack with CI-only dummy secrets and checks `/ready` on both APIs, that
   `migrate` exited 0 and that the worker is running.
 
-Affected detection runs only on pull requests and uses pnpm's dependency graph, not path lists. A push to `main`
-runs every app: diffing against the commit before the push would skip an app changed only in a dropped pending run.
-`.github/actions/affected` diffs against the pull request's base commit (`--no-renames`, so a renamed file lists its
-old path too; no base: run). A shared file (listed only there: lockfile, root
-manifests, toolchain, `docker/**`, `.github/actions/**`, `ci.yml`) runs every app. Otherwise an app runs when
-`pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the
-worker. Dependabot reads only the directories it is given, so a new shared action must be added to
-`.github/dependabot.yml`.
+Affected detection runs only on pull requests and uses pnpm's dependency graph, not path lists. A push to `main` runs
+every app: diffing against the commit before the push would skip an app changed only in a dropped pending run.
+`.github/actions/affected` diffs against the pull request's base commit (`--no-renames`, so a renamed file lists its old
+path too; no base: run). A shared file (listed only there: lockfile, root manifests, toolchain, `compose.yaml`,
+`.dockerignore`, `docker/**`, `.github/actions/**`, `ci.yml`) runs every app. Otherwise an app runs when `pnpm --filter
+"...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the worker. Dependabot reads
+only the directories it is given, so a new shared action must be added to `.github/dependabot.yml`.
 
 ## Project layout and conventions
 
@@ -264,11 +263,14 @@ packages/core/
   src/modules/<module>/   catalog, auth, orders, outbox:
                           services/ repositories/ entities/ mappers/ cache/
   src/platform/           db, cache, logger, http, process (no business words)
-  src/shared/             domain errors, pagination, time units, single-flight, succeeds-within, read-field
-  src/seams/              tests of joints between modules (and the constants guard)
+  src/shared/             domain errors, pagination, time units, single-flight, succeeds-within, read-field,
+                          sha256-hex
+  src/seams/              tests of joints between modules, and the guards: constants, english-only,
+                          openapi-schemas, service-readmes
   src/testing/            test DB, test Redis, HTTP and domain test helpers
 apps/<api>/src/           server.ts, app.ts, config/, routes/, auth/
-apps/worker/src/          main.ts, config/, outbox/, events/, shared/ (timer chain, scheduler, failure text)
+apps/worker/src/          main.ts, config/, outbox/, events/, shared/ (timer chain, scheduler, failure text,
+                          service name)
 ```
 
 - **One folder per unit:** `services/order/index.ts` + `index.test.ts`; extra flows go to
@@ -292,8 +294,8 @@ apps/worker/src/          main.ts, config/, outbox/, events/, shared/ (timer cha
   duplicate.
 - **English only:** code, comments, docs and data are in English. `packages/core/src/seams/english-only/index.test.ts`
   fails on Cyrillic in any tracked file outside its allow-list of deliberate test inputs.
-- **Every app has a README** documenting every env variable its config schema declares
-  (`packages/core/src/seams/service-readmes/index.test.ts`).
+- **Every app has a README** (`packages/core/src/seams/service-readmes/index.test.ts`) documenting exactly the
+  env variables its config schema declares (`apps/<app>/src/seams/readme/index.test.ts`).
 - Full rules: `.claude/skills/code-structure` and `.claude/skills/project-conventions`.
 
 ## Logging
@@ -314,10 +316,10 @@ Every service writes one JSON object per line to stdout (pino). Messages are sta
   `requestId` (the warning, logged once a minute, carries the id of the request whose count failed first). The
   limiter's Lua script reaches the slow-command hook as one `eval` per counted request, by command name only: never
   the counter key or the client IP.
-- **Across the outbox.** Every outbox event stores the id of the request that wrote it
-  (`request_id`, NULL outside a request: seed, scripts). The worker processes each event inside a
-  log context with that `requestId` and the event's `eventId`, so `notification: order created`,
-  `outbox event failed` and `outbox event dead` carry the id of the HTTP request that caused them.
+- **Across the outbox.** Every outbox event stores the id of the request that wrote it (`request_id`, NULL outside a
+  request: seed, scripts). The worker processes each event inside a log context with that `requestId` and the event's
+  `eventId`, so `notification: order created`, `notification: order status changed`, `outbox event failed` and `outbox
+  event dead` carry the id of the HTTP request that caused them.
 - **Start/finish lines (debug).** `operation started` `{ operation, <ids> }` and `operation
   finished` `{ operation, <ids>, outcome: 'success' | 'failure', durationMs }` around order creation
   (`order.create`), order status change (`order.status_change`), refresh-token rotation

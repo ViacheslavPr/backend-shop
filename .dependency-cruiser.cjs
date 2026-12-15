@@ -2,7 +2,8 @@
 // Parser: swc (@swc/core, approved by the user together with dependency-cruiser). dependency-cruiser 18.9 cannot use
 // typescript 7.0.x (it needs <7.0 or >=7.1); without a parser it cruises 0 TypeScript files and reports success. Once
 // typescript >=7.1 is installed, `parser` can go.
-// `pnpm lint:deps` also fails when it cruised too few modules (see scripts/lint-deps), so a silent parser loss shows.
+// `pnpm lint:deps` also fails when a TypeScript file on disk was not cruised (see scripts/lint-deps), so a silent
+// parser loss shows.
 const CORE = '^packages/core/src';
 const MOD = `${CORE}/modules`;
 const TEST_FILE = '\\.test\\.ts$';

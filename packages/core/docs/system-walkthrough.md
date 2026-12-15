@@ -308,8 +308,9 @@ packages/core
         mappers/<name>/        entity → DTO
         cache/<name>/          cache keys + read-through / invalidate
   src/platform/             Fastify app, errors, logger, db client, redis client, env, shutdown
-  src/shared/               domain errors, pagination cursor
-  src/seams/                tests of joints between modules
+  src/shared/               domain errors, pagination, time, single-flight, succeeds-within, read-field, sha256-hex
+  src/seams/                tests of joints between modules, and the guards (constants, english-only,
+                            openapi-schemas, service-readmes)
         ▲
 apps/public-api  apps/private-api   wiring only: config, routes, auth
 apps/worker                        the outbox loop, incl. its own claim/mark SQL on outbox_events

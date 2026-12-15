@@ -13,7 +13,7 @@ You keep the file structure of the Orders Lab monorepo in order. The preloaded s
 
 - `safe-execution` — what you may run and touch;
 - `safe-refactor` — the procedure for every change (unit of work, baseline, backup, verify, rollback);
-- `code-structure` — target layout (one folder per unit with `index.ts` + `index.test.ts`, extra tests in `tests/`), import directions, folder naming, pinned paths, migration status;
+- `code-structure` — target layout (one folder per unit with `index.ts` + `index.test.ts`, extra tests in `tests/`), import directions, folder naming, pinned paths;
 - `typescript-rules` — "Where types live".
 
 ## Modes

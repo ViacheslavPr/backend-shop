@@ -111,43 +111,42 @@ Redis being down at startup is not an error: the app starts and serves products 
 (`server.test.ts`, "server process with an unreachable Redis"). `GET /health` (liveness) is static: it
 checks neither Postgres nor Redis and always answers `{ "status": "ok" }`.
 
-`GET /ready` (readiness, no token) asks both on every request, concurrently: PostgreSQL with
-`SELECT 1` (`pingDatabase`, `packages/core/src/platform/db/ping-database`) and Redis with `PING` (`pingCache`,
+`GET /ready` (readiness, no token) asks both on every request, concurrently: PostgreSQL with `SELECT 1` (`pingDatabase`,
+`packages/core/src/platform/db/ping-database`) and Redis with `PING` (`pingCache`,
 `packages/core/src/platform/cache/ping-cache`). Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`,
 `CACHE_PING_TIMEOUT_MS`), so a host that accepts the connection and never answers cannot hold the probe. The database
 ping also carries a server-side statement timeout of the same `DATABASE_PING_TIMEOUT_MS`
 (`set_config('statement_timeout', …, true)` in the ping's own transaction,
 `packages/core/src/platform/db/query-with-statement-timeout`), so even a stalled connection is released: PostgreSQL
 cancels the statement (57014) and the connection goes back to the pool without the setting, which ends with the
-transaction.
-Every other query has a server-side limit too: each connection the app opens starts with `statement_timeout` =
-`DATABASE_STATEMENT_TIMEOUT_MS` (4 s, sent by `createPrismaClient` in the connection's startup packet). A statement that
-runs, or waits for a lock, longer is canceled by PostgreSQL (57014), its transaction rolls back, and the request
-answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). It is strictly below
-`DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
+transaction. Every other query has a server-side limit too: each connection the app opens starts with
+`statement_timeout` = `DATABASE_STATEMENT_TIMEOUT_MS` (4 s, sent by `createPrismaClient` in the connection's startup
+packet). A statement that runs, or waits for a lock, longer is canceled by PostgreSQL (57014), its transaction rolls
+back, and the request answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"). It is strictly
+below `DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
 `$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
 7.10 does not abort a query in flight when its transaction expires: were the statement timeout the longer one, a lock
 released between the two would let the statement through on an expired transaction, whose commit fails with P2028,
-a 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
-(`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
-overrides it for its own transaction only. Each connection also starts with `idle_in_transaction_session_timeout` =
-`DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` (10 s, 5 s past the client's transaction timeout): a session left idle
-inside a transaction the client gave up is terminated by PostgreSQL and its locks released. It cannot end a live
-transaction of the app, whose transactions all use the client's 5 s timeout; a per-call `$transaction` timeout longer
-than that would need a longer idle timeout too. TCP keepalive is on for every connection, with the first probe after 10 s of silence
-(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`, not the OS default of about 2 h), so a peer that vanished without closing is
-noticed within that delay plus the OS's probe interval and count. A connection to an unreachable host is released by the client's connect timeout
-(`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
-such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
-connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
-with `Retry-After: 1`, like any other unavailable-database error (see "The error handler" in section 3).
-Concurrent probes share one check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives
-while a check is in flight awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many
-probes come in, and a flood of unauthenticated `/ready` requests against a slow database takes one pool connection per
-check, not one per request. A shared check may have started shortly before a request arrived, but a request never
-gets the result of a check that settled before it arrived: nothing is cached, and the first probe after a check
-settles starts a fresh one.
-The database is required, Redis only reported:
+a 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down
+pair (`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The
+ping's `set_config` still overrides it for its own transaction only. Each connection also starts with
+`idle_in_transaction_session_timeout` = `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` (10 s, 5 s past the client's
+transaction timeout): a session left idle inside a transaction the client gave up is terminated by PostgreSQL and its
+locks released. It cannot end a live transaction of the app, whose transactions all use the client's 5 s timeout; a
+per-call `$transaction` timeout longer than that would need a longer idle timeout too. TCP keepalive is on for every
+connection, with the first probe after 10 s of silence (`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`, not the OS default of
+about 2 h), so a peer that vanished without closing is noticed within that delay plus the OS's probe interval and count.
+A connection to an unreachable host is released by the client's connect timeout (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s,
+`packages/core/src/platform/db/create-prisma-client`), so repeated probes against such a host never fill the pool. The
+same 3 s also bound the wait for a free pool slot: in production, when all 10 connections are busy, a plain query fails
+after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`, like any other
+unavailable-database error (see "The error handler" in section 3). Concurrent probes share one check (`singleFlight`,
+`packages/core/src/shared/single-flight`): a request that arrives while a check is in flight awaits that check's answer,
+so there is one `SELECT 1` and one `PING` at a time however many probes come in, and a flood of unauthenticated `/ready`
+requests against a slow database takes one pool connection per check, not one per request. A shared check may have
+started shortly before a request arrived, but a request never gets the result of a check that settled before it arrived:
+nothing is cached, and the first probe after a check settles starts a fresh one. The database is required, Redis only
+reported:
 
 ```
  200 { "status": "ready",     "checks": { "database": "up",   "cache": "up" | "down" } }
@@ -339,40 +338,40 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 `details`, and a 500 has no `detail`. 4xx are logged at `info`, 5xx at
 `error` with the stack. Every log line of a request carries `requestId`.
 
-"Database unavailable" means the request may succeed when retried, so it is not a bug (F22). The list is complete
-for Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures and pinned by
+"Database unavailable" means the request may succeed when retried, so it is not a bug (F22). The list is complete for
+Prisma 7.10 with `@prisma/adapter-pg` (shapes captured from live failures and pinned by
 `packages/core/src/testing/db/db-failures`): P1001 (refused connection, unknown host), P1017 (connection reset), P1008
 (socket timeout), P2037 (Postgres refused the session: too many clients, 53300), Postgres errors of SQLSTATE 57P01
-(backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown), 57P03 (the server is starting
-up) and 57014 unless it reads "canceling statement due to user request" (a statement canceled at `statement_timeout`
-says "canceling statement due to statement timeout"; a `pg_cancel_backend` cancel says "due to user request" and stays
-500; a text in another `lc_messages` locale is taken for a timeout, so an unknown locale errs toward 503, and the deploy
-notes require `lc_messages` C or `en_*`), which a model query reports as
-P2039 and a raw query as P2010; a P2010 raw-query error whose driver error is one
-of the above; P2028 only with "Unable to start a transaction in the given time" (full pool); and the plain
-node-postgres errors the adapter passes through, matched by exact text and only as a plain `Error`: "timeout exceeded
-when trying to connect" (pool slot wait), "Connection terminated due to connection timeout" and "Connection terminated
-unexpectedly". Constraint violations, P2025, other P2028 (an expired transaction), other SQLSTATEs and validation errors
-stay 500. A statement timeout is a 503 because the database was too slow or a lock was held too long, not because the
-request is wrong: the canceled statement and its transaction are rolled back, so a retry is safe and may pass (pinned
-end to end by `apps/public-api/src/routes/orders/tests/statement-timeout.test.ts`). The predicate (`isDatabaseUnavailable`,
-`packages/core/src/platform/db/db-unavailable`) recognizes Prisma's error by its `name` and `code` instead of
-`instanceof`, so `@orders/core/http` never loads the Prisma runtime (`packages/core/src/http.test.ts` guards that). The
-client gets a fixed `detail` (the driver message names the host and port); the original error is logged at `error`
-(`Unhandled error`). The error line of a statement canceled at `statement_timeout` also carries
-`dbFailure: 'statement_timeout'` (`DB_FAILURE_STATEMENT_TIMEOUT`, `packages/core/src/platform/http/errors/error-handler`),
-so a query that is always slow, or a lock held too long, stands apart from an unreachable database in the logs.
-`Retry-After` is 1 s (`DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS`), short on purpose: a refused connection (closed port,
-Postgres restarting) fails at once and is often gone a second later, and taking an instance out of rotation is the job
-of `/ready`, not of the client's back-off. A 503 for a full pool comes only after the client has already waited
-`DATABASE_CONNECT_TIMEOUT_MS` (3 s) for a slot.
+(backend terminated by an administrator or a fast shutdown), 57P02 (crash shutdown), 57P03 (the server is starting up)
+and 57014 unless it reads "canceling statement due to user request" (a statement canceled at `statement_timeout` says
+"canceling statement due to statement timeout"; a `pg_cancel_backend` cancel says "due to user request" and stays 500; a
+text in another `lc_messages` locale is taken for a timeout, so an unknown locale errs toward 503, and the deploy notes
+require `lc_messages` C or `en_*`), which a model query reports as P2039 and a raw query as P2010; a P2010 raw-query
+error whose driver error is one of the above; P2028 only with "Unable to start a transaction in the given time" (full
+pool); and the plain node-postgres errors the adapter passes through, matched by exact text and only as a plain `Error`:
+"timeout exceeded when trying to connect" (pool slot wait), "Connection terminated due to connection timeout" and
+"Connection terminated unexpectedly". Constraint violations, P2025, other P2028 (an expired transaction), other
+SQLSTATEs and validation errors stay 500. A statement timeout is a 503 because the database was too slow or a lock was
+held too long, not because the request is wrong: the canceled statement and its transaction are rolled back, so a retry
+is safe and may pass (pinned end to end by `apps/public-api/src/routes/orders/tests/statement-timeout.test.ts`). The
+predicate (`isDatabaseUnavailable`, `packages/core/src/platform/db/db-unavailable`) recognizes Prisma's error by its
+`name` and `code` instead of `instanceof`, so `@orders/core/http` never loads the Prisma runtime
+(`packages/core/src/http.test.ts` guards that). The client gets a fixed `detail` (the driver message names the host and
+port); the original error is logged at `error` (`Unhandled error`). The error line of a statement canceled at
+`statement_timeout` also carries `dbFailure: 'statement_timeout'` (`DB_FAILURE_STATEMENT_TIMEOUT`,
+`packages/core/src/platform/http/errors/error-handler`), so a query that is always slow, or a lock held too long, stands
+apart from an unreachable database in the logs. `Retry-After` is 1 s (`DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS`), short
+on purpose: a refused connection (closed port, Postgres restarting) fails at once and is often gone a second later, and
+taking an instance out of rotation is the job of `/ready`, not of the client's back-off. A 503 for a full pool comes
+only after the client has already waited `DATABASE_CONNECT_TIMEOUT_MS` (3 s) for a slot.
 
-A 503 does not always mean nothing happened. When the connection is lost after the server received `COMMIT` but
-before the client read the answer, the write may have been committed: the outcome is unknown. Retrying a write that
-is not idempotent can then apply it twice. `POST /orders` is protected by its `Idempotency-Key`: the retry returns
-the order the first attempt created. `POST /auth/register` is not, but a retry after a committed first attempt gets
-409 `EMAIL_TAKEN` instead of a second user. private-api's `POST /products` takes an optional `Idempotency-Key`; only a
-client that does not send it can create a duplicate product by retrying after an unknown outcome. The cache stays fail-soft: Redis down alone changes nothing.
+A 503 does not always mean nothing happened. When the connection is lost after the server received `COMMIT` but before
+the client read the answer, the write may have been committed: the outcome is unknown. Retrying a write that is not
+idempotent can then apply it twice. `POST /orders` is protected by its `Idempotency-Key`: the retry returns the order
+the first attempt created. `POST /auth/register` is not, but a retry after a committed first attempt gets 409
+`EMAIL_TAKEN` instead of a second user. private-api's `POST /products` takes an optional `Idempotency-Key`; only a
+client that does not send it can create a duplicate product by retrying after an unknown outcome. The cache stays
+fail-soft: Redis down alone changes nothing.
 
 ---
 
@@ -381,12 +380,12 @@ client that does not send it can create a duplicate product by retrying after an
 The Writes lines leave out the rate-limit counter (`orders:rate-limit:<bucket>:<ip>`) that every limited request
 increments.
 
-Every endpoint below is also described in the OpenAPI 3.1 document of this app: Swagger UI on
-`GET /docs` and the JSON on `GET /openapi.json`, both open (no token), plus the committed copy
-`apps/public-api/openapi.json` (`pnpm openapi:update` regenerates it). The document is built in
-`src/routes/operations` from the Zod schemas the handlers parse with; `app.ts` registers
-`docsRoutes` from `@orders/core/http`. Swagger UI is served from its package files only, under a
-content security policy that allows only same-origin scripts and connections, and writes nothing at runtime (the image runs read-only).
+Every endpoint below is also described in the OpenAPI 3.1 document of this app: Swagger UI on `GET /docs` and the JSON
+on `GET /openapi.json`, both open (no token), plus the committed copy `apps/public-api/openapi.json` (`pnpm
+openapi:update` regenerates it). The document is built in `src/routes/operations` from the Zod schemas the handlers
+parse with; `app.ts` registers `docsRoutes` from `@orders/core/http`. Swagger UI is served from its package files only,
+under a content security policy that allows only same-origin scripts and connections, and writes nothing at runtime (the
+image runs read-only).
 
 ### 4.1 `POST /auth/register`
 
@@ -400,8 +399,8 @@ content security policy that allows only same-origin scripts and connections, an
 | `name`     | trimmed, 1..`MAX_USER_NAME_LENGTH` (200) characters                                                               |
 | `password` | NFC-normalized, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
 
-On registration no field may hold a C0 control character (U+0000..U+001F), DEL (U+007F) or a lone surrogate (`plainText` in
-`packages/contracts/src/shared/text`). PostgreSQL `text` cannot store U+0000, so such a name used to reach the INSERT
+On registration no field may hold a C0 control character (U+0000..U+001F), DEL (U+007F) or a lone surrogate (`plainText`
+in `packages/contracts/src/shared/text`). PostgreSQL `text` cannot store U+0000, so such a name used to reach the INSERT
 and answer 500; the length bound on `email` keeps its unique-index entry under PostgreSQL's btree row limit.
 
 **Flow**
@@ -614,7 +613,8 @@ times are kept.
  200 ProductDto[]   [{ id, name, priceMinor, createdAt, updatedAt }]
 ```
 
-**Responses:** 200 (an empty catalog is `[]`), or 429 `RATE_LIMITED` over the limit. An unavailable database is a 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`; any other database failure a 500 `INTERNAL`.
+**Responses:** 200 (an empty catalog is `[]`), or 429 `RATE_LIMITED` over the limit. An unavailable database is a 503
+`SERVICE_UNAVAILABLE` with `Retry-After: 1`; any other database failure a 500 `INTERNAL`.
 
 **Writes:** no tables. Redis: `orders:v1:products:list` on a miss.
 
@@ -674,11 +674,11 @@ totals and `userId` in the body are ignored. The summed-quantity check runs only
 the array size are valid, so it adds one `custom` issue at `["items"]` and never stacks on a per-line
 issue.
 
-The database repeats the bound
-on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000) NOT VALID` (migration
-`20261212190000_order_item_quantity_max`, re-synced by `20261213120000_order_item_quantity_max_not_valid`; `NOT VALID` checks every new line but keeps lines stored before the
-limit, so the migration never fails on existing data and old orders stay readable); `packages/core/src/seams/contracts/index.test.ts` checks that the
-CHECK and `MAX_ORDER_QUANTITY` agree.
+The database repeats the bound on the merged row: `order_items_quantity_max_check CHECK (quantity <= 10000) NOT VALID`
+(migration `20261212190000_order_item_quantity_max`, re-synced by `20261213120000_order_item_quantity_max_not_valid`;
+`NOT VALID` checks every new line but keeps lines stored before the limit, so the migration never fails on existing data
+and old orders stay readable); `packages/core/src/seams/contracts/index.test.ts` checks that the CHECK and
+`MAX_ORDER_QUANTITY` agree.
 
 **Flow**
 
@@ -880,7 +880,7 @@ entries, since `SHIPPED` is final.
 ## 5. Product caching in this app
 
 public-api only **reads** the cache. Invalidation lives in private-api (after a product write)
-and the worker (on `product.price_changed`); see section 6 of the system walkthrough.
+and the worker (on `product.price_changed` and `product.created`); see section 6 of the system walkthrough.
 
 | Key                               | Holds                                                           | Written by public-api                                 |
 | --------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- |

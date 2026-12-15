@@ -136,20 +136,19 @@ answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"
 released between the two would let the statement through on an expired transaction, whose commit fails with P2028,
 a 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s).
 
-The ratio is tested end to end at a scaled-down pair
-(`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
-overrides it for its own transaction only. A connection to an unreachable host is released by the client's connect timeout
+The ratio is tested end to end at a scaled-down pair (`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s,
+`TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still overrides it for
+its own transaction only. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
 such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
 connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
-with `Retry-After: 1`, like any other unavailable-database error (see "Error handler").
-Concurrent probes share one check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives
-while a check is in flight awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many
-probes come in, and a flood of unauthenticated `/ready` requests against a slow database takes one pool connection per
-check, not one per request. A shared check may have started shortly before a request arrived, but a request never
-gets the result of a check that settled before it arrived: nothing is cached, and the first probe after a check
-settles starts a fresh one.
-The database is required, Redis only reported:
+with `Retry-After: 1`, like any other unavailable-database error (see "Error handler"). Concurrent probes share one
+check (`singleFlight`, `packages/core/src/shared/single-flight`): a request that arrives while a check is in flight
+awaits that check's answer, so there is one `SELECT 1` and one `PING` at a time however many probes come in, and a flood
+of unauthenticated `/ready` requests against a slow database takes one pool connection per check, not one per request. A
+shared check may have started shortly before a request arrived, but a request never gets the result of a check that
+settled before it arrived: nothing is cached, and the first probe after a check settles starts a fresh one. The database
+is required, Redis only reported:
 
 ```
  200 { "status": "ready",     "checks": { "database": "up",   "cache": "up" | "down" } }
@@ -287,26 +286,26 @@ A 500 has no `detail`. `CONCURRENT_MODIFICATION` and `INVALID_CURSOR` carry `det
 
 "Database unavailable" (F22) is a failure a retry may fix.
 
-The list is complete: P1001 (refused connection, unknown
-host), P1017 (connection reset), P1008 (socket timeout), P2037 (too many clients, 53300), Postgres errors of SQLSTATE
-57P01 (backend terminated), 57P02 (crash shutdown), 57P03 (starting up) and 57014 unless it reads "canceling statement
-due to user request" (that is a `pg_cancel_backend` cancel and stays 500; any other 57014, "canceling statement due to
-statement timeout" or a text in another `lc_messages` locale, is taken for a timeout, so an unknown locale errs toward
-503; the deploy notes require `lc_messages` C or `en_*`), reported as P2039 by a model query and P2010 by a raw query, a P2010 raw-query error wrapping any of those, P2028 "Unable to start a transaction in the given
-time" (full pool), and the node-postgres errors the adapter passes through unconverted, as plain `Error`s with the
-exact text ("timeout exceeded when trying to connect", "Connection terminated due to connection timeout", "Connection
-terminated unexpectedly").
+The list is complete: P1001 (refused connection, unknown host), P1017 (connection reset), P1008 (socket timeout), P2037
+(too many clients, 53300), Postgres errors of SQLSTATE 57P01 (backend terminated), 57P02 (crash shutdown), 57P03
+(starting up) and 57014 unless it reads "canceling statement due to user request" (that is a `pg_cancel_backend` cancel
+and stays 500; any other 57014, "canceling statement due to statement timeout" or a text in another `lc_messages`
+locale, is taken for a timeout, so an unknown locale errs toward 503; the deploy notes require `lc_messages` C or
+`en_*`), reported as P2039 by a model query and P2010 by a raw query, a P2010 raw-query error wrapping any of those,
+P2028 "Unable to start a transaction in the given time" (full pool), and the node-postgres errors the adapter passes
+through unconverted, as plain `Error`s with the exact text ("timeout exceeded when trying to connect", "Connection
+terminated due to connection timeout", "Connection terminated unexpectedly").
 
 Constraint violations, P2025, an expired transaction (also P2028), other SQLSTATEs and
 validation errors stay 500. The full list and the reason for `Retry-After: 1` are in
 `apps/public-api/docs/how-it-works.md`, section 3. Every DB-backed route of this app answers 503 while PostgreSQL is
 down (`app.test.ts`, invariant over the registered routes).
 
-A 503 can hide a committed write: when the connection is lost after `COMMIT` reached the server, the outcome is
-unknown. `POST /products` takes an optional `Idempotency-Key` (section 4.2): a client that sends one can retry
-after such a 503 and gets the product the first attempt created; a client that sends none can still create the
-product twice, as before. In public-api, `POST /orders` is protected by its `Idempotency-Key` and `POST /auth/register` answers
-409 `EMAIL_TAKEN` on such a retry.
+A 503 can hide a committed write: when the connection is lost after `COMMIT` reached the server, the outcome is unknown.
+`POST /products` takes an optional `Idempotency-Key` (section 4.2): a client that sends one can retry after such a 503
+and gets the product the first attempt created; a client that sends none can still create the product twice, as before.
+In public-api, `POST /orders` is protected by its `Idempotency-Key` and `POST /auth/register` answers 409 `EMAIL_TAKEN`
+on such a retry.
 
 **Parsing rules shared by all routes.** `:id` is `StrictIdParam`: a canonical positive integer
 string (`^[1-9][0-9]*$`) up to 2147483647, so `0`, `01`, `-1`, `abc` and `2147483648` all give
@@ -411,11 +410,12 @@ request creates a product. Body `CreateProductRequest`:
 | 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else, e.g. the outbox INSERT failed                                                                                                                                                                               |
 
 **Idempotency.** `request_hash` is SHA-256 of JSON `{name, priceMinor}` (`computeProductRequestHash`,
-`modules/catalog/entities/product-request-hash`). The key is unique across all products (`products_idempotency_key_key`):
-private-api has one caller identity, so there is no user to scope it by. A CHECK keeps key and hash both set or both
-NULL. Two identical requests at once create one product and one `product.created`: the loser's INSERT fails on the
-unique index and it replays the winner's product (200). A replay invalidates the list again, which is harmless.
-Pinned by `routes/products/tests/idempotency.test.ts` and `modules/catalog/services/catalog/tests/idempotency.test.ts`.
+`modules/catalog/entities/product-request-hash`). The key is unique across all products
+(`products_idempotency_key_key`): private-api has one caller identity, so there is no user to scope it by. A CHECK keeps
+key and hash both set or both NULL. Two identical requests at once create one product and one `product.created`: the
+loser's INSERT fails on the unique index and it replays the winner's product (200). A replay invalidates the list again,
+which is harmless. Pinned by `routes/products/tests/idempotency.test.ts` and
+`modules/catalog/services/catalog/tests/idempotency.test.ts`.
 
 **Writes.** One `products` row and one `outbox_events` row `product.created` `{ productId }`
 (version 1, `processed_at` null), committed together: if the outbox INSERT fails, the product is
