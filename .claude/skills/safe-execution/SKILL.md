@@ -23,6 +23,7 @@ description: Orders Lab safety rules for any agent that runs commands — test-o
   (set -a && . ./.env && set +a && DATABASE_URL="${TEST_DATABASE_URL:?}" ./node_modules/.bin/prisma migrate status)
   (set -a && . ./.env && set +a && DATABASE_URL="${TEST_DATABASE_URL:?}" ./node_modules/.bin/prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code)
   ```
+- From the repository root: `pnpm lint` and `pnpm format:check` (no database; the type-aware lint needs the generated Prisma client, `pnpm db:generate`). `pnpm format` rewrites files in place: check `git status` first.
 - Only one agent runs tests at a time — the test DB and Redis DB 15 are shared.
 - Report real output: test files / tests / skipped counts and the `tsc` exit code.
 - After an interrupted run, check `lsof -nP -iTCP -sTCP:LISTEN` for test servers left behind and stop only processes started from this repo.

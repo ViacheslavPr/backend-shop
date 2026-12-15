@@ -168,6 +168,27 @@ pnpm tsc:scripts && pnpm test:scripts      # the root scripts/ (no database)
 - Test files in a package run sequentially (`fileParallelism: false`) and truncate the shared test
   database between tests.
 
+## Lint and format
+
+One root config each: `.oxlintrc.json` (oxlint, with oxlint-tsgolint for the type-aware rules) and `.oxfmtrc.json`
+(oxfmt: single quotes, semicolons, trailing commas, 120 columns).
+
+```sh
+pnpm lint                                  # oxlint over the whole repository, type-aware; any warning fails
+pnpm format                                # oxfmt writes every file it formats
+pnpm format:check                          # oxfmt, check only (what CI runs)
+```
+
+- The type-aware rules read each package's `tsconfig.json`, and the Prisma client must be generated first
+  (`pnpm db:generate`), or every query is typed `any`.
+- A finding is fixed in the code. `pnpm format` fixes every format finding; `pnpm exec oxlint --fix` fixes the lint
+  findings that have a safe fix. A disable comment (`// oxlint-disable-next-line <rule> -- <reason>`) is the
+  exception and always names its reason; `pnpm lint` reports one that no longer suppresses anything.
+- Tests and test helpers relax four rules (see the `overrides` of `.oxlintrc.json`): function length, parameter
+  count, `consistent-function-scoping`, and `no-unsafe-assignment` (Vitest's asymmetric matchers are typed `any`).
+- Not linted or formatted: Prisma's `generated/` and `scripts/lint-deps/fixtures/`; oxfmt also leaves the generated
+  `apps/*/openapi.json` (written by `pnpm openapi:update`) and `pnpm-lock.yaml` alone.
+
 ## Docker
 
 Every deployable has its own Dockerfile; the build context is always the repository root:
@@ -210,7 +231,8 @@ when a newer push queues behind it, so every `main` run tests every app.
 .github/actions/affected/    does this change affect a package? (below)
 ```
 
-- `repo`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint:deps`; `tsc` and tests of
+- `repo`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint`; `pnpm format:check`;
+  `pnpm lint:deps`; `tsc` and tests of
   `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the `migrate` image.
 - `service (<app>)`: one job per folder of `apps/` with a `package.json`, found at run time, so a new app gets its
   job without editing the workflow. `tsc` and Vitest for that app against `docker compose up postgres redis` (the
