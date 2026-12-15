@@ -89,8 +89,9 @@ function assertTimeoutOrder(
  * on, first probe after DATABASE_KEEPALIVE_INITIAL_DELAY_MS.
  * The invariant (statement_timeout below the transaction timeout) holds for client-wide values only: a per-call
  * `$transaction(fn, { timeout })` below `statementTimeoutMs` would bypass it, and no code passes one.
- * With `slowQueries`, every statement longer than its thresholdMs is logged at warn (slow-query): Prisma then emits a
- * 'query' event per statement, which the client without it does not pay for.
+ * With `slowQueries`, every statement longer than its thresholdMs is logged at warn (slow-query). The cost is per
+ * statement: Prisma builds a 'query' event (SQL text, serialized parameters, duration) for each one and calls the
+ * listener, which compares one number and writes nothing below the threshold. Every app passes it.
  */
 export function createPrismaClient(
   connectionString: string | undefined = process.env['DATABASE_URL'],
