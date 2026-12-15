@@ -43,7 +43,7 @@ afterAll(async () => {
   await testApp.close();
 });
 
-describe('POST /products without Idempotency-Key (optional: the old behaviour)', () => {
+describe('POST /products without Idempotency-Key (optional: the old behavior)', () => {
   it('answers 201 every time and creates a product per request', async () => {
     // Act
     const first = await post(KEYBOARD);

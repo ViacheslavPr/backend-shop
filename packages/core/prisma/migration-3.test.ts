@@ -8,7 +8,7 @@ import { IDEMPOTENCY_KEY } from '../src/testing/order-helpers/index.ts';
 // clock at statement time (clock_timestamp()), not from the transaction start
 // (CURRENT_TIMESTAMP/now()), and orders get keyset indexes. The exact column defaults and
 // index definitions are pinned in schema.test.ts / core-schema.test.ts; this file pins the
-// behaviour those defaults must produce.
+// behavior those defaults must produce.
 // ---------------------------------------------------------------------------
 
 interface DefaultedTimestamps {

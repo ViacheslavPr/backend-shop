@@ -135,7 +135,7 @@ const CLASSIFIERS: readonly Classifier[] = [
   classifyDatabaseUnavailable,
 ];
 
-// Anything no classifier recognises is treated as a bug and hidden behind 500.
+// Anything no classifier recognizes is treated as a bug and hidden behind 500.
 export function classifyError(error: unknown): ProblemSpec {
   const recognised = CLASSIFIERS.reduce<ProblemSpec | undefined>(
     (found, classify) => found ?? classify(error),

@@ -59,9 +59,9 @@ afterAll(async () => {
   await testApp.close();
 });
 
-describe('PATCH /products/:id/price: a statement cancelled at statement_timeout', () => {
+describe('PATCH /products/:id/price: a statement canceled at statement_timeout', () => {
   // The lock is released only after the transaction timeout: at the production ratio the statement timeout has
-  // already cancelled the price change's row lock wait (503); were the statement timeout the longer one, the UPDATE
+  // already canceled the price change's row lock wait (503); were the statement timeout the longer one, the UPDATE
   // would get the lock on an expired transaction and the request would end in a 500.
   it('answers 503 with Retry-After and changes nothing, logs dbFailure, and the same request then succeeds once the lock is gone', async () => {
     // Arrange: the price change's FOR NO KEY UPDATE waits behind a FOR UPDATE held by another session.

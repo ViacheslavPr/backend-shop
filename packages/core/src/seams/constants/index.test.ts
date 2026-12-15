@@ -134,7 +134,7 @@ interface Declaration {
 
 /** A named number with the one file allowed to declare it. */
 interface Concept extends Declaration {
-  /** Other names of this concept, guarded whatever their value: how a 0 or 1 concept is recognised under a new name. */
+  /** Other names of this concept, guarded whatever their value: how a 0 or 1 concept is recognized under a new name. */
   readonly aliases?: RegExp;
   /** The unit when the name has no unit suffix (`OK`, `NOT_FOUND` are statuses). */
   readonly unit?: string;

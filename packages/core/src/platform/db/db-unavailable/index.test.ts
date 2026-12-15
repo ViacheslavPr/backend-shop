@@ -123,7 +123,7 @@ describe('isDatabaseUnavailable', () => {
   });
 });
 
-/** The captured failures that are statements PostgreSQL cancelled at statement_timeout. */
+/** The captured failures that are statements PostgreSQL canceled at statement_timeout. */
 const STATEMENT_TIMEOUTS = UNAVAILABLE.filter(({ name }) => name.startsWith('statement timeout'));
 
 describe('isStatementTimeout', () => {
@@ -149,7 +149,7 @@ describe('isStatementTimeout', () => {
     },
   );
 
-  // Only the English user-cancel text is recognised; any other 57014 is a timeout, so an unknown locale fails toward 503.
+  // Only the English user-cancel text is recognized; any other 57014 is a timeout, so an unknown locale fails toward 503.
   it.each([
     ['names no cause', undefined],
     ['is worded in another locale', LOCALIZED_TIMEOUT_TEXT],

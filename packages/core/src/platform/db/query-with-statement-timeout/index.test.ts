@@ -12,7 +12,7 @@ import { rejectionOf } from '../../../testing/rejection-of/index.ts';
 // Far past the timeout, so only the server-side cancel can end the statement within the assertion below.
 const SLEEP_MS = TEST_STATEMENT_TIMEOUT_MS * 20;
 
-// One connection: the query after a cancelled statement must run on the very connection that statement used.
+// One connection: the query after a canceled statement must run on the very connection that statement used.
 const singleConnectionPrisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: testDatabaseUrl, max: 1 }),
 });

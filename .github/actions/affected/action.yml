@@ -1,6 +1,6 @@
 # Used by ci.yml's service job: does this pull request affect the package? A push (main) always runs every package:
 # GitHub may cancel a pending main run when a newer push lands, so a diff against github.event.before would skip a
-# package changed only in the cancelled push. Needs a checkout with fetch-depth: 0.
+# package changed only in the canceled push. Needs a checkout with fetch-depth: 0.
 name: affected
 description: run=true on a push, and on a pull request when a repository-wide file changed or the package or any workspace package it depends on changed (pnpm's dependency graph).
 

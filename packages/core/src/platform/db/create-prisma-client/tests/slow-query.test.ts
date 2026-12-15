@@ -21,7 +21,7 @@ const SLEEP_SECONDS = (2 * THRESHOLD_MS) / MS_PER_SECOND;
 const PARAMETER_MARKER = 'parameter-value-never-logged';
 /** The highest threshold the env allows: no statement in a test takes that long, so nothing can be logged. */
 const NEVER_SLOW_MS = MAX_SLOW_THRESHOLD_MS;
-/** A statement timeout between the threshold and the sleep: the sleep is cancelled after it has become slow. */
+/** A statement timeout between the threshold and the sleep: the sleep is canceled after it has become slow. */
 const STATEMENT_TIMEOUT_PAST_THRESHOLD_MS = (3 * THRESHOLD_MS) / 2;
 
 const clients: PrismaClient[] = [];
@@ -108,7 +108,7 @@ describe('createPrismaClient slowQueries', () => {
     expect(sink.logLines()).toEqual([]);
   });
 
-  it('a statement cancelled by the statement timeout logs no slow line: Prisma reports only statements that succeed', async () => {
+  it('a statement canceled by the statement timeout logs no slow line: Prisma reports only statements that succeed', async () => {
     // Arrange
     const sink = createLogSink();
     const prisma = slowQueryClient(sink, THRESHOLD_MS, { statementTimeoutMs: STATEMENT_TIMEOUT_PAST_THRESHOLD_MS });

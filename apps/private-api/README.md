@@ -28,7 +28,8 @@ Request and response shapes are the Zod schemas in `@orders/contracts` (`package
 
 ## API documentation
 
-Every route is described in an OpenAPI 3.1 document built from the same Zod schemas the handlers parse with
+Every route except `GET /health` and `GET /openapi.json` (`UNDOCUMENTED_ROUTES` in `src/routes/operations`) is
+described in an OpenAPI 3.1 document built from the same Zod schemas the handlers parse with
 (`src/routes/operations`). It is served as JSON on `GET /openapi.json`, behind the same `x-api-key` check as the API it
 describes (`401` without the key). There is no Swagger UI: a browser would not send the key. A copy is committed as
 `apps/private-api/openapi.json`, so API changes show in PR diffs. After changing a route, a schema, its `.meta` or this

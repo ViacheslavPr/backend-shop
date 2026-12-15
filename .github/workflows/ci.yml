@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A newer push cancels a running pull request run. On main nothing is cancelled in progress, but GitHub still drops a
+  # A newer push cancels a running pull request run. On main nothing is canceled in progress, but GitHub still drops a
   # pending run when a newer one queues behind it; that is safe because every main run tests every service.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

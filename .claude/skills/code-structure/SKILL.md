@@ -45,8 +45,9 @@ contracts/src/
 ├── auth/  catalog/  events/  health/   one domain, one schema file → index.ts + index.test.ts in the domain folder
 ├── orders/  shared/              several schema files → a unit folder each: orders/order/, orders/order-status/,
 │   └── <name>/index.ts + index.test.ts           shared/headers/, shared/limits/, shared/pagination/, shared/params/,
-│                                                 shared/problem/
-└── testing/                      test-only helpers of the contracts tests (iso-timestamp/, issues/) + types.ts
+│                                                 shared/problem/, shared/text/
+└── testing/                      test-only helpers of the contracts tests (iso-timestamp/, issues/, not-plain-text/)
+                                  + types.ts
 ```
 
 Only Zod schemas, constants they need (`EVENT_TYPES`, limits) and `z.infer` types. No logic, no Node APIs (`node:*`), no imports from `@orders/core`. The exception is `testing/`: helpers with logic, imported only by the contracts' own `*.test.ts` files and never exported from the entry.
@@ -83,9 +84,11 @@ core/src/
 │   └── process/{env,lifecycle}/<name>/
 ├── shared/                                     small code every module uses
 │   ├── errors/<name>/      domain errors (no Prisma)
-│   └── pagination/<name>/  cursor, page DTO
+│   ├── pagination/<name>/  cursor, page DTO
+│   └── read-field/  sha256-hex/  single-flight/  succeeds-within/  time/
 ├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts,
-│                                               operation timing)
+│                                               operation timing) and repository-wide guards (constants, english-only,
+│                                               openapi-schemas, service-readmes)
 └── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/,
                                                 testing/service-deps/ (service deps with a logger),
                                                 testing/openapi/<name>/ (openapi-guard, guard-request-check,

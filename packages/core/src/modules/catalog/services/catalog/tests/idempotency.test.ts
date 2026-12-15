@@ -30,7 +30,7 @@ afterAll(async () => {
   await testPrisma.$disconnect();
 });
 
-describe('createProduct: without an idempotency key (the old behaviour)', () => {
+describe('createProduct: without an idempotency key (the old behavior)', () => {
   it('creates a new product on every call, stores no key, and never reports a replay', async () => {
     // Act
     const first = await createProduct(deps, KEYBOARD);

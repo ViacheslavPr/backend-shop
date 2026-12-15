@@ -39,7 +39,7 @@ afterEach(async () => {
 
 describe('createWorkerPrismaClient', () => {
   it("keeps the statement timeout strictly below the batch transaction timeout, both above the APIs' statement timeout", () => {
-    // Assert: a stuck statement is cancelled by the server (a failed batch, retried) before the transaction expires.
+    // Assert: a stuck statement is canceled by the server (a failed batch, retried) before the transaction expires.
     expect([WORKER_STATEMENT_TIMEOUT_MS, BATCH_TRANSACTION_TIMEOUT_MS]).toEqual([25_000, 30_000]);
     expect(WORKER_STATEMENT_TIMEOUT_MS).toBeLessThan(BATCH_TRANSACTION_TIMEOUT_MS);
     expect(WORKER_STATEMENT_TIMEOUT_MS).toBeGreaterThan(DATABASE_STATEMENT_TIMEOUT_MS);

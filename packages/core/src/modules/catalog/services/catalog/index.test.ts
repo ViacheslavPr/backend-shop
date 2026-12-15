@@ -354,7 +354,7 @@ describe('updateProductPrice', () => {
     expect(await outboxRows()).toEqual([]);
   });
 
-  it('two concurrent changes of one product serialise: events chain old -> new and the last one is the final price', async () => {
+  it('two concurrent changes of one product serialize: events chain old -> new and the last one is the final price', async () => {
     // Arrange
     await seedProducts([{ id: 1, name: 'Item', priceMinor: 100 }, MOUSE]);
     const event = (oldPriceMinor: number, newPriceMinor: number) =>

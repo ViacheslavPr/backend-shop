@@ -53,7 +53,7 @@ describe('deleteProcessedBatch retention', () => {
     expect((await readOutbox()).map((row) => row.id)).toEqual([recent]);
   });
 
-  it('honours the retention parameter: 2 hours keeps an event processed 61 minutes ago', async () => {
+  it('honors the retention parameter: 2 hours keeps an event processed 61 minutes ago', async () => {
     // Arrange
     const id = await seed(1);
     await setProcessedAgo(id, EXPIRED_AGE_SECONDS);

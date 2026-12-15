@@ -229,7 +229,7 @@ describe('captureOtherDatabaseFailures', () => {
         reason: expect.stringMatching(/^Transaction API error: A query cannot be executed on an expired transaction\./),
       },
       {
-        name: 'statement cancelled on a user request, raw query',
+        name: 'statement canceled on a user request, raw query',
         errorClass: KNOWN,
         prismaCode: 'P2010',
         driverKind: 'postgres',

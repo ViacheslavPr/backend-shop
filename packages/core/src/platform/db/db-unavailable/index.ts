@@ -5,12 +5,12 @@ import type { PrismaKnownErrorLike } from '../types.ts';
 // @orders/core/http, which must not load the Prisma runtime. Prisma sets `name` on its error classes.
 const PRISMA_KNOWN_ERROR_NAME = 'PrismaClientKnownRequestError';
 
-/** SQLSTATEs of class 57 (operator intervention): Postgres ended or refused the session, or cancelled the statement. */
+/** SQLSTATEs of class 57 (operator intervention): Postgres ended or refused the session, or canceled the statement. */
 export const ADMIN_SHUTDOWN = '57P01';
 export const CRASH_SHUTDOWN = '57P02';
 export const CANNOT_CONNECT_NOW = '57P03';
 /**
- * The statement was cancelled: it ran or waited for a lock past statement_timeout, or someone cancelled it
+ * The statement was canceled: it ran or waited for a lock past statement_timeout, or someone canceled it
  * (pg_cancel_backend). Only the first is an unavailable database: nothing it did is kept (the statement, and any
  * transaction around it, is rolled back), and the same request may well pass once the load or the lock is gone, a 503
  * to retry like a full pool. A deliberate cancel is not a load problem and stays a 500.
@@ -92,7 +92,7 @@ function isUnavailableDriverMessage(error: unknown): boolean {
 }
 
 /**
- * True when the database could not be reached, refused or ended the session, cancelled a statement at its timeout, or
+ * True when the database could not be reached, refused or ended the session, canceled a statement at its timeout, or
  * had no free connection in time: the request may succeed if retried, so it is not a bug. Constraint violations, missing rows, expired transactions and
  * validation errors are false.
  */
@@ -100,7 +100,7 @@ export function isDatabaseUnavailable(error: unknown): boolean {
   return isPrismaKnownError(error) ? isUnavailablePrismaError(error) : isUnavailableDriverMessage(error);
 }
 
-/** True for a statement PostgreSQL cancelled at its statement_timeout (a 503 worth its own log field), else false. */
+/** True for a statement PostgreSQL canceled at its statement_timeout (a 503 worth its own log field), else false. */
 export function isStatementTimeout(error: unknown): boolean {
   return isPrismaKnownError(error) && isStatementTimeoutCause(driverCauseOf(error));
 }

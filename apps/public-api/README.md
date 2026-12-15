@@ -33,11 +33,12 @@ The token check on `/orders*` runs before the body is parsed, so a request witho
 
 ## API documentation
 
-Every route except `/health` and the docs routes themselves (`UNDOCUMENTED_ROUTES`) is described in an OpenAPI 3.1 document built from the same Zod schemas the handlers parse with
-(`src/routes/operations`). It is served openly: Swagger UI on `GET /docs`, the JSON on `GET /openapi.json`. A copy is
-committed as `apps/public-api/openapi.json`, so API changes show in PR diffs. After changing a route, a schema, its
-`.meta` or this app's version, run `pnpm openapi:update` from the repository root and commit the file; the operations
-test fails while the committed file differs from the generated and served document.
+Every route except `/health` and the docs routes themselves (`UNDOCUMENTED_ROUTES`) is described in an OpenAPI 3.1
+document built from the same Zod schemas the handlers parse with (`src/routes/operations`). It is served openly: Swagger
+UI on `GET /docs`, the JSON on `GET /openapi.json`. A copy is committed as `apps/public-api/openapi.json`, so API
+changes show in PR diffs. After changing a route, a schema, its `.meta` or this app's version, run `pnpm openapi:update`
+from the repository root and commit the file; the operations test fails while the committed file differs from the
+generated and served document.
 
 ## Configuration
 
@@ -55,7 +56,7 @@ names the variable but never echoes its value, and the process exits 1 before an
 | `LOG_LEVEL`                  | no       | `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset                                                                                |
 | `SHUTDOWN_TIMEOUT_MS`        | no       | `10000`   | digits only, 1..600000                                                                                                                                         |
 | `TRUST_PROXY`                | no       | empty     | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits)                                  |
-| `RATE_LIMIT_MAX`             | no       | `100`     | digits only, 1..1000000; requests per minute per client IP, every limited route                                                                                |
+| `RATE_LIMIT_MAX`             | no       | `100`     | digits only, 1..1000000; requests per minute per client IP, the `global` bucket: every limited route the credentials and session buckets do not name           |
 | `RATE_LIMIT_CREDENTIALS_MAX` | no       | `10`      | digits only, 1..1000000; per minute per IP, `POST /auth/login` and `/auth/register` together                                                                   |
 | `RATE_LIMIT_SESSION_MAX`     | no       | `30`      | digits only, 1..1000000; per minute per IP, `POST /auth/refresh` and `/auth/logout` together                                                                   |
 | `SLOW_QUERY_MS`              | no       | `200`     | digits only, 0..60000; a statement that runs longer is logged at warn as `slow query` (SQL text and `durationMs`, never the parameters)                        |

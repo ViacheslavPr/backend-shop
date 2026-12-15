@@ -76,23 +76,23 @@ docker compose --profile apps stop                   # graceful stop: the worker
 
 ## Operations
 
-- **Deploy order.** Migrations first, then the worker, then the APIs. The worker must handle a new event type before
-  an API writes it, or the old worker marks the new events as failed (`InvalidEventError`) until they die. For
+- **Deploy order.** Migrations first, then the worker, then the APIs. The worker must handle a new event type before an
+  API writes it, or the old worker marks the new events as failed (`InvalidEventError`) until they die. For
   `product.created` (F10): migrations `20261212200000_product_created_event` and
   `20261212200500_product_created_event_validate`, then the worker, then private-api. For
   `20261212210000_outbox_retry_and_cleanup`: the migration, then the worker and the APIs; the new code reads
-  `next_attempt_at` and Prisma's `create` in the APIs returns it in `RETURNING`, so before the migration the queries fail
-  with P2022. Roll back in the reverse order.
+  `next_attempt_at` and Prisma's `create` in the APIs returns it in `RETURNING`, so before the migration the queries
+  fail with P2022. Roll back in the reverse order.
 - **Request id migration.** `20261215120000_outbox_request_id`, `20261215120100_outbox_request_id_check` and
   `20261215120200_outbox_request_id_check_validate` first, then the worker and the APIs: the worker selects
   `request_id` in its claim, the APIs write it, and both fail against a database without the column.
 - **Logs.** Every line is one JSON object. Every line written while an event is processed carries `eventId` and, when
-  the event was written inside an HTTP request, that request's `requestId`: `notification: order created`, `outbox event
-  processed` (debug), `outbox event failed`, `outbox event dead`. `jq -c 'select(.requestId == "<id>")' public-api.log
-  private-api.log worker.log` follows one request into the worker. At `debug`: `outbox batch finished` `{ claimed,
-  processed, failed, durationMs }` per non-empty batch. `outbox cleanup finished` has `durationMs`; a graceful stop ends
-  with `shutdown complete` `{ signal, exitCode, durationMs }`. Slower than `SLOW_QUERY_MS` / `SLOW_REDIS_MS`: `slow
-  query` / `slow redis command` at warn.
+  the event was written inside an HTTP request, that request's `requestId`: `notification: order created`,
+  `notification: order status changed`, `outbox event processed` (debug), `outbox event failed`, `outbox event dead`.
+  `jq -c 'select(.requestId == "<id>")' public-api.log private-api.log worker.log` follows one request into the worker.
+  At `debug`: `outbox batch finished` `{ claimed, processed, failed, durationMs }` per non-empty batch. `outbox cleanup
+  finished` has `durationMs`; a graceful stop ends with `shutdown complete` `{ signal, exitCode, durationMs }`. Slower
+  than `SLOW_QUERY_MS` / `SLOW_REDIS_MS`: `slow query` / `slow redis command` at warn.
 - **Health and readiness.** The worker has no `/health` or `/ready`: it has no HTTP listener. It does not check
   Postgres or Redis at startup; while Postgres is down every tick logs `outbox batch failed` and the process keeps
   running. A running process is a live worker.

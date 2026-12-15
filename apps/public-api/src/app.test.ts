@@ -302,7 +302,7 @@ describe('every database-backed route answers 503 while PostgreSQL is down (inva
 
   it('answers each one with 503 SERVICE_UNAVAILABLE, Retry-After and a body that names no host, and logs the cause', async () => {
     await withNoDatabase(undefined, async (target) => {
-      // Arrange: a cached catalogue would answer without the database.
+      // Arrange: a cached catalog would answer without the database.
       await target.flushRedis();
 
       // Act

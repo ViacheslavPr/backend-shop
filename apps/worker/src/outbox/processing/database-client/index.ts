@@ -3,7 +3,7 @@ import type { CreatePrismaClientOptions, PrismaClient } from '@orders/core';
 import { BATCH_TRANSACTION_TIMEOUT_MS } from '../process-batch/index.ts';
 
 /**
- * The worker's statement_timeout: strictly below BATCH_TRANSACTION_TIMEOUT_MS, so a stuck statement is cancelled by the
+ * The worker's statement_timeout: strictly below BATCH_TRANSACTION_TIMEOUT_MS, so a stuck statement is canceled by the
  * server (the batch fails and is retried, the connection is freed) before Prisma expires the transaction around it.
  * Each worker statement is short: the claim (one SELECT … FOR UPDATE SKIP LOCKED of at most MAX_BATCH_SIZE rows), the
  * per-event UPDATEs and the cleanup DELETE of at most CLEANUP_BATCH_SIZE rows; only a lock wait could take long. The
