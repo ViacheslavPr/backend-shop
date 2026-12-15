@@ -175,6 +175,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'TEST_SCALED_STATEMENT_TIMEOUT_MS', value: 1_000, path: TIMEOUTS },
   { name: 'DATABASE_TRANSACTION_TIMEOUT_MS', value: 5_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
   { name: 'CONNECT_TIMEOUT_PAST_MAX_WAIT_MS', value: 500, path: `${CORE}platform/db/create-prisma-client/index.ts` },
+  { name: 'IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS', value: 5_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
   { name: 'SECONDS_PER_HOUR', value: 3_600, path: TIME, isDistinctive: true },
   { name: 'SECONDS_PER_DAY', value: 86_400, path: TIME, isDistinctive: true },
   { name: 'MS_PER_DAY', value: 86_400_000, path: TIME, isDistinctive: true },

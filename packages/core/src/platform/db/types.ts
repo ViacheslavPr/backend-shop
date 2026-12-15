@@ -18,6 +18,11 @@ export interface CreatePrismaClientOptions {
   readonly transactionTimeoutMs?: number;
   /** statement_timeout of every connection, in ms (default: DATABASE_STATEMENT_TIMEOUT_MS); below transactionTimeoutMs. */
   readonly statementTimeoutMs?: number;
+  /**
+   * idle_in_transaction_session_timeout of every connection, in ms (default: IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS past
+   * transactionTimeoutMs); above transactionTimeoutMs.
+   */
+  readonly idleInTransactionTimeoutMs?: number;
 }
 
 /** A PrismaClientKnownRequestError recognised by its name and code, without loading the Prisma runtime. */
