@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { InvalidCredentialsError, MS_PER_SECOND } from '@orders/core';
+import { InvalidCredentialsError, MS_PER_SECOND, REQUEST_ID_LOG_KEY } from '@orders/core';
 import { TOKEN_TYPE_BEARER, ProblemDetails } from '@orders/contracts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../access-token/index.ts';
 import { BEARER_CHALLENGE, authenticate } from './index.ts';
@@ -170,9 +170,14 @@ describe('authenticate: logging', () => {
 
     const requestId = ProblemDetails.parse(response.json()).requestId;
     expect(requestId).toMatch(UUID_V4);
-    const ofRequest = logLines().filter((line) => line['reqId'] === requestId);
+    const ofRequest = logLines().filter((line) => line[REQUEST_ID_LOG_KEY] === requestId);
     expect(ofRequest.filter((line) => line['code'] === 'UNAUTHORIZED')).toEqual([
-      expect.objectContaining({ level: LEVEL_INFO, status: 401, code: 'UNAUTHORIZED', reqId: requestId }),
+      expect.objectContaining({
+        level: LEVEL_INFO,
+        status: 401,
+        code: 'UNAUTHORIZED',
+        [REQUEST_ID_LOG_KEY]: requestId,
+      }),
     ]);
     const signature = token.split('.')[2] ?? '';
     expect(signature).not.toBe('');

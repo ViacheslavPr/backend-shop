@@ -21,6 +21,8 @@ describe('@orders/core/http entry', () => {
       'ConfigError',
       'DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS',
       'DB_FAILURE_STATEMENT_TIMEOUT',
+      'DEFAULT_SLOW_QUERY_MS',
+      'DEFAULT_SLOW_REDIS_MS',
       'DOCS_UI_PATH',
       'HEALTH_PATH',
       'HTTP_SHUTDOWN_TIMEOUT_MS',

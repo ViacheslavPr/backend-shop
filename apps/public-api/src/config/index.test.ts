@@ -11,7 +11,12 @@ import {
   readEnvExample,
 } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
-import { HTTP_SHUTDOWN_TIMEOUT_MS, RATE_LIMIT_WINDOW_MS } from '@orders/core/http';
+import {
+  DEFAULT_SLOW_QUERY_MS,
+  DEFAULT_SLOW_REDIS_MS,
+  HTTP_SHUTDOWN_TIMEOUT_MS,
+  RATE_LIMIT_WINDOW_MS,
+} from '@orders/core/http';
 import {
   DEFAULT_CREDENTIALS_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_MAX,
@@ -45,6 +50,8 @@ describe('loadConfig defaults', () => {
       shutdownTimeoutMs: HTTP_SHUTDOWN_TIMEOUT_MS,
       trustProxy: [],
       rateLimits: DEFAULT_RATE_LIMITS,
+      slowQueryMs: DEFAULT_SLOW_QUERY_MS,
+      slowRedisMs: DEFAULT_SLOW_REDIS_MS,
     });
   });
 
@@ -61,6 +68,8 @@ describe('loadConfig defaults', () => {
       RATE_LIMIT_MAX: '500',
       RATE_LIMIT_CREDENTIALS_MAX: '5',
       RATE_LIMIT_SESSION_MAX: '50',
+      SLOW_QUERY_MS: '500',
+      SLOW_REDIS_MS: '0',
     });
 
     expect(config).toEqual({
@@ -77,6 +86,8 @@ describe('loadConfig defaults', () => {
         credentials: { max: 5, windowMs: RATE_LIMIT_WINDOW_MS },
         session: { max: 50, windowMs: RATE_LIMIT_WINDOW_MS },
       },
+      slowQueryMs: 500,
+      slowRedisMs: 0,
     });
   });
 

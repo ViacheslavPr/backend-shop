@@ -251,9 +251,27 @@ describe('EventEnvelope', () => {
     ]);
   });
 
+  it('accepts an envelope without requestId (an event written outside a request, or before the field existed)', () => {
+    const input = envelope('order.created', ORDER_CREATED);
+
+    expect(parseOk(EventEnvelope, input)).toEqual(input);
+  });
+
+  it.each([
+    ['a request id', 'req-42'],
+    ['the shortest one (1 character)', 'r'],
+  ])('accepts and keeps %s as requestId', (_case, requestId) => {
+    const input = { ...envelope('order.created', ORDER_CREATED), requestId };
+
+    expect(parseOk(EventEnvelope, input)).toEqual(input);
+  });
+
   it.each([
     ['id', 'not-a-uuid', 'invalid_format'],
     ['id', 42, 'invalid_type'],
+    ['requestId', '', 'too_small'],
+    ['requestId', null, 'invalid_type'],
+    ['requestId', 42, 'invalid_type'],
     ['occurredAt', '2026-12-09', 'invalid_format'],
     ['occurredAt', new Date(OCCURRED_AT), 'invalid_type'],
   ])('rejects %s %j', (field, value, code) => {

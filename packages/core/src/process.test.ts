@@ -27,6 +27,8 @@ describe('@orders/core/process entry', () => {
   it('exports exactly the Fastify-free runtime API', () => {
     expect(Object.keys(processEntry).toSorted()).toEqual([
       'ConfigError',
+      'DEFAULT_SLOW_QUERY_MS',
+      'DEFAULT_SLOW_REDIS_MS',
       'EXIT_FAILURE',
       'EXIT_SUCCESS',
       'HTTP_SHUTDOWN_TIMEOUT_MS',

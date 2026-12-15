@@ -6,6 +6,7 @@ import {
   expectedSha256Hex,
   rejectionOf,
   testPrisma,
+  testServiceDeps,
   toDbErrorInfo,
   truncateAll,
 } from '@orders/core/testing';
@@ -23,7 +24,7 @@ import { raceBehindUncommittedUser } from '../../../../../testing/lock-races/ind
 import { ANNA, BORIS, LEGACY_PASSWORD_HASH } from '../../../../../testing/users/index.ts';
 import type { RefreshTokenRow, UserRow } from '../../../../../testing/types.ts';
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 
 beforeEach(async () => {
   await truncateAll();

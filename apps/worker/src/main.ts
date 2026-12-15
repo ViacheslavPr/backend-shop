@@ -1,4 +1,4 @@
-import { createRedisClient, createLogger } from '@orders/core';
+import { createRedisClient, createLogger, observeSlowRedisCommands } from '@orders/core';
 import {
   buildShutdownDeps,
   createShutdownHandler,
@@ -12,7 +12,10 @@ import { SERVICE_NAME, STARTED_MESSAGE } from './shared/service/index.ts';
 
 const config = loadConfigOrExit(() => loadConfig(process.env));
 const logger = createLogger({ service: SERVICE_NAME, level: config.logLevel });
-const prisma = createWorkerPrismaClient(config.databaseUrl);
+const prisma = createWorkerPrismaClient(config.databaseUrl, {
+  slowQueries: { log: logger, thresholdMs: config.slowQueryMs },
+});
+observeSlowRedisCommands({ log: logger, thresholdMs: config.slowRedisMs });
 const redis = createRedisClient(config.redisUrl, logger);
 const deps = { prisma, redis, logger };
 const settings = {

@@ -37,6 +37,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): P
     apiKey: parsed.PRIVATE_API_KEY,
     logLevel: parsed.LOG_LEVEL,
     shutdownTimeoutMs: parsed.SHUTDOWN_TIMEOUT_MS,
+    slowQueryMs: parsed.SLOW_QUERY_MS,
+    slowRedisMs: parsed.SLOW_REDIS_MS,
     rateLimit: { max: parsed.RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS },
   };
 }

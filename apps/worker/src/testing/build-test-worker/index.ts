@@ -29,7 +29,11 @@ export function buildTestWorker(overrides: TestWorkerOverrides = {}): TestWorker
     ...(overrides.transactionTimeoutMs === undefined ? {} : { transactionTimeoutMs: overrides.transactionTimeoutMs }),
   });
   const sink = createLogSink();
-  const logger = createLogger({ service: 'worker-test', level: 'info', destination: sink.destination });
+  const logger = createLogger({
+    service: 'worker-test',
+    level: overrides.logLevel ?? 'info',
+    destination: sink.destination,
+  });
   const redis = createRedisClient(overrides.redisUrl ?? testRedisUrl, logger);
   return {
     deps: { prisma, redis, logger },

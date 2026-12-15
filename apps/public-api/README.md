@@ -45,19 +45,21 @@ Read from the environment by `src/config/index.ts` (shared rules: `baseEnvShape`
 `packages/core/src/platform/process/env/env-schemas`). Every invalid variable is reported in one error on stderr, which
 names the variable but never echoes its value, and the process exits 1 before anything is built.
 
-| Variable                     | Required | Default   | Rule                                                                                                                          |
-| ---------------------------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                       | no       | `3000`    | digits only, 1..65535                                                                                                         |
-| `HOST`                       | no       | `0.0.0.0` | non-empty                                                                                                                     |
-| `DATABASE_URL`               | yes      | -         | non-empty string (the `orders` PostgreSQL database)                                                                           |
-| `REDIS_URL`                  | yes      | -         | URL with scheme `redis` or `rediss` (the product cache)                                                                       |
-| `JWT_SECRET`                 | yes      | -         | at least 32 bytes (UTF-8), counted after trimming; used as given to sign access tokens (HS256)                                |
-| `LOG_LEVEL`                  | no       | `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset                                               |
-| `SHUTDOWN_TIMEOUT_MS`        | no       | `10000`   | digits only, 1..600000                                                                                                        |
-| `TRUST_PROXY`                | no       | empty     | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits) |
-| `RATE_LIMIT_MAX`             | no       | `100`     | digits only, 1..1000000; requests per minute per client IP, every limited route                                               |
-| `RATE_LIMIT_CREDENTIALS_MAX` | no       | `10`      | digits only, 1..1000000; per minute per IP, `POST /auth/login` and `/auth/register` together                                  |
-| `RATE_LIMIT_SESSION_MAX`     | no       | `30`      | digits only, 1..1000000; per minute per IP, `POST /auth/refresh` and `/auth/logout` together                                  |
+| Variable                     | Required | Default   | Rule                                                                                                                                                           |
+| ---------------------------- | -------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                       | no       | `3000`    | digits only, 1..65535                                                                                                                                          |
+| `HOST`                       | no       | `0.0.0.0` | non-empty                                                                                                                                                      |
+| `DATABASE_URL`               | yes      | -         | non-empty string (the `orders` PostgreSQL database)                                                                                                            |
+| `REDIS_URL`                  | yes      | -         | URL with scheme `redis` or `rediss` (the product cache)                                                                                                        |
+| `JWT_SECRET`                 | yes      | -         | at least 32 bytes (UTF-8), counted after trimming; used as given to sign access tokens (HS256)                                                                 |
+| `LOG_LEVEL`                  | no       | `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset                                                                                |
+| `SHUTDOWN_TIMEOUT_MS`        | no       | `10000`   | digits only, 1..600000                                                                                                                                         |
+| `TRUST_PROXY`                | no       | empty     | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits)                                  |
+| `RATE_LIMIT_MAX`             | no       | `100`     | digits only, 1..1000000; requests per minute per client IP, every limited route                                                                                |
+| `RATE_LIMIT_CREDENTIALS_MAX` | no       | `10`      | digits only, 1..1000000; per minute per IP, `POST /auth/login` and `/auth/register` together                                                                   |
+| `RATE_LIMIT_SESSION_MAX`     | no       | `30`      | digits only, 1..1000000; per minute per IP, `POST /auth/refresh` and `/auth/logout` together                                                                   |
+| `SLOW_QUERY_MS`              | no       | `200`     | digits only, 0..60000; a statement that runs longer is logged at warn as `slow query` (SQL text and `durationMs`, never the parameters)                        |
+| `SLOW_REDIS_MS`              | no       | `50`      | digits only, 0..60000; a Redis command that takes longer is logged at warn as `slow redis command` (command name and `durationMs`, never the key or arguments) |
 
 ## Rate limits
 

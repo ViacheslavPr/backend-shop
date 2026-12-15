@@ -1,4 +1,4 @@
-import { createRedisClient, createPrismaClient, createLogger } from '@orders/core';
+import { createRedisClient, createPrismaClient, createLogger, observeSlowRedisCommands } from '@orders/core';
 import {
   buildShutdownDeps,
   createShutdownHandler,
@@ -14,7 +14,10 @@ const SERVICE_NAME = 'public-api';
 
 async function start(config: PublicAppConfig): Promise<void> {
   const logger = createLogger({ service: SERVICE_NAME, level: config.logLevel });
-  const prisma = createPrismaClient(config.databaseUrl);
+  const prisma = createPrismaClient(config.databaseUrl, {
+    slowQueries: { log: logger, thresholdMs: config.slowQueryMs },
+  });
+  observeSlowRedisCommands({ log: logger, thresholdMs: config.slowRedisMs });
   const redis = createRedisClient(config.redisUrl, logger);
   const app = buildApp({
     prisma,

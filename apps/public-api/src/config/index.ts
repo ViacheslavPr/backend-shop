@@ -47,6 +47,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): P
     jwtSecret: parsed.JWT_SECRET,
     logLevel: parsed.LOG_LEVEL,
     shutdownTimeoutMs: parsed.SHUTDOWN_TIMEOUT_MS,
+    slowQueryMs: parsed.SLOW_QUERY_MS,
+    slowRedisMs: parsed.SLOW_REDIS_MS,
     rateLimits: {
       global: perMinute(parsed.RATE_LIMIT_MAX),
       credentials: perMinute(parsed.RATE_LIMIT_CREDENTIALS_MAX),

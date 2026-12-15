@@ -18,6 +18,7 @@ import {
   insertOrder,
   insertUser,
   issuePaths,
+  testServiceDeps,
   truncateAll,
   bodyOf,
   expectProblem,
@@ -261,7 +262,7 @@ describe('GET /orders/:id', () => {
 
   it('keeps the price at the time of ordering after the product price changes', async () => {
     const id = await seedOrder(anna, 'CREATED', 1000, 1000);
-    await updateProductPrice({ prisma }, { productId: ticket, priceMinor: 9999 });
+    await updateProductPrice(testServiceDeps, { productId: ticket, priceMinor: 9999 });
 
     const response = await get(`/orders/${id}`);
 
@@ -313,7 +314,7 @@ describe('GET /orders/:id/history', () => {
   it('returns entries in order after a status change and does not mix in another order', async () => {
     const id = await seedOrder(anna, 'CREATED', 1000);
     const untouched = await seedOrder(boris, 'CREATED', 2000);
-    await changeOrderStatus({ prisma }, { orderId: id, toStatus: 'CONFIRMED' });
+    await changeOrderStatus(testServiceDeps, { orderId: id, toStatus: 'CONFIRMED' });
     const rows = await prisma.orderStatusHistory.findMany({
       where: { orderId: id },
       orderBy: [{ changedAt: 'asc' }, { id: 'asc' }],

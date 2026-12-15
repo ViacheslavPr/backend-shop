@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Tx } from '@orders/core';
 import { UUID_V4, rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
-import { appendOutboxEvent } from '../../../../index.ts';
+import { REQUEST_ID_LOG_KEY, appendOutboxEvent, runWithLogContext } from '../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import {
   OUTBOX_TRIGGER_FAILURE,
@@ -108,6 +108,53 @@ describe('appendOutboxEvent: valid events', () => {
     // Assert
     expect(rejection).toEqual(new Error('caller aborts after appending'));
     expect(await outboxRows()).toEqual([]);
+  });
+});
+
+describe('appendOutboxEvent: the request that wrote the event', () => {
+  it('stores the request id of the ambient log context on the row', async () => {
+    // Act
+    await runWithLogContext({ [REQUEST_ID_LOG_KEY]: 'req-outbox-1' }, async () =>
+      testPrisma.$transaction(async (tx) => appendOutboxEvent(tx, 'product.created', PRODUCT_CREATED)),
+    );
+
+    // Assert
+    expect(await outboxRows()).toEqual([pendingEvent('product.created', PRODUCT_CREATED, 'req-outbox-1')]);
+  });
+
+  it('stores null outside a request, also inside a context with only an event id', async () => {
+    // Act
+    await testPrisma.$transaction(async (tx) => appendOutboxEvent(tx, 'product.created', PRODUCT_CREATED));
+    await runWithLogContext({ eventId: 'e-1' }, async () =>
+      testPrisma.$transaction(async (tx) => appendOutboxEvent(tx, 'product.price_changed', PRICE_CHANGED)),
+    );
+
+    // Assert
+    expect(await outboxRows()).toEqual([
+      pendingEvent('product.created', PRODUCT_CREATED, null),
+      pendingEvent('product.price_changed', PRICE_CHANGED, null),
+    ]);
+  });
+
+  it('two concurrent requests each store their own id', async () => {
+    // Act
+    await Promise.all(
+      ['req-a', 'req-b'].map(async (requestId, productId) =>
+        runWithLogContext({ [REQUEST_ID_LOG_KEY]: requestId }, async () =>
+          testPrisma.$transaction(async (tx) => appendOutboxEvent(tx, 'product.created', { productId })),
+        ),
+      ),
+    );
+
+    // Assert
+    const rows = await testPrisma.outboxEvent.findMany({
+      select: { payload: true, requestId: true },
+      orderBy: { requestId: 'asc' },
+    });
+    expect(rows).toEqual([
+      { payload: { productId: 0 }, requestId: 'req-a' },
+      { payload: { productId: 1 }, requestId: 'req-b' },
+    ]);
   });
 });
 

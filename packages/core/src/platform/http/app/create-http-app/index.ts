@@ -1,5 +1,6 @@
-import fastify from 'fastify';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import fastify, { LogController } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, HookHandlerDoneFunction } from 'fastify';
+import { REQUEST_ID_LOG_KEY, runWithLogContext } from '../../../logger/log-context/index.ts';
 import { handleError, handleNotFound } from '../../errors/error-handler/index.ts';
 import { REQUEST_ID_HEADER, resolveRequestId } from '../request-id/index.ts';
 import { healthRoutes } from '../health/index.ts';
@@ -28,6 +29,16 @@ const TEXT_PLAIN = 'text/plain';
 
 function echoRequestId(request: FastifyRequest, reply: FastifyReply): void {
   reply.header(REQUEST_ID_HEADER, request.id);
+}
+
+// The rest of the request (later hooks, handler, services, the reply) runs inside the context, so every line written
+// meanwhile carries the id, root-logger lines included (cache, Redis client). Callback style: `done` must be called
+// inside run(); an async hook would return before the chain continues and the chain would leave the context.
+// Framework errors (handleFrameworkError) never reach onRequest: their lines carry the id only through request.log and
+// reply.log, which Fastify binds to it.
+function enterRequestLogContext(request: FastifyRequest, reply: FastifyReply, done: HookHandlerDoneFunction): void {
+  echoRequestId(request, reply);
+  runWithLogContext({ [REQUEST_ID_LOG_KEY]: request.id }, done);
 }
 
 // Fastify attaches its completion log only to routed requests, so framework errors log it here.
@@ -70,6 +81,9 @@ export function createHttpApp(options: HttpAppOptions): FastifyInstance {
   const app = fastify({
     loggerInstance: options.logger,
     genReqId: resolveRequestId,
+    // Fastify's request logger binds the id as requestId (not its default reqId): the field the log context adds to
+    // every other line, so one name follows a request through Fastify's lines, the services' and the worker's.
+    logController: new LogController({ requestIdLogLabel: REQUEST_ID_LOG_KEY }),
     frameworkErrors: handleFrameworkError,
     requestTimeout: requestTimeoutMs,
     // Only the listed proxies: request.ip (the rate-limit key) must never come from an entry the client wrote.
@@ -83,10 +97,9 @@ export function createHttpApp(options: HttpAppOptions): FastifyInstance {
     app.addHook('onRoute', options.onRoute);
   }
 
-  // onRequest runs before any handler, so error responses carry the id too.
-  app.addHook('onRequest', async (request, reply) => {
-    echoRequestId(request, reply);
-  });
+  // onRequest runs before any handler, so error responses carry the id too. Added before every other hook (scoped
+  // plugins' auth hooks run after the root's), so they log inside the request's context.
+  app.addHook('onRequest', enterRequestLogContext);
   app.setErrorHandler(handleError);
   app.setNotFoundHandler(handleNotFound);
   // JSON-only API: without Fastify's default text/plain parser such bodies get 415 instead of reaching parseRequest.

@@ -218,6 +218,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
       { table: 'outbox_events', column: 'occurred_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
       { table: 'outbox_events', column: 'payload', ...jsonb, nullable: 'NO', columnDefault: null },
       { table: 'outbox_events', column: 'processed_at', ...tstz, nullable: 'YES', columnDefault: null },
+      { table: 'outbox_events', column: 'request_id', ...text, nullable: 'YES', columnDefault: null },
       { table: 'outbox_events', column: 'type', ...text, nullable: 'NO', columnDefault: null },
       { table: 'outbox_events', column: 'version', ...int4, nullable: 'NO', columnDefault: '1' },
       { table: 'refresh_tokens', column: 'created_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
@@ -288,7 +289,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
     ]);
   });
 
-  it('hand-written CHECK constraints: exactly type/version/attempts on outbox_events, none on refresh_tokens', async () => {
+  it('hand-written CHECK constraints: exactly type/version/attempts/request_id on outbox_events, none on refresh_tokens', async () => {
     // Act
     const rows = await testPrisma.$queryRaw<DefinitionRow[]>`
       SELECT c.conrelid::regclass::text AS "table", c.conname::text AS name, pg_get_constraintdef(c.oid) AS definition
@@ -303,6 +304,11 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
       { table: 'outbox_events', name: 'outbox_events_attempts_check', definition: 'CHECK ((attempts >= 0))' },
       {
         table: 'outbox_events',
+        name: 'outbox_events_request_id_check',
+        definition: "CHECK ((request_id <> ''::text))",
+      },
+      {
+        table: 'outbox_events',
         name: 'outbox_events_type_check',
         definition:
           "CHECK ((type = ANY (ARRAY['order.created'::text, 'order.status_changed'::text, 'product.price_changed'::text, 'product.created'::text])))",
@@ -311,17 +317,20 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
     ]);
   });
 
-  it('outbox_events_type_check is validated: the NOT VALID add was followed by VALIDATE CONSTRAINT', async () => {
-    // Act
-    const rows = await testPrisma.$queryRaw<{ name: string; isValidated: boolean }[]>`
-      SELECT c.conname::text AS name, c.convalidated AS "isValidated"
-      FROM pg_constraint c
-      JOIN pg_namespace n ON n.oid = c.connamespace
-      WHERE n.nspname = 'public' AND c.contype = 'c' AND c.conname = 'outbox_events_type_check'`;
+  it.each(['outbox_events_type_check', 'outbox_events_request_id_check'])(
+    '%s is validated: the NOT VALID add was followed by VALIDATE CONSTRAINT',
+    async (constraint) => {
+      // Act
+      const rows = await testPrisma.$queryRaw<{ name: string; isValidated: boolean }[]>`
+        SELECT c.conname::text AS name, c.convalidated AS "isValidated"
+        FROM pg_constraint c
+        JOIN pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND c.contype = 'c' AND c.conname = ${constraint}`;
 
-    // Assert
-    expect(rows).toEqual([{ name: 'outbox_events_type_check', isValidated: true }]);
-  });
+      // Assert
+      expect(rows).toEqual([{ name: constraint, isValidated: true }]);
+    },
+  );
 
   it('indexes: partial unprocessed and processed indexes on outbox, UNIQUE token_hash, (user_id) and (family_id) on refresh_tokens', async () => {
     // Act
@@ -387,7 +396,7 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
 // ---------------------------------------------------------------------------
 
 describe('outbox_events: defaults and payload', () => {
-  it('a row with only type and payload gets a v4 uuid, version 1, attempts 0, occurred_at and next_attempt_at now(), nothing processed', async () => {
+  it('a row with only type and payload gets a v4 uuid, version 1, attempts 0, occurred_at and next_attempt_at now(), nothing processed, no request id', async () => {
     // Arrange
     const before = Date.now();
 
@@ -409,6 +418,7 @@ describe('outbox_events: defaults and payload', () => {
       processedAt: null,
       attempts: 0,
       lastError: null,
+      requestId: null,
     });
   });
 
@@ -498,6 +508,25 @@ describe('outbox_events: CHECK constraints', () => {
 
     // Assert
     expect(await readEvents()).toEqual([event({ attempts })]);
+  });
+
+  it.each(['r', 'req-42'])('accepts request_id %j (shortest and a usual one) and stores it', async (requestId) => {
+    // Act
+    await testPrisma.outboxEvent.create({ data: { type: 'order.created', payload: { orderId: 1 }, requestId } });
+
+    // Assert
+    expect(await testPrisma.outboxEvent.findMany({ select: { requestId: true } })).toEqual([{ requestId }]);
+  });
+
+  it('rejects an empty request_id with outbox_events_request_id_check; table stays empty', async () => {
+    // Act
+    const error = await captureDbError(
+      testPrisma.outboxEvent.create({ data: { type: 'order.created', payload: { orderId: 1 }, requestId: '' } }),
+    );
+
+    // Assert
+    expect(error).toEqual(checkViolation('outbox_events', 'outbox_events_request_id_check'));
+    expect(await readEvents()).toEqual([]);
   });
 
   it('rejects attempts -1 with outbox_events_attempts_check; table stays empty', async () => {
@@ -1077,6 +1106,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'INVALID_ENV_HEADER',
         'JSON_CONTENT',
         'JSON_CONTENT_TYPE',
+        'LEVEL_DEBUG',
         'LEVEL_ERROR',
         'LEVEL_INFO',
         'LEVEL_WARN',
@@ -1144,6 +1174,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'killIfRunning',
         'lockGateOf',
         'lockWaitersBehind',
+        'loggedServiceDeps',
         'openApiExampleFailures',
         'openApiProblems',
         'openApiSchemaGaps',
@@ -1166,6 +1197,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'testDatabaseUrl',
         'testPrisma',
         'testRedisUrl',
+        'testServiceDeps',
         'toDbErrorInfo',
         'toOpenApiPath',
         'truncateAll',

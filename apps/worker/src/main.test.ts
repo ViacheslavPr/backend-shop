@@ -7,6 +7,8 @@ import {
   updateProductPrice,
   productKey,
   productListKey,
+  SLOW_QUERY_MESSAGE,
+  SLOW_REDIS_COMMAND_MESSAGE,
 } from '@orders/core';
 import {
   ANNA,
@@ -16,12 +18,14 @@ import {
   waitForRedisReady,
   waitUntil,
   testPrisma,
+  testServiceDeps,
   truncateAll,
   TEST_PROCESS_WAIT_MS,
   freePort,
+  LEVEL_WARN,
 } from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
-import type { ServiceExit, ServiceProcess } from '@orders/core/testing';
+import type { LogLine, ServiceExit, ServiceProcess } from '@orders/core/testing';
 import { buildTestWorker } from './testing/build-test-worker/index.ts';
 import { holdOutboxLock, waitForBlockedOutboxQuery } from './testing/outbox-lock/index.ts';
 import type { OutboxLock } from './testing/types.ts';
@@ -47,7 +51,7 @@ import {
   DEFAULT_OUTBOX_RETENTION_HOURS,
 } from './config/index.ts';
 
-const businessDeps = { prisma: testPrisma };
+const businessDeps = testServiceDeps;
 const helper = buildTestWorker();
 const SECRET_PASSWORD = 'pw-must-not-leak-77c1';
 const GRACE_MS = 400;
@@ -153,6 +157,46 @@ describe('worker process end to end', () => {
         outboxCleanupIntervalMs: DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
       }),
     ]);
+  });
+});
+
+describe('worker process slow-operation lines', () => {
+  it('with SLOW_QUERY_MS=0 and SLOW_REDIS_MS=0 logs the statements and Redis commands of an event under its eventId and requestId', async () => {
+    // Arrange: a zero threshold makes every operation that took any time slow
+    const requestId = 'req-worker-slow';
+    const { id: eventId } = await insertRawEvent({
+      type: 'product.price_changed',
+      payload: { productId: 1, oldPriceMinor: 100, newPriceMinor: 200 },
+      requestId,
+    });
+    const running = startWorker({ SLOW_QUERY_MS: '0', SLOW_REDIS_MS: '0' });
+    const ofEvent = (): LogLine[] => outputLines(running).filter((line) => line['eventId'] === eventId);
+
+    // Act
+    await waitForLines(
+      running,
+      () => {
+        const messages = new Set(ofEvent().map((line) => line['msg']));
+        return messages.has(SLOW_QUERY_MESSAGE) && messages.has(SLOW_REDIS_COMMAND_MESSAGE);
+      },
+      'slow query and slow redis command lines of the event',
+    );
+    await sigterm(running);
+
+    // Assert: inside the batch transaction too, every line of the event carries the request that wrote it
+    expect(ofEvent().every((line) => line['requestId'] === requestId)).toBe(true);
+    expect(ofEvent().find((line) => line['msg'] === SLOW_QUERY_MESSAGE)).toMatchObject({
+      level: LEVEL_WARN,
+      service: SERVICE_NAME,
+      durationMs: expect.any(Number),
+      query: expect.any(String),
+    });
+    expect(ofEvent().find((line) => line['msg'] === SLOW_REDIS_COMMAND_MESSAGE)).toMatchObject({
+      level: LEVEL_WARN,
+      service: SERVICE_NAME,
+      command: expect.any(String),
+      durationMs: expect.any(Number),
+    });
   });
 });
 

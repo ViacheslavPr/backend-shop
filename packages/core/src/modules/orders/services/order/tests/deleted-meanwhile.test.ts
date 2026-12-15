@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { testPrisma, testServiceDeps, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { NotFoundError, createOrder } from '../../../../../index.ts';
 import { productRows, seedProducts } from '../../../../../testing/domain-helpers/index.ts';
 import { rejectionReason } from '../../../../../testing/settlements/index.ts';
@@ -11,7 +11,7 @@ import { ANNA, insertUser } from '../../../../../testing/users/index.ts';
 // foreign-key check reads it. The gate holds the row FOR UPDATE, so the INSERT is blocked in that check (FOR KEY SHARE)
 // until the gate has deleted the row: the race is forced, not hoped for.
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 const KEYBOARD = { id: 1, name: 'Keyboard', priceMinor: 499_000 } as const;
 
 beforeEach(async () => {

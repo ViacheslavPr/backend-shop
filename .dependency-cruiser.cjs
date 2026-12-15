@@ -98,10 +98,12 @@ module.exports = {
     {
       name: 'repositories-import-only-platform-db',
       comment:
-        'Of platform, a repository needs the database only: no platform/http, platform/cache or platform/process.',
+        'Of platform, a repository needs the database only: no platform/http, platform/cache or platform/process. ' +
+        'Deliberate exception: platform/logger/log-context (AsyncLocalStorage, no I/O), which the outbox repository ' +
+        'reads to store the request id with an event, so no service signature carries it.',
       severity: 'error',
       from: { path: `${MOD}/[^/]+/repositories/` },
-      to: { path: `${CORE}/platform/`, pathNot: `${CORE}/platform/db/` },
+      to: { path: `${CORE}/platform/`, pathNot: [`${CORE}/platform/db/`, `${CORE}/platform/logger/log-context/`] },
     },
     {
       name: 'repositories-import-no-services-or-mappers',

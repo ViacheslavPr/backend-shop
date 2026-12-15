@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { testPrisma, truncateAll } from '@orders/core/testing';
+import { testPrisma, testServiceDeps, truncateAll } from '@orders/core/testing';
 import { createOrder, updateProductPrice } from '../../../../../index.ts';
 import {
   outboxRows,
@@ -20,7 +20,7 @@ import { ANNA, insertUser } from '../../../../../testing/users/index.ts';
 // A price change in flight therefore never blocks a concurrent createOrder on the same product.
 // ---------------------------------------------------------------------------
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 
 const KEYBOARD = { id: 1, name: 'Keyboard', priceMinor: 499_000 } as const;
 const NEW_PRICE = 549_000;

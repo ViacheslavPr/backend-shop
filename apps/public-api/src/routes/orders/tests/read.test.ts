@@ -11,7 +11,7 @@ import {
   page,
 } from '@orders/contracts';
 import type { ProblemDetails } from '@orders/contracts';
-import { ANNA, BORIS, JSON_CONTENT_TYPE, truncateAll, expectProblem } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT_TYPE, testServiceDeps, truncateAll, expectProblem } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser } from '../../../testing/types.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -333,7 +333,7 @@ describe('GET /orders/:id', () => {
 
   it('keeps the price at the time of ordering after the product price changes', async () => {
     const id = await placeOrder(user, 1000);
-    await updateProductPrice({ prisma }, { productId: ticket, priceMinor: 9999 });
+    await updateProductPrice(testServiceDeps, { productId: ticket, priceMinor: 9999 });
 
     const response = await get(`/orders/${id}`);
 
@@ -390,7 +390,7 @@ describe('GET /orders/:id/history', () => {
 
   it('returns entries in order after a status change, with changedAt equal to the database values', async () => {
     const id = await placeOrder(user, 1000);
-    await changeOrderStatus({ prisma }, { orderId: id, toStatus: 'CONFIRMED' });
+    await changeOrderStatus(testServiceDeps, { orderId: id, toStatus: 'CONFIRMED' });
     const rows = await prisma.orderStatusHistory.findMany({
       where: { orderId: id },
       orderBy: [{ changedAt: 'asc' }, { id: 'asc' }],

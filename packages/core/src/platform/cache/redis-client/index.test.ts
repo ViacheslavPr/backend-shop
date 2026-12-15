@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Redis } from 'ioredis';
 import { freePort } from '@orders/core/testing';
-import { createRedisClient } from '../../../index.ts';
+import { REQUEST_ID_LOG_KEY, createLogger, createRedisClient, runWithLogContext } from '../../../index.ts';
+import { LEVEL_WARN, createLogSink, stableLogLine } from '../../../testing/http/index.ts';
 import { testRedisUrl } from '../../../testing/redis/index.ts';
 import { recordingLog, redisTracker, waitReady } from '../../../testing/redis/redis/index.ts';
 import { rejectionOf } from '../../../testing/rejection-of/index.ts';
@@ -105,5 +106,28 @@ describe('createRedisClient when Redis is unreachable', () => {
     expect(first?.message).toBe('redis connection error');
     expect(first?.context).toEqual({ err: expect.objectContaining({ code: 'ECONNREFUSED' }) });
     expect(redis.status).not.toBe('ready');
+  });
+});
+
+describe('createRedisClient error lines and the log context', () => {
+  it("an error emitted while a request is served is logged without that request's id: the listener runs in the client's own context", async () => {
+    // Arrange: the reconnect timer of a socket a request's command found dead would run inside that request's context
+    const sink = createLogSink();
+    const logger = createLogger({ service: 'redis-test', level: 'info', destination: sink.destination });
+    const redis = track(createRedisClient(testRedisUrl, logger));
+    await waitReady(redis);
+
+    // Act
+    runWithLogContext({ [REQUEST_ID_LOG_KEY]: 'req-unrelated' }, () => redis.emit('error', new Error('socket gone')));
+
+    // Assert
+    expect(sink.logLines().map(stableLogLine)).toEqual([
+      {
+        level: LEVEL_WARN,
+        service: 'redis-test',
+        err: expect.objectContaining({ message: 'socket gone' }),
+        msg: 'redis connection error',
+      },
+    ]);
   });
 });

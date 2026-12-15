@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import type { OrderStatus } from '@orders/contracts';
 import { computeOrderRequestHash } from '@orders/core';
-import { rejectionOf, seed, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import { rejectionOf, seed, testPrisma, testServiceDeps, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import {
   IdempotencyConflictError,
   NotFoundError,
@@ -33,7 +33,7 @@ import {
 } from '../../../../../testing/order-helpers/index.ts';
 import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 
 beforeEach(async () => {
   await truncateAll();

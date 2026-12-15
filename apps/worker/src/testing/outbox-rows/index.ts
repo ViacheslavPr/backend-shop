@@ -12,9 +12,10 @@ const SNAPSHOT_COLUMNS = {
   processedAt: true,
   attempts: true,
   lastError: true,
+  requestId: true,
 } as const;
 
-// The 8 data columns of every outbox row, ordered like the worker claims them: (occurred_at, id).
+// The 9 data columns of every outbox row, ordered like the worker claims them: (occurred_at, id).
 export async function readOutbox(): Promise<OutboxRowSnapshot[]> {
   return testPrisma.outboxEvent.findMany({ select: SNAPSHOT_COLUMNS, orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] });
 }
@@ -30,6 +31,7 @@ export async function insertRawEvent(input: RawEventInput): Promise<OutboxRowSna
       payload: input.payload,
       ...(input.occurredAt === undefined ? {} : { occurredAt: input.occurredAt }),
       ...(input.attempts === undefined ? {} : { attempts: input.attempts }),
+      ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
     },
   });
 }

@@ -1,3 +1,4 @@
+import { AsyncResource } from 'node:async_hooks';
 import { Redis } from 'ioredis';
 import { toLoggableError } from '../loggable-error/index.ts';
 import type { CacheLog } from '../types.ts';
@@ -23,7 +24,11 @@ export function createRedisClient(url: string, log: CacheLog): Redis {
     connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
     retryStrategy: reconnectDelayMs,
   });
-  // Without an 'error' listener ioredis prints every reconnect failure to the console.
-  redis.on('error', (error: Error) => log.warn({ err: toLoggableError(error) }, 'redis connection error'));
+  // Without an 'error' listener ioredis prints every reconnect failure to the console. Bound to the context the client
+  // is created in (none): a reconnect a request's command set off would otherwise log under that request's id.
+  redis.on(
+    'error',
+    AsyncResource.bind((error: Error) => log.warn({ err: toLoggableError(error) }, 'redis connection error')),
+  );
   return redis;
 }

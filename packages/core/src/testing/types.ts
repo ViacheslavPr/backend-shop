@@ -6,8 +6,17 @@ import type { OrderItem, StatusHistoryEntry } from '../modules/orders/index.ts';
 import type { Product } from '../modules/catalog/index.ts';
 import type { CacheLog, RedisClient } from '../platform/cache/types.ts';
 import type { CursorPosition } from '../shared/pagination/types.ts';
+import type { Logger } from 'pino';
+import type { PrismaClient } from '../../generated/prisma/client.ts';
 
 export type LogLine = Record<string, unknown>;
+
+/** Service dependencies whose logger writes debug lines to memory; operationLines() are the start/finish lines. */
+export interface LoggedServiceDeps {
+  readonly prisma: PrismaClient;
+  readonly logger: Logger;
+  readonly operationLines: () => LogLine[];
+}
 
 export interface LogSink {
   readonly destination: { write(chunk: string): void };
@@ -121,6 +130,8 @@ export interface OutboxRowState {
   readonly processedAt: Date | null;
   readonly attempts: number;
   readonly lastError: string | null;
+  /** The x-request-id of the request that wrote the event; null outside a request. */
+  readonly requestId: string | null;
 }
 
 /** A keyed products row a gate transaction inserts and holds uncommitted. */

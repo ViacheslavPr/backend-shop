@@ -1,7 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { EVENT_VERSION, EventEnvelope } from '@orders/contracts';
-import { testPrisma, truncateAll } from '@orders/core/testing';
-import { changeOrderStatus, createOrder, createProduct, updateProductPrice } from '../../index.ts';
+import { testPrisma, testServiceDeps, truncateAll } from '@orders/core/testing';
+import {
+  REQUEST_ID_LOG_KEY,
+  changeOrderStatus,
+  createOrder,
+  createProduct,
+  runWithLogContext,
+  updateProductPrice,
+} from '../../index.ts';
 import { seedProducts } from '../../testing/domain-helpers/index.ts';
 import { IDEMPOTENCY_KEY } from '../../testing/order-helpers/index.ts';
 import { UUID_V4 } from '../../testing/http/index.ts';
@@ -9,11 +16,12 @@ import { ANNA, insertUser } from '../../testing/users/index.ts';
 
 // ---------------------------------------------------------------------------
 // FW7 seam: business-logic writes outbox rows; the worker will publish them as contracts'
-// EventEnvelope { id, type, version, occurredAt (ISO), payload }. A row written by each
-// event-producing use case, mapped the way the relay will map it, must parse with exactly that data.
+// EventEnvelope { id, type, version, occurredAt (ISO), payload, requestId? }. A row written by each
+// event-producing use case, mapped the way the relay will map it, must parse with exactly that data. requestId is
+// present only for a row written inside a request (request_id not null).
 // ---------------------------------------------------------------------------
 
-const deps = { prisma: testPrisma };
+const deps = testServiceDeps;
 
 const KEYBOARD = { id: 1, name: 'Keyboard', priceMinor: 499_000 } as const;
 const MOUSE = { id: 2, name: 'Mouse', priceMinor: 199_000 } as const;
@@ -24,17 +32,19 @@ interface EnvelopeInput {
   readonly version: number;
   readonly occurredAt: string;
   readonly payload: unknown;
+  readonly requestId?: string;
 }
 
 /** Every outbox row mapped to the envelope the relay publishes, in (occurred_at, id) order. */
 async function envelopesFromOutbox(): Promise<EnvelopeInput[]> {
   const rows = await testPrisma.outboxEvent.findMany({ orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] });
-  return rows.map(({ id, type, version, occurredAt, payload }) => ({
+  return rows.map(({ id, type, version, occurredAt, payload, requestId }) => ({
     id,
     type,
     version,
     occurredAt: occurredAt.toISOString(),
     payload,
+    ...(requestId === null ? {} : { requestId }),
   }));
 }
 
@@ -152,6 +162,24 @@ describe('outbox row → contracts EventEnvelope', () => {
       payload: { productId: product.id },
     });
     expect(product.id).toBe(MOUSE.id + 1);
+  });
+
+  it('a row written inside a request carries its id: requestId is in the envelope and parses with it', async () => {
+    // Act
+    await runWithLogContext({ [REQUEST_ID_LOG_KEY]: 'req-envelope' }, async () =>
+      updateProductPrice(deps, { productId: MOUSE.id, priceMinor: 1 }),
+    );
+
+    // Assert
+    const envelope = await onlyEnvelope();
+    expectParsesExactly(envelope, {
+      id: expect.stringMatching(UUID_V4),
+      type: 'product.price_changed',
+      version: EVENT_VERSION,
+      occurredAt: envelope.occurredAt,
+      payload: { productId: MOUSE.id, oldPriceMinor: 199_000, newPriceMinor: 1 },
+      requestId: 'req-envelope',
+    });
   });
 
   it('occurredAt is the ISO form of the stored occurred_at (UTC, millisecond, Z suffix)', async () => {

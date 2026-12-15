@@ -73,7 +73,10 @@ describe('createCleanupSchedule', () => {
     // Assert
     expect(nextDelayMs).toBe(worker.settings.outboxCleanupIntervalMs);
     expect(await countOutbox()).toBe(0);
-    expect(finishedRuns(worker)).toEqual([expect.objectContaining({ level: LEVEL_INFO, deleted: 2 })]);
+    expect(finishedRuns(worker)).toEqual([
+      expect.objectContaining({ level: LEVEL_INFO, deleted: 2, durationMs: expect.any(Number) }),
+    ]);
+    expect(finishedRuns(worker)[0]?.['durationMs']).toBeGreaterThanOrEqual(0);
   });
 
   it('stop() before the first run cancels it: nothing is deleted and nothing else is scheduled', async () => {

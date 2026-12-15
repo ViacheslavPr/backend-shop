@@ -87,12 +87,13 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
       `${CORE}/modules/orders/mappers/order/index.ts → ${CORE}/shared/money/index.ts`,
     ],
   ],
-  // allowed: platform/db and the module's entities
+  // allowed: platform/db, platform/logger/log-context (not the rest of platform/logger) and the module's entities
   [
     'repositories-import-only-platform-db',
     [
       `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/cache/index.ts`,
       `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/http/index.ts`,
+      `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/logger/create-logger/index.ts`,
     ],
   ],
   // allowed: repositories -> entities

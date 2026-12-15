@@ -8,6 +8,8 @@ import { recordingLog } from '../../../../../testing/redis/redis/index.ts';
 import { unreachableRedisUrl } from '../../../../../testing/redis/unreachable-url/index.ts';
 import { MS_PER_MINUTE } from '../../../../../shared/time/index.ts';
 import { RATE_LIMIT_UNAVAILABLE_MESSAGE } from '../index.ts';
+import { REQUEST_ID_HEADER } from '../../request-id/index.ts';
+import { REQUEST_ID_LOG_KEY } from '../../../../logger/log-context/index.ts';
 import type { RateLimit } from '../../../types.ts';
 import type { TestApp } from '../../../../../testing/types.ts';
 
@@ -54,10 +56,12 @@ describe('registerRateLimit: Redis unavailable (fail open)', () => {
     expect(response.headers['retry-after']).toBeUndefined();
   });
 
-  it('logs one warning for a burst of failed counts, naming the cause without command or args', async () => {
+  it('logs one warning for a burst of failed counts, naming the cause without command or args, under the id of the first', async () => {
     const { app, logLines } = await appOnClosedPort();
 
-    for (let sent = 0; sent < REQUESTS; sent += 1) await app.inject({ method: 'GET', url: LIMITED_URL });
+    for (let sent = 0; sent < REQUESTS; sent += 1) {
+      await app.inject({ method: 'GET', url: LIMITED_URL, headers: { [REQUEST_ID_HEADER]: `req-${String(sent)}` } });
+    }
 
     const warnings = logLines()
       .filter((line) => line['level'] === LEVEL_WARN)
@@ -66,6 +70,8 @@ describe('registerRateLimit: Redis unavailable (fail open)', () => {
       {
         level: LEVEL_WARN,
         service: 'http-kit-test',
+        // The warning is written inside the request whose count failed first; the others are only counted.
+        [REQUEST_ID_LOG_KEY]: 'req-0',
         msg: RATE_LIMIT_UNAVAILABLE_MESSAGE,
         // pino's err serializer adds type and stack to the plain object toLoggableError hands it.
         err: {

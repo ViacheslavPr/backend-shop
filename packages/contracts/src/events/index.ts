@@ -65,6 +65,9 @@ const envelopeOf = <Type extends EventType>(type: Type) =>
     version: z.int().min(1),
     occurredAt: IsoDateTime,
     payload: eventPayloadSchemas[type],
+    // Optional metadata: the x-request-id of the HTTP request that wrote the event, for log correlation. Absent for an
+    // event written outside a request and for every event stored before the field existed.
+    requestId: z.string().min(1).optional(),
   });
 
 export const EventEnvelope = z.discriminatedUnion('type', [

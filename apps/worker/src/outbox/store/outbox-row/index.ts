@@ -8,5 +8,6 @@ export function toOutboxRow(raw: RawOutboxRow): OutboxRow {
     payload: raw.payload,
     occurredAt: raw.occurred_at,
     attempts: raw.attempts,
+    requestId: raw.request_id,
   };
 }

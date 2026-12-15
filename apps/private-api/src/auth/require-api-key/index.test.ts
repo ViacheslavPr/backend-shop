@@ -9,7 +9,7 @@ import {
   expectProblem,
   expectUnauthorizedProblem,
 } from '@orders/core/testing';
-import { createLogger } from '@orders/core';
+import { REQUEST_ID_LOG_KEY, createLogger } from '@orders/core';
 import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
 import { attachDocumentGuard } from '../../testing/openapi-guard/index.ts';
 import { digestApiKey } from '../api-key/index.ts';
@@ -155,7 +155,12 @@ describe('logging', () => {
 
     const refused = sink.logLines().filter((line) => line['code'] === 'UNAUTHORIZED');
     expect(refused).toEqual([
-      expect.objectContaining({ level: LEVEL_INFO, status: 401, code: 'UNAUTHORIZED', reqId: 'req-log-401' }),
+      expect.objectContaining({
+        level: LEVEL_INFO,
+        status: 401,
+        code: 'UNAUTHORIZED',
+        [REQUEST_ID_LOG_KEY]: 'req-log-401',
+      }),
     ]);
   });
 

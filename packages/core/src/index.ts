@@ -8,8 +8,13 @@ export { DATABASE_PING_TIMEOUT_MS, pingDatabase } from './platform/db/ping-datab
 export { OrderStatus, Prisma, PrismaClient } from '../generated/prisma/client.ts';
 
 // ---- logger ----
-export { createLogger, LOG_LEVELS } from './platform/logger/create-logger/index.ts';
-export type { LogLevel } from './platform/logger/types.ts';
+export { createLogger } from './platform/logger/create-logger/index.ts';
+export { LOG_LEVELS } from './platform/logger/log-levels/index.ts';
+export { REQUEST_ID_LOG_KEY, currentLogContext, runWithLogContext } from './platform/logger/log-context/index.ts';
+export { startTimer } from './platform/logger/duration/index.ts';
+export { SLOW_REDIS_COMMAND_MESSAGE, observeSlowRedisCommands } from './platform/cache/slow-commands/index.ts';
+export { SLOW_QUERY_MESSAGE } from './platform/db/slow-query/index.ts';
+export type { LogContext, LogDeps, LogLevel } from './platform/logger/types.ts';
 export type { Logger } from 'pino';
 
 // ---- cache ----
