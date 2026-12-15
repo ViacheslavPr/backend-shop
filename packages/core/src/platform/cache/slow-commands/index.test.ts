@@ -6,7 +6,7 @@ import { LEVEL_WARN, createLogSink, stableLogLine } from '../../../testing/http/
 import { testRedisUrl } from '../../../testing/redis/index.ts';
 import { redisTracker, waitReady } from '../../../testing/redis/redis/index.ts';
 import { MS_PER_SECOND } from '../../../shared/time/index.ts';
-import { MAX_SLOW_THRESHOLD_MS } from '../../process/env/env-schemas/index.ts';
+import { MAX_SLOW_THRESHOLD_MS, MIN_SLOW_THRESHOLD_MS } from '../../process/env/env-schemas/index.ts';
 import { REDIS_COMMAND_TIMEOUT_MS } from '../redis-client/index.ts';
 import type { LogSink } from '../../../testing/types.ts';
 import { rejectionOf } from '../../../testing/rejection-of/index.ts';
@@ -22,16 +22,16 @@ const BLOCK_SECONDS = (2 * THRESHOLD_MS) / MS_PER_SECOND;
 const KEY_MARKER = 'slow-commands:key-never-logged';
 /** The highest threshold the env allows: no command in a test takes that long, so nothing can be logged. */
 const NEVER_SLOW_MS = MAX_SLOW_THRESHOLD_MS;
-/** Every command that took any time at all is slow. */
-const EVERY_COMMAND_MS = 0;
+/** The lowest threshold the env allows: every command that took any time at all is slow. */
+const EVERY_COMMAND_MS = MIN_SLOW_THRESHOLD_MS;
 /** BLPOP blocking past the client's command timeout: ioredis rejects it at REDIS_COMMAND_TIMEOUT_MS. */
 const PAST_COMMAND_TIMEOUT_SECONDS = (2 * REDIS_COMMAND_TIMEOUT_MS) / MS_PER_SECOND;
-const START_MS = 1000;
 
 const clients = redisTracker();
 const stops: (() => void)[] = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const stop of stops.splice(0)) stop();
   clients.releaseAll();
 });
@@ -139,7 +139,8 @@ describe('observeSlowRedisCommands threshold boundary', () => {
     const sink = createLogSink();
     const log = createLogger({ service: 'redis-test', level: 'info', destination: sink.destination });
     stops.push(observeSlowRedisCommands({ log, thresholdMs }));
-    const now = vi.spyOn(performance, 'now').mockReturnValue(START_MS);
+    const startMs = performance.now();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(startMs);
     const command: CommandTraceContext = {
       command: 'get',
       args: ['k'],
@@ -148,7 +149,7 @@ describe('observeSlowRedisCommands threshold boundary', () => {
       serverPort: 1,
     };
     channel.start.publish(command);
-    now.mockReturnValue(START_MS + durationMs);
+    now.mockReturnValue(startMs + durationMs);
     channel.asyncEnd.publish(command);
     now.mockRestore();
     return sink.logLines().map(stableLogLine);

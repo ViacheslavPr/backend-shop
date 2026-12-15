@@ -15,6 +15,7 @@ import { openTestRedis } from '../../../../../testing/redis/open-test-redis/inde
 import { recordingLog } from '../../../../../testing/redis/redis/index.ts';
 import { unreachableRedisUrl } from '../../../../../testing/redis/unreachable-url/index.ts';
 import { MS_PER_MINUTE } from '../../../../../shared/time/index.ts';
+import { MIN_SLOW_THRESHOLD_MS } from '../../../../process/env/env-schemas/index.ts';
 import { RATE_LIMIT_KEY_PREFIX } from '../../rate-limit-store/index.ts';
 import { REQUEST_ID_HEADER } from '../../request-id/index.ts';
 import { GLOBAL_BUCKET, RATE_LIMIT_UNAVAILABLE_MESSAGE } from '../index.ts';
@@ -27,8 +28,8 @@ import type { TestApp } from '../../../../../testing/types.ts';
 
 const GLOBAL: RateLimit = { max: 1, windowMs: MS_PER_MINUTE };
 const CREDENTIALS: RateLimit = { max: 1, windowMs: MS_PER_MINUTE };
-/** Every command that took any time is slow: each EVAL the limiter sends is reported. */
-const EVERY_COMMAND_MS = 0;
+/** The lowest threshold the env allows: each EVAL the limiter sends is reported. */
+const EVERY_COMMAND_MS = MIN_SLOW_THRESHOLD_MS;
 
 let redis: Redis;
 let down: Redis | undefined;

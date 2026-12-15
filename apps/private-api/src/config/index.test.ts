@@ -17,7 +17,7 @@ import {
   HTTP_SHUTDOWN_TIMEOUT_MS,
   RATE_LIMIT_WINDOW_MS,
 } from '@orders/core/http';
-import { DEFAULT_RATE_LIMIT_MAX, loadConfig } from './index.ts';
+import { DEFAULT_RATE_LIMIT_MAX, EnvSchema, loadConfig } from './index.ts';
 
 const KEY = 'k'.repeat(32);
 const BASE = { DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL, PRIVATE_API_KEY: KEY };
@@ -217,19 +217,7 @@ describe('.env.example and scripts seam', () => {
   it('has .env.example that loadConfig accepts as a whole, with port 3001 and the dev Redis', async () => {
     const env = await readEnvExample(packageDir);
 
-    expect(Object.keys(env).toSorted()).toEqual([
-      'DATABASE_URL',
-      'HOST',
-      'LOG_LEVEL',
-      'PORT',
-      'PRIVATE_API_KEY',
-      'RATE_LIMIT_MAX',
-      'REDIS_URL',
-      'SHUTDOWN_TIMEOUT_MS',
-      'SLOW_QUERY_MS',
-      'SLOW_REDIS_MS',
-      'TRUST_PROXY',
-    ]);
+    expect(Object.keys(env).toSorted()).toEqual(Object.keys(EnvSchema.shape).toSorted());
     expect(env['PORT']).toBe('3001');
     expect(env['REDIS_URL']).toBe(LOCAL_REDIS_URL);
     expect(() => loadConfig(env)).not.toThrow();

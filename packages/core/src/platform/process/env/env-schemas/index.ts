@@ -16,7 +16,7 @@ const MAX_RATE_LIMIT_MAX = 1_000_000;
 export const DEFAULT_SLOW_QUERY_MS = 200;
 /** A Redis command that takes longer is logged at warn as 'slow redis command' (SLOW_REDIS_MS). */
 export const DEFAULT_SLOW_REDIS_MS = 50;
-const MIN_SLOW_THRESHOLD_MS = 0;
+export const MIN_SLOW_THRESHOLD_MS = 0;
 export const MAX_SLOW_THRESHOLD_MS = 60_000;
 // Digits only: Number() would also accept ' 3000', '0x10', '1e3', '+80'.
 const DIGITS_ONLY = /^\d+$/;
