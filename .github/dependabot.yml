@@ -17,3 +17,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # oxlint-tsgolint embeds typescript-go and is versioned after it (7.0.x for TypeScript 7.0): a TypeScript bump and
+      # the matching tsgolint bump arrive in one pull request, with oxlint and oxfmt beside them.
+      typescript-toolchain:
+        patterns:
+          - typescript
+          - oxlint
+          - oxlint-tsgolint
+          - oxfmt
