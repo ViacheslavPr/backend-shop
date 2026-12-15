@@ -184,10 +184,11 @@ pnpm format:check                          # oxfmt, check only (what CI runs)
 - A finding is fixed in the code. `pnpm format` fixes every format finding; `pnpm exec oxlint --fix` fixes the lint
   findings that have a safe fix. A disable comment (`// oxlint-disable-next-line <rule> -- <reason>`) is the
   exception and always names its reason; `pnpm lint` reports one that no longer suppresses anything.
-- `.oxlintrc.json` `overrides`: tests and test helpers (`**/*.test.ts`, `**/testing/**/*.ts`, `**/fixtures/**/*.ts`) relax
-  four rules: function length, parameter count, `consistent-function-scoping`, and `no-unsafe-assignment` (Vitest's
-  asymmetric matchers are typed `any`). `vitest.config.ts` and `prisma.config.ts` may default-export (their tools load
-  the default export); `packages/core/prisma/seed.ts`, `scripts/lint-deps/index.ts` and fixtures may use `console`.
+- `.oxlintrc.json` `overrides`: tests and test helpers (`**/*.test.ts`, `**/testing/**/*.ts`,
+  `**/fixtures/**/*.ts`) relax four rules: function length, parameter count, `consistent-function-scoping`, and
+  `no-unsafe-assignment` (Vitest's asymmetric matchers are typed `any`). `vitest.config.ts` and `prisma.config.ts` may
+  default-export (their tools load the default export); `packages/core/prisma/seed.ts`, `scripts/lint-deps/index.ts`
+  and fixtures may use `console`.
 - `no-floating-promises` accepts `void`: it is the deliberate escape hatch for a fire-and-forget call that handles its
   own errors (`void app.register(...)`, `void incrementInto(...)`); every other promise is awaited.
 - Not linted or formatted: Prisma's `generated/` and `scripts/lint-deps/fixtures/`; oxfmt also leaves the generated

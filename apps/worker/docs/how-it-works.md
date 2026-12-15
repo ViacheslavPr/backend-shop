@@ -164,14 +164,13 @@ worker, "close the app" means `loop.stop()`.
   (the HTTP services keep 10 s). The container grace period must be at least 35 s too (Docker
   defaults to 10 s, Kubernetes to 30 s), or SIGKILL cuts the batch off first; see the README.
 
-### The cleanup (`outbox/processing/cleanup-schedule`, `shared/timer-chain`, `outbox/processing/cleanup`, `outbox/store/delete-processed`)
+### The cleanup (`outbox/processing/{cleanup-schedule,cleanup}`, `outbox/store/delete-processed`, `shared/timer-chain`)
 
 The loop owns a second `setTimeout` chain for the cleanup, built like the loop's own on `shared/timer-chain`
-(`createTimerChain`): start once, then on stop abort the signal, cancel the pending run and await the running one.
-The cleanup adds only the run itself. It starts with the loop, and its first
-run comes one `OUTBOX_CLEANUP_INTERVAL_MS` after `start()`, not at startup: a restart loop does not
-turn into a delete loop. The next run is scheduled when the previous one ends, so runs never
-overlap.
+(`createTimerChain`): start once, then on stop abort the signal, cancel the pending run and await the running one. The
+cleanup adds only the run itself. It starts with the loop, and its first run comes one `OUTBOX_CLEANUP_INTERVAL_MS`
+after `start()`, not at startup: a restart loop does not turn into a delete loop. The next run is scheduled when the
+previous one ends, so runs never overlap.
 
 One run deletes in batches of `CLEANUP_BATCH_SIZE = 1000` until a batch comes back short:
 
