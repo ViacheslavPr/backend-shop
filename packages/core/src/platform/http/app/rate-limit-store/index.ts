@@ -5,10 +5,11 @@ import type { RateLimitCount, RateLimitCounter, RateLimitStore, RateLimitStoreCa
 export const RATE_LIMIT_KEY_PREFIX = 'orders:rate-limit:';
 
 // A fixed window: the first request of a window creates the counter with the window as its TTL, later ones only count
-// and read the TTL left. One script, so two replicas counting the same key at once cannot lose the expiry.
+// and read the TTL left. One script, so two replicas counting the same key at once cannot lose the expiry. A counter
+// that has no TTL (PERSIST, a restore without expiries, a stray SET) gets the window again, or it would refuse for ever.
 const INCREMENT_SCRIPT = `
 local current = redis.call('INCR', KEYS[1])
-if current == 1 then
+if current == 1 or redis.call('PTTL', KEYS[1]) < 0 then
   redis.call('PEXPIRE', KEYS[1], ARGV[1])
 end
 return { current, redis.call('PTTL', KEYS[1]) }

@@ -111,10 +111,14 @@ catalog falls back to Postgres when the cache is down, and `503` with `"status":
 `SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of `500`.
 
 Both APIs limit requests per client IP, counted in Redis so replicas share one count: public-api 100 a minute overall,
-10 for login and register together, 30 for refresh and logout; private-api 300. `/health`, `/ready` and the docs routes
-are exempt. Over the limit: `429 RATE_LIMITED` with `Retry-After` and `X-RateLimit-*`. The client IP is the TCP peer
-unless `TRUST_PROXY` lists the load balancers in front. While Redis is down the limits fail open (served, one warning a
-minute): no brute-force protection until it is back. Details: `apps/public-api/README.md`, Rate limits.
+10 for login and register together, 30 for refresh and logout; private-api 300. `/health` and `/ready` are exempt
+everywhere, and so are public-api's docs routes (private-api's `/openapi.json` is behind the key and counted). Over the
+limit: `429 RATE_LIMITED` with `Retry-After` and `X-RateLimit-*`. The client IP is the TCP peer unless `TRUST_PROXY`
+lists the load balancers in front. While Redis is down the limits fail open (served, one warning a minute): no
+brute-force protection until it is back. A Redis that is down answers at once; one that is connected but stalled adds
+its 200 ms command timeout to every request. The counters share Redis with the catalog cache, so run it with a
+`volatile-*` or `noeviction` policy: under `allkeys-*` memory pressure would evict counters and reset limits. Details:
+`apps/public-api/README.md`, Rate limits.
 
 ## API documentation (OpenAPI)
 

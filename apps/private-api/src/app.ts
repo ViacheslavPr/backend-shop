@@ -27,7 +27,6 @@ export function buildApp(deps: PrivateAppDeps): FastifyInstance {
     logger: deps.logger,
     readiness: { database: () => pingDatabase(deps.prisma), cache: () => pingCache(deps.redis) },
     // One limit per client IP over every route, counted in Redis before the key check, so a wrong key counts too.
-    // The API description is exempt like the probes: it is static and costs nothing to serve.
     rateLimit: { redis: deps.redis, global: deps.rateLimit },
     trustProxy: deps.trustProxy,
     ...(deps.onRoute === undefined ? {} : { onRoute: deps.onRoute }),

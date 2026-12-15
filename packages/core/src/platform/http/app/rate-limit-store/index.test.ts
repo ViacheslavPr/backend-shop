@@ -80,6 +80,19 @@ describe('redisRateLimitStore: one fixed-window counter per key in Redis', () =>
     expect(await redis.get(STORED_KEY)).toBe('1');
   });
 
+  // A counter can lose its expiry outside this code (PERSIST, a restore without TTLs, a stray SET): without repair the
+  // client would be refused for ever with Retry-After 0.
+  it('gives a counter that has no TTL the window again, and keeps counting it', async () => {
+    await redis.set(STORED_KEY, '7');
+
+    const outcome = await increment(storeOn(redis), MS_PER_MINUTE);
+
+    expect(outcome.error).toBeNull();
+    expect(outcome.counter?.current).toBe(8);
+    expect(outcome.counter?.ttl).toBe(MS_PER_MINUTE);
+    expect(await redis.pttl(STORED_KEY)).toBeGreaterThan(MS_PER_MINUTE - TEST_WAIT_MS);
+  });
+
   it('has a child that is the same store: a route of its own adds no key namespace', async () => {
     const store = storeOn(redis);
     await increment(store, MS_PER_MINUTE);
