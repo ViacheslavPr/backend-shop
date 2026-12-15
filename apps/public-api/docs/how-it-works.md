@@ -123,7 +123,8 @@ answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"
 `DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
 `$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
 7.10 does not abort a query in flight when its transaction expires: were the statement timeout the longer one, a lock
-released between the two would let the statement through on an expired transaction, whose commit fails with P2028, a 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
+released between the two would let the statement through on an expired transaction, whose commit fails with P2028,
+a 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
 (`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
 overrides it for its own transaction only. Each connection also starts with `idle_in_transaction_session_timeout` =
 `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` (10 s, 5 s past the client's transaction timeout): a session left idle

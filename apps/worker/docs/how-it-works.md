@@ -135,7 +135,7 @@ worker, "close the app" means `loop.stop()`.
    ▼                                                             │
  loop.stop()                                                     │
    1. abort the AbortController → drain starts no new batch,     │
-                                  scheduleTick schedules nothing │
+                                  schedulePass schedules nothing │
    2. clearTimeout(next tick)   → an unfired tick never runs     │
    3. cleanup: abort, clearTimeout(next run)                     │
    4. await the in-flight tick  → batch commits or rolls back    │
@@ -164,9 +164,11 @@ worker, "close the app" means `loop.stop()`.
   (the HTTP services keep 10 s). The container grace period must be at least 35 s too (Docker
   defaults to 10 s, Kubernetes to 30 s), or SIGKILL cuts the batch off first; see the README.
 
-### The cleanup (`outbox/processing/cleanup-schedule`, `outbox/processing/cleanup`, `outbox/store/delete-processed`)
+### The cleanup (`outbox/processing/cleanup-schedule`, `shared/timer-chain`, `outbox/processing/cleanup`, `outbox/store/delete-processed`)
 
-The loop owns a second `setTimeout` chain for the cleanup. It starts with the loop, and its first
+The loop owns a second `setTimeout` chain for the cleanup, built like the loop's own on `shared/timer-chain`
+(`createTimerChain`): start once, then on stop abort the signal, cancel the pending run and await the running one.
+The cleanup adds only the run itself. It starts with the loop, and its first
 run comes one `OUTBOX_CLEANUP_INTERVAL_MS` after `start()`, not at startup: a restart loop does not
 turn into a delete loop. The next run is scheduled when the previous one ends, so runs never
 overlap.
@@ -192,12 +194,13 @@ DELETE FROM outbox_events WHERE id IN (
 
 ---
 
-## 3. The loop (`outbox/processing/worker-loop`, `outbox/processing/drain`)
+## 3. The loop (`outbox/processing/worker-loop`, `shared/timer-chain`, `outbox/processing/drain`)
 
 **A `setTimeout` chain, not `setInterval`.** The next tick is scheduled only after the current
 one has finished, so two ticks of one process never overlap, however long a batch takes. With
 `setInterval` a slow batch would have a second one started next to it. Calling `start()` twice
-does not open a second chain.
+does not open a second chain. The chain itself (start once; stop aborts, cancels and awaits) is `createTimerChain` in
+`shared/timer-chain`, shared with the cleanup; the loop adds only the failure backoff.
 
 **One tick = one `drain`.** `drain` runs `processBatch` and repeats it while all of these hold:
 
@@ -308,9 +311,9 @@ FOR UPDATE SKIP LOCKED
 
 1. **Decode** (`events/decode-event`): the row is checked against `EventEnvelope` from
    `@orders/contracts` (uuid id, known type, integer version >= 1, ISO `occurredAt`, payload for
-   that type). Then the version must be exactly `EVENT_VERSION` (1), the same constant from `@orders/contracts`
-   that the writer uses. Either failure
-   throws `InvalidEventError`; the message has zod paths and messages only, never payload values.
+   that type). Then the version must be exactly `EVENT_VERSION` (1), the same constant from
+   `@orders/contracts` that the writer uses. Either failure throws `InvalidEventError`; the message
+   has zod paths and messages only, never payload values.
 2. **Handle** (`events/handle-event`): dispatch by `type` to one handler (section 5).
 3. **Mark** (`outbox/store/mark-event`):
    - success: `processed_at = clock_timestamp()` (only if still null);
@@ -444,32 +447,34 @@ delivered in strict order. For example, if an order's `order.created` fails once
 
 ## 7. Where to look in the code
 
-| What                                                                            | Where                                                                                                                                                                |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Process entry, wiring, signals                                                  | `main.ts`                                                                                                                                                            |
-| Env schema and limits                                                           | `config/index.ts`                                                                                                                                                    |
-| Shared types (`OutboxRow`, `PendingLogs`, `Handlers`)                           | `types.ts`                                                                                                                                                           |
-| setTimeout chain, start/stop, failure backoff                                   | `outbox/processing/worker-loop`                                                                                                                                      |
-| Cleanup schedule, batch loop, DELETE SQL                                        | `outbox/processing/cleanup-schedule`, `outbox/processing/cleanup`, `outbox/store/delete-processed`                                                                   |
-| Repeat batches until empty                                                      | `outbox/processing/drain`                                                                                                                                            |
-| One batch, 30 s transaction, log queue                                          | `outbox/processing/process-batch`                                                                                                                                    |
-| Claim SQL                                                                       | `outbox/store/claim-batch`                                                                                                                                           |
-| `markProcessed`, `markFailed`, retry pause                                      | `outbox/store/mark-event`                                                                                                                                            |
-| Row mapping (snake_case → camelCase)                                            | `outbox/store/outbox-row`                                                                                                                                            |
-| Envelope check, supported version                                               | `events/decode-event`                                                                                                                                                |
-| The four handlers                                                               | `events/handle-event`                                                                                                                                                |
-| `last_error` text                                                               | `shared/describe-failure`                                                                                                                                            |
-| Real timer behind the loop and the cleanup schedule (tests inject a manual one) | `shared/system-scheduler`                                                                                                                                            |
-| Writing events                                                                  | `packages/core/src/modules/outbox/repositories/outbox`                                                                                                               |
-| Event payload schemas                                                           | `packages/contracts/src/events/index.ts`                                                                                                                             |
-| Cache invalidation                                                              | `packages/core/src/modules/catalog/cache/{catalog,invalidate}`                                                                                                       |
-| Redis client settings                                                           | `packages/core/src/platform/cache/redis-client`                                                                                                                      |
-| Shutdown handler                                                                | `packages/core/src/platform/process/lifecycle/{shutdown,shutdown-deps}`                                                                                              |
-| Table, indexes, CHECKs                                                          | `packages/core/prisma/schema.prisma`, `packages/core/prisma/migrations/{*_core,*_product_created_event,*_product_created_event_validate,*_outbox_retry_and_cleanup}` |
-| End-to-end process tests (signals, timeouts, DB/Redis down)                     | `main.test.ts`                                                                                                                                                       |
-| Batch, retry, rollback, concurrency, drain tests                                | `outbox/processing/process-batch/index.test.ts`                                                                                                                      |
-| Claim SQL, `markProcessed`/`markFailed` tests                                   | `outbox/store/claim-batch/index.test.ts`                                                                                                                             |
-| Retry pause boundaries (attempts 1, 2, 9, 10, 100, 2001)                        | `outbox/store/mark-event/index.test.ts`                                                                                                                              |
-| Cleanup SQL, batches, abort                                                     | `outbox/store/delete-processed/index.test.ts`, `outbox/processing/cleanup/index.test.ts`                                                                             |
-| Cleanup schedule: start once, cancel, stop waits for a run (manual scheduler)   | `outbox/processing/cleanup-schedule/index.test.ts`                                                                                                                   |
-| Loop start/stop, Postgres-down ticks, failure backoff, cleanup scheduling       | `outbox/processing/worker-loop/index.test.ts`                                                                                                                        |
+| What                                                                               | Where                                                                                                                                                                |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Process entry, wiring, signals                                                     | `main.ts`                                                                                                                                                            |
+| Env schema and limits                                                              | `config/index.ts`                                                                                                                                                    |
+| Shared types (`OutboxRow`, `PendingLogs`, `Handlers`)                              | `types.ts`                                                                                                                                                           |
+| Polling loop: failure backoff, cleanup start/stop                                  | `outbox/processing/worker-loop`                                                                                                                                      |
+| setTimeout chain: start once, stop aborts, cancels and awaits (loop and cleanup)   | `shared/timer-chain`                                                                                                                                                 |
+| Cleanup schedule, batch loop, DELETE SQL                                           | `outbox/processing/cleanup-schedule`, `outbox/processing/cleanup`, `outbox/store/delete-processed`                                                                   |
+| Repeat batches until empty                                                         | `outbox/processing/drain`                                                                                                                                            |
+| One batch, 30 s transaction, log queue                                             | `outbox/processing/process-batch`                                                                                                                                    |
+| Claim SQL                                                                          | `outbox/store/claim-batch`                                                                                                                                           |
+| `markProcessed`, `markFailed`, retry pause                                         | `outbox/store/mark-event`                                                                                                                                            |
+| Row mapping (snake_case → camelCase)                                               | `outbox/store/outbox-row`                                                                                                                                            |
+| Envelope check, supported version                                                  | `events/decode-event`                                                                                                                                                |
+| The four handlers                                                                  | `events/handle-event`                                                                                                                                                |
+| `last_error` text                                                                  | `shared/describe-failure`                                                                                                                                            |
+| Real timer behind the loop and the cleanup schedule (tests inject a manual one)    | `shared/system-scheduler`                                                                                                                                            |
+| Writing events                                                                     | `packages/core/src/modules/outbox/repositories/outbox`                                                                                                               |
+| Event payload schemas                                                              | `packages/contracts/src/events/index.ts`                                                                                                                             |
+| Cache invalidation                                                                 | `packages/core/src/modules/catalog/cache/{catalog,invalidate}`                                                                                                       |
+| Redis client settings                                                              | `packages/core/src/platform/cache/redis-client`                                                                                                                      |
+| Shutdown handler                                                                   | `packages/core/src/platform/process/lifecycle/{shutdown,shutdown-deps}`                                                                                              |
+| Table, indexes, CHECKs                                                             | `packages/core/prisma/schema.prisma`, `packages/core/prisma/migrations/{*_core,*_product_created_event,*_product_created_event_validate,*_outbox_retry_and_cleanup}` |
+| End-to-end process tests (signals, timeouts, DB/Redis down)                        | `main.test.ts`                                                                                                                                                       |
+| Batch, retry, rollback, concurrency, drain tests                                   | `outbox/processing/process-batch/index.test.ts`                                                                                                                      |
+| Claim SQL, `markProcessed`/`markFailed` tests                                      | `outbox/store/claim-batch/index.test.ts`                                                                                                                             |
+| Retry pause boundaries (attempts 1, 2, 9, 10, 100, 2001)                           | `outbox/store/mark-event/index.test.ts`                                                                                                                              |
+| Cleanup SQL, batches, abort                                                        | `outbox/store/delete-processed/index.test.ts`, `outbox/processing/cleanup/index.test.ts`                                                                             |
+| Cleanup schedule: start once, cancel, stop waits for a run (manual scheduler)      | `outbox/processing/cleanup-schedule/index.test.ts`                                                                                                                   |
+| Loop start/stop, Postgres-down ticks, failure backoff, cleanup scheduling          | `outbox/processing/worker-loop/index.test.ts`                                                                                                                        |
+| Timer chain: start once, no overlap, stop aborts/cancels/awaits (manual scheduler) | `shared/timer-chain/index.test.ts`                                                                                                                                   |

@@ -39,8 +39,9 @@ Per unit (see `safe-refactor`), its "Change" step here is:
 1. move files per the tree, each test file together with the file it tests;
 2. move type declarations to their homes (a name used for two shapes gets a module prefix, never merged);
 3. fix imports in the unit and in every importer of it (other modules, apps).
-   Write only inside the directories the plan names for this unit, path references in READMEs, `package.json`/config files the plan lists explicitly, and `.superpowers/structure-backups/`.
+
+Write only inside the directories the plan names for this unit, path references in READMEs, `package.json`/config files the plan lists explicitly, and `.superpowers/structure-backups/`.
 
 ## Report
 
-Per unit: backup path, moves (old → new), types moved and renames, test counts before/after, export lists equal yes/no, `tsc` result; then anything you could not place by the rules and why.
+Per unit: backup path, moves (old → new), types moved and renames, test counts before/after, export lists equal yes/no, `tsc` result, `pnpm lint` and `pnpm format:check` result; then anything you could not place by the rules and why.

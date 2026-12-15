@@ -7,11 +7,10 @@ description: Orders Lab monorepo conventions — packages and apps, where files 
 
 ## Layout
 
-- pnpm monorepo, namespace `@orders/*`:
+- pnpm monorepo, namespace `@orders/*` (folder rules: `code-structure`):
   - `apps/*`: `public-api`, `private-api`, `worker` — the three deployables;
   - `packages/contracts` — Zod schemas shared with the frontend;
   - `packages/core` — modules (services, repositories, entities), platform, shared, Prisma.
-    Folder rules: `code-structure`.
 - **Everything that belongs to one app/package lives inside it**: Dockerfile, `.env.example`, README, docs, specs/plans. Tests sit in the unit folder of the code they test (`code-structure`).
 - Root holds only monorepo-wide files: `compose.yaml`, `pnpm-workspace.yaml`, `package.json`, `.nvmrc`, `.gitignore`, `tsconfig.base.json`, `vitest.shared.mts` (Vitest options every package and app shares), `README.md`, `.dockerignore` (every image builds from the root), `.env.docker.example` (fake compose secrets, copied to the gitignored root `.env`), `.github/` (the whole CI: one workflow `workflows/ci.yml`, shared composite actions `actions/setup`, `actions/image`, `actions/affected`; `dependabot.yml`), `.claude/`, `.dependency-cruiser.cjs` (import rules for `pnpm lint:deps`), `.oxlintrc.json` and `.oxfmtrc.json` (the one lint and the one format config: `pnpm lint`, `pnpm format`, `pnpm format:check`), `.editorconfig` (editor defaults matching `.oxfmtrc.json`), `scripts/` (repository-wide Node scripts in unit folders (`lint-deps`); own `tsconfig.json` and `vitest.config.ts`: `pnpm tsc:scripts`, `pnpm test:scripts`).
 - Dockerfiles: `apps/<app>/Dockerfile` per app, `docker/migrate/Dockerfile` for the migration image (a job, not a service), `docker/postgres/initdb/` for the local Postgres init scripts; build context is the repo root. A new app gets its Dockerfile, a service in `compose.yaml` (profile `apps`), nothing in CI: `ci.yml`'s `service (<app>)` job finds every folder of `apps/` with a `package.json` and runs it when `.github/actions/affected` says the change affects it (a repository-wide file, or `pnpm --filter "...[<base>]" ls` lists the app).
@@ -27,7 +26,7 @@ description: Orders Lab monorepo conventions — packages and apps, where files 
 
 ## Stack
 
-Node 26 (nvm, `.nvmrc`), TypeScript 7, pnpm 12, PostgreSQL 19 (Docker), Prisma 7, Vitest, Fastify, Zod, Redis/ioredis, Pino.
+Node 26 (nvm, `.nvmrc`), TypeScript 7, pnpm 12, PostgreSQL 19 (Docker), Prisma 7, Vitest, Fastify, Zod, Redis/ioredis, Pino; oxlint + oxlint-tsgolint (lint, type-aware), oxfmt (format).
 
 ## Prisma 7
 

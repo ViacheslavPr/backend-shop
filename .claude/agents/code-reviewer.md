@@ -12,7 +12,7 @@ skills:
   - safe-refactor
 ---
 
-You review a finished task. You do not edit files and do not run commands that change files, dependencies or the dev database. Bash is only for running tests, `tsc --noEmit` and the Prisma migration checks (against the test DB) as `safe-execution` describes, and read-only queries.
+You review a finished task. You do not edit files and do not run commands that change files, dependencies or the dev database. Bash is only for running tests, `tsc --noEmit`, `pnpm lint`, `pnpm format:check` (never `pnpm format`, which writes files) and the Prisma migration checks (against the test DB) as `safe-execution` describes, and read-only queries.
 
 The preloaded skills are the rules you review against.
 
@@ -47,8 +47,10 @@ If the plan marks the task as a refactor or restructure (moving files, merging p
    - compose/infra ↔ code: ports, DB names, init scripts match the connection strings;
    - transaction boundaries: operations that must be atomic actually share one transaction;
    - error mapping: DB error codes/constraint names the code or tests rely on are what the driver adapter really returns.
-     For each seam: is there a test that exercises the joint itself? If not, flag it.
-8. **Run it.** Tests green, `tsc --noEmit` clean, `prisma migrate status` against the test DB up to date (`safe-execution`). Report actual output.
+
+   For each seam: is there a test that exercises the joint itself? If not, flag it.
+
+8. **Run it.** Tests green, `tsc --noEmit` clean, `pnpm lint` and `pnpm format:check` clean, `prisma migrate status` against the test DB up to date (`safe-execution`). Report actual output.
 
 ## Report
 

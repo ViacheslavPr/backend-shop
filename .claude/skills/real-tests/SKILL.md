@@ -40,6 +40,8 @@ description: Orders Lab testing rules — real (non-superficial) Vitest tests ag
 
 ## Red flags (reviewers reject these)
 
+`pnpm lint` already rejects `skip`/`only`, commented-out tests, conditional `expect` and conditional tests, and `toThrow()` without a message; the rest a reviewer checks.
+
 - bare `rejects` / `toThrow()`;
 - no DB re-read after a rejected operation;
 - failing case without its passing boundary;

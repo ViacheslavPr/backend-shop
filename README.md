@@ -171,7 +171,7 @@ pnpm tsc:scripts && pnpm test:scripts      # the root scripts/ (no database)
 ## Lint and format
 
 One root config each: `.oxlintrc.json` (oxlint, with oxlint-tsgolint for the type-aware rules) and `.oxfmtrc.json`
-(oxfmt: single quotes, semicolons, trailing commas, 120 columns).
+(oxfmt: single quotes, semicolons, trailing commas, 120 columns for code; Markdown prose keeps its own wrapping).
 
 ```sh
 pnpm lint                                  # oxlint over the whole repository, type-aware; any warning fails
@@ -184,8 +184,12 @@ pnpm format:check                          # oxfmt, check only (what CI runs)
 - A finding is fixed in the code. `pnpm format` fixes every format finding; `pnpm exec oxlint --fix` fixes the lint
   findings that have a safe fix. A disable comment (`// oxlint-disable-next-line <rule> -- <reason>`) is the
   exception and always names its reason; `pnpm lint` reports one that no longer suppresses anything.
-- Tests and test helpers relax four rules (see the `overrides` of `.oxlintrc.json`): function length, parameter
-  count, `consistent-function-scoping`, and `no-unsafe-assignment` (Vitest's asymmetric matchers are typed `any`).
+- `.oxlintrc.json` `overrides`: tests and test helpers (`**/*.test.ts`, `**/testing/**/*.ts`, `**/fixtures/**/*.ts`) relax
+  four rules: function length, parameter count, `consistent-function-scoping`, and `no-unsafe-assignment` (Vitest's
+  asymmetric matchers are typed `any`). `vitest.config.ts` and `prisma.config.ts` may default-export (their tools load
+  the default export); `packages/core/prisma/seed.ts`, `scripts/lint-deps/index.ts` and fixtures may use `console`.
+- `no-floating-promises` accepts `void`: it is the deliberate escape hatch for a fire-and-forget call that handles its
+  own errors (`void app.register(...)`, `void incrementInto(...)`); every other promise is awaited.
 - Not linted or formatted: Prisma's `generated/` and `scripts/lint-deps/fixtures/`; oxfmt also leaves the generated
   `apps/*/openapi.json` (written by `pnpm openapi:update`) and `pnpm-lock.yaml` alone.
 
@@ -232,8 +236,8 @@ when a newer push queues behind it, so every `main` run tests every app.
 ```
 
 - `repo`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint`; `pnpm format:check`;
-  `pnpm lint:deps`; `tsc` and tests of
-  `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the `migrate` image.
+  `pnpm lint:deps`; `tsc` and tests of `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the
+  `migrate` image.
 - `service (<app>)`: one job per folder of `apps/` with a `package.json`, found at run time, so a new app gets its
   job without editing the workflow. `tsc` and Vitest for that app against `docker compose up postgres redis` (the
   same services and ports as locally, with `packages/core/.env.example` as `.env`), then its image. On a pull
@@ -263,7 +267,7 @@ packages/core/
   src/seams/              tests of joints between modules (and the constants guard)
   src/testing/            test DB, test Redis, HTTP and domain test helpers
 apps/<api>/src/           server.ts, app.ts, config/, routes/, auth/
-apps/worker/src/          main.ts, config/, outbox/, events/
+apps/worker/src/          main.ts, config/, outbox/, events/, shared/ (timer chain, scheduler, failure text)
 ```
 
 - **One folder per unit:** `services/order/index.ts` + `index.test.ts`; extra flows go to

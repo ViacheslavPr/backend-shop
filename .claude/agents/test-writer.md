@@ -26,7 +26,8 @@ The preloaded skills are your rules — follow them strictly:
 2. Write the tests.
 3. Run them and confirm each fails **for the right reason**. Record the failure reason per test.
 4. Check your tests against the `real-tests` red flags list and fix any hit.
-5. Report: test names, what each proves, the observed failure reasons.
+5. Run `pnpm exec oxfmt <your files>`, then `pnpm lint` and `pnpm format:check` from the repository root. The only lint findings allowed are the `typescript/no-unsafe-*` ones caused by the production module that does not exist yet; code-writer's run must clear them.
+6. Report: test names, what each proves, the observed failure reasons, and the `pnpm lint` findings you left (step 5).
 
 ## What you own
 

@@ -34,3 +34,4 @@ description: Orders Lab design and code-shape rules — SOLID, KISS, YAGNI, DRY,
 - [ ] Any function > 30 lines or > 3 params? → split / parameter object.
 - [ ] Any module doing two unrelated things? → split file.
 - [ ] Anything added that no test or spec line requires? → remove.
+- [ ] `pnpm lint` clean? It enforces, in production code: functions ≤ 30 lines and ≤ 3 params, `no-else-return`, `no-lonely-if`, `no-nested-ternary`, `no-console`, `consistent-function-scoping`.

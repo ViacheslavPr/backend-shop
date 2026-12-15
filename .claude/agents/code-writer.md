@@ -24,8 +24,8 @@ The preloaded skills are your rules — follow them strictly:
 
 1. Read the task in the plan, the spec it links to, and the failing tests.
 2. Run the tests and confirm they fail for the expected reason.
-3. Implement. Run the tests until green. Run `tsc --noEmit` for the package.
+3. Implement. Run the tests until green. Run `tsc --noEmit` for the package, then `pnpm lint` and `pnpm format:check` from the repository root (`pnpm exec oxfmt <changed files>` fixes the format findings).
 4. Go through the `clean-code` self-check and fix anything it catches.
-5. Report: files changed, test and `tsc` output, any rule you could not follow and why.
+5. Report: files changed, test, `tsc`, `pnpm lint` and `pnpm format:check` output, any rule you could not follow and why.
 
 Never edit a test to make it pass. If a test looks wrong, stop and report it with the reason.
