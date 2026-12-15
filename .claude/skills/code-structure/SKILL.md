@@ -71,6 +71,9 @@ core/src/
 │   ├── db/  cache/  logger/                    platform/db/db-errors/index.ts,
 │   │                                           platform/cache/redis-client/index.ts,
 │   │                                           platform/logger/throttled-warn/index.ts, …
+│   │                                           (logger/: create-logger, log-levels, log-context (the request
+│   │                                            context the mixin reads), duration, timed-operation, throttled-warn;
+│   │                                            db/: also slow-query; cache/: also slow-commands)
 │   ├── http/{app,errors,request,openapi}/<name>/   platform/http/errors/error-handler/index.ts, openapi/build-document/, …
 │   │                                           (openapi/: build-document, component-schemas, operation-parameters,
 │   │                                            problem-responses, rate-limit-responses, common-headers,
@@ -81,8 +84,10 @@ core/src/
 ├── shared/                                     small code every module uses
 │   ├── errors/<name>/      domain errors (no Prisma)
 │   └── pagination/<name>/  cursor, page DTO
-├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts)
+├── seams/<name>/index.test.ts                  tests of the joint between modules (outbox envelope, DB clock, contracts,
+│                                               operation timing)
 └── testing/          → @orders/core/testing    test helpers, also unit folders: testing/db/truncate/, testing/order-helpers/,
+                                                testing/service-deps/ (service deps with a logger),
                                                 testing/openapi/<name>/ (openapi-guard, guard-request-check,
                                                 guard-response-check, document-drift, schema-gaps, example-failures,
                                                 document-validator, openapi-problems, json-key-paths,

@@ -48,7 +48,7 @@ Every name in here is a real file or function, checked against the code after fi
                │
                ├─ request-id: keep the client's x-request-id if it matches ^[A-Za-z0-9._-]{1,128}$,
                │              otherwise generate a UUID → echoed in the x-request-id response
-               │              header and as reqId in every log line of that request
+               │              header and as requestId in every log line of that request
                ├─ rate limit: root onRequest hook, before any auth; count the client IP in Redis
                │  in the bucket of the matched route → over the limit 429 RATE_LIMITED
                │  (/health, /ready exempt, public-api also /docs and /openapi.json;
@@ -175,7 +175,8 @@ Every name in here is a real file or function, checked against the code after fi
  ┌────────────────────────────┐             ┌──────────────────────────────────────────────────────┐
  │ business rows              │             │ BEGIN                                                │
  │ + INSERT outbox_events     │  commit     │ SELECT … WHERE processed_at IS NULL                  │
- │   (type, payload, version) ├────────────►│        AND attempts < max                            │
+ │   (type, payload, version, ├────────────►│        AND attempts < max                            │
+ │    request_id)             │             │                                                      │
  └────────────────────────────┘             │        AND next_attempt_at <= clock_timestamp()      │
                                             │   ORDER BY occurred_at, id LIMIT batch               │
                                             │   FOR UPDATE SKIP LOCKED   ← many workers OK         │
@@ -200,7 +201,29 @@ Every name in here is a real file or function, checked against the code after fi
 - **The loop.** While batches come back full and clean, the worker takes the next one at once; it waits `pollInterval` after a short batch or a batch with a failed event. Each batch is its own transaction. A tick that fails as a whole (Postgres down) backs off: `max(poll, min(poll × 2^n, 30 s))` after `n` failed ticks in a row (`MAX_FAILURE_BACKOFF_MS`), back to `pollInterval` after the first success.
 - **Many workers can run side by side.** `SKIP LOCKED` keeps two workers from taking the same event.
 - **A failed event waits before its retry.** Each failure doubles the pause (2 s, 4 s, … capped at 600 s). With the default 10 attempts an event survives about 17 minutes of failures, so a short Redis outage no longer kills it.
+- **The request id travels with the event.** The outbox repository stores the `requestId` of the request being served (`request_id`, NULL outside a request). The worker handles each event inside a log context with that `requestId` and the event's `eventId`, so its notification, failed and dead lines carry the id of the request that caused them.
 - **Old processed events are deleted.** Once an hour (`OUTBOX_CLEANUP_INTERVAL_MS`) the worker deletes events processed more than a week ago (`OUTBOX_RETENTION_HOURS`), 1000 rows per DELETE. Events that were never processed, pending or dead, are kept.
+
+---
+
+## 5a. Following one request through the logs
+
+Every line is JSON. The request-id step above opens an `AsyncLocalStorage` log context for the whole request
+(`platform/logger/log-context`); the logger's mixin copies its `requestId` onto every line written inside it, by any
+logger: Fastify's `incoming request` / `request completed`, a service's `operation started` / `operation finished`
+(debug, with `durationMs`), a cache warning, a `slow query` or `slow redis command` warning. The outbox carries the id
+to the worker (section 5). So one filter shows a request from the HTTP call to the last notification it caused:
+
+```sh
+jq -c 'select(.requestId == "3f1c...")' public-api.log private-api.log worker.log
+```
+
+The request-id hook runs before the rate limit, so a `429 RATE_LIMITED` line and the limiter's fail-open warning
+carry the id as well.
+
+A line written outside any request (start-up, the worker's batch line, a Redis reconnect) has no `requestId`. The
+Redis client's error listener is bound to the context it was created in, so a reconnect a request's command set off
+is not logged under that request's id.
 
 ---
 

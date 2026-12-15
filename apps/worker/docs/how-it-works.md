@@ -43,9 +43,13 @@ the same transaction as the business change. The worker polls those rows and act
   contract schema _before_ the INSERT (a bad payload throws a `ZodError` and the caller's
   transaction fails) and always writes `version = EVENT_VERSION` (1, from `@orders/contracts`).
 - **The row.** `outbox_events` (`packages/core/prisma/schema.prisma`, migrations `..._core`,
-  `..._db_clock_keyset` and `..._outbox_retry_and_cleanup`): `id` uuid, `type`, `version`,
+  `..._db_clock_keyset`, `..._outbox_retry_and_cleanup` and `..._outbox_request_id`): `id` uuid, `type`, `version`,
   `payload` jsonb, `occurred_at`, `processed_at`, `attempts` (default 0), `last_error`,
-  `next_attempt_at`.
+  `next_attempt_at`, `request_id`.
+  - `request_id` is the `x-request-id` of the HTTP request whose transaction wrote the event: the outbox repository
+    reads it from the ambient log context (`currentRequestId()`). NULL outside a request (seed, scripts) and for rows
+    older than the column. `outbox_events_request_id_check` keeps out `''`, which `EventEnvelope.requestId` (a
+    non-empty string) could never carry.
   - `occurred_at` defaults to `clock_timestamp()`: the time of the INSERT, not of the transaction start.
   - `next_attempt_at` also defaults to `clock_timestamp()`, so a new event is due at once. Each
     failure moves it into the future (section 4); the claim skips the row until then.
@@ -78,6 +82,8 @@ the same transaction as the business change. The worker polls those rows and act
 | `SHUTDOWN_TIMEOUT_MS`                    | 1..600000       | 35000   | how long a graceful stop may take                                                                      |
 | `OUTBOX_RETENTION_HOURS`                 | 1..8760         | 168     | how long a processed event is kept                                                                     |
 | `OUTBOX_CLEANUP_INTERVAL_MS`             | 60000..86400000 | 3600000 | pause between cleanup runs; the first run comes one interval after start                               |
+| `SLOW_QUERY_MS`                          | 0..60000        | 200     | a statement that runs longer is logged at warn as `slow query`                                         |
+| `SLOW_REDIS_MS`                          | 0..60000        | 50      | a Redis command that takes longer is logged at warn as `slow redis command`                            |
 | `DATABASE_URL`, `REDIS_URL`, `LOG_LEVEL` |                 |         | see the README                                                                                         |
 
 - Integers must be digits only (`boundedIntegerSchema` in core): `1e3` or ` 50` are rejected.
@@ -91,10 +97,13 @@ the same transaction as the business change. The worker polls those rows and act
  loadConfigOrExit(() => loadConfig(process.env))   bad env → print, exit 1
    │
    ├─ createLogger({ service: 'worker', level: LOG_LEVEL })
-   ├─ createWorkerPrismaClient(DATABASE_URL)         connects on first query;
-   │                                                 3 s connect timeout, 25 s
+   ├─ createWorkerPrismaClient(DATABASE_URL,         connects on first query;
+   │    { slowQueries: { log, thresholdMs:           3 s connect timeout, 25 s
+   │      SLOW_QUERY_MS } })
    │                                                 statement_timeout, 30 s
    │                                                 transaction timeout
+   ├─ observeSlowRedisCommands({ log,                warn per slow Redis command
+   │    thresholdMs: SLOW_REDIS_MS })
    ├─ createRedisClient(REDIS_URL, logger)           fail-fast: no offline queue,
    │                                                 no retries, 200 ms command
    │                                                 timeout, 1 s connect timeout,
@@ -188,7 +197,7 @@ DELETE FROM outbox_events WHERE id IN (
   worker running its own cleanup takes different rows.
 - `loop.stop()` aborts the run: the signal is checked between batches, the current DELETE
   finishes, and `stop()` waits for it (tested with a held table lock).
-- A run logs `info` `outbox cleanup finished` with `deleted`. A failed run (Postgres down, say)
+- A run logs `info` `outbox cleanup finished` with `deleted` and `durationMs`. A failed run (Postgres down, say)
   logs `error` `outbox cleanup failed` and the next run is still scheduled.
 
 ---
@@ -357,6 +366,20 @@ committed retry logs exactly one.
 
 Notification log lines from handlers are **not** queued: they are written when the handler runs
 and can repeat after a rollback (see `PendingLogs` in `types.ts`).
+
+### Request id and event id on every line of an event
+
+Each claimed row is processed inside `runWithLogContext({ requestId, eventId })` (`eventLogContext` in
+`process-batch`): `requestId` is the row's `request_id` (left out when NULL), `eventId` its `id`. The logger's mixin adds
+both to every line written meanwhile: the handler's `notification: order created`, a cache warning, a slow query. The
+queued bookkeeping lines keep the context they were queued in and are written inside it after the commit, so
+`outbox event failed` and `outbox event dead` carry the same two fields. The decoded `EventEnvelope` carries
+`requestId` too. One `jq 'select(.requestId == "<id>")'` over the API and worker logs shows a request and everything
+its events caused.
+
+After a batch that claimed events the worker logs `debug` `outbox batch finished` `{ claimed, processed, failed,
+durationMs }`, outside any event's context. An empty poll logs nothing, so `LOG_LEVEL=debug` stays readable on an idle
+worker.
 
 ---
 

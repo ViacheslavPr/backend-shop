@@ -67,17 +67,19 @@ key.
 local `.env` is loaded when present. `loadConfig` validates `process.env` with Zod
 (`baseEnvShape(3001)` from core plus three app variables):
 
-| Variable              | Rule                                                                                    | Default                    |
-| --------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
-| `PORT`                | digits only, 1 to 65535                                                                 | `3001`                     |
-| `HOST`                | non-empty                                                                               | `0.0.0.0`                  |
-| `DATABASE_URL`        | non-empty                                                                               | required                   |
-| `REDIS_URL`           | a URL with protocol `redis` or `rediss`                                                 | required                   |
-| `PRIVATE_API_KEY`     | at least 32 characters, printable ASCII `!`..`~` only (no spaces)                       | required                   |
-| `LOG_LEVEL`           | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset             | `info` (set in the logger) |
-| `SHUTDOWN_TIMEOUT_MS` | digits only, 1 to 600000                                                                | `10000`                    |
-| `TRUST_PROXY`         | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated | empty (none trusted)       |
-| `RATE_LIMIT_MAX`      | digits only, 1 to 1000000; requests per minute per client IP                            | `300`                      |
+| Variable              | Rule                                                                                      | Default                    |
+| --------------------- | ----------------------------------------------------------------------------------------- | -------------------------- |
+| `PORT`                | digits only, 1 to 65535                                                                   | `3001`                     |
+| `HOST`                | non-empty                                                                                 | `0.0.0.0`                  |
+| `DATABASE_URL`        | non-empty                                                                                 | required                   |
+| `REDIS_URL`           | a URL with protocol `redis` or `rediss`                                                   | required                   |
+| `PRIVATE_API_KEY`     | at least 32 characters, printable ASCII `!`..`~` only (no spaces)                         | required                   |
+| `LOG_LEVEL`           | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset               | `info` (set in the logger) |
+| `SHUTDOWN_TIMEOUT_MS` | digits only, 1 to 600000                                                                  | `10000`                    |
+| `TRUST_PROXY`         | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated   | empty (none trusted)       |
+| `RATE_LIMIT_MAX`      | digits only, 1 to 1000000; requests per minute per client IP                              | `300`                      |
+| `SLOW_QUERY_MS`       | digits only, 0 to 60000; slower statements are logged at warn as `slow query`             | `200`                      |
+| `SLOW_REDIS_MS`       | digits only, 0 to 60000; slower Redis commands are logged at warn as `slow redis command` | `50`                       |
 
 **The API key.** Because every character must be in `\x21-\x7E`, one character is one byte, so
 "32 characters" really means 32 bytes, and padding with spaces cannot fake length. The error
@@ -92,7 +94,9 @@ value. Every invalid variable is reported in one `ConfigError`; `loadConfigOrExi
     │ loadConfigOrExit(() => loadConfig(process.env))   invalid → print, exit 1
     ▼
  createLogger({ service: 'private-api', level })    pino; redacts x-api-key, authorization
- createPrismaClient(databaseUrl)                    Postgres via @prisma/adapter-pg, 3 s connect timeout
+ createPrismaClient(databaseUrl, { slowQueries: { log, thresholdMs: slowQueryMs } })
+                                                    Postgres via @prisma/adapter-pg, 3 s connect timeout
+ observeSlowRedisCommands({ log, thresholdMs: slowRedisMs })   warn per slow Redis command
  createRedisClient(redisUrl, logger)                fail-fast ioredis (see section 5)
     │
     ▼
@@ -179,6 +183,23 @@ completion exits (`createExitGuard`).
 
 ---
 
+### Logs and the request id
+
+Every line of a request carries `requestId` (the id echoed in `x-request-id`), written by any logger: the request id
+`onRequest` hook runs the rest of the request inside `runWithLogContext({ requestId })`
+(`packages/core/src/platform/logger/log-context`) and the logger's mixin adds the field. Fastify's own label is
+`requestId` too, so `incoming request` and `request completed` carry it once. `POST /products`,
+`PATCH /products/:id/price` and `POST /orders/:id/status` store it on their outbox events
+(`outbox_events.request_id`), so the worker's lines for those events (`notification: order status changed`, a failed
+or dead event) have the same id. At `debug`, `changeOrderStatus` and `updateProductPrice` write `operation started` /
+`operation finished` (`order.status_change`, `product.price_change`) with `outcome` and `durationMs`. A statement
+slower than `SLOW_QUERY_MS` logs `slow query` (SQL text only), a Redis command slower than `SLOW_REDIS_MS` logs
+`slow redis command` (command name only), both at warn. `jq -c 'select(.requestId == "<id>")'` over the API and worker
+logs shows one request end to end.
+The request id hook is the first root `onRequest` hook (request id, then rate limit, then auth), so the `429
+RATE_LIMITED` line and the fail-open warning carry the id too, and the limiter's counting script shows up in the
+slow-command hook as one `eval` per counted request, without its key or the client IP.
+
 ## 3. Request pipeline
 
 ```
@@ -186,7 +207,7 @@ completion exits (`createExitGuard`).
                  408 Request Timeout from Node: no body, no x-request-id, connection closed
  request
    │ request-id     valid x-request-id ([A-Za-z0-9._-]{1,128}) kept, else a new UUID;
-   │                echoed in the response header and on every log line (reqId)
+   │                echoed in the response header and on every log line (requestId)
    ▼
  URL Fastify cannot decode (e.g. /orders/%) ──► 400 BAD_REQUEST     (no key check)
  path parameter over maxParamLength ────────► 414 URI_TOO_LONG    (no key check)
@@ -241,7 +262,7 @@ completion exits (`createExitGuard`).
   ```
 
   The reason (missing, empty, wrong) is never told to the client. The refusal is logged at `info`
-  with `code`, `status` and `reqId`; the key itself is redacted from logs
+  with `code`, `status` and `requestId`; the key itself is redacted from logs
   (`req.headers["x-api-key"]` in `REDACT_PATHS`).
 
 ### Error handler (`packages/core/src/platform/http/errors`)
@@ -699,7 +720,7 @@ loaded across a generation change is not stored.
 - The Redis client is fail-fast: no offline queue, no retries, 200 ms command timeout, 1 s
   connect timeout, reconnect every 200 ms rising to 2 s. A dead Redis costs a request at most
   about one command timeout, not a hang.
-- The warning carries the request id (`reqId`) and only the error's name, message and code
+- The warning carries the request id (`requestId`) and only the error's name, message and code
   (`toLoggableError`), never the cached values.
 - Tests: `apps/private-api/src/routes/products/index.test.ts`, "with an unavailable Redis", point
   the app at a closed port and assert 201 / 200, the committed row (and event), and exactly one
