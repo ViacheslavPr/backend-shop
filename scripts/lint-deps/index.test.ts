@@ -87,14 +87,20 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
       `${CORE}/modules/orders/mappers/order/index.ts → ${CORE}/shared/money/index.ts`,
     ],
   ],
-  // allowed: platform/db, platform/logger/log-context (not the rest of platform/logger) and the module's entities
+  // allowed: platform/db and the module's entities; platform/logger/log-context only from the outbox repository
   [
     'repositories-import-only-platform-db',
     [
       `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/cache/index.ts`,
       `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/http/index.ts`,
       `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/logger/create-logger/index.ts`,
+      `${CORE}/modules/orders/repositories/order/index.ts → ${CORE}/platform/logger/log-context/index.ts`,
     ],
+  ],
+  // allowed: platform/db and platform/logger/log-context (the request id stored with each event)
+  [
+    'outbox-repository-imports-only-platform-db-and-log-context',
+    [`${CORE}/modules/outbox/repositories/outbox/index.ts → ${CORE}/platform/logger/create-logger/index.ts`],
   ],
   // allowed: repositories -> entities
   [
