@@ -23,7 +23,10 @@ describe('isForeignKeyViolation', () => {
   });
 });
 
-const ORDERS_USER_FK = 'orders_user_id_fkey';
+// Generic names: the helper is about matching any constraint. platform/ may not import modules/ (lint:deps), so the
+// orders constraint is exercised where it lives, in the orders service's deleted-meanwhile race test.
+const CHECKED_FK = 'parent_child_fkey';
+const OTHER_FK = 'other_child_fkey';
 
 /** A P2003 whose meta has the shape @prisma/adapter-pg gives a 23503 with a constraint name (the race tests see it live). */
 function foreignKeyError(constraint: string, code = 'P2003'): Prisma.PrismaClientKnownRequestError {
@@ -36,15 +39,15 @@ function foreignKeyError(constraint: string, code = 'P2003'): Prisma.PrismaClien
 
 describe('isForeignKeyViolationOf', () => {
   it('is true for a P2003 on the named foreign key', () => {
-    expect(isForeignKeyViolationOf(foreignKeyError(ORDERS_USER_FK), ORDERS_USER_FK)).toBe(true);
+    expect(isForeignKeyViolationOf(foreignKeyError(CHECKED_FK), CHECKED_FK)).toBe(true);
   });
 
   it.each([
-    ['a P2003 on another foreign key', foreignKeyError('order_items_product_id_fkey')],
-    ['a P2002 naming the same constraint', foreignKeyError(ORDERS_USER_FK, 'P2002')],
+    ['a P2003 on another foreign key', foreignKeyError(OTHER_FK)],
+    ['a P2002 naming the same constraint', foreignKeyError(CHECKED_FK, 'P2002')],
     ['a P2003 without meta', prismaError('P2003')],
-    ['a plain Error', new Error(ORDERS_USER_FK)],
+    ['a plain Error', new Error('P2003')],
   ])('is false for %s', (_case, error) => {
-    expect(isForeignKeyViolationOf(error, ORDERS_USER_FK)).toBe(false);
+    expect(isForeignKeyViolationOf(error, CHECKED_FK)).toBe(false);
   });
 });

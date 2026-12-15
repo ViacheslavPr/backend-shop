@@ -12,7 +12,7 @@ import {
 } from '../../../../../index.ts';
 import { rejectionReason } from '../../../../../testing/settlements/index.ts';
 import { raceBehindUncommittedUser } from '../../../../../testing/lock-races/index.ts';
-import { ANNA, BORIS } from '../../../../../testing/users/index.ts';
+import { ANNA, BORIS, LEGACY_PASSWORD_HASH } from '../../../../../testing/users/index.ts';
 import type { RefreshTokenRow, UserRow } from '../../../../../testing/types.ts';
 
 const deps = { prisma: testPrisma };
@@ -205,7 +205,7 @@ describe('registerUserWithSession: email taken', () => {
 
   it('maps losing the unique-email race (row committed by a concurrent registration) to EmailTakenError', async () => {
     // Arrange: a concurrent registration of the same email holds an uncommitted INSERT
-    const winner = { email: ANNA.email, name: 'Winner', passwordHash: '!legacy-no-password' } as const;
+    const winner = { email: ANNA.email, name: 'Winner', passwordHash: LEGACY_PASSWORD_HASH } as const;
 
     // Act: registerUserWithSession's INSERT waits on the unique index until the winner commits
     const [result] = await raceBehindUncommittedUser(winner, 1, () => [registerUserWithSession(deps, ANNA, T0)]);
