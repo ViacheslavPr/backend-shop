@@ -32,6 +32,7 @@ describe('PROBLEM_CODE: every code a problem response can carry', () => {
       'INVALID_STATUS_TRANSITION',
       'NOT_FOUND',
       'PAYLOAD_TOO_LARGE',
+      'RATE_LIMITED',
       'REFRESH_TOKEN_REUSED',
       'SERVICE_UNAVAILABLE',
       'UNAUTHORIZED',

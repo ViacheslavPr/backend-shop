@@ -157,6 +157,30 @@
           "201": {
             "description": "Account created; the tokens of its first session",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -177,6 +201,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -217,6 +265,30 @@
           "409": {
             "description": "Conflict: EMAIL_TAKEN",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -248,6 +320,30 @@
           "413": {
             "description": "Payload Too Large: PAYLOAD_TOO_LARGE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -279,6 +375,30 @@
           "415": {
             "description": "Unsupported Media Type: UNSUPPORTED_MEDIA_TYPE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -307,9 +427,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -347,6 +554,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -413,6 +644,30 @@
           "200": {
             "description": "The tokens of a new session",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -433,6 +688,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -473,6 +752,30 @@
           "401": {
             "description": "Unauthorized: INVALID_CREDENTIALS",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -504,6 +807,30 @@
           "413": {
             "description": "Payload Too Large: PAYLOAD_TOO_LARGE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -535,6 +862,30 @@
           "415": {
             "description": "Unsupported Media Type: UNSUPPORTED_MEDIA_TYPE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -563,9 +914,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -603,6 +1041,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -670,6 +1132,30 @@
           "200": {
             "description": "A new token pair; the session keeps its expiry",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -690,6 +1176,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -730,6 +1240,30 @@
           "401": {
             "description": "Unauthorized: INVALID_REFRESH_TOKEN, REFRESH_TOKEN_REUSED",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -770,6 +1304,30 @@
           "413": {
             "description": "Payload Too Large: PAYLOAD_TOO_LARGE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -801,6 +1359,30 @@
           "415": {
             "description": "Unsupported Media Type: UNSUPPORTED_MEDIA_TYPE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -829,9 +1411,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -869,6 +1538,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -936,6 +1629,30 @@
           "204": {
             "description": "The session is revoked",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -949,6 +1666,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -989,6 +1730,30 @@
           "413": {
             "description": "Payload Too Large: PAYLOAD_TOO_LARGE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1020,6 +1785,30 @@
           "415": {
             "description": "Unsupported Media Type: UNSUPPORTED_MEDIA_TYPE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1048,9 +1837,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1088,6 +1964,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -1144,6 +2044,30 @@
           "200": {
             "description": "Every product",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1164,9 +2088,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1204,6 +2215,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -1272,6 +2307,30 @@
           "200": {
             "description": "The product",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1292,6 +2351,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1332,6 +2415,30 @@
           "404": {
             "description": "Not Found: NOT_FOUND",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1363,6 +2470,30 @@
           "414": {
             "description": "URI Too Long: URI_TOO_LONG",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1391,9 +2522,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1431,6 +2649,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -1512,6 +2754,30 @@
           "200": {
             "description": "A retry with the same Idempotency-Key and body: the order created first",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1532,6 +2798,30 @@
           "201": {
             "description": "Order created",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1552,6 +2842,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1600,6 +2914,30 @@
                   "const": "Bearer"
                 }
               },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1631,6 +2969,30 @@
           "409": {
             "description": "Conflict: IDEMPOTENCY_CONFLICT",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1662,6 +3024,30 @@
           "413": {
             "description": "Payload Too Large: PAYLOAD_TOO_LARGE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1693,6 +3079,30 @@
           "415": {
             "description": "Unsupported Media Type: UNSUPPORTED_MEDIA_TYPE",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1724,6 +3134,30 @@
           "422": {
             "description": "Unprocessable Entity: UNKNOWN_PRODUCTS",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1752,9 +3186,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1792,6 +3313,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -1869,6 +3414,30 @@
           "200": {
             "description": "One page of orders",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1889,6 +3458,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, INVALID_CURSOR",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1937,6 +3530,30 @@
                   "const": "Bearer"
                 }
               },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -1965,9 +3582,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2005,6 +3709,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -2073,6 +3801,30 @@
           "200": {
             "description": "The order",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2093,6 +3845,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2141,6 +3917,30 @@
                   "const": "Bearer"
                 }
               },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2172,6 +3972,30 @@
           "404": {
             "description": "Not Found: NOT_FOUND",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2203,6 +4027,30 @@
           "414": {
             "description": "URI Too Long: URI_TOO_LONG",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2231,9 +4079,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2271,6 +4206,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {
@@ -2338,6 +4297,30 @@
           "200": {
             "description": "Every status change",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2358,6 +4341,30 @@
           "400": {
             "description": "Bad Request: VALIDATION_FAILED, BAD_REQUEST",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2406,6 +4413,30 @@
                   "const": "Bearer"
                 }
               },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2437,6 +4468,30 @@
           "404": {
             "description": "Not Found: NOT_FOUND",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2468,6 +4523,30 @@
           "414": {
             "description": "URI Too Long: URI_TOO_LONG",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2496,9 +4575,96 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests: RATE_LIMITED",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the window ends and the client may send again.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "x-request-id": {
+                "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,128}$"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Too Many Requests",
+                      "status": 429,
+                      "code": "RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error: INTERNAL",
             "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
               "x-request-id": {
                 "description": "The request id: the incoming x-request-id when it matches ^[A-Za-z0-9._-]{1,128}$, else a generated UUID. Problem bodies repeat it as requestId.",
                 "required": true,
@@ -2536,6 +4702,30 @@
                 "schema": {
                   "type": "string",
                   "const": "1"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per window to this client in the bucket of the operation.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Seconds until the window ends.",
+                "required": false,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
                 }
               },
               "x-request-id": {

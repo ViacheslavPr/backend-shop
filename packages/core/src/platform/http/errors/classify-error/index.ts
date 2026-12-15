@@ -4,12 +4,14 @@ import { DomainError } from '../../../../shared/errors/domain-errors/index.ts';
 import { DOMAIN_ERROR_STATUS } from '../domain-error-status/index.ts';
 import { VALIDATION_FAILED_DETAIL, RequestValidationError } from '../request-validation-error/index.ts';
 import { UnauthorizedError } from '../unauthorized-error/index.ts';
+import { RATE_LIMITED_DETAIL, RateLimitedError } from '../rate-limited-error/index.ts';
 import {
   BAD_REQUEST,
   CLIENT_ERROR_MIN_STATUS,
   INTERNAL_SERVER_ERROR,
   SERVER_ERROR_MIN_STATUS,
   SERVICE_UNAVAILABLE,
+  TOO_MANY_REQUESTS,
   UNAUTHORIZED,
 } from '../../request/status/index.ts';
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
@@ -17,6 +19,8 @@ import { PROBLEM_CODE, SERVICE_UNAVAILABLE_CODE } from '../problem-code/index.ts
 
 const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: PROBLEM_CODE.unauthorized, detail: 'Authentication required' };
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
+// No headers here: the limiter has set Retry-After and x-ratelimit-* on the reply before throwing.
+const RATE_LIMITED_PROBLEM: ProblemSpec = { status: TOO_MANY_REQUESTS, code: PROBLEM_CODE.rateLimited, detail: RATE_LIMITED_DETAIL };
 
 export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, code: PROBLEM_CODE.internal };
 
@@ -71,6 +75,10 @@ function classifyUnauthorizedError(error: unknown): ProblemSpec | undefined {
     : { ...UNAUTHORIZED_PROBLEM, headers: { [WWW_AUTHENTICATE_HEADER]: challenge } };
 }
 
+function classifyRateLimitedError(error: unknown): ProblemSpec | undefined {
+  return error instanceof RateLimitedError ? RATE_LIMITED_PROBLEM : undefined;
+}
+
 function isFastifyStatusError(error: unknown): error is FastifyStatusError {
   return (
     error instanceof Error &&
@@ -114,6 +122,7 @@ const CLASSIFIERS: readonly Classifier[] = [
   classifyDomainError,
   classifyValidationError,
   classifyUnauthorizedError,
+  classifyRateLimitedError,
   classifyFastifyClientError,
   classifyDatabaseUnavailable,
 ];

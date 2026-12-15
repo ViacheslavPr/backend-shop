@@ -3,7 +3,9 @@ export { REQUEST_ID_RESPONSE_HEADER, RETRY_AFTER_RESPONSE_HEADER, withRequestId 
 export { packageVersion } from './platform/http/openapi/package-version/index.ts';
 export { DOCS_UI_PATH, OPENAPI_JSON_PATH, docsRouteKeys, docsRoutes } from './platform/http/openapi/docs-routes/index.ts';
 export { writeOpenApiDocument } from './platform/http/openapi/document-file/index.ts';
+export { withRateLimit } from './platform/http/openapi/rate-limit-responses/index.ts';
 export { createHttpApp } from './platform/http/app/create-http-app/index.ts';
+export { RATE_LIMIT_WINDOW_MS } from './platform/http/app/rate-limit/index.ts';
 export { HEALTH_PATH, LIVENESS_ROUTES } from './platform/http/app/health/index.ts';
 export { ConfigError } from './platform/process/env/config-error/index.ts';
 export {
@@ -12,6 +14,7 @@ export {
   boundedIntegerSchema,
   minBytesSecretSchema,
   processEnvShape,
+  rateLimitMaxSchema,
 } from './platform/process/env/env-schemas/index.ts';
 export { parseEnv } from './platform/process/env/parse-env/index.ts';
 export { toOrderDto } from './modules/orders/mappers/order/index.ts';
@@ -38,6 +41,8 @@ export type {
   OperationSpec,
   ProblemCode,
   ProblemCodesByStatus,
+  RateLimit,
+  RateLimitOptions,
   ResponseHeaderSpec,
   ResponseSpec,
   SecurityRequirement,

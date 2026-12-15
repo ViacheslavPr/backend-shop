@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { CATALOG_GENERATION_KEY, CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
 import type { RedisClient } from '@orders/core';
 import type { ProductDto } from '@orders/contracts';
-import { TEST_TX_TIMEOUT_MS, bodyOf, deferred, lockGateOf, openTestRedis, testPrisma, truncateAll, waitForLockWaiters } from '@orders/core/testing';
+import { TEST_TX_TIMEOUT_MS, bodyOf, deferred, keysExceptRateLimits, lockGateOf, openTestRedis, testPrisma, truncateAll, waitForLockWaiters } from '@orders/core/testing';
 import type { LockGate } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
@@ -115,7 +115,7 @@ describe.each(READS)('$route reads the catalog cache through the keys and genera
 
     expect(response.statusCode).toBe(200);
     expect(bodyOf(response)).toEqual(body(staleOf(product)));
-    expect(await inspector.keys('*')).toEqual([key(product)]);
+    expect(await keysExceptRateLimits(inspector)).toEqual([key(product)]);
   });
 
   it('after a write state (key deleted, generation renewed) serves the database and caches it under the same key', async () => {

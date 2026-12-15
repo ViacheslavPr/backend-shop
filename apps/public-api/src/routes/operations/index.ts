@@ -26,6 +26,7 @@ import {
   packageVersion,
   problemResponses,
   serverProblemResponses,
+  withRateLimit,
   withRequestId,
 } from '@orders/core/http';
 import type { ApiDocumentInfo, OpenApiDocument, OperationSpec, ResponseHeaderSpec } from '@orders/core/http';
@@ -188,8 +189,11 @@ const READINESS_OPERATION: OperationSpec = {
   },
 };
 
+// Every operation but the readiness probe is rate limited (app.ts: rateLimitOf).
+const LIMITED_OPERATIONS: readonly OperationSpec[] = [...AUTH_OPERATIONS, ...CATALOG_OPERATIONS, ...ORDER_OPERATIONS].map(withRateLimit);
+
 /** Every route of the public API but UNDOCUMENTED_ROUTES, described with the schemas its handlers parse with. */
-export const PUBLIC_API_OPERATIONS: readonly OperationSpec[] = [READINESS_OPERATION, ...AUTH_OPERATIONS, ...CATALOG_OPERATIONS, ...ORDER_OPERATIONS].map(withRequestId);
+export const PUBLIC_API_OPERATIONS: readonly OperationSpec[] = [READINESS_OPERATION, ...LIMITED_OPERATIONS].map(withRequestId);
 
 const PUBLIC_API_INFO: ApiDocumentInfo = {
   title: 'Orders Lab public API',

@@ -12,7 +12,15 @@ async function start(config: PublicAppConfig): Promise<void> {
   const logger = createLogger({ service: SERVICE_NAME, level: config.logLevel });
   const prisma = createPrismaClient(config.databaseUrl);
   const redis = createRedisClient(config.redisUrl, logger);
-  const app = buildApp({ prisma, redis, logger, jwtSecret: config.jwtSecret, now: () => new Date() });
+  const app = buildApp({
+    prisma,
+    redis,
+    logger,
+    jwtSecret: config.jwtSecret,
+    now: () => new Date(),
+    rateLimits: config.rateLimits,
+    trustProxy: config.trustProxy,
+  });
   const deps = buildShutdownDeps(app, { prisma, redis }, config.shutdownTimeoutMs);
   handleShutdownSignals(createShutdownHandler(deps));
   await listenOrExit(app, deps, { port: config.port, host: config.host });

@@ -9,6 +9,7 @@ export const URI_TOO_LONG = 414;
 export const UNSUPPORTED_MEDIA_TYPE = 415;
 export const CONFLICT = 409;
 export const UNPROCESSABLE_ENTITY = 422;
+export const TOO_MANY_REQUESTS = 429;
 export const INTERNAL_SERVER_ERROR = 500;
 export const SERVICE_UNAVAILABLE = 503;
 /** The first status of the 4xx class: from it on a problem is the client's. */

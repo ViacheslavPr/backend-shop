@@ -26,6 +26,9 @@ export function buildApp(deps: PrivateAppDeps): FastifyInstance {
   const app = createHttpApp({
     logger: deps.logger,
     readiness: { database: () => pingDatabase(deps.prisma), cache: () => pingCache(deps.redis) },
+    // One limit per client IP over every route, counted in Redis before the key check, so a wrong key counts too.
+    rateLimit: { redis: deps.redis, global: deps.rateLimit },
+    trustProxy: deps.trustProxy,
     ...(deps.onRoute === undefined ? {} : { onRoute: deps.onRoute }),
   });
 

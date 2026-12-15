@@ -4,6 +4,9 @@ import { singleFlight } from '../../../../shared/single-flight/index.ts';
 import { OK, SERVICE_UNAVAILABLE } from '../../request/status/index.ts';
 import type { ReadinessChecks } from '../../types.ts';
 
+/** Readiness: answers 200 while the database is reachable. */
+export const READY_PATH = '/ready';
+
 function stateOf(isUp: boolean): ReadinessResponse['checks']['database'] {
   return isUp ? 'up' : 'down';
 }
@@ -26,7 +29,7 @@ async function checkReadiness(checks: ReadinessChecks): Promise<ReadinessRespons
 export function readinessRoutes(checks: ReadinessChecks): FastifyPluginAsync {
   const checkShared = singleFlight(() => checkReadiness(checks));
   return async (app) => {
-    app.get('/ready', async (_request, reply) => {
+    app.get(READY_PATH, async (_request, reply) => {
       const body = await checkShared();
       return reply.code(body.status === 'ready' ? OK : SERVICE_UNAVAILABLE).send(body);
     });

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { compareReadmeWithRoutes, compareReadmeWithSchema, readmeDefaults } from '@orders/core/testing';
-import { DEFAULT_PORT, EnvSchema } from '../../config/index.ts';
+import { DEFAULT_CREDENTIALS_RATE_LIMIT_MAX, DEFAULT_PORT, DEFAULT_RATE_LIMIT_MAX, DEFAULT_SESSION_RATE_LIMIT_MAX, EnvSchema } from '../../config/index.ts';
 import { PUBLIC_API_OPERATIONS, UNDOCUMENTED_ROUTES } from '../../routes/operations/index.ts';
 
 // The README's Configuration table and the config schema cannot drift: same variables, and the defaults the code
@@ -17,6 +17,9 @@ describe('README against config and routes', () => {
   it.each([
     ['PORT', DEFAULT_PORT],
     ['SHUTDOWN_TIMEOUT_MS', HTTP_SHUTDOWN_TIMEOUT_MS],
+    ['RATE_LIMIT_MAX', DEFAULT_RATE_LIMIT_MAX],
+    ['RATE_LIMIT_CREDENTIALS_MAX', DEFAULT_CREDENTIALS_RATE_LIMIT_MAX],
+    ['RATE_LIMIT_SESSION_MAX', DEFAULT_SESSION_RATE_LIMIT_MAX],
   ])('states the code default of %s', (name, value) => {
     expect(readmeDefaults(README)[name]).toBe(String(value));
   });

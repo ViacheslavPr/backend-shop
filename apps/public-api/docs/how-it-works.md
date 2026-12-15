@@ -61,6 +61,10 @@ alive with refresh tokens, browse the catalog, place orders and read their own o
 | `JWT_SECRET` | yes | - | at least 32 **bytes** (UTF-8); the length check trims the value, signing uses it exactly as given |
 | `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | digits only, 1..600000 |
+| `TRUST_PROXY` | no | empty | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated; never `true` |
+| `RATE_LIMIT_MAX` | no | `100` | digits only, 1..1000000, per minute per IP, the `global` bucket |
+| `RATE_LIMIT_CREDENTIALS_MAX` | no | `10` | digits only, 1..1000000, `credentials` bucket (login, register) |
+| `RATE_LIMIT_SESSION_MAX` | no | `30` | digits only, 1..1000000, `session` bucket (refresh, logout) |
 
 Shared rules come from `baseEnvShape` in `packages/core/src/platform/process/env/env-schemas`.
 Every invalid variable is reported in one `ConfigError`. `loadConfigOrExit` prints it to stderr
@@ -89,7 +93,8 @@ the variable but never echoes a secret value. `pnpm start` / `pnpm dev` run
    |                                             connect timeout 1000 ms,
    |                                             reconnect every min(n*200, 2000) ms,
    |                                             'error' -> warn "redis connection error"
-   | 5. buildApp({ prisma, redis, logger, jwtSecret, now: () => new Date() })
+   | 5. buildApp({ prisma, redis, logger, jwtSecret, rateLimits, trustProxy,
+   |              now: () => new Date() })
    | 6. buildShutdownDeps + handleShutdownSignals(SIGTERM, SIGINT)
    | 7. listenOrExit(port, host)   fails (e.g. port taken) -> log "failed to start
    v                                server", disconnect Redis and the DB, exit 1
@@ -181,7 +186,7 @@ Only the first of "done", "timeout" and "second signal" exits the process.
 `authRoutes`, `productRoutes` and `guardedOrderRoutes`. The last is a scope that adds the
 `requireUser` `onRequest` hook and only then registers `orderRoutes`, so every `/orders*` route
 (HEAD included) passes the hook and no route can be added outside it. It is the only hook this app
-registers (core's `createHttpApp` adds its own `onRequest` hook for the request id).
+registers. Core's `createHttpApp` adds two root `onRequest` hooks before it: the request id, then the rate limit.
 
 ```
  HTTP request
@@ -190,6 +195,9 @@ registers (core's `createHttpApp` adds its own `onRequest` hook for the request 
    | Fastify routing (method + path); unknown -> 404 ROUTE_NOT_FOUND
    | request id: x-request-id if it matches ^[A-Za-z0-9._-]{1,128}$, else a new UUID
    |             (a repeated header is also replaced); onRequest hook echoes it back
+   | rate limit (root onRequest, before requireUser): /health, /ready, /docs*, /openapi.json
+   |     skip it; otherwise count the client IP in Redis in the route's bucket (credentials,
+   |     session or global) -> over the limit 429 RATE_LIMITED + Retry-After; Redis down -> served
    | requireUser (onRequest, only /orders*):
    |     1. authenticate(request)  bad or missing token -> 401, no database query
    |     2. userExists(userId)     one read by primary key; missing -> the same 401
@@ -209,6 +217,16 @@ registers (core's `createHttpApp` adds its own `onRequest` hook for the request 
  error handler (anything thrown)  -> application/problem+json
 ```
 
+### Rate limits (`packages/core/src/platform/http/app/rate-limit`)
+
+`buildApp` passes `rateLimitOf(deps)` to `createHttpApp`, which registers `@fastify/rate-limit` with `global: false`
+and adds one root `onRequest` hook that picks the limiter by method and Fastify's matched route pattern
+(`request.routeOptions.url`), so a query string or a percent-encoded path counts in the same bucket, and a `HEAD`
+counts in the bucket of its `GET`. Variants Fastify does not route (trailing slash, other case) are 404 and not
+counted. The counter is one Lua `INCR` + `PEXPIRE` in Redis (`rate-limit-store`), atomic across replicas. Because the
+hook is on the root it runs before `requireUser`: a refused token still uses up the client's count. A bucket naming a
+route the app does not register makes `app.ready()` fail. Limits, `TRUST_PROXY` and fail-open: the README, Rate limits.
+
 Note the order: on `/orders*` the token and the user are checked in `onRequest`, **before**
 Fastify parses the body, so "401 before 400" holds for the framework errors (415, 400
 `BAD_REQUEST`, 413) as well as for the Zod validation in the handler. On the other routes body
@@ -218,9 +236,10 @@ The user id is passed from the hook to the handler via a WeakMap accessor (`auth
 rather than Fastify's `request.getDecorator<T>`, because that generic returns an unchecked `T` (a
 hidden cast); the WeakMap needs no named type, so `types.ts` is unchanged.
 
-Common errors: every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, every
-endpoint with a path parameter 414 `URI_TOO_LONG` (a parameter over Fastify's default `maxParamLength`,
-answered before any hook), and every DB-backed endpoint 503 `SERVICE_UNAVAILABLE` (database unavailable) and 500 `INTERNAL`.
+Common errors: every limited endpoint can answer 429 `RATE_LIMITED`, every endpoint with a body can also answer 400
+`BAD_REQUEST` / 413 / 415, every endpoint with a path parameter 414 `URI_TOO_LONG` (a parameter over Fastify's default
+`maxParamLength`, answered before any hook), and every DB-backed endpoint 503 `SERVICE_UNAVAILABLE` (database
+unavailable) and 500 `INTERNAL`.
 Any request whose headers and body do not arrive within `HTTP_REQUEST_TIMEOUT_MS` (30 s) gets `408 Request Timeout`
 from Node itself, before routing and hooks: no body (no problem+json, no `x-request-id`), and the connection is
 closed. The tables in section 4 do not repeat them.
@@ -280,6 +299,7 @@ Classifiers run in this order; the first match wins:
 | `DomainError` | from `DOMAIN_ERROR_STATUS` | the error's code | always present: the error's context, or `{}` |
 | `RequestValidationError` (from `parseRequest`) | 400 | `VALIDATION_FAILED` | `{ issues: [{ path, message }] }` |
 | `UnauthorizedError` | 401 | `UNAUTHORIZED` | none (`detail` is "Authentication required"); `www-authenticate` if a challenge is set |
+| `RateLimitedError` (the rate limiter) | 429 | `RATE_LIMITED` | none (`detail` is "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
 | Fastify's own `FST_*` error with a 4xx status | that status | from the status phrase (`BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`) | none (`detail` is Fastify's message) |
 | the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 | `SERVICE_UNAVAILABLE` | none; `detail` is "Database unavailable", header `Retry-After: 1` |
 | anything else (including a raw `ZodError`) | 500 | `INTERNAL` | none, and no `detail` either; message and stack are only logged |
@@ -293,7 +313,7 @@ details? }`; `instance` is the path without the query string. Domain errors alwa
 `details` and `detail` (their message); it is `{}` when there is no context (`EMAIL_TAKEN`,
 `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`, `REFRESH_TOKEN_REUSED`, `IDEMPOTENCY_CONFLICT`,
 `INVALID_CURSOR`), `{ entity }` for `NOT_FOUND`, `{ productIds }` for `UNKNOWN_PRODUCTS`.
-`VALIDATION_FAILED` carries `details.issues`. `UNAUTHORIZED`, framework errors, 503 and 500 have no
+`VALIDATION_FAILED` carries `details.issues`. `UNAUTHORIZED`, `RATE_LIMITED`, framework errors, 503 and 500 have no
 `details`, and a 500 has no `detail`. 4xx are logged at `info`, 5xx at
 `error` with the stack. Every log line of a request carries `reqId`.
 
@@ -335,6 +355,9 @@ client that does not send it can create a duplicate product by retrying after an
 ---
 
 ## 4. Endpoints
+
+The Writes lines leave out the rate-limit counter (`orders:rate-limit:<bucket>:<ip>`) that every limited request
+increments.
 
 Every endpoint below is also described in the OpenAPI 3.1 document of this app: Swagger UI on
 `GET /docs` and the JSON on `GET /openapi.json`, both open (no token), plus the committed copy
@@ -387,7 +410,7 @@ and answer 500; the length bound on `email` keeps its unique-index entry under P
 | 201 | - | user created, tokens issued |
 | 400 | `VALIDATION_FAILED` | bad email or over 254, name empty after trim or > 200, password < 12 or > 128 after NFC, a control character or lone surrogate in any field, missing field, no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
 | 409 | `EMAIL_TAKEN` | email already registered (compared after lower-casing), including the loser of two concurrent registrations |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
+| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** one `users` row and one `refresh_tokens` row, committed together or not at all. No Redis.
 
@@ -436,7 +459,7 @@ accounts registered before those rules (a tab or line feed in the password, a lo
 | 200 | - | credentials match |
 | 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format |
 | 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
+| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** one new `refresh_tokens` row (a new family). Every login starts its own family, so
 two devices have independent sessions.
@@ -484,7 +507,7 @@ wrong password, so response time does not reveal which emails are registered or 
 | 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
 | 401 | `REFRESH_TOKEN_REUSED` | the token was already rotated; the whole family is now revoked |
 | 401 | `INVALID_REFRESH_TOKEN` | unknown token; a token that was never rotated and is revoked (logout or family revocation) or expired (`now >= expires_at`); or the user was deleted (its tokens cascade away). A token that was rotated always gives `REFRESH_TOKEN_REUSED`, even after logout or expiry. |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
+| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** `refresh_tokens`: one INSERT and one UPDATE on success; on reuse, an UPDATE of the
 family's active rows. No Redis.
@@ -531,7 +554,7 @@ family's active rows. No Redis.
 |---|---|---|
 | 204 | - | always for a well-formed token: active, already revoked, rotated, or unknown |
 | 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
+| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** `refresh_tokens.revoked_at` on the family's still-active rows. Earlier revocation
 times are kept.
@@ -566,7 +589,7 @@ times are kept.
  200 ProductDto[]   [{ id, name, priceMinor, createdAt, updatedAt }]
 ```
 
-**Responses:** 200 only (an empty catalog is `[]`). An unavailable database is a 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`; any other database failure a 500 `INTERNAL`.
+**Responses:** 200 (an empty catalog is `[]`), or 429 `RATE_LIMITED` over the limit. An unavailable database is a 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1`; any other database failure a 500 `INTERNAL`.
 
 **Writes:** no tables. Redis: `orders:v1:products:list` on a miss.
 
@@ -837,6 +860,7 @@ and the worker (on `product.price_changed`); see section 6 of the system walkthr
 | `orders:v1:products:list` | JSON `ProductDto[]` | on a list miss, `EX 60` |
 | `orders:v1:products:<id>` | JSON `ProductDto` | on a product miss, `EX 60` |
 | `orders:v1:products:generation` | random UUID, replaced on every invalidation | never; only read |
+| `orders:rate-limit:<bucket>:<ip>` | a request count, not part of the cache (section 3, Rate limits) | on every limited request, `PEXPIRE` 60 s on the first |
 
 `v1` is the format version of the cached value; bump it when `ProductDto` changes.
 
@@ -979,6 +1003,9 @@ Cross-cutting:
 
 What follows is decided behavior and its known limits:
 
+- **Rate limits fail open.** While Redis is down nothing is counted, so `/auth/login` has no brute-force limit
+  until it is back; one warning a minute says so. Pinned by `seams/rate-limit/index.test.ts`.
+- **The count is per IP, not per account.** A password-spraying attacker with many addresses is not stopped by it.
 - **A retried refresh ends the session.** A client that resends a refresh after a network timeout
   presents an already rotated token and loses the whole family. By design: a grace window would weaken the theft
   detection. Pinned by `routes/auth/index.test.ts`, "answers 401 REFRESH_TOKEN_REUSED for a replayed token

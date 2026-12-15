@@ -54,6 +54,36 @@ names the variable but never echoes its value, and the process exits 1 before an
 | `JWT_SECRET` | yes | - | at least 32 bytes (UTF-8), counted after trimming; used as given to sign access tokens (HS256) |
 | `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | digits only, 1..600000 |
+| `TRUST_PROXY` | no | empty | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits) |
+| `RATE_LIMIT_MAX` | no | `100` | digits only, 1..1000000; requests per minute per client IP, every limited route |
+| `RATE_LIMIT_CREDENTIALS_MAX` | no | `10` | digits only, 1..1000000; per minute per IP, `POST /auth/login` and `/auth/register` together |
+| `RATE_LIMIT_SESSION_MAX` | no | `30` | digits only, 1..1000000; per minute per IP, `POST /auth/refresh` and `/auth/logout` together |
+
+## Rate limits
+
+Counted per client IP in Redis (`orders:rate-limit:<bucket>:<ip>`, fixed one-minute window), so every replica shares
+one count. `GET /health`, `/ready`, `/docs*` and `/openapi.json` are never limited. Each route counts in one bucket:
+
+| Bucket | Routes | Default per minute |
+|---|---|---|
+| `credentials` | `POST /auth/login`, `POST /auth/register` | `RATE_LIMIT_CREDENTIALS_MAX` (10) |
+| `session` | `POST /auth/refresh`, `POST /auth/logout` | `RATE_LIMIT_SESSION_MAX` (30) |
+| `global` | every other route, a `HEAD` in the bucket of its `GET` | `RATE_LIMIT_MAX` (100) |
+
+Every counted response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds); over the
+limit the answer is `429 RATE_LIMITED` (problem+json) with `Retry-After`. The count runs before the token check, so
+`/orders*` requests refused with `401` count too. A path that matches no route (`404`) is not counted.
+
+- **Client IP and `TRUST_PROXY`.** By default the client IP is the TCP peer and `X-Forwarded-For` is ignored. Behind a
+  load balancer, list its addresses or networks in `TRUST_PROXY`: the client is then the rightmost `X-Forwarded-For`
+  entry that is not a trusted proxy (the address your balancer saw), never one a client wrote itself. Without it every
+  client behind the balancer shares one count. `true` is refused: trusting every hop would make the client-written
+  leftmost entry the client IP, a new rate-limit key per request. Never list a network that clients can reach the API
+  from directly. IPv6 clients are counted per /64.
+- **Redis down: fail open.** When a count cannot be made, the request is served without a limit (headers then show the
+  full limit, reset `0`) and one warning a minute is logged, `rate limit unavailable, serving without a limit`, with
+  the number suppressed. Trade-off: while Redis is down there is no brute-force protection on `/auth/login`; the
+  alternative, refusing every request, would turn a cache outage into an API outage.
 
 ## Run locally
 
@@ -95,8 +125,9 @@ The API is published on `127.0.0.1:${PUBLIC_API_PORT:-3000}`.
 - **`/ready`** pings Postgres (`SELECT 1`) and Redis (`PING`) concurrently, each with its own timeout; concurrent probes
   share one check. It answers `200 {"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is
   up (the catalog falls back to Postgres when the cache is down) and `503` with `"status":"not_ready"` and
-  `"database":"down"` when it is not. Meanwhile every request that reaches the database answers `503 SERVICE_UNAVAILABLE`
-  with `Retry-After: 1`; a product read served from the cache still answers `200`. Redis being down at startup is not an error.
+  `"database":"down"` when it is not. Meanwhile every request that reaches the database answers
+  `503 SERVICE_UNAVAILABLE` with `Retry-After: 1`; a product read served from the cache still answers `200`. With the
+  cache down, rate limits also fail open. Redis being down at startup is not an error.
 - **Graceful shutdown.** On `SIGTERM` or `SIGINT` the app stops accepting requests and lets in-flight ones finish, then
   disconnects Redis and Postgres. It exits 0 if every step succeeded, otherwise 1. If this takes longer than
   `SHUTDOWN_TIMEOUT_MS` (10 s by default), or a second signal arrives, it exits 1 at once. The container grace period

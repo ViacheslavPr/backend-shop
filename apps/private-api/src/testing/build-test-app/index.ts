@@ -1,5 +1,5 @@
 import { createRedisClient } from '@orders/core';
-import { flushTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
+import { TEST_UNTHROTTLED_RATE_LIMIT, flushTestRedis, testRedisUrl, waitForRedisReady } from '@orders/core/testing';
 import { createPrismaClient } from '@orders/core';
 import { TEST_WAIT_MS, testDatabaseUrl } from '@orders/core/testing';
 import { createLogSink, routeCollector } from '@orders/core/testing';
@@ -21,7 +21,16 @@ export function buildTestApp(overrides: PrivateApiTestAppOverrides = {}): Privat
   const logger = createLogger({ service: 'private-api-test', level: 'info', destination: sink.destination });
   const redis = createRedisClient(overrides.redisUrl ?? testRedisUrl, logger);
   const collector = routeCollector();
-  const app = buildApp({ onRoute: collector.onRoute, prisma, logger, redis, apiKey: overrides.apiKey ?? TEST_API_KEY });
+  const app = buildApp({
+    onRoute: collector.onRoute,
+    prisma,
+    logger,
+    redis,
+    apiKey: overrides.apiKey ?? TEST_API_KEY,
+    // High unless a test sets its own: only the rate-limit tests are ever throttled.
+    rateLimit: overrides.rateLimit ?? TEST_UNTHROTTLED_RATE_LIMIT,
+    trustProxy: overrides.trustProxy ?? [],
+  });
   attachDocumentGuard(app);
   return {
     app,

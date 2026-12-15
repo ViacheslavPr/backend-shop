@@ -6,7 +6,7 @@ import { ANNA, insertUser, rejectionOf, toDbErrorInfo, truncateAll } from '@orde
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../access-token/index.ts';
 import { issueTokens } from './index.ts';
 import type { PublicAppDeps } from '../../app.ts';
-import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
+import { UNTHROTTLED_RATE_LIMITS, buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 
 const testApp = buildTestApp();
 const deps: PublicAppDeps = {
@@ -15,6 +15,8 @@ const deps: PublicAppDeps = {
   redis: testApp.redis,
   jwtSecret: TEST_JWT_SECRET,
   now: () => TEST_NOW,
+  rateLimits: UNTHROTTLED_RATE_LIMITS,
+  trustProxy: [],
 };
 
 beforeEach(async () => {

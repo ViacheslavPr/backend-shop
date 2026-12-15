@@ -37,7 +37,7 @@ Every name in here is a real file or function, checked against the code after fi
 
 - **Three processes, one database.** Every app uses `@orders/core` for business rules, and `@orders/contracts` holds the Zod shapes of every request, response and event.
 - **The APIs contain no business rules.** A route only parses the request, calls a core service, and maps the result to a DTO. The worker is the exception: it owns the outbox loop, including its own claim/mark SQL and the retry rules.
-- **Redis is only a cache.** If Redis is down, API reads fall back to Postgres and API invalidations only log a warning, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` or `product.created` event is retried with a growing pause (2 s, 4 s, ... up to 512 s) and, after `MAX_ATTEMPTS` (default 10, about 17 minutes), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
+- **Redis holds the product cache and the rate-limit counters, and neither is required.** If Redis is down, API reads fall back to Postgres, API invalidations only log a warning and the rate limits fail open, so no HTTP request fails. The worker's invalidation does fail: the `product.price_changed` or `product.created` event is retried with a growing pause (2 s, 4 s, ... up to 512 s) and, after `MAX_ATTEMPTS` (default 10, about 17 minutes), marked dead. Cached entries still expire after 60 s (`CATALOG_TTL_SECONDS`).
 
 ---
 
@@ -49,6 +49,10 @@ Every name in here is a real file or function, checked against the code after fi
                ├─ request-id: keep the client's x-request-id if it matches ^[A-Za-z0-9._-]{1,128}$,
                │              otherwise generate a UUID → echoed in the x-request-id response
                │              header and as reqId in every log line of that request
+               ├─ rate limit: root onRequest hook, before any auth; count the client IP in Redis
+               │  in the bucket of the matched route → over the limit 429 RATE_LIMITED
+               │  (/health, /ready exempt, public-api also /docs and /openapi.json;
+               │  Redis down → served, warning logged)
                ├─ private-api: x-api-key onRequest hook on the whole scope (before body parsing)
                ├─ public-api, /orders* only: onRequest hook (before body parsing) checks the
                │  Bearer JWT (15 min) without a query, then userExists; deleted user → same 401
@@ -68,6 +72,7 @@ Every name in here is a real file or function, checked against the code after fi
                UnauthorizedError    ─► 401 UNAUTHORIZED + WWW-Authenticate (Bearer in public-api,
                                         ApiKey header="x-api-key" in private-api)
                Fastify 4xx          ─► same status (bad JSON 400, text/plain 415, …)
+               RateLimitedError     ─► 429 RATE_LIMITED + Retry-After, X-RateLimit-*
                no route             ─► 404 ROUTE_NOT_FOUND
                database unavailable ─► 503 SERVICE_UNAVAILABLE + Retry-After: 1 (P1001, P1017,
                                         too many clients, terminated or starting-up server,
@@ -86,8 +91,15 @@ Every name in here is a real file or function, checked against the code after fi
   - A 503 can hide a committed write: a connection lost after `COMMIT` reached the server leaves the outcome unknown, so retrying a write that is not idempotent can apply it twice. `POST /orders` is protected by its `Idempotency-Key`; `POST /auth/register` answers 409 `EMAIL_TAKEN` on the retry; private-api's `POST /products` takes an optional `Idempotency-Key` (same rules, global per key) and can create a duplicate only for a client that does not send one. The worker has no HTTP answer to give: it fails the batch and pauses as before.
   - Shapes and list: `isDatabaseUnavailable` in `platform/db/db-unavailable` (Prisma-free, so `@orders/core/http` never loads the Prisma runtime), pinned by `testing/db/db-failures`.
 - **Probes.** `GET /health` (liveness) is static and touches neither store. `GET /ready` (readiness, no auth in either API) runs `SELECT 1` and `PING` concurrently and answers 200 while Postgres is up (Redis is only reported) and 503 `not_ready` when it is down. Each ping has its own timeout (`DATABASE_PING_TIMEOUT_MS`, `CACHE_PING_TIMEOUT_MS`); the `SELECT 1` also carries a server-side `statement_timeout` of the same length, set with `set_config(…, true)` in its own transaction (`platform/db/query-with-statement-timeout`), so PostgreSQL frees a stalled connection itself. Concurrent probes share one check (`singleFlight`, `shared/single-flight`), so a flood of unauthenticated `/ready` requests costs one connection per check, not per request. A shared check may have started shortly before a request arrived, but no request gets the result of a check that settled before it arrived: nothing is cached. Connections that cannot be opened are given up after `DATABASE_CONNECT_TIMEOUT_MS` (3 s, `platform/db/create-prisma-client`), which also bounds the wait for a free pool slot. Every connection also starts with a `statement_timeout`: `DATABASE_STATEMENT_TIMEOUT_MS` (4 s, below the 5 s `DATABASE_TRANSACTION_TIMEOUT_MS`) in the APIs, `WORKER_STATEMENT_TIMEOUT_MS` (25 s, below the 30 s batch transaction timeout) in the worker; a statement past it is canceled (57014) and the APIs answer 503. The statement timeout is always the shorter of the pair (`createPrismaClient` refuses any other): Prisma does not abort a query in flight when its transaction expires, so the other order would turn a late lock into an expired transaction, a 500. Every connection also starts with `idle_in_transaction_session_timeout` `IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS` (5 s) past its client's transaction timeout (`DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS`, 10 s, in the APIs; 35 s in the worker), so it ends a session left idle inside a transaction the client gave up but no live transaction that keeps to the client's timeout (a per-call `$transaction` timeout longer than the client's is not covered: `testPrisma` therefore sets `TEST_IDLE_IN_TRANSACTION_TIMEOUT_MS` above its longest lock gate), and with TCP keepalive (`keepAlive: true`, first probe after `DATABASE_KEEPALIVE_INITIAL_DELAY_MS`, 10 s of silence, instead of the OS default of about 2 h), so a vanished peer is noticed within that delay plus the OS's probe interval and count. The HTTP server gives a client `HTTP_REQUEST_TIMEOUT_MS` (30 s, `platform/http/app/create-http-app`, above the transaction timeout) to send a whole request; a client that stalls mid-headers or mid-body gets Node's `408` and its connection is closed (Fastify 5 sets no request timeout by default, which also turns off Node's 300 s one). An idle keep-alive connection is left to `keepAliveTimeout`.
+- **Rate limits.** `createHttpApp({ rateLimit })` (`platform/http/app/rate-limit`) counts every request per client IP in
+  Redis: an atomic Lua `INCR` + `PEXPIRE` on `orders:rate-limit:<bucket>:<ip>`, a fixed window, so all replicas share
+  one count. A bucket is a named set of `METHOD /pattern` routes with a stricter limit (public-api's `credentials` and
+  `session`); the rest count in `global`. The client IP is the TCP peer, or with `TRUST_PROXY` (a list of proxies, never
+  `true`) the nearest (rightmost) `X-Forwarded-For` hop that is not a trusted proxy. When Redis cannot count, the
+  request is served (fail open) and `throttledWarn` logs one warning a minute: a Redis outage must not become an API
+  outage, at the cost of no brute-force limit meanwhile.
 - **Errors have one shape everywhere:** `ProblemDetails` in `packages/contracts/src/shared/problem`. Clients switch on `code`, not on the message text.
-- **The order of the steps matters.** Auth runs in an `onRequest` hook in both APIs, before Fastify parses the body and before `parseRequest`, so a caller without credentials gets 401 rather than 400 / 413 / 415 or a validation error. In public-api only `/orders*` is guarded; on the open routes Fastify still rejects a body that is not JSON (400 / 415) before the handler.
+- **The order of the steps matters.** Auth runs in an `onRequest` hook in both APIs, before Fastify parses the body and before `parseRequest`, so a caller without credentials gets 401 rather than 400 / 413 / 415 or a validation error. In public-api only `/orders*` is guarded; on the open routes Fastify still rejects a body that is not JSON (400 / 415) before the handler. Only the rate limit runs earlier: a client over its limit gets 429 even with bad credentials.
 
 ---
 

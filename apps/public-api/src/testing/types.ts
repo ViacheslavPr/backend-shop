@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, RedisClient } from '@orders/core';
 import type { LogLine, RegisteredRoute } from '@orders/core/testing';
-import type { PublicAppDeps, TokenCheckDeps } from '../types.ts';
+import type { PublicAppDeps, PublicRateLimits, TokenCheckDeps } from '../types.ts';
 
 export interface AuthedUser {
   readonly id: number;
@@ -56,4 +56,8 @@ export interface PublicApiTestAppOverrides extends Partial<TokenCheckDeps> {
   readonly statementTimeoutMs?: number;
   // Defaults to DATABASE_TRANSACTION_TIMEOUT_MS; scaled down with statementTimeoutMs to test their ratio.
   readonly transactionTimeoutMs?: number;
+  // Defaults to UNTHROTTLED_RATE_LIMITS; the rate-limit tests set small ones.
+  readonly rateLimits?: PublicRateLimits;
+  // Defaults to [] (no proxy trusted), as in production.
+  readonly trustProxy?: readonly string[];
 }

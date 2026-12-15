@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { FAKE_DATABASE_URL, FAKE_REDIS_URL, INVALID_ENV_HEADER, LOCAL_REDIS_URL, configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
-import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
-import { loadConfig } from './index.ts';
+import { HTTP_SHUTDOWN_TIMEOUT_MS, RATE_LIMIT_WINDOW_MS } from '@orders/core/http';
+import { DEFAULT_RATE_LIMIT_MAX, loadConfig } from './index.ts';
 
 const KEY = 'k'.repeat(32);
 const BASE = { DATABASE_URL: FAKE_DATABASE_URL, REDIS_URL: FAKE_REDIS_URL, PRIVATE_API_KEY: KEY };
@@ -24,12 +24,14 @@ describe('loadConfig defaults', () => {
       apiKey: KEY,
       logLevel: undefined,
       shutdownTimeoutMs: HTTP_SHUTDOWN_TIMEOUT_MS,
+      trustProxy: [],
+      rateLimit: { max: DEFAULT_RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS },
     });
   });
 
   it('reads every variable when all are set', () => {
     expect(
-      loadConfig({ ...BASE, PORT: '8081', HOST: '127.0.0.1', LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: '5000' }),
+      loadConfig({ ...BASE, PORT: '8081', HOST: '127.0.0.1', LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: '5000', TRUST_PROXY: '192.0.2.0/24', RATE_LIMIT_MAX: '40' }),
     ).toEqual({
       port: 8081,
       host: '127.0.0.1',
@@ -38,6 +40,8 @@ describe('loadConfig defaults', () => {
       apiKey: KEY,
       logLevel: 'debug',
       shutdownTimeoutMs: 5000,
+      trustProxy: ['192.0.2.0/24'],
+      rateLimit: { max: 40, windowMs: RATE_LIMIT_WINDOW_MS },
     });
   });
 
@@ -47,6 +51,37 @@ describe('loadConfig defaults', () => {
       expect(configErrorMessage({ ...BASE, [key]: value })).toContain(key);
     },
   );
+});
+
+describe('RATE_LIMIT_MAX and TRUST_PROXY', () => {
+  it('defaults to 300 requests a minute per client IP (the spec value)', () => {
+    expect([DEFAULT_RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS]).toEqual([300, 60_000]);
+  });
+
+  it.each([
+    ['1', 1],
+    ['1000000', 1_000_000],
+  ])('reads RATE_LIMIT_MAX %j as %d requests a minute', (value, max) => {
+    expect(loadConfig({ ...BASE, RATE_LIMIT_MAX: value }).rateLimit).toEqual({ max, windowMs: RATE_LIMIT_WINDOW_MS });
+  });
+
+  it.each(['0', '1000001', '-1', '1.5', '', 'ten'])('rejects RATE_LIMIT_MAX %j naming it only', (value) => {
+    const message = configErrorMessage({ ...BASE, RATE_LIMIT_MAX: value });
+
+    expect(message.startsWith(`${INVALID_ENV_HEADER}\n  RATE_LIMIT_MAX: `)).toBe(true);
+    expect(message.split('\n')).toHaveLength(2);
+  });
+
+  it.each(['true', '1', '10.0.0.0/33'])('rejects TRUST_PROXY %j naming it only', (value) => {
+    expect(configErrorMessage({ ...BASE, TRUST_PROXY: value }).split('\n')).toEqual([
+      INVALID_ENV_HEADER,
+      '  TRUST_PROXY: must list proxy addresses or networks (CIDR), or loopback, linklocal, uniquelocal',
+    ]);
+  });
+
+  it('reads TRUST_PROXY into the list of trusted proxies, none when empty', () => {
+    expect([loadConfig({ ...BASE, TRUST_PROXY: 'loopback, 10.0.0.1' }).trustProxy, loadConfig({ ...BASE, TRUST_PROXY: '' }).trustProxy]).toEqual([['loopback', '10.0.0.1'], []]);
+  });
 });
 
 describe('PRIVATE_API_KEY', () => {
@@ -144,11 +179,12 @@ describe('.env.example and scripts seam', () => {
     const env = await readEnvExample(packageDir);
 
     expect(Object.keys(env).sort()).toEqual(
-      ['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'PRIVATE_API_KEY', 'REDIS_URL', 'SHUTDOWN_TIMEOUT_MS'],
+      ['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'PRIVATE_API_KEY', 'RATE_LIMIT_MAX', 'REDIS_URL', 'SHUTDOWN_TIMEOUT_MS', 'TRUST_PROXY'],
     );
     expect(env['PORT']).toBe('3001');
     expect(env['REDIS_URL']).toBe(LOCAL_REDIS_URL);
     expect(() => loadConfig(env)).not.toThrow();
+    expect(loadConfig(env)).toMatchObject({ trustProxy: [], rateLimit: { max: DEFAULT_RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS } });
   });
 
   it('marks the example key as development-only', async () => {

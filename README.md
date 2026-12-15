@@ -4,7 +4,8 @@ A shop backend in a pnpm monorepo. `public-api` is the HTTP API for shop users: 
 refresh tokens, browse products, place and read their own orders. `private-api` is the back-office
 API for staff: write products, read all orders, change order status. `worker` processes the
 transactional outbox: it delivers order notifications (log lines for now) and invalidates the
-product cache. All three share one PostgreSQL database; Redis is only a cache.
+product cache. All three share one PostgreSQL database; Redis holds the product cache and the
+APIs' rate-limit counters, and neither is required.
 
 ## Architecture
 
@@ -32,6 +33,7 @@ product cache. All three share one PostgreSQL database; Redis is only a cache.
               order_status_history, outbox_events  <---- polled by the worker --+
   Redis:      product cache (read-through in public-api, invalidated by private-api
               and by the worker on product.created and product.price_changed)
+              and the APIs' per-IP rate-limit counters
 ```
 
 Every business write that produces an event appends a row to `outbox_events` in the same
@@ -110,6 +112,18 @@ catalog falls back to Postgres when the cache is down, and `503` with `"status":
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
 `SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of `500`.
 
+Both APIs limit requests per client IP, counted in Redis so replicas share one count: public-api 100 a minute for every
+other route, 10 for login and register together, 30 for refresh and logout; private-api 300. `/health` and `/ready` are
+exempt everywhere, and so are public-api's docs routes (private-api's `/openapi.json` is behind the key and counted).
+Over the limit: `429 RATE_LIMITED` with `Retry-After` and `X-RateLimit-*`. The client IP is the TCP peer unless
+`TRUST_PROXY` lists the load balancers in front. While Redis is down the limits fail open (served, one warning a
+minute): no brute-force protection until it is back. A Redis that is down answers at once; one that is connected but
+stalled adds its 200 ms command timeout to every request. The counters share Redis with the catalog cache and every
+one of them carries a TTL, so any eviction policy, `volatile-*` included, can evict them under memory pressure and reset
+a client's limit. Run Redis with `noeviction` (or without `maxmemory`): a full Redis then refuses the count, and the
+limits fail open as above.
+Details: `apps/public-api/README.md`, Rate limits.
+
 ## API documentation (OpenAPI)
 
 Each API describes itself as an OpenAPI 3.1 document built from the same Zod schemas its routes
@@ -186,7 +200,7 @@ docker compose --profile apps stop                # graceful: worker gets 40 s, 
 
 The whole CI is one workflow, `.github/workflows/ci.yml` (push to `main`, every pull request), with read-only
 permissions and every action pinned to a commit SHA (`.github/dependabot.yml` proposes updates weekly). A newer
-push cancels a running pull request run. A `main` run is never cancelled in progress, but GitHub drops a pending one
+push cancels a running pull request run. A `main` run is never canceled in progress, but GitHub drops a pending one
 when a newer push queues behind it, so every `main` run tests every app.
 
 ```
@@ -267,6 +281,9 @@ apps/worker/src/          main.ts, config/, outbox/, events/
 - **New event type:** the type must be allowed by `outbox_events_type_check` before anyone writes
   it, and the worker must handle it before the APIs emit it. Deploy order: migration -> worker ->
   APIs.
+- **`TRUST_PROXY` behind a load balancer.** Set it to the balancer's addresses or networks, or every client
+  behind it shares one rate-limit count; never to a range clients reach the APIs from directly, or a client
+  can choose its own IP with `X-Forwarded-For`.
 - **Worker stop:** `SHUTDOWN_TIMEOUT_MS` defaults to 35 s, longer than the 30 s batch transaction.
   The container grace period between SIGTERM and SIGKILL must be at least 35 s (Docker defaults to
   10 s, Kubernetes to 30 s), otherwise a batch is killed mid-flight. The APIs default to 10 s.

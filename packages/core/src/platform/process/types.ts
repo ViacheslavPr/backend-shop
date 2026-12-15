@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import type { LogLevel } from '../logger/types.ts';
-import type { LogLevelSchema } from './env/env-schemas/index.ts';
+import type { LogLevelSchema, TrustProxySchema } from './env/env-schemas/index.ts';
 
 export interface ProcessConfig {
   readonly databaseUrl: string;
@@ -16,9 +16,12 @@ export interface ProcessEnvShape {
   readonly SHUTDOWN_TIMEOUT_MS: z.ZodPrefault<BoundedIntegerSchema>;
 }
 
+export type RateLimitMaxSchema = z.ZodPrefault<BoundedIntegerSchema>;
+
 export interface BaseEnvShape extends ProcessEnvShape {
   readonly PORT: z.ZodDefault<BoundedIntegerSchema>;
   readonly HOST: z.ZodDefault<z.ZodString>;
+  readonly TRUST_PROXY: typeof TrustProxySchema;
 }
 
 export interface ShutdownApp {

@@ -8,3 +8,14 @@ export interface CreateLoggerOptions {
   readonly level?: LogLevel;
   readonly destination?: DestinationStream;
 }
+
+export interface WarnLog {
+  warn(context: object, message: string): void;
+}
+
+export interface ThrottledWarnOptions {
+  readonly message: string;
+  readonly intervalMs: number;
+  /** Milliseconds of a monotonic or wall clock; only differences are used. */
+  readonly now: () => number;
+}

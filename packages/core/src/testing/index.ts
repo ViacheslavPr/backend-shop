@@ -23,6 +23,7 @@ export {
 } from './env/index.ts';
 export {
   flushTestRedis,
+  keysExceptRateLimits,
   prepareTestRedis,
   testRedisUrl,
   unreachableRedisUrl,
@@ -101,6 +102,11 @@ export { SERVICE_UNAVAILABLE_CODE } from '../platform/http/errors/problem-code/i
 export { INVALID_ENV_HEADER } from '../platform/process/env/parse-env/index.ts';
 export { FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '../platform/process/lifecycle/shutdown/index.ts';
 export { insertOrder } from './order-helpers/index.ts';
+export { INJECT_CLIENT_IP, TEST_PROXY_IP, TEST_UNTHROTTLED_RATE_LIMIT } from './http/rate-limit-app/index.ts';
+// Tests of the apps assert the exact counters a request leaves in Redis; production owns the prefix.
+export { RATE_LIMIT_KEY_PREFIX } from '../platform/http/app/rate-limit-store/index.ts';
+export { GLOBAL_BUCKET, RATE_LIMIT_UNAVAILABLE_MESSAGE } from '../platform/http/app/rate-limit/index.ts';
+export { RATE_LIMITED_DETAIL } from '../platform/http/errors/rate-limited-error/index.ts';
 export { withProductRowLocked } from './product-row-lock/index.ts';
 export { raceBehindUserDeletion } from './deletion-race/index.ts';
 export { fulfilledValue } from './settlements/index.ts';

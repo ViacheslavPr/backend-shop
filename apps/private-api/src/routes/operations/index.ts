@@ -22,6 +22,7 @@ import {
   packageVersion,
   problemResponses,
   serverProblemResponses,
+  withRateLimit,
   withRequestId,
 } from '@orders/core/http';
 import type { ApiDocumentInfo, OpenApiDocument, OperationSpec, ProblemCodesByStatus, ResponseHeaderSpec } from '@orders/core/http';
@@ -132,8 +133,9 @@ const READINESS_OPERATION: OperationSpec = {
   },
 };
 
+// Every operation but the readiness probe is rate limited (app.ts: buildApp's rateLimit option).
 /** Every route of the private API but UNDOCUMENTED_ROUTES, described with the schemas its handlers parse with. */
-export const PRIVATE_API_OPERATIONS: readonly OperationSpec[] = [READINESS_OPERATION, ...PRODUCT_OPERATIONS, ...ORDER_OPERATIONS].map(withRequestId);
+export const PRIVATE_API_OPERATIONS: readonly OperationSpec[] = [READINESS_OPERATION, ...[...PRODUCT_OPERATIONS, ...ORDER_OPERATIONS].map(withRateLimit)].map(withRequestId);
 
 const PRIVATE_API_INFO: ApiDocumentInfo = {
   title: 'Orders Lab private API',

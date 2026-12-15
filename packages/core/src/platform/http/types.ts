@@ -1,5 +1,6 @@
-import type { FastifyBaseLogger, onRouteHookHandler } from 'fastify';
+import type { FastifyBaseLogger, FastifyReply, FastifyRequest, onRouteHookHandler } from 'fastify';
 import type { ZodObject, ZodType } from 'zod';
+import type { RedisClient } from '../cache/types.ts';
 import type { ProcessConfig } from '../process/types.ts';
 import type { PROBLEM_CODE } from './errors/problem-code/index.ts';
 
@@ -16,11 +17,23 @@ export interface HttpAppOptions {
   readonly onRoute?: onRouteHookHandler;
   /** How long a client may take to send a whole request; HTTP_REQUEST_TIMEOUT_MS by default (tests pass a small one). */
   readonly requestTimeoutMs?: number;
+  /**
+   * Per-client-IP limits counted in Redis; without it nothing is limited (the core tests' apps). The limit runs before
+   * the onRequest hooks of route scopes; put auth hooks there, not on the root.
+   */
+  readonly rateLimit?: RateLimitOptions;
+  /**
+   * Fastify's trustProxy: the proxies (addresses, CIDR networks, proxy-addr range names) whose X-Forwarded-For names
+   * the client IP. Empty or absent trusts none.
+   */
+  readonly trustProxy?: readonly string[];
 }
 
 export interface BaseConfig extends ProcessConfig {
   readonly port: number;
   readonly host: string;
+  /** TRUST_PROXY: the proxies whose X-Forwarded-For names the client IP (the rate-limit key); empty trusts none. */
+  readonly trustProxy: readonly string[];
 }
 
 /** What the client is told about a failure, before request-specific fields are added. */
@@ -198,3 +211,57 @@ export interface DocsRoutesOptions {
   /** Swagger UI on /docs besides the JSON (public API); the private API serves the JSON only. */
   readonly ui: boolean;
 }
+
+/** What one request costs a client: `max` requests per `windowMs` from one IP. */
+export interface RateLimit {
+  readonly max: number;
+  readonly windowMs: number;
+}
+
+/** Routes (`METHOD /url`) that share one counter per client, apart from every other route's. */
+export interface RateLimitBucket {
+  readonly name: string;
+  readonly limit: RateLimit;
+  readonly routes: readonly string[];
+}
+
+export interface RateLimitOptions {
+  /** Where the counters live, so every replica of the app sees the same count. */
+  readonly redis: RedisClient;
+  /** The limit of every routed request that no bucket names and no exempt path covers. */
+  readonly global: RateLimit;
+  readonly buckets?: readonly RateLimitBucket[];
+  /** Paths never limited, with everything under them (`/docs` covers `/docs/static/x`); /health and /ready always are. */
+  readonly exemptPaths?: readonly string[];
+}
+
+/** A rate-limit counter as the store reports it: requests counted in the window and milliseconds the window has left. */
+export interface RateLimitCounter {
+  readonly current: number;
+  readonly ttl: number;
+}
+
+/** One count to make: the bucket-and-client key, and the window a new counter lives for. */
+export interface RateLimitCount {
+  readonly key: string;
+  readonly windowMs: number;
+}
+
+export type RateLimitStoreCallback = (error: Error | null, counter?: RateLimitCounter) => void;
+
+/** The store API @fastify/rate-limit calls (its FastifyRateLimitStore, without the optional read and decr). */
+export interface RateLimitStore {
+  incr(key: string, callback: RateLimitStoreCallback, timeWindow: number, max: number): void;
+  child(): RateLimitStore;
+}
+
+export type RateLimitStoreClass = new () => RateLimitStore;
+
+export interface RateLimitStoreOptions {
+  readonly redis: RedisClient;
+  /** Told of every failed count; the request is then served without a limit. */
+  readonly onError: (error: Error) => void;
+}
+
+/** Counts one request in its bucket; rejects with RateLimitedError once the client is over the limit. */
+export type RateLimitLimiter = (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
