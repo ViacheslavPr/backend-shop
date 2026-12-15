@@ -2701,8 +2701,9 @@
         "type": "object",
         "properties": {
           "email": {
-            "description": "E-mail address; surrounding spaces are trimmed and letters lower-cased before use",
+            "description": "E-mail address; surrounding spaces are trimmed and letters lower-cased before use; at most 254 characters after trimming (x-maxLength); no control characters or unpaired surrogates.",
             "format": "email",
+            "x-maxLength": 254,
             "examples": [
               "buyer@example.com"
             ],
@@ -2711,10 +2712,11 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Surrounding spaces are trimmed; no control characters or unpaired surrogates."
           },
           "password": {
-            "description": "12-128 UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength).",
+            "description": "12-128 UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength); no control characters or unpaired surrogates.",
             "x-minLength": 12,
             "x-maxLength": 128,
             "type": "string"
@@ -2784,15 +2786,16 @@
         "type": "object",
         "properties": {
           "email": {
-            "description": "E-mail address; surrounding spaces are trimmed and letters lower-cased before use",
+            "description": "E-mail address; surrounding spaces are trimmed and letters lower-cased before use; at most 254 characters after trimming (x-maxLength); no control characters or unpaired surrogates.",
             "format": "email",
+            "x-maxLength": 254,
             "examples": [
               "buyer@example.com"
             ],
             "type": "string"
           },
           "password": {
-            "description": "1-128 UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength).",
+            "description": "1-128 UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength); no control characters or unpaired surrogates.",
             "x-minLength": 1,
             "x-maxLength": 128,
             "type": "string"

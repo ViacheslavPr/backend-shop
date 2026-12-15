@@ -10,12 +10,18 @@ import {
   TokenResponse,
 } from '../index.ts';
 import { z } from 'zod';
-import { MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH } from './index.ts';
+import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH } from './index.ts';
 import { INT4_MAX } from '../shared/limits/index.ts';
 import { issuesOf, parseOk, str } from '../testing/issues/index.ts';
+import { NOT_PLAIN_TEXT } from '../testing/not-plain-text/index.ts';
 
 const VALID_REGISTER = { email: 'anna@example.com', name: 'Anna', password: 'correct-horse-1' } as const;
 const VALID_LOGIN = { email: 'anna@example.com', password: 'x' } as const;
+const EMAIL_DOMAIN = '@example.com';
+/** A valid address of exactly `length` characters. */
+function emailOf(length: number): string {
+  return `${str(length - EMAIL_DOMAIN.length)}${EMAIL_DOMAIN}`;
+}
 const VALID_TOKENS = {
   accessToken: 'header.payload.signature',
   tokenType: TOKEN_TYPE_BEARER,
@@ -64,6 +70,27 @@ describe('Email', () => {
     expect(issuesOf(Email, input)).toEqual([{ code: 'invalid_type', path: [] }]);
   });
 
+  it('accepts an address of 254 characters (RFC 5321 maximum)', () => {
+    const email = emailOf(MAX_EMAIL_LENGTH);
+
+    expect(parseOk(Email, email)).toBe(email);
+  });
+
+  it('accepts 254 characters after trimming padding', () => {
+    expect(parseOk(Email, `  ${emailOf(MAX_EMAIL_LENGTH)}  `)).toBe(emailOf(MAX_EMAIL_LENGTH));
+  });
+
+  it.each([
+    ['255 characters', emailOf(MAX_EMAIL_LENGTH + 1)],
+    ['8000 characters (its index row would exceed the btree limit)', emailOf(8000)],
+  ])('rejects an address of %s with too_big', (_case, email) => {
+    expect(issuesOf(Email, email)).toEqual([{ code: 'too_big', path: [] }]);
+  });
+
+  it.each(NOT_PLAIN_TEXT)('rejects an address containing %s with one custom issue', (_case, inner) => {
+    expect(issuesOf(Email, `an${inner}na@example.com`)).toEqual([{ code: 'custom', path: [] }]);
+  });
+
   it('infers a string type', () => {
     expectTypeOf<Email>().toEqualTypeOf<string>();
   });
@@ -108,6 +135,16 @@ describe('RegisterRequest', () => {
     ['201 Cyrillic chars', str(201, 'Ж'), 'too_big'],
   ])('rejects name that is %s', (_case, name, code) => {
     expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, name })).toEqual([{ code, path: ['name'] }]);
+  });
+
+  it.each(NOT_PLAIN_TEXT)('rejects a name containing %s with one custom issue', (_case, inner) => {
+    expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, name: `An${inner}na` })).toEqual([{ code: 'custom', path: ['name'] }]);
+  });
+
+  it.each(NOT_PLAIN_TEXT)('rejects a password containing %s with one custom issue', (_case, inner) => {
+    expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, password: `correct${inner}horse` })).toEqual([
+      { code: 'custom', path: ['password'] },
+    ]);
   });
 
   it.each([
@@ -173,6 +210,18 @@ describe('LoginRequest', () => {
 
   it('rejects an invalid email at path email', () => {
     expect(issuesOf(LoginRequest, { ...VALID_LOGIN, email: '' })).toEqual([{ code: 'invalid_format', path: ['email'] }]);
+  });
+
+  it('rejects an email of 255 characters at path email', () => {
+    expect(issuesOf(LoginRequest, { ...VALID_LOGIN, email: emailOf(MAX_EMAIL_LENGTH + 1) })).toEqual([
+      { code: 'too_big', path: ['email'] },
+    ]);
+  });
+
+  it.each(NOT_PLAIN_TEXT)('rejects a password containing %s with one custom issue', (_case, inner) => {
+    expect(issuesOf(LoginRequest, { ...VALID_LOGIN, password: `pass${inner}word` })).toEqual([
+      { code: 'custom', path: ['password'] },
+    ]);
   });
 });
 

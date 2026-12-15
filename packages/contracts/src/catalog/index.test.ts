@@ -3,6 +3,7 @@ import { CreateProductRequest, ProductDto, UpdateProductPriceRequest } from '../
 import { INT4_MAX } from '../shared/limits/index.ts';
 import { issuesOf, parseOk, str } from '../testing/issues/index.ts';
 import { ISO_TIMESTAMP } from '../testing/iso-timestamp/index.ts';
+import { NOT_PLAIN_TEXT } from '../testing/not-plain-text/index.ts';
 
 const VALID_PRODUCT = {
   id: 1,
@@ -87,6 +88,10 @@ describe('CreateProductRequest', () => {
     ['a number', 7, 'invalid_type'],
   ])('rejects name that is %s', (_case, name, code) => {
     expect(issuesOf(CreateProductRequest, { ...VALID, name })).toEqual([{ code, path: ['name'] }]);
+  });
+
+  it.each(NOT_PLAIN_TEXT)('rejects a name containing %s with one custom issue', (_case, inner) => {
+    expect(issuesOf(CreateProductRequest, { ...VALID, name: `Te${inner}a` })).toEqual([{ code: 'custom', path: ['name'] }]);
   });
 
   it.each(ACCEPTED_PRICES)('accepts priceMinor %s', (_case, priceMinor) => {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Int4, IsoDateTime } from '../shared/limits/index.ts';
+import { PLAIN_TEXT_RULE, plainText } from '../shared/text/index.ts';
 
 export const MAX_PRODUCT_NAME_LENGTH = 200;
 
@@ -17,7 +18,7 @@ export const ProductDto = z.object({
 export type ProductDto = z.infer<typeof ProductDto>;
 
 export const CreateProductRequest = z.object({
-  name: z.string().min(1).max(MAX_PRODUCT_NAME_LENGTH),
+  name: z.string().check(plainText).min(1).max(MAX_PRODUCT_NAME_LENGTH).meta({ description: `Plain text: ${PLAIN_TEXT_RULE}.` }),
   priceMinor: Int4,
 }).meta({
   id: 'CreateProductRequest',

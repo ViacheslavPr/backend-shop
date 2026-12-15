@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS } from '@orders/core';
-import { MAX_USER_NAME_LENGTH, TOKEN_TYPE_BEARER, ProblemDetails, TokenResponse } from '@orders/contracts';
+import { MAX_EMAIL_LENGTH, MAX_USER_NAME_LENGTH, TOKEN_TYPE_BEARER, ProblemDetails, TokenResponse } from '@orders/contracts';
 import type { RegisterRequest } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT_TYPE, expectedSha256Hex, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../../auth/access-token/index.ts';
-import { bodyOf, expectProblem } from '@orders/core/testing';
+import { bodyOf, expectProblem, issuePaths } from '@orders/core/testing';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 import { TEST_PASSWORD } from '../../testing/auth/index.ts';
 
@@ -18,6 +18,15 @@ const testApp = buildTestApp({ now: () => currentNow });
 const { app, prisma, rawLines } = testApp;
 
 const ANNA_CREDENTIALS: RegisterRequest = { email: EMAIL, name: ANNA.name, password: TEST_PASSWORD };
+const EMAIL_DOMAIN = '@example.com';
+// U+0000 made PostgreSQL refuse the INSERT (SQLSTATE 22021, a 500); a lone surrogate is not well-formed UTF-16.
+const NUL = '\u0000';
+const LONE_SURROGATE = '\uD800';
+
+/** A valid address of exactly `length` characters. */
+function emailOf(length: number): string {
+  return `${'e'.repeat(length - EMAIL_DOMAIN.length)}${EMAIL_DOMAIN}`;
+}
 
 async function postJson(url: string, payload: unknown): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'POST', url, payload: JSON.stringify(payload), headers: { 'content-type': JSON_CONTENT_TYPE } });
@@ -179,6 +188,30 @@ describe('POST /auth/register', () => {
     const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
     expect(JSON.stringify(problem.details)).toContain(`"${path}"`);
     expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+  });
+
+  it.each([
+    { name: 'a name with U+0000', body: { ...ANNA_CREDENTIALS, name: `A${NUL}B` }, path: 'name' },
+    { name: 'a name with a lone surrogate', body: { ...ANNA_CREDENTIALS, name: `A${LONE_SURROGATE}B` }, path: 'name' },
+    { name: 'a password with U+0000', body: { ...ANNA_CREDENTIALS, password: `${TEST_PASSWORD}${NUL}` }, path: 'password' },
+    { name: 'an email with U+0000', body: { ...ANNA_CREDENTIALS, email: `an${NUL}na@example.com` }, path: 'email' },
+    { name: 'an email of 255 characters', body: { ...ANNA_CREDENTIALS, email: emailOf(MAX_EMAIL_LENGTH + 1) }, path: 'email' },
+    { name: 'an email of 8000 characters', body: { ...ANNA_CREDENTIALS, email: emailOf(8000) }, path: 'email' },
+  ])('rejects $name with 400 VALIDATION_FAILED at that field and writes no row', async ({ body, path }) => {
+    const response = await postJson('/auth/register', body);
+
+    expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(issuePaths(response)).toEqual([[path]]);
+    expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+  });
+
+  it('accepts an email of 254 characters (last valid length) and stores it', async () => {
+    const email = emailOf(MAX_EMAIL_LENGTH);
+
+    const response = await register({ ...ANNA_CREDENTIALS, email });
+
+    expect(response.statusCode).toBe(201);
+    expect(await prisma.user.findMany({ select: { email: true, name: true } })).toEqual([{ email, name: ANNA.name }]);
   });
 
   it('rejects a request without a body with 400 VALIDATION_FAILED', async () => {
@@ -383,6 +416,28 @@ describe('POST /auth/login', () => {
     const response = await login(EMAIL, 'p'.repeat(128));
 
     expectProblem(response, 401, 'INVALID_CREDENTIALS');
+  });
+
+  it('answers 401 INVALID_CREDENTIALS for an unknown email of 254 characters (last valid length)', async () => {
+    const response = await login(emailOf(MAX_EMAIL_LENGTH), TEST_PASSWORD);
+
+    expectProblem(response, 401, 'INVALID_CREDENTIALS');
+  });
+
+  it.each([
+    { name: 'an email of 255 characters', email: emailOf(MAX_EMAIL_LENGTH + 1), password: TEST_PASSWORD, path: 'email' },
+    { name: 'an email of 8000 characters', email: emailOf(8000), password: TEST_PASSWORD, path: 'email' },
+    { name: 'an email with U+0000', email: `an${NUL}na@example.com`, password: TEST_PASSWORD, path: 'email' },
+    { name: 'a password with a lone surrogate', email: EMAIL, password: `${TEST_PASSWORD}${LONE_SURROGATE}`, path: 'password' },
+  ])('rejects $name with 400 VALIDATION_FAILED at that field and writes nothing', async ({ email, password, path }) => {
+    await registerAnna();
+    const before = await counts();
+
+    const response = await login(email, password);
+
+    expectProblem(response, 400, 'VALIDATION_FAILED');
+    expect(issuePaths(response)).toEqual([[path]]);
+    expect(await counts()).toEqual(before);
   });
 
   it.each([

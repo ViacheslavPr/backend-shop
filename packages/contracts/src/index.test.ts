@@ -29,6 +29,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'MAX_ORDER_QUANTITY',
   'MAX_PAGE_LIMIT',
   'MAX_PRODUCT_NAME_LENGTH',
+  'MAX_EMAIL_LENGTH',
   'MAX_USER_NAME_LENGTH',
   'MIN_ERROR_STATUS',
   'OrderCreatedPayload',
@@ -166,11 +167,12 @@ describe('OpenAPI metadata of the HTTP schemas', () => {
     expect(examples.map((example) => schema.safeParse(example).data)).toEqual(examples);
   });
 
-  it('Email is described as an e-mail on the wire, where its pipe hides the format from the input JSON schema', () => {
+  it('Email is described as an e-mail on the wire, where its pipe hides the format and the trimmed bound from the input JSON schema', () => {
     expect(z.toJSONSchema(contracts.Email, { io: 'input' })).toEqual({
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'string',
       format: 'email',
+      'x-maxLength': contracts.MAX_EMAIL_LENGTH,
       description: contracts.Email.meta()?.description,
       examples: contracts.Email.meta()?.examples,
     });

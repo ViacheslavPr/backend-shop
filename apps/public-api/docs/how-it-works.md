@@ -343,9 +343,13 @@ content security policy that allows only same-origin scripts and connections, an
 
 | Field | Rule |
 |---|---|
-| `email` | trimmed, lower-cased, then must be a valid email |
+| `email` | trimmed, lower-cased, then must be a valid email of at most `MAX_EMAIL_LENGTH` (254, RFC 5321) characters |
 | `name` | trimmed, 1..`MAX_USER_NAME_LENGTH` (200) characters |
 | `password` | NFC-normalized, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
+
+No field may hold a C0 control character (U+0000..U+001F), DEL (U+007F) or a lone surrogate (`plainText` in
+`packages/contracts/src/shared/text`). PostgreSQL `text` cannot store U+0000, so such a name used to reach the INSERT
+and answer 500; the length bound on `email` keeps its unique-index entry under PostgreSQL's btree row limit.
 
 **Flow**
 
@@ -373,7 +377,7 @@ content security policy that allows only same-origin scripts and connections, an
 | Status | `code` | When |
 |---|---|---|
 | 201 | - | user created, tokens issued |
-| 400 | `VALIDATION_FAILED` | bad email, name empty after trim or > 200, password < 12 or > 128 after NFC, missing field, no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
+| 400 | `VALIDATION_FAILED` | bad email or over 254, name empty after trim or > 200, password < 12 or > 128 after NFC, a control character or lone surrogate in any field, missing field, no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
 | 409 | `EMAIL_TAKEN` | email already registered (compared after lower-casing), including the loser of two concurrent registrations |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
@@ -392,7 +396,7 @@ content security policy that allows only same-origin scripts and connections, an
 
 **Input** (`LoginRequest`): `email` (same normalization as register), `password` NFC-normalized,
 then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
-12-unit minimum applies to new passwords only.
+12-unit minimum applies to new passwords only. No control characters or lone surrogates in either field.
 
 **Flow**
 
@@ -419,7 +423,7 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | credentials match |
-| 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format |
+| 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format or over 254, a control character or lone surrogate in either field |
 | 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 

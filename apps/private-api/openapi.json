@@ -2053,7 +2053,8 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Plain text: no control characters or unpaired surrogates."
           },
           "priceMinor": {
             "type": "integer",

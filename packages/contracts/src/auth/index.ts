@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { IsoDateTime } from '../shared/limits/index.ts';
+import { PLAIN_TEXT_RULE, plainText } from '../shared/text/index.ts';
 
+/** RFC 5321: a forward-path holds at most 256 octets, two of them the angle brackets. */
+export const MAX_EMAIL_LENGTH = 254;
 export const MAX_USER_NAME_LENGTH = 200;
 export const MIN_NEW_PASSWORD_LENGTH = 12;
 export const MIN_LOGIN_PASSWORD_LENGTH = 1;
@@ -11,12 +14,19 @@ export const PASSWORD_NORMAL_FORM = 'NFC';
 /** The token type of every issued access token, and the scheme of the Authorization header that carries it (RFC 6750). */
 export const TOKEN_TYPE_BEARER = 'Bearer';
 
+// The pipe keeps the bound out of the input JSON schema: the limit applies after trimming, so it is an x- field.
 export const Email = z
   .string()
   .trim()
   .toLowerCase()
-  .pipe(z.email())
-  .meta({ description: 'E-mail address; surrounding spaces are trimmed and letters lower-cased before use', format: 'email', examples: ['buyer@example.com'] });
+  .check(plainText)
+  .pipe(z.email().max(MAX_EMAIL_LENGTH))
+  .meta({
+    description: `E-mail address; surrounding spaces are trimmed and letters lower-cased before use; at most ${String(MAX_EMAIL_LENGTH)} characters after trimming (x-maxLength); ${PLAIN_TEXT_RULE}.`,
+    format: 'email',
+    'x-maxLength': MAX_EMAIL_LENGTH,
+    examples: ['buyer@example.com'],
+  });
 export type Email = z.infer<typeof Email>;
 
 // The pipe keeps the bounds out of the input JSON schema: JSON Schema would count code points as sent, while the
@@ -24,9 +34,10 @@ export type Email = z.infer<typeof Email>;
 function password(minLength: number): z.ZodType<string> {
   return z
     .string()
+    .check(plainText)
     .pipe(z.string().normalize(PASSWORD_NORMAL_FORM).min(minLength).max(MAX_PASSWORD_LENGTH))
     .meta({
-      description: `${String(minLength)}-${String(MAX_PASSWORD_LENGTH)} UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength).`,
+      description: `${String(minLength)}-${String(MAX_PASSWORD_LENGTH)} UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength); ${PLAIN_TEXT_RULE}.`,
       'x-minLength': minLength,
       'x-maxLength': MAX_PASSWORD_LENGTH,
     });
@@ -36,7 +47,13 @@ const RefreshToken = z.string().min(1).max(MAX_REFRESH_TOKEN_LENGTH).meta({ desc
 
 export const RegisterRequest = z.object({
   email: Email,
-  name: z.string().trim().min(1).max(MAX_USER_NAME_LENGTH),
+  name: z
+    .string()
+    .trim()
+    .check(plainText)
+    .min(1)
+    .max(MAX_USER_NAME_LENGTH)
+    .meta({ description: `Surrounding spaces are trimmed; ${PLAIN_TEXT_RULE}.` }),
   password: password(MIN_NEW_PASSWORD_LENGTH),
 }).meta({
   id: 'RegisterRequest',

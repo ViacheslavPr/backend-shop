@@ -324,7 +324,7 @@ request creates a product. Body `CreateProductRequest`:
 
 | Field | Rule |
 |---|---|
-| `name` | string, 1 to `MAX_PRODUCT_NAME_LENGTH` (200) UTF-16 code units (not trimmed) |
+| `name` | string, 1 to `MAX_PRODUCT_NAME_LENGTH` (200) UTF-16 code units (not trimmed), no C0 control character, DEL or lone surrogate (PostgreSQL `text` cannot store U+0000) |
 | `priceMinor` | integer, 0 to `INT4_MAX` (2147483647) (price in minor units; 0 is allowed) |
 
 **Flow.**
@@ -364,7 +364,7 @@ request creates a product. Body `CreateProductRequest`:
 |---|---|---|
 | 200 | | replay: the same `Idempotency-Key` and the same body again; the product as it is now |
 | 201 | | created |
-| 400 | `VALIDATION_FAILED` | no body and no `content-type`; name empty / over 200 / missing; price negative / over int4 / fractional / a string / missing; `Idempotency-Key` empty, over 200, or not printable ASCII (path `["idempotency-key"]`) |
+| 400 | `VALIDATION_FAILED` | no body and no `content-type`; name empty / over 200 / missing / holding a control character or lone surrogate; price negative / over int4 / fractional / a string / missing; `Idempotency-Key` empty, over 200, or not printable ASCII (path `["idempotency-key"]`) |
 | 400 | `BAD_REQUEST` | malformed JSON, or an empty body with `content-type: application/json` |
 | 401 | `UNAUTHORIZED` | key missing or wrong (checked before the body) |
 | 409 | `IDEMPOTENCY_CONFLICT` | the `Idempotency-Key` was already used with another name or price |

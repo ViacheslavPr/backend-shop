@@ -6,6 +6,7 @@ export {
   RefreshRequest,
   LogoutRequest,
   TokenResponse,
+  MAX_EMAIL_LENGTH,
   MAX_USER_NAME_LENGTH,
   PASSWORD_NORMAL_FORM,
   TOKEN_TYPE_BEARER,
