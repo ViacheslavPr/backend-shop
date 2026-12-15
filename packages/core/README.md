@@ -6,7 +6,7 @@ Everything the three apps share: business modules, the Prisma schema, Redis cach
 | Import | For | Loads Fastify |
 |---|---|---|
 | `@orders/core` | all apps: services, errors, Prisma client, cache, logger | no |
-| `@orders/core/http` | public-api, private-api: `createHttpApp` (request ids, problem+json errors incl. 503 for an unavailable database, `/health`, `/ready`), env schemas, request parsing, DTO mappers, `buildOpenApiDocument` | yes |
+| `@orders/core/http` | public-api, private-api: `createHttpApp` (request ids, problem+json errors incl. 503 for an unavailable database, per-IP rate limits in Redis with 429 `RATE_LIMITED`, `/health`, `/ready`), env schemas, request parsing, DTO mappers, `buildOpenApiDocument` | yes |
 | `@orders/core/process` | worker: env parsing, exit codes, graceful shutdown | no |
 | `@orders/core/testing` | tests: test DB (`orders_test`), test Redis (DB 15), HTTP test helpers, `seed` (empties every table, then writes the dev data; needs vitest) | no |
 | `@orders/core/testing/prepare` | vitest global setups: guard + `prisma generate` + `migrate deploy`, Redis guard | no |

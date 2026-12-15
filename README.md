@@ -110,6 +110,12 @@ catalog falls back to Postgres when the cache is down, and `503` with `"status":
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
 `SERVICE_UNAVAILABLE` (problem+json, `Retry-After: 1`) instead of `500`.
 
+Both APIs limit requests per client IP, counted in Redis so replicas share one count: public-api 100 a minute overall,
+10 for login and register together, 30 for refresh and logout; private-api 300. `/health`, `/ready` and the docs routes
+are exempt. Over the limit: `429 RATE_LIMITED` with `Retry-After` and `X-RateLimit-*`. The client IP is the TCP peer
+unless `TRUST_PROXY` lists the load balancers in front. While Redis is down the limits fail open (served, one warning a
+minute): no brute-force protection until it is back. Details: `apps/public-api/README.md`, Rate limits.
+
 ## API documentation (OpenAPI)
 
 Each API describes itself as an OpenAPI 3.1 document built from the same Zod schemas its routes
@@ -267,6 +273,9 @@ apps/worker/src/          main.ts, config/, outbox/, events/
 - **New event type:** the type must be allowed by `outbox_events_type_check` before anyone writes
   it, and the worker must handle it before the APIs emit it. Deploy order: migration -> worker ->
   APIs.
+- **`TRUST_PROXY` behind a load balancer.** Set it to the balancer's addresses or networks, or every client
+  behind it shares one rate-limit count; never to a range clients reach the APIs from directly, or a client
+  can choose its own IP with `X-Forwarded-For`.
 - **Worker stop:** `SHUTDOWN_TIMEOUT_MS` defaults to 35 s, longer than the 30 s batch transaction.
   The container grace period between SIGTERM and SIGKILL must be at least 35 s (Docker defaults to
   10 s, Kubernetes to 30 s), otherwise a batch is killed mid-flight. The APIs default to 10 s.
