@@ -6,7 +6,9 @@ description: Orders Lab source layout rules — packages (contracts, core) and a
 # Code structure
 
 ## The unit folder (applies everywhere in `src/`)
+
 Every unit of code is a **folder named after it** holding `index.ts` (the code) and `index.test.ts` (its tests):
+
 ```
 services/order/
 ├── index.ts            the code
@@ -15,6 +17,7 @@ services/order/
     ├── create.test.ts
     └── read.test.ts
 ```
+
 - The folder name is the unit name in kebab-case **without a role suffix**: the parent folder already says the role (`services/order/`, `repositories/order-read/`, `entities/order-status/`, `cache/catalog-keys/`).
 - `index.test.ts` tests what `index.ts` exports. A unit with several flows keeps the main tests in `index.test.ts` (or none, if every flow has its own file) and puts each extra flow in `tests/<flow>.test.ts`. Never `order.service.create.test.ts`, never a test outside the unit folder.
 - A unit with no tests of its own (a type-only or trivial helper covered by its user) is still a folder with `index.ts`.
@@ -23,17 +26,19 @@ services/order/
 - A group folder inside `testing/` (`testing/db/`, `testing/http/`, `testing/redis/`) may have an `index.ts` barrel re-exporting its unit folders; it owns no tests, each unit tests itself.
 
 ## Packages
-| Package | Contains | May import |
-|---|---|---|
-| `packages/contracts` (`@orders/contracts`) | Zod schemas of HTTP requests/responses and events + types inferred from them. Also consumed by the frontend. | `zod` only |
-| `packages/core` (`@orders/core`) | everything else: modules, platform, shared, Prisma schema and migrations, test helpers | `@orders/contracts`, its own dependencies |
-| `apps/public-api`, `apps/private-api`, `apps/worker` | wiring only: entry point, config, routes, auth hooks | `@orders/core`, `@orders/contracts` |
+
+| Package                                              | Contains                                                                                                     | May import                                |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| `packages/contracts` (`@orders/contracts`)           | Zod schemas of HTTP requests/responses and events + types inferred from them. Also consumed by the frontend. | `zod` only                                |
+| `packages/core` (`@orders/core`)                     | everything else: modules, platform, shared, Prisma schema and migrations, test helpers                       | `@orders/contracts`, its own dependencies |
+| `apps/public-api`, `apps/private-api`, `apps/worker` | wiring only: entry point, config, routes, auth hooks                                                         | `@orders/core`, `@orders/contracts`       |
 
 No other packages. A new package needs a second real consumer and the user's approval.
 
 The root `scripts/` folder (repository tooling, not a package) follows the same unit-folder layout: one folder per unit (`index.ts`, `index.test.ts`, its `fixtures/` if any) and one `scripts/types.ts` for every named type.
 
 ## `packages/contracts/src`
+
 ```
 contracts/src/
 ├── index.ts
@@ -43,9 +48,11 @@ contracts/src/
 │                                                 shared/problem/
 └── testing/                      test-only helpers of the contracts tests (iso-timestamp/, issues/) + types.ts
 ```
+
 Only Zod schemas, constants they need (`EVENT_TYPES`, limits) and `z.infer` types. No logic, no Node APIs (`node:*`), no imports from `@orders/core`. The exception is `testing/`: helpers with logic, imported only by the contracts' own `*.test.ts` files and never exported from the entry.
 
 ## `packages/core/src`
+
 ```
 core/src/
 ├── index.ts          → @orders/core            (no Fastify at runtime)
@@ -82,6 +89,7 @@ core/src/
                                                 problem-details-json, request-parameter-json)
 packages/core/prisma/  schema.prisma, migrations/, seed.ts
 ```
+
 - `prisma/` is not under `src/`, so the unit-folder rule does not apply: it also holds `seed-data.ts` and `types.ts` (the seed's data and types) and the schema and migration tests (`*.test.ts`, included by core's `vitest.config.ts`).
 - A module has only the inner folders it needs (`outbox` has just `repositories/`). An empty folder is never created.
 - Inner folders of a module are fixed: `services/`, `repositories/`, `entities/`, `mappers/`, `cache/`. Never `helpers/`, `utils/`, `common/`, `lib/`.
@@ -89,6 +97,7 @@ packages/core/prisma/  schema.prisma, migrations/, seed.ts
 - A unit whose `index.ts` grows over ~200 lines is split by responsibility into two units.
 
 ## Apps
+
 ```
 apps/<app>/src/
 ├── server.ts | main.ts     entry point (pinned)
@@ -107,6 +116,7 @@ apps/<app>/src/
                             build-test-app, testing/openapi-violations/ is the Vitest setup file asserting after each
                             test that the guard recorded nothing
 ```
+
 **Rule: a new route is a new operation.** Every route an API registers gets an `OperationSpec` in
 `routes/operations/`, built with the very Zod instances its handler passes to `parseRequest`, and its problem codes from
 `PROBLEM_CODE`. Then run `pnpm openapi:update` and commit `apps/<api>/openapi.json`. The coverage test (routes from
@@ -118,11 +128,13 @@ lives under `/__test` and is passed to the guard as a test route.
 The worker keeps its loop units under `src/outbox/{processing,store}/<name>/`, `src/events/<name>/` and its small helpers under `src/shared/<name>/`. Apps hold no business rules: a route parses the request, calls a service from `@orders/core`, maps the result with a mapper.
 
 ## Import directions
+
 ```
 apps  →  @orders/core (index | http | process)  →  @orders/contracts
 inside core:  modules → platform → shared → contracts
               modules → shared
 ```
+
 - Another module is imported only through its `index.ts`: `../catalog/index.ts`, never `../catalog/repositories/product/index.ts`.
 - Allowed module → module imports: `orders → catalog`, `orders → outbox`, `catalog → outbox`. `auth` and `outbox` import no module. A new edge needs the user's approval; a cycle is never allowed.
 - `platform` never imports `modules`. `shared` never imports `platform` or `modules`.
@@ -133,6 +145,7 @@ inside core:  modules → platform → shared → contracts
 - `pnpm lint:deps` (`.dependency-cruiser.cjs`, run in CI) checks these directions, the module edges as allow-lists (orders -> catalog, outbox; catalog -> outbox; any other module imports none until it is added on purpose), entity purity (no platform, Prisma, pg, ioredis or Fastify, type-only included), mappers importing only their module's entities and contracts, repositories importing only `platform/db/` of platform, Prisma loaded only in `repositories/` and `platform/db/`, `testing/` imports, Fastify unreachable from `@orders/core` and `@orders/core/process` (through any chain of imports, type-only included), apps importing only core's entries and never another app (tests included), contracts importing only Zod of npm packages (its tests any npm package, but never core), and cycles. It fails when it could not read a TypeScript file. Every rule has a fixture tree in `scripts/lint-deps/fixtures/rules/<rule>/` with the imports it must refuse and the allowed counterparts; a new rule needs one (a test checks). A deliberate new exception goes into the config with its reason.
 
 ## Tests live in the unit folder
+
 - `<unit>/index.ts` is tested by `<unit>/index.test.ts`; extra flows go in `<unit>/tests/<flow>.test.ts` (see "The unit folder").
 - A test is never named after a role (`*.service.test.ts`) and never sits beside the unit folder.
 - Tests that cover several units of one module belong to the unit they drive; tests of a joint between modules go to `src/seams/<name>/`.
@@ -141,18 +154,23 @@ inside core:  modules → platform → shared → contracts
 - There is no top-level `test/` folder.
 
 ## Files
+
 - Folders kebab-case (except the Prisma-generated `prisma/migrations/<timestamp>_<snake_case>/`), named after the unit's main export (`create-http-app/` exports `createHttpApp`, `repositories/order/` exports `orderRepository`). No role suffixes (`.service`, `.repository`, …): the role folder carries the role. File names are only `index.ts`, `index.test.ts`, `tests/<flow>.test.ts`, `types.ts`, except the flat files listed in "The unit folder".
 - Services export named functions taking `(deps, input)`, optionally followed by an extra typed parameter (`registerUserWithSession(deps, input, now)`). Repositories export one `const <name>Repository` object whose methods take the client first, typed `Tx`: named `tx` when the method only makes sense inside a transaction (locks, writes that must commit with others), `db` when the service may pass either `deps.prisma` or `tx`.
 - Small helpers a service needs and that are neither a scenario nor an entity are their own unit folder beside it (`auth/services/password/`).
 
 ## Pinned paths — never move outside an approved plan
+
 A file whose path is written outside its own imports:
+
 - entries in `package.json` `exports`, `main`, `scripts`: `src/index.ts`, `src/http.ts`, `src/process.ts`, `src/testing/index.ts`, `src/testing/prepare.ts`, `src/testing/global-setup.ts` (core), `apps/*/src/server.ts`, `apps/*/src/app.ts`, `apps/worker/src/main.ts`, `apps/<api>/src/openapi-update.ts`, `prisma/seed.ts`; the root `package.json` script `scripts/lint-deps/index.ts`;
 - paths in tool configs: `scripts/tsconfig.json` and `scripts/vitest.config.ts` (found by location by the root scripts `tsc:scripts` and `test:scripts`), `.dependency-cruiser.cjs` (loaded by path from `scripts/lint-deps/index.ts` and its test), `prisma.config.ts`, `vitest.config.ts` (`include`, `setupFiles`: `apps/<api>/src/testing/openapi-violations/index.ts`), `vitest.shared.mts` (`globalSetup`, by package entry), `tsconfig.json`;
 - paths that tests or helpers assert or spawn as strings (`src/server.ts` in `startServiceProcess`, `src/main.ts` in the worker's `testing/worker-process/`; folders scanned by the "no Fastify in process entry" test: `platform/process/`). Paths built with `new URL('…', import.meta.url)` count one more `../` per folder level (`routes/operations/` reads the app's `package.json` this way for `info.version` and names the committed `apps/<api>/openapi.json` as `OPENAPI_FILE`; the Docker images keep each app's `package.json` at that path).
 
 ## Public API
+
 Other packages and apps import only `@orders/<pkg>` and the subpaths listed in its `package.json` `exports`. A restructure must not change the names exported by any entry.
 
 ## Restructuring
+
 Moving files is a refactor: follow `safe-refactor`.

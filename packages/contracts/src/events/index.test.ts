@@ -65,7 +65,7 @@ describe('EVENT_TYPES', () => {
 
 describe('eventPayloadSchemas', () => {
   it('has exactly one schema per event type', () => {
-    expect(Object.keys(eventPayloadSchemas).sort()).toEqual([...EVENT_TYPES].sort());
+    expect(Object.keys(eventPayloadSchemas).toSorted()).toEqual(EVENT_TYPES.toSorted());
   });
 
   it.each([
@@ -188,9 +188,15 @@ describe('EventEnvelope', () => {
 
   it('narrows the payload type by the type discriminator', () => {
     expectTypeOf<Extract<EventEnvelope, { type: 'order.created' }>['payload']>().toEqualTypeOf<OrderCreatedPayload>();
-    expectTypeOf<Extract<EventEnvelope, { type: 'order.status_changed' }>['payload']>().toEqualTypeOf<OrderStatusChangedPayload>();
-    expectTypeOf<Extract<EventEnvelope, { type: 'product.price_changed' }>['payload']>().toEqualTypeOf<ProductPriceChangedPayload>();
-    expectTypeOf<Extract<EventEnvelope, { type: 'product.created' }>['payload']>().toEqualTypeOf<ProductCreatedPayload>();
+    expectTypeOf<
+      Extract<EventEnvelope, { type: 'order.status_changed' }>['payload']
+    >().toEqualTypeOf<OrderStatusChangedPayload>();
+    expectTypeOf<
+      Extract<EventEnvelope, { type: 'product.price_changed' }>['payload']
+    >().toEqualTypeOf<ProductPriceChangedPayload>();
+    expectTypeOf<
+      Extract<EventEnvelope, { type: 'product.created' }>['payload']
+    >().toEqualTypeOf<ProductCreatedPayload>();
   });
 
   it('rejects an order.created envelope carrying a product.price_changed payload', () => {

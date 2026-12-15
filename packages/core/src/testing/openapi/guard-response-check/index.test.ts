@@ -14,11 +14,15 @@ describe('codeViolations', () => {
   });
 
   it('names a code the status does not list', () => {
-    expect(codeViolations(LABEL, EXAMPLES, { code: 'NOT_FOUND' })).toEqual([`${LABEL}: code NOT_FOUND is not documented for this status`]);
+    expect(codeViolations(LABEL, EXAMPLES, { code: 'NOT_FOUND' })).toEqual([
+      `${LABEL}: code NOT_FOUND is not documented for this status`,
+    ]);
   });
 
   it('names a problem without a code, listing the documented ones', () => {
-    expect(codeViolations(LABEL, EXAMPLES, { title: 'x' })).toEqual([`${LABEL}: problem without code (documented: IDEMPOTENCY_CONFLICT, VALIDATION_FAILED)`]);
+    expect(codeViolations(LABEL, EXAMPLES, { title: 'x' })).toEqual([
+      `${LABEL}: problem without code (documented: IDEMPOTENCY_CONFLICT, VALIDATION_FAILED)`,
+    ]);
   });
 
   it('checks nothing when the response keys no example by code', () => {
@@ -31,6 +35,9 @@ describe('allowedHeaders', () => {
     const headers = { [REQUEST_ID_HEADER]: { schema: {} } };
 
     expect(allowedHeaders({ description: 'no body', headers })).toEqual(['connection', REQUEST_ID_HEADER]);
-    expect(allowedHeaders({ description: 'body', content: {}, headers })).toEqual([...TRANSPORT_HEADERS, REQUEST_ID_HEADER]);
+    expect(allowedHeaders({ description: 'body', content: {}, headers })).toEqual([
+      ...TRANSPORT_HEADERS,
+      REQUEST_ID_HEADER,
+    ]);
   });
 });

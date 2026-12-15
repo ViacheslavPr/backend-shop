@@ -75,7 +75,7 @@ const clients: PrismaClient[] = [];
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await Promise.all(clients.splice(0).map(async (client) => client.$disconnect()));
+  await Promise.all(clients.splice(0).map(async (created) => created.$disconnect()));
 });
 
 function client(options?: CreatePrismaClientOptions, url: string = testDatabaseUrl): PrismaClient {
@@ -160,7 +160,9 @@ async function waitOfOneTransactionTooMany(prisma: PrismaClient): Promise<Transa
 describe('createPrismaClient transactionMaxWaitMs', () => {
   it('a transaction that cannot get a connection fails with P2028 after the given wait', async () => {
     // Act
-    const { failure, elapsedMs } = await waitOfOneTransactionTooMany(client({ transactionMaxWaitMs: SHORT_MAX_WAIT_MS }));
+    const { failure, elapsedMs } = await waitOfOneTransactionTooMany(
+      client({ transactionMaxWaitMs: SHORT_MAX_WAIT_MS }),
+    );
 
     // Assert
     expect(toDbErrorInfo(failure).prismaCode).toBe('P2028');
@@ -180,7 +182,9 @@ describe('createPrismaClient transactionMaxWaitMs', () => {
 
   it('a wait longer than the connect timeout is not cut by it: the transaction still fails with P2028 after its own wait', async () => {
     // Act
-    const { failure, elapsedMs } = await waitOfOneTransactionTooMany(client({ transactionMaxWaitMs: LONGER_THAN_CONNECT_MAX_WAIT_MS }));
+    const { failure, elapsedMs } = await waitOfOneTransactionTooMany(
+      client({ transactionMaxWaitMs: LONGER_THAN_CONNECT_MAX_WAIT_MS }),
+    );
 
     // Assert
     expect(toDbErrorInfo(failure).prismaCode).toBe('P2028');
@@ -239,7 +243,9 @@ describe('createPrismaClient connect timeout', () => {
 
 /** The statement_timeout of the session that runs this query, in ms (pg_settings reports the base unit). */
 async function sessionStatementTimeoutMs(prisma: PrismaClient): Promise<number> {
-  const rows = await prisma.$queryRaw<{ setting: string }[]>`SELECT setting FROM pg_settings WHERE name = 'statement_timeout'`;
+  const rows = await prisma.$queryRaw<
+    { setting: string }[]
+  >`SELECT setting FROM pg_settings WHERE name = 'statement_timeout'`;
   return Number(rows[0]?.setting);
 }
 
@@ -291,7 +297,9 @@ describe('createPrismaClient statement timeout', () => {
     const prisma = client({ statementTimeoutMs: TEST_STATEMENT_TIMEOUT_MS });
 
     // Act
-    const { result: failure, elapsedMs } = await timed(async () => rejectionOf(sleepFor(prisma, TEST_STATEMENT_TIMEOUT_MS * 4)));
+    const { result: failure, elapsedMs } = await timed(async () =>
+      rejectionOf(sleepFor(prisma, TEST_STATEMENT_TIMEOUT_MS * 4)),
+    );
     const next = await prisma.$queryRaw<{ one: number }[]>`SELECT 1 AS one`;
 
     // Assert
@@ -341,9 +349,11 @@ async function sessionIdleInTransactionTimeoutMs(prisma: PrismaClient): Promise<
 describe('createPrismaClient idle-in-transaction timeout', () => {
   it('stays past the transaction timeout, so it only ends a session whose transaction Prisma has already given up', () => {
     // Assert
-    expect([DATABASE_TRANSACTION_TIMEOUT_MS, IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS, DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS]).toEqual([
-      5_000, 5_000, 10_000,
-    ]);
+    expect([
+      DATABASE_TRANSACTION_TIMEOUT_MS,
+      IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS,
+      DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    ]).toEqual([5_000, 5_000, 10_000]);
     expect(DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS).toBeGreaterThan(DATABASE_TRANSACTION_TIMEOUT_MS);
   });
 
@@ -376,7 +386,9 @@ describe('createPrismaClient idle-in-transaction timeout', () => {
 
   it('refuses an idle-in-transaction timeout equal to the transaction timeout (the first invalid value)', () => {
     // Act + Assert
-    expect(() => createPrismaClient(testDatabaseUrl, { idleInTransactionTimeoutMs: DATABASE_TRANSACTION_TIMEOUT_MS })).toThrow(
+    expect(() =>
+      createPrismaClient(testDatabaseUrl, { idleInTransactionTimeoutMs: DATABASE_TRANSACTION_TIMEOUT_MS }),
+    ).toThrow(
       new Error(
         `idleInTransactionTimeoutMs (${String(DATABASE_TRANSACTION_TIMEOUT_MS)}) must be above transactionTimeoutMs (${String(DATABASE_TRANSACTION_TIMEOUT_MS)})`,
       ),
@@ -402,7 +414,10 @@ describe('createPrismaClient TCP keepalive', () => {
 });
 
 describe('createPrismaClient transaction timeout', () => {
-  const SCALED = { statementTimeoutMs: TEST_SCALED_STATEMENT_TIMEOUT_MS, transactionTimeoutMs: TEST_SCALED_TRANSACTION_TIMEOUT_MS };
+  const SCALED = {
+    statementTimeoutMs: TEST_SCALED_STATEMENT_TIMEOUT_MS,
+    transactionTimeoutMs: TEST_SCALED_TRANSACTION_TIMEOUT_MS,
+  };
   const PRODUCT = { id: 1, name: 'Locked', priceMinor: 100 } as const;
 
   it('keeps the statement timeout strictly below the interactive-transaction timeout, in production and scaled down', () => {
@@ -415,12 +430,24 @@ describe('createPrismaClient transaction timeout', () => {
   });
 
   it.each([
-    ['equal to', { statementTimeoutMs: DATABASE_TRANSACTION_TIMEOUT_MS }, DATABASE_TRANSACTION_TIMEOUT_MS, DATABASE_TRANSACTION_TIMEOUT_MS],
-    ['above', { statementTimeoutMs: TEST_STATEMENT_TIMEOUT_MS, transactionTimeoutMs: TEST_STATEMENT_TIMEOUT_MS / 2 }, TEST_STATEMENT_TIMEOUT_MS, TEST_STATEMENT_TIMEOUT_MS / 2],
+    [
+      'equal to',
+      { statementTimeoutMs: DATABASE_TRANSACTION_TIMEOUT_MS },
+      DATABASE_TRANSACTION_TIMEOUT_MS,
+      DATABASE_TRANSACTION_TIMEOUT_MS,
+    ],
+    [
+      'above',
+      { statementTimeoutMs: TEST_STATEMENT_TIMEOUT_MS, transactionTimeoutMs: TEST_STATEMENT_TIMEOUT_MS / 2 },
+      TEST_STATEMENT_TIMEOUT_MS,
+      TEST_STATEMENT_TIMEOUT_MS / 2,
+    ],
   ] as const)('refuses a statement timeout %s the transaction timeout', (_name, options, statement, transaction) => {
     // Act + Assert
     expect(() => createPrismaClient(testDatabaseUrl, options)).toThrow(
-      new Error(`statementTimeoutMs (${String(statement)}) must be below transactionTimeoutMs (${String(transaction)})`),
+      new Error(
+        `statementTimeoutMs (${String(statement)}) must be below transactionTimeoutMs (${String(transaction)})`,
+      ),
     );
   });
 

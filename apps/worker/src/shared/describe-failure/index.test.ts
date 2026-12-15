@@ -189,7 +189,7 @@ describe('describeFailure length limit', () => {
 
   it('applies the line-break replacement before the cut', () => {
     // Act
-    const text = describeFailure(new Error(`${'a\n'.repeat(400)}`));
+    const text = describeFailure(new Error('a\n'.repeat(400)));
 
     // Assert
     expect(text).toBe(`${PREFIX}${'a '.repeat(400)}`.slice(0, LAST_ERROR_MAX_LENGTH));

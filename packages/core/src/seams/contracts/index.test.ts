@@ -43,11 +43,11 @@ describe('EVENT_TYPES <-> CHECK outbox_events_type_check', () => {
       JOIN pg_class r ON r.oid = c.conrelid
       WHERE c.conname = 'outbox_events_type_check' AND r.relname = 'outbox_events' AND c.contype = 'c'`;
     const literalsPerConstraint = rows.map((row) =>
-      [...row.def.matchAll(/'([^']*)'::text/g)].map((match) => match[1]).sort(),
+      [...row.def.matchAll(/'([^']*)'::text/g)].map((match) => match[1] ?? '').toSorted(),
     );
 
     // Assert: exactly one such constraint, listing exactly the contract's event types
-    expect(literalsPerConstraint).toEqual([[...EVENT_TYPES].sort()]);
+    expect(literalsPerConstraint).toEqual([EVENT_TYPES.toSorted()]);
   });
 
   it('the database accepts an outbox row for every EVENT_TYPES value', async () => {
@@ -57,7 +57,7 @@ describe('EVENT_TYPES <-> CHECK outbox_events_type_check', () => {
     }
 
     // Assert
-    expect(await outboxTypes()).toEqual([...EVENT_TYPES].sort());
+    expect(await outboxTypes()).toEqual(EVENT_TYPES.toSorted());
   });
 
   it('the database rejects a type outside EVENT_TYPES with outbox_events_type_check and writes nothing', async () => {
@@ -114,7 +114,9 @@ describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
 
     // Act
     const parsed = CreateOrderRequest.safeParse({ items: [{ productId, quantity: MAX_ORDER_QUANTITY }] });
-    await testPrisma.orderItem.create({ data: { orderId, productId, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 100 } });
+    await testPrisma.orderItem.create({
+      data: { orderId, productId, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 100 },
+    });
 
     // Assert
     expect(parsed.success).toBe(true);
@@ -128,7 +130,9 @@ describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
     // Act
     const parsed = CreateOrderRequest.safeParse({ items: [{ productId, quantity: MAX_ORDER_QUANTITY + 1 }] });
     const error = await rejectionOf(
-      testPrisma.orderItem.create({ data: { orderId, productId, quantity: MAX_ORDER_QUANTITY + 1, unitPriceMinor: 100 } }),
+      testPrisma.orderItem.create({
+        data: { orderId, productId, quantity: MAX_ORDER_QUANTITY + 1, unitPriceMinor: 100 },
+      }),
     );
 
     // Assert

@@ -25,7 +25,11 @@ const SEED_ORDER_HASHES = [
     ],
     hash: '72c55504314a2749d182df3b68e21ab2b9bdb9a144e3a68deb780c259e59f1d5',
   },
-  { label: 'seed order 2: monitor×1', items: [{ productId: 3, quantity: 1 }], hash: '225c7ce742c6607ad567bb2bac994b718e3b691cb9d19f160ba7f74733d92167' },
+  {
+    label: 'seed order 2: monitor×1',
+    items: [{ productId: 3, quantity: 1 }],
+    hash: '225c7ce742c6607ad567bb2bac994b718e3b691cb9d19f160ba7f74733d92167',
+  },
   {
     label: 'seed order 3: mouse×1, monitor×2',
     items: [
@@ -38,9 +42,9 @@ const SEED_ORDER_HASHES = [
 
 describe('computeOrderRequestHash (public export of @orders/core)', () => {
   it('takes readonly {productId, quantity} items and returns a string', () => {
-    expectTypeOf(computeOrderRequestHash).parameter(0).toEqualTypeOf<
-      readonly { readonly productId: number; readonly quantity: number }[]
-    >();
+    expectTypeOf(computeOrderRequestHash)
+      .parameter(0)
+      .toEqualTypeOf<readonly { readonly productId: number; readonly quantity: number }[]>();
     expectTypeOf(computeOrderRequestHash).returns.toEqualTypeOf<string>();
   });
 
@@ -86,7 +90,9 @@ describe('computeOrderRequestHash (public export of @orders/core)', () => {
     ]);
 
     // Assert
-    expect(hash).toBe(createHash('sha256').update('[{"productId":9,"quantity":1},{"productId":10,"quantity":1}]', 'utf8').digest('hex'));
+    expect(hash).toBe(
+      createHash('sha256').update('[{"productId":9,"quantity":1},{"productId":10,"quantity":1}]', 'utf8').digest('hex'),
+    );
   });
 
   it('distinguishes different quantities of the same products', () => {
@@ -103,7 +109,10 @@ describe('computeOrderRequestHash (public export of @orders/core)', () => {
     await seed(testPrisma);
 
     // Assert
-    const rows = await testPrisma.order.findMany({ orderBy: { id: 'asc' }, include: { items: { orderBy: { productId: 'asc' } } } });
+    const rows = await testPrisma.order.findMany({
+      orderBy: { id: 'asc' },
+      include: { items: { orderBy: { productId: 'asc' } } },
+    });
     expect(rows.map(({ requestHash }) => requestHash)).toEqual(SEED_ORDER_HASHES.map(({ hash }) => hash));
     expect(rows.map(({ items }) => computeOrderRequestHash(items))).toEqual(rows.map(({ requestHash }) => requestHash));
   });

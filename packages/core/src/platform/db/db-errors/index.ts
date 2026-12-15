@@ -14,5 +14,8 @@ export function isForeignKeyViolation(error: unknown): boolean {
 
 /** A P2003 on the foreign key named `constraint`, as the pg adapter reports it (`meta.driverAdapterError.cause`). */
 export function isForeignKeyViolationOf(error: unknown, constraint: string): boolean {
-  return isForeignKeyViolation(error) && readField(error, 'meta', 'driverAdapterError', 'cause', 'constraint', 'index') === constraint;
+  return (
+    isForeignKeyViolation(error) &&
+    readField(error, 'meta', 'driverAdapterError', 'cause', 'constraint', 'index') === constraint
+  );
 }

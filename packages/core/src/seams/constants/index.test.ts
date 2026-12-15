@@ -19,14 +19,18 @@ const ALLOWED_DUPLICATES: readonly string[] = [];
 
 /** Exceptions to rule (d), by `NAME = literal`, each with the reason the copy is unavoidable. */
 const ALLOWED_TEXT_DUPLICATES: Readonly<Record<string, string>> = {
-  "ACUTE_NFC = '\u00E9'": 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
-  "ACUTE_NFD = 'e\u0301'": 'contracts tests may not import core or an app, and contracts test fixtures are no package export',
+  "ACUTE_NFC = '\u00E9'":
+    'contracts tests may not import core or an app, and contracts test fixtures are no package export',
+  "ACUTE_NFD = 'e\u0301'":
+    'contracts tests may not import core or an app, and contracts test fixtures are no package export',
 };
 
 /** Exceptions to rule (f), by `path: option`: a number the case itself is about, not a copy of a setting. */
 const ALLOWED_CONFIG_LITERALS: Readonly<Record<string, string>> = {
-  'apps/public-api/src/config/index.test.ts: shutdownTimeoutMs': 'the parsed value of the SHUTDOWN_TIMEOUT_MS string the case sets',
-  'apps/private-api/src/config/index.test.ts: shutdownTimeoutMs': 'the parsed value of the SHUTDOWN_TIMEOUT_MS string the case sets',
+  'apps/public-api/src/config/index.test.ts: shutdownTimeoutMs':
+    'the parsed value of the SHUTDOWN_TIMEOUT_MS string the case sets',
+  'apps/private-api/src/config/index.test.ts: shutdownTimeoutMs':
+    'the parsed value of the SHUTDOWN_TIMEOUT_MS string the case sets',
   'apps/worker/src/config/index.test.ts: shutdownTimeoutMs': 'the parsed value of the env string the case sets',
   'apps/worker/src/config/index.test.ts: pollIntervalMs': 'the parsed value of the env string the case sets',
   'apps/worker/src/config/index.test.ts: batchSize': 'the parsed value of the env string the case sets',
@@ -43,14 +47,17 @@ const ALLOWED_WIRE_LITERALS: Readonly<Record<string, string>> = {
   "packages/contracts/src/index.test.ts: 'x-api-key'": 'the owner pin of API_KEY_HEADER',
   "packages/contracts/src/index.test.ts: 'Bearer'": 'the owner pin of TOKEN_TYPE_BEARER',
   'packages/contracts/src/auth/index.test.ts: "Bearer"': 'a test title naming the literal type',
-  'packages/core/src/platform/logger/create-logger/index.test.ts: "x-api-key"': 'a test title naming the redacted header path',
+  'packages/core/src/platform/logger/create-logger/index.test.ts: "x-api-key"':
+    'a test title naming the redacted header path',
   'packages/core/src/testing/http/problem/index.ts: /^application\\/json/': 'the declaration of JSON_CONTENT',
   'packages/core/src/testing/http/problem/index.ts: /^application\\/problem\\+json/': 'the declaration of PROBLEM_JSON',
-  'apps/private-api/src/testing/api-key/index.ts: "x-api-key"': 'EXPECTED_API_KEY_CHALLENGE, the spec oracle of the challenge text',
+  'apps/private-api/src/testing/api-key/index.ts: "x-api-key"':
+    'EXPECTED_API_KEY_CHALLENGE, the spec oracle of the challenge text',
   "apps/public-api/src/auth/authenticate/index.test.ts: 'Bearer'": 'malformed input: the scheme without a token',
   "apps/public-api/src/auth/authenticate/index.test.ts: 'Bearer '": 'malformed input: the scheme and one space',
   'apps/public-api/src/auth/authenticate/index.test.ts: `Bearer  ${await validToken()}`': 'malformed input: two spaces',
-  'apps/public-api/src/auth/authenticate/index.test.ts: `Bearer ${await validToken()} `': 'malformed input: a trailing space',
+  'apps/public-api/src/auth/authenticate/index.test.ts: `Bearer ${await validToken()} `':
+    'malformed input: a trailing space',
   "apps/public-api/src/auth/authenticate/index.test.ts: 'Bearer a b'": 'malformed input: a token with an inner space',
 };
 
@@ -87,7 +94,18 @@ const GUARD_FILE = 'packages/core/src/seams/constants/index.test.ts';
  * Name suffixes that carry a unit. A round number is a copy of a concept only in the same unit: `LOOP_WAIT_MS =
  * 10_000` copies a 10 s timeout, `PRICE_MINOR = 1_000` copies nothing.
  */
-const UNIT_SUFFIXES = new Set(['MS', 'SECONDS', 'BYTES', 'LENGTH', 'STATUS', 'QUANTITY', 'LIMIT', 'SIZE', 'ITEMS', 'PORT']);
+const UNIT_SUFFIXES = new Set([
+  'MS',
+  'SECONDS',
+  'BYTES',
+  'LENGTH',
+  'STATUS',
+  'QUANTITY',
+  'LIMIT',
+  'SIZE',
+  'ITEMS',
+  'PORT',
+]);
 const HTTP_STATUS = 'STATUS';
 const REGISTRY_HINT = 'a copy of a known number: import the owner, or register it in CONCEPTS';
 
@@ -158,7 +176,12 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'TOO_MANY_REQUESTS', value: 429, path: STATUS, unit: HTTP_STATUS },
   { name: 'INTERNAL_SERVER_ERROR', value: 500, path: STATUS, unit: HTTP_STATUS },
   { name: 'SERVICE_UNAVAILABLE', value: 503, path: STATUS, unit: HTTP_STATUS },
-  { name: 'DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS', value: 1, path: `${CORE}platform/http/errors/classify-error/index.ts`, aliases: /RETRY_AFTER/ },
+  {
+    name: 'DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS',
+    value: 1,
+    path: `${CORE}platform/http/errors/classify-error/index.ts`,
+    aliases: /RETRY_AFTER/,
+  },
   { name: 'SERVER_ERROR_MIN_STATUS', value: 500, path: STATUS },
   { name: 'MAX_CURSOR_LENGTH', value: 500, path: `${CONTRACTS}shared/pagination/index.ts` },
   { name: 'LAST_ERROR_MAX_LENGTH', value: 500, path: 'apps/worker/src/shared/describe-failure/index.ts' },
@@ -177,8 +200,16 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'TEST_SCALED_STATEMENT_TIMEOUT_MS', value: 1_000, path: TIMEOUTS },
   { name: 'DATABASE_TRANSACTION_TIMEOUT_MS', value: 5_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
   { name: 'CONNECT_TIMEOUT_PAST_MAX_WAIT_MS', value: 500, path: `${CORE}platform/db/create-prisma-client/index.ts` },
-  { name: 'IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS', value: 5_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
-  { name: 'DATABASE_KEEPALIVE_INITIAL_DELAY_MS', value: 10_000, path: `${CORE}platform/db/create-prisma-client/index.ts` },
+  {
+    name: 'IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS',
+    value: 5_000,
+    path: `${CORE}platform/db/create-prisma-client/index.ts`,
+  },
+  {
+    name: 'DATABASE_KEEPALIVE_INITIAL_DELAY_MS',
+    value: 10_000,
+    path: `${CORE}platform/db/create-prisma-client/index.ts`,
+  },
   { name: 'SECONDS_PER_HOUR', value: 3_600, path: TIME, isDistinctive: true },
   { name: 'SECONDS_PER_DAY', value: 86_400, path: TIME, isDistinctive: true },
   { name: 'MS_PER_DAY', value: 86_400_000, path: TIME, isDistinctive: true },
@@ -187,7 +218,12 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'HOURS_PER_DAY', value: 24, path: TIME },
   { name: 'ACCESS_TOKEN_TTL_SECONDS', value: 900, path: 'apps/public-api/src/auth/access-token/index.ts' },
   { name: 'TEST_POLL_MS', value: 20, path: TIMEOUTS },
-  { name: 'MAX_RATE_LIMIT_MAX', value: 1_000_000, path: `${CORE}platform/process/env/env-schemas/index.ts`, isDistinctive: true },
+  {
+    name: 'MAX_RATE_LIMIT_MAX',
+    value: 1_000_000,
+    path: `${CORE}platform/process/env/env-schemas/index.ts`,
+    isDistinctive: true,
+  },
   { name: 'DEFAULT_PAGE_LIMIT', value: 20, path: `${CONTRACTS}shared/pagination/index.ts` },
   { name: 'TEST_RACE_MS', value: 5_000, path: TIMEOUTS },
   { name: 'TEST_PROCESS_WAIT_MS', value: 15_000, path: TIMEOUTS },
@@ -225,40 +261,92 @@ const TEXT_CONCEPTS: readonly TextDeclaration[] = [
   { name: 'PASSWORD_NORMAL_FORM', value: "'NFC'", path: `${CONTRACTS}auth/index.ts` },
   { name: 'API_KEY_HEADER', value: "'x-api-key'", path: `${CONTRACTS}shared/headers/index.ts` },
   { name: 'ISO_TIMESTAMP', value: "'2026-12-09T10:00:00.000Z'", path: `${CONTRACTS}testing/iso-timestamp/index.ts` },
-  { name: 'INVALID_ENV_HEADER', value: "'Invalid environment variables:'", path: `${CORE}platform/process/env/parse-env/index.ts` },
+  {
+    name: 'INVALID_ENV_HEADER',
+    value: "'Invalid environment variables:'",
+    path: `${CORE}platform/process/env/parse-env/index.ts`,
+  },
   { name: 'SHUTTING_DOWN_MESSAGE', value: "'shutting down'", path: SHUTDOWN },
   { name: 'FORCED_EXIT_MESSAGE', value: "'forcing exit before shutdown completed'", path: SHUTDOWN },
   { name: 'CLOSE_FAILED_MESSAGE', value: "'failed to close server'", path: SHUTDOWN },
   { name: 'CACHE_DISCONNECT_FAILED_MESSAGE', value: "'failed to disconnect cache'", path: SHUTDOWN },
   { name: 'DATABASE_DISCONNECT_FAILED_MESSAGE', value: "'failed to disconnect database'", path: SHUTDOWN },
-  { name: 'START_FAILED_MESSAGE', value: "'failed to start server'", path: `${CORE}platform/process/lifecycle/start-server/index.ts` },
-  { name: 'CACHE_UNAVAILABLE_MESSAGE', value: "'cache unavailable'", path: `${CORE}modules/catalog/cache/cache-unavailable/index.ts` },
+  {
+    name: 'START_FAILED_MESSAGE',
+    value: "'failed to start server'",
+    path: `${CORE}platform/process/lifecycle/start-server/index.ts`,
+  },
+  {
+    name: 'CACHE_UNAVAILABLE_MESSAGE',
+    value: "'cache unavailable'",
+    path: `${CORE}modules/catalog/cache/cache-unavailable/index.ts`,
+  },
   { name: 'NON_ERROR_NAME', value: "'NonError'", path: `${CORE}platform/cache/loggable-error/index.ts` },
-  { name: 'EXAMPLE_REQUEST_ID', value: "'00000000-0000-4000-8000-000000000000'", path: `${CORE}platform/http/openapi/problem-responses/index.ts` },
+  {
+    name: 'EXAMPLE_REQUEST_ID',
+    value: "'00000000-0000-4000-8000-000000000000'",
+    path: `${CORE}platform/http/openapi/problem-responses/index.ts`,
+  },
   { name: 'FIXTURE_PASSWORD_HASH', value: "'fixture-password-hash'", path: `${CORE}testing/users/index.ts` },
   { name: 'IDEMPOTENCY_KEY', value: "'key-1'", path: ORDER_HELPERS },
   { name: 'ORDER_CREATED_AT_ISO', value: "'2026-12-01T10:00:00.000Z'", path: ORDER_HELPERS },
   { name: 'FAKE_DATABASE_URL', value: "'postgresql://u:p@127.0.0.1:5433/orders_test'", path: FAKE_URLS },
   { name: 'FAKE_REDIS_URL', value: "'redis://127.0.0.1:6380/0'", path: FAKE_URLS },
   { name: 'LOCAL_REDIS_URL', value: "'redis://localhost:6380/0'", path: FAKE_URLS },
-  { name: 'UUID_V4', value: String.raw`/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/`, path: PROBLEM_HELPERS },
+  {
+    name: 'UUID_V4',
+    value: String.raw`/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/`,
+    path: PROBLEM_HELPERS,
+  },
   { name: 'STARTED_MESSAGE', value: "'worker started'", path: 'apps/worker/src/shared/service/index.ts' },
   { name: 'EVENT_FAILED_MESSAGE', value: "'outbox event failed'", path: PROCESS_BATCH },
   { name: 'EVENT_DEAD_MESSAGE', value: "'outbox event dead'", path: PROCESS_BATCH },
-  { name: 'BATCH_FAILED_MESSAGE', value: "'outbox batch failed'", path: 'apps/worker/src/outbox/processing/worker-loop/index.ts' },
+  {
+    name: 'BATCH_FAILED_MESSAGE',
+    value: "'outbox batch failed'",
+    path: 'apps/worker/src/outbox/processing/worker-loop/index.ts',
+  },
   { name: 'TEST_JWT_SECRET', value: "'test-secret-test-secret-test-secret-0123456789'", path: BUILD_TEST_APP },
   { name: 'OTHER_SECRET', value: "'another-secret-another-secret-another-0123456789'", path: BUILD_TEST_APP },
-  { name: 'VALIDATION_FAILED_DETAIL', value: "'Request validation failed'", path: `${CORE}platform/http/errors/request-validation-error/index.ts` },
-  { name: 'PROBLEM_CONTENT_TYPE', value: "'application/problem+json'", path: `${CORE}platform/http/errors/problem/index.ts` },
+  {
+    name: 'VALIDATION_FAILED_DETAIL',
+    value: "'Request validation failed'",
+    path: `${CORE}platform/http/errors/request-validation-error/index.ts`,
+  },
+  {
+    name: 'PROBLEM_CONTENT_TYPE',
+    value: "'application/problem+json'",
+    path: `${CORE}platform/http/errors/problem/index.ts`,
+  },
   { name: 'PROBLEM_JSON', value: String.raw`/^application\/problem\+json/`, path: PROBLEM_HELPERS },
   { name: 'JSON_CONTENT', value: String.raw`/^application\/json/`, path: PROBLEM_HELPERS },
-  { name: 'JSON_CONTENT_TYPE', value: "'application/json'", path: `${CORE}platform/http/openapi/build-document/index.ts` },
+  {
+    name: 'JSON_CONTENT_TYPE',
+    value: "'application/json'",
+    path: `${CORE}platform/http/openapi/build-document/index.ts`,
+  },
   { name: 'DATABASE_UNAVAILABLE_DETAIL', value: "'Database unavailable'", path: CLASSIFY_ERROR },
-  { name: 'SERVICE_UNAVAILABLE_CODE', value: "'SERVICE_UNAVAILABLE'", path: `${CORE}platform/http/errors/problem-code/index.ts` },
-  { name: 'RATE_LIMITED_DETAIL', value: "'Rate limit exceeded'", path: `${CORE}platform/http/errors/rate-limited-error/index.ts` },
-  { name: 'RATE_LIMIT_KEY_PREFIX', value: "'orders:rate-limit:'", path: `${CORE}platform/http/app/rate-limit-store/index.ts` },
+  {
+    name: 'SERVICE_UNAVAILABLE_CODE',
+    value: "'SERVICE_UNAVAILABLE'",
+    path: `${CORE}platform/http/errors/problem-code/index.ts`,
+  },
+  {
+    name: 'RATE_LIMITED_DETAIL',
+    value: "'Rate limit exceeded'",
+    path: `${CORE}platform/http/errors/rate-limited-error/index.ts`,
+  },
+  {
+    name: 'RATE_LIMIT_KEY_PREFIX',
+    value: "'orders:rate-limit:'",
+    path: `${CORE}platform/http/app/rate-limit-store/index.ts`,
+  },
   { name: 'GLOBAL_BUCKET', value: "'global'", path: `${CORE}platform/http/app/rate-limit/index.ts` },
-  { name: 'RATE_LIMIT_UNAVAILABLE_MESSAGE', value: "'rate limit unavailable, serving without a limit'", path: `${CORE}platform/http/app/rate-limit/index.ts` },
+  {
+    name: 'RATE_LIMIT_UNAVAILABLE_MESSAGE',
+    value: "'rate limit unavailable, serving without a limit'",
+    path: `${CORE}platform/http/app/rate-limit/index.ts`,
+  },
   { name: 'TEST_PASSWORD', value: "'correct horse battery'", path: 'apps/public-api/src/testing/auth/index.ts' },
 ];
 
@@ -274,7 +362,10 @@ const CONFIG_KEYS = [
   'shutdownTimeoutMs',
 ] as const;
 /** `option: <number literal>` not followed by an operator: `5 * STEP_MS` names its unit and passes. */
-const INLINE_CONFIG_NUMBER = new RegExp(String.raw`\b(${CONFIG_KEYS.join('|')})\s*:\s*(${NUMERIC_EXPRESSION})\s*(?=[,}\n])`, 'g');
+const INLINE_CONFIG_NUMBER = new RegExp(
+  String.raw`\b(${CONFIG_KEYS.join('|')})\s*:\s*(${NUMERIC_EXPRESSION})\s*(?=[,}\n])`,
+  'g',
+);
 
 /** Wire names a test imports, never writes (rule g): each pattern matches the whole literal. */
 const WIRE_LITERALS: readonly { readonly concept: string; readonly pattern: RegExp }[] = [
@@ -326,7 +417,8 @@ function evaluate(expression: string): number {
 function evaluateProduct(term: string): number {
   const [first = '', ...factors] = term.split(/(?=[*/])/);
   return factors.reduce(
-    (product, factor) => (factor.startsWith('*') ? product * Number(factor.slice(1)) : product / Number(factor.slice(1))),
+    (product, factor) =>
+      factor.startsWith('*') ? product * Number(factor.slice(1)) : product / Number(factor.slice(1)),
     Number(first),
   );
 }
@@ -348,8 +440,10 @@ function duplicateDeclarations(files: readonly RepositoryFile[]): Record<string,
     const key = `${name} = ${String(value)}`;
     filesByDeclaration.set(key, (filesByDeclaration.get(key) ?? new Set()).add(path));
   }
-  const duplicates = [...filesByDeclaration].filter(([key, paths]) => paths.size > 1 && !ALLOWED_DUPLICATES.includes(key));
-  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].sort()]));
+  const duplicates = [...filesByDeclaration].filter(
+    ([key, paths]) => paths.size > 1 && !ALLOWED_DUPLICATES.includes(key),
+  );
+  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].toSorted()]));
 }
 
 function describeDeclaration({ path, name, value }: Declaration): string {
@@ -393,13 +487,20 @@ function conceptCopies(files: readonly RepositoryFile[], concepts: readonly Conc
 /** Rule (b): copies of a known concept, then concepts their owner does not declare. */
 function registryViolations(files: readonly RepositoryFile[], concepts: readonly Concept[]): string[] {
   const declarations = declarationsIn(files);
-  const missing = concepts.filter((concept) => !declarations.some((declaration) => isSameDeclaration(concept, declaration)));
-  return [...conceptCopies(files, concepts), ...missing.map((concept) => `${describeDeclaration(concept)} (registered, not declared)`)];
+  const missing = concepts.filter(
+    (concept) => !declarations.some((declaration) => isSameDeclaration(concept, declaration)),
+  );
+  return [
+    ...conceptCopies(files, concepts),
+    ...missing.map((concept) => `${describeDeclaration(concept)} (registered, not declared)`),
+  ];
 }
 
 /** Rule (c): `path: option` for every option of a vitest config written as a number literal. */
 function inlineNumericOptions(files: readonly RepositoryFile[]): string[] {
-  return files.flatMap((file) => [...file.text.matchAll(INLINE_NUMERIC_OPTION)].map(([, option]) => `${file.path}: ${String(option)}`));
+  return files.flatMap((file) =>
+    [...file.text.matchAll(INLINE_NUMERIC_OPTION)].map(([, option]) => `${file.path}: ${String(option)}`),
+  );
 }
 
 /** Every `const NAME = <string or regex literal>`, with the literal as written (`'x'` and `"x"` read the same). */
@@ -423,7 +524,7 @@ function duplicateTextDeclarations(files: readonly RepositoryFile[]): Record<str
     }
   }
   const duplicates = [...filesByDeclaration].filter(([, paths]) => paths.size > 1);
-  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].sort()]));
+  return Object.fromEntries(duplicates.map(([key, paths]) => [key, [...paths].toSorted()]));
 }
 
 function isSameText(a: TextDeclaration, b: TextDeclaration): boolean {
@@ -453,7 +554,9 @@ function isTestCode(file: RepositoryFile): boolean {
 function configLiteralSites(files: readonly RepositoryFile[]): string[] {
   const sites = files
     .filter(isTestCode)
-    .flatMap((file) => [...file.text.matchAll(INLINE_CONFIG_NUMBER)].map(([, option = '']) => `${file.path}: ${option}`));
+    .flatMap((file) =>
+      [...file.text.matchAll(INLINE_CONFIG_NUMBER)].map(([, option = '']) => `${file.path}: ${option}`),
+    );
   return [...new Set(sites)];
 }
 
@@ -466,11 +569,13 @@ function inlineConfigLiterals(files: readonly RepositoryFile[], allowed: Readonl
 
 /** Every `path: literal` of a wire name written as a literal in test code, with the concept to use instead. */
 function wireLiteralSites(files: readonly RepositoryFile[]): { readonly site: string; readonly concept: string }[] {
-  return files.filter(isTestCode).flatMap((file) =>
-    WIRE_LITERALS.flatMap(({ concept, pattern }) =>
-      [...file.text.matchAll(pattern)].map(([literal]) => ({ site: `${file.path}: ${literal}`, concept })),
-    ),
-  );
+  return files
+    .filter(isTestCode)
+    .flatMap((file) =>
+      WIRE_LITERALS.flatMap(({ concept, pattern }) =>
+        [...file.text.matchAll(pattern)].map(([literal]) => ({ site: `${file.path}: ${literal}`, concept })),
+      ),
+    );
 }
 
 /** Rule (g): wire literals the allow-list does not name, then allow-list entries no literal needs any more. */
@@ -600,7 +705,10 @@ describe('one named source per number (registry of known concepts)', () => {
       { path: 'decode.ts', text: 'const SUPPORTED_EVENT_VERSION = 1;\nconst LEGACY_VERSION = 2;' },
     ];
 
-    expect(registryViolations(files, concepts)).toEqual(['decode.ts: SUPPORTED_EVENT_VERSION = 1', 'decode.ts: LEGACY_VERSION = 2']);
+    expect(registryViolations(files, concepts)).toEqual([
+      'decode.ts: SUPPORTED_EVENT_VERSION = 1',
+      'decode.ts: LEGACY_VERSION = 2',
+    ]);
   });
 
   it('matches a value only in the unit of the concept, unless the value is distinctive', () => {
@@ -650,14 +758,15 @@ describe('one named source per number (vitest configs)', () => {
   });
 
   it('accepts options taken from the shared object and non-numeric options', () => {
-    const text = "test: {\n    include: ['src/**/*.test.ts'],\n    fileParallelism: false,\n    ...sharedTestOptions,\n  },";
+    const text =
+      "test: {\n    include: ['src/**/*.test.ts'],\n    fileParallelism: false,\n    ...sharedTestOptions,\n  },";
 
     expect(inlineNumericOptions([{ path: 'vitest.config.ts', text }])).toEqual([]);
   });
 });
 
 describe('one named source per text (scanner)', () => {
-  it('reads string and regex consts, any quote (read as \'), `as const`, a missing semicolon and a trailing comment', () => {
+  it("reads string and regex consts, any quote (read as '), `as const`, a missing semicolon and a trailing comment", () => {
     const text = [
       "export const A: string = 'a';",
       'const B = "b" as const;',
@@ -678,8 +787,14 @@ describe('one named source per text (scanner)', () => {
 
   it('reports a name and value declared in two files and lets two names of one value, or one name of two values, pass', () => {
     const files = [
-      { path: 'a.ts', text: "export const HEADER = 'x-api-key';\nconst JSON_TYPE = /^application\\/json/;\nconst ONE = 'v';" },
-      { path: 'b.test.ts', text: 'const HEADER = "x-api-key";\nconst JSON_TYPE = /^application\\/json/;\nconst TWO = \'v\';\nconst ONE = \'w\';' },
+      {
+        path: 'a.ts',
+        text: "export const HEADER = 'x-api-key';\nconst JSON_TYPE = /^application\\/json/;\nconst ONE = 'v';",
+      },
+      {
+        path: 'b.test.ts',
+        text: "const HEADER = \"x-api-key\";\nconst JSON_TYPE = /^application\\/json/;\nconst TWO = 'v';\nconst ONE = 'w';",
+      },
     ];
 
     expect(duplicateTextDeclarations(files)).toEqual({
@@ -695,7 +810,10 @@ describe('one named source per text (scanner)', () => {
     ];
     const files = [
       { path: 'headers.ts', text: "export const API_KEY_HEADER = 'x-api-key';" },
-      { path: 'route.test.ts', text: "const HEADER = 'x-api-key';\nconst API_KEY_HEADER = 'X-Api-Key';\nconst OTHER = 'x';" },
+      {
+        path: 'route.test.ts',
+        text: "const HEADER = 'x-api-key';\nconst API_KEY_HEADER = 'X-Api-Key';\nconst OTHER = 'x';",
+      },
     ];
 
     expect(textRegistryViolations(files, concepts)).toEqual([
@@ -708,7 +826,8 @@ describe('one named source per text (scanner)', () => {
 
 describe('one named source per number (config options in tests)', () => {
   it('reports every config option of test code written as a number literal, once per file and option', () => {
-    const text = 'run({ batchSize: 50, maxAttempts: 2 });\nrun({ batchSize: 3 });\nexpect(options).toMatchObject({\n  commandTimeout: 2_00,\n});';
+    const text =
+      'run({ batchSize: 50, maxAttempts: 2 });\nrun({ batchSize: 3 });\nexpect(options).toMatchObject({\n  commandTimeout: 2_00,\n});';
 
     expect(inlineConfigLiterals([{ path: 'apps/w/src/a.test.ts', text }], {})).toEqual([
       'apps/w/src/a.test.ts: batchSize',
@@ -719,11 +838,16 @@ describe('one named source per number (config options in tests)', () => {
 
   it('accepts names and expressions of names, other options, production code and allowed sites', () => {
     const files = [
-      { path: 'apps/w/src/a.test.ts', text: 'run({ batchSize: DEFAULT_BATCH_SIZE, delay: 5 * STEP_MS, limit: 50 });\nrun({ maxAttempts: 2 });' },
+      {
+        path: 'apps/w/src/a.test.ts',
+        text: 'run({ batchSize: DEFAULT_BATCH_SIZE, delay: 5 * STEP_MS, limit: 50 });\nrun({ maxAttempts: 2 });',
+      },
       { path: 'apps/w/src/config/index.ts', text: 'const settings = { batchSize: 50 };' },
     ];
 
-    expect(inlineConfigLiterals(files, { 'apps/w/src/a.test.ts: maxAttempts': 'the case is about 2 attempts' })).toEqual([]);
+    expect(
+      inlineConfigLiterals(files, { 'apps/w/src/a.test.ts: maxAttempts': 'the case is about 2 attempts' }),
+    ).toEqual([]);
   });
 
   it('reads test helpers under testing/ and reports an allowed site that no longer needs its entry', () => {
@@ -739,10 +863,19 @@ describe('one named source per number (config options in tests)', () => {
 describe('one named source per text (wire names in tests)', () => {
   it('reports wire names and media types written as whole literals in test code, not elsewhere', () => {
     const files = [
-      { path: 'apps/w/src/a.test.ts', text: "inject({ headers: { 'x-api-key': KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json' } });" },
-      { path: 'apps/w/src/testing/h/index.ts', text: 'const header = "x-api-key";\nexpect(type).toMatch(/^application\\/problem\\+json/);\nconst scheme = \'Bearer\';' },
+      {
+        path: 'apps/w/src/a.test.ts',
+        text: "inject({ headers: { 'x-api-key': KEY, authorization: `Bearer ${token}`, 'content-type': 'application/json' } });",
+      },
+      {
+        path: 'apps/w/src/testing/h/index.ts',
+        text: 'const header = "x-api-key";\nexpect(type).toMatch(/^application\\/problem\\+json/);\nconst scheme = \'Bearer\';',
+      },
       { path: 'apps/w/src/auth/index.ts', text: "const HEADER = 'x-api-key';" },
-      { path: 'apps/w/src/b.test.ts', text: "it('parses application/json bodies with a Bearer token', () => { headers({ [API_KEY_HEADER]: 1, 'x-api-keys': 2 }); });" },
+      {
+        path: 'apps/w/src/b.test.ts',
+        text: "it('parses application/json bodies with a Bearer token', () => { headers({ [API_KEY_HEADER]: 1, 'x-api-keys': 2 }); });",
+      },
     ];
 
     expect(wireLiterals(files, {})).toEqual([
@@ -760,7 +893,10 @@ describe('one named source per text (wire names in tests)', () => {
       { path: 'apps/w/src/a.test.ts', text: "const bad = 'Bearer  token';" },
       { path: 'apps/w/src/b.test.ts', text: "const bad = 'Bearer  token';" },
     ];
-    const allowed = { "apps/w/src/a.test.ts: 'Bearer  token'": 'malformed input', "apps/w/src/c.test.ts: 'x-api-key'": 'gone' };
+    const allowed = {
+      "apps/w/src/a.test.ts: 'Bearer  token'": 'malformed input',
+      "apps/w/src/c.test.ts: 'x-api-key'": 'gone',
+    };
 
     expect(wireLiterals(files, allowed)).toEqual([
       "apps/w/src/b.test.ts: 'Bearer  token' (use TOKEN_TYPE_BEARER)",
@@ -778,25 +914,29 @@ describe('one named source per number (repository)', () => {
   const files = readSources(paths);
 
   it('scans the sources of every package and app and the prisma folder', () => {
-    expect(paths).toEqual(expect.arrayContaining([
-      'packages/contracts/src/shared/limits/index.ts',
-      'packages/core/src/platform/process/lifecycle/exit-codes/index.ts',
-      'apps/public-api/src/auth/access-token/index.ts',
-      'apps/private-api/src/config/index.ts',
-      'apps/worker/src/config/index.ts',
-      'packages/core/prisma/schema.test.ts',
-    ]));
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        'packages/contracts/src/shared/limits/index.ts',
+        'packages/core/src/platform/process/lifecycle/exit-codes/index.ts',
+        'apps/public-api/src/auth/access-token/index.ts',
+        'apps/private-api/src/config/index.ts',
+        'apps/worker/src/config/index.ts',
+        'packages/core/prisma/schema.test.ts',
+      ]),
+    );
   });
 
   it('also scans every vitest config and the shared vitest options', () => {
-    expect(paths).toEqual(expect.arrayContaining([
-      'packages/contracts/vitest.config.ts',
-      'packages/core/vitest.config.ts',
-      'apps/public-api/vitest.config.ts',
-      'apps/private-api/vitest.config.ts',
-      'apps/worker/vitest.config.ts',
-      SHARED_VITEST_OPTIONS,
-    ]));
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        'packages/contracts/vitest.config.ts',
+        'packages/core/vitest.config.ts',
+        'apps/public-api/vitest.config.ts',
+        'apps/private-api/vitest.config.ts',
+        'apps/worker/vitest.config.ts',
+        SHARED_VITEST_OPTIONS,
+      ]),
+    );
   });
 
   it('declares no `const NAME = <number>` in more than one file', () => {
@@ -810,7 +950,9 @@ describe('one named source per number (repository)', () => {
   it('the registry reports SUPPORTED_EVENT_VERSION = 1 in the worker as a copy of EVENT_VERSION', () => {
     const copy = { path: 'apps/worker/src/events/decode-event/index.ts', text: 'const SUPPORTED_EVENT_VERSION = 1;' };
 
-    expect(conceptCopies([copy], CONCEPTS)).toEqual(['apps/worker/src/events/decode-event/index.ts: SUPPORTED_EVENT_VERSION = 1']);
+    expect(conceptCopies([copy], CONCEPTS)).toEqual([
+      'apps/worker/src/events/decode-event/index.ts: SUPPORTED_EVENT_VERSION = 1',
+    ]);
   });
 
   it('the registry lets PRICE_MINOR = 1000 pass and reports LOOP_WAIT_MS = 10_000 as a copy of a 10 s timeout', () => {
@@ -832,7 +974,10 @@ describe('one named source per number (repository)', () => {
   });
 
   it('writes no config option of a test as a number literal outside the allow-list, and keeps no stale entry', () => {
-    expect(inlineConfigLiterals(files, ALLOWED_CONFIG_LITERALS), 'import or name the value, or allow the site with a reason').toEqual([]);
+    expect(
+      inlineConfigLiterals(files, ALLOWED_CONFIG_LITERALS),
+      'import or name the value, or allow the site with a reason',
+    ).toEqual([]);
   });
 
   it('writes no wire name as a literal in test code outside the allow-list', () => {
@@ -842,6 +987,8 @@ describe('one named source per number (repository)', () => {
   it('keeps no allowed text duplicate that is no longer declared twice', () => {
     const declared = textDeclarationsIn(files).map(({ name, value }) => `${name} = ${value}`);
 
-    expect(Object.keys(ALLOWED_TEXT_DUPLICATES).filter((key) => declared.filter((entry) => entry === key).length < 2)).toEqual([]);
+    expect(
+      Object.keys(ALLOWED_TEXT_DUPLICATES).filter((key) => declared.filter((entry) => entry === key).length < 2),
+    ).toEqual([]);
   });
 });

@@ -1,6 +1,9 @@
 import { Prisma } from '@orders/core';
 import { describe, expect, it } from 'vitest';
-import { captureOtherDatabaseFailures, captureUnavailableDatabaseFailures } from '../../../testing/db/db-failures/index.ts';
+import {
+  captureOtherDatabaseFailures,
+  captureUnavailableDatabaseFailures,
+} from '../../../testing/db/db-failures/index.ts';
 import { testPrisma } from '../../../testing/db/index.ts';
 import {
   ADMIN_SHUTDOWN,
@@ -13,7 +16,11 @@ import {
 } from './index.ts';
 import { STATEMENT_TIMEOUT_MESSAGE } from '../../../testing/db/statement-timeout/index.ts';
 
-function prismaError(code: string, message = 'failure', meta?: Record<string, unknown>): Prisma.PrismaClientKnownRequestError {
+function prismaError(
+  code: string,
+  message = 'failure',
+  meta?: Record<string, unknown>,
+): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(message, { code, clientVersion: 'test', meta });
 }
 
@@ -39,7 +46,12 @@ const OTHER = await captureOtherDatabaseFailures();
 describe('isDatabaseUnavailable', () => {
   it('names the SQLSTATEs of class 57 it treats as unavailable', () => {
     // Assert
-    expect([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW, QUERY_CANCELED]).toEqual(['57P01', '57P02', '57P03', '57014']);
+    expect([ADMIN_SHUTDOWN, CRASH_SHUTDOWN, CANNOT_CONNECT_NOW, QUERY_CANCELED]).toEqual([
+      '57P01',
+      '57P02',
+      '57P03',
+      '57014',
+    ]);
   });
 
   it.each(UNAVAILABLE)('is true for a real failure: $name', ({ error }) => {
@@ -67,17 +79,42 @@ describe('isDatabaseUnavailable', () => {
   });
 
   it.each([
-    ['a P2028 that is not about starting a transaction', prismaError('P2028', 'Transaction API error: Transaction not found.')],
-    ['a P2010 with no driver error, whatever its message says', prismaError('P2010', "Raw query failed. Code: `N/A`. Message: `Can't reach database server`")],
+    [
+      'a P2028 that is not about starting a transaction',
+      prismaError('P2028', 'Transaction API error: Transaction not found.'),
+    ],
+    [
+      'a P2010 with no driver error, whatever its message says',
+      prismaError('P2010', "Raw query failed. Code: `N/A`. Message: `Can't reach database server`"),
+    ],
     ['a Postgres error of another SQLSTATE (42501 insufficient privilege)', postgresError('42501')],
-    ['a Postgres error with no SQLSTATE', prismaError('P2039', 'Database error.', { driverAdapterError: { cause: { kind: 'postgres' } } })],
+    [
+      'a Postgres error with no SQLSTATE',
+      prismaError('P2039', 'Database error.', { driverAdapterError: { cause: { kind: 'postgres' } } }),
+    ],
     ['a plain Error with another message', new Error('secret db detail')],
     ['a plain Error that only contains a pool message', new Error('Error: timeout exceeded when trying to connect!')],
     ['an Error subclass with a pool message', new OtherError('timeout exceeded when trying to connect')],
-    ['an Error named like Prisma\'s but with no code', Object.assign(new Error("Can't reach database server"), { name: 'PrismaClientKnownRequestError' })],
-    ['an Error with a Prisma code but another name', Object.assign(new Error("Can't reach database server"), { code: 'P1001' })],
-    ['a raw socket error that never went through Prisma (Redis, for one)', Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:6380'), { code: 'ECONNREFUSED', syscall: 'connect', errno: -61 })],
-    ['a plain object with a Prisma code', { name: 'PrismaClientKnownRequestError', code: 'P1001', message: "Can't reach database server" }],
+    [
+      "an Error named like Prisma's but with no code",
+      Object.assign(new Error("Can't reach database server"), { name: 'PrismaClientKnownRequestError' }),
+    ],
+    [
+      'an Error with a Prisma code but another name',
+      Object.assign(new Error("Can't reach database server"), { code: 'P1001' }),
+    ],
+    [
+      'a raw socket error that never went through Prisma (Redis, for one)',
+      Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:6380'), {
+        code: 'ECONNREFUSED',
+        syscall: 'connect',
+        errno: -61,
+      }),
+    ],
+    [
+      'a plain object with a Prisma code',
+      { name: 'PrismaClientKnownRequestError', code: 'P1001', message: "Can't reach database server" },
+    ],
     ['a string with a pool message', 'timeout exceeded when trying to connect'],
     ['undefined', undefined],
   ])('is false for %s', (_name, error) => {
@@ -118,13 +155,19 @@ describe('isStatementTimeout', () => {
     ['is worded in another locale', LOCALIZED_TIMEOUT_TEXT],
   ])('is true for a 57014 that %s', (_case, message) => {
     // Act + Assert
-    expect([isStatementTimeout(postgresError(QUERY_CANCELED, message)), isDatabaseUnavailable(postgresError(QUERY_CANCELED, message))]).toEqual([true, true]);
+    expect([
+      isStatementTimeout(postgresError(QUERY_CANCELED, message)),
+      isDatabaseUnavailable(postgresError(QUERY_CANCELED, message)),
+    ]).toEqual([true, true]);
   });
 
   it('is false for a 57014 worded as a cancel request (pg_cancel_backend), which stays a 500', () => {
     // Act + Assert
     expect(USER_CANCEL_MESSAGE).toBe('canceling statement due to user request');
-    expect([isStatementTimeout(postgresError(QUERY_CANCELED, USER_CANCEL_MESSAGE)), isDatabaseUnavailable(postgresError(QUERY_CANCELED, USER_CANCEL_MESSAGE))]).toEqual([false, false]);
+    expect([
+      isStatementTimeout(postgresError(QUERY_CANCELED, USER_CANCEL_MESSAGE)),
+      isDatabaseUnavailable(postgresError(QUERY_CANCELED, USER_CANCEL_MESSAGE)),
+    ]).toEqual([false, false]);
   });
 });
 
@@ -139,4 +182,3 @@ describe('the server messages these texts assume (seam)', () => {
     expect(row?.lc_messages).toMatch(ENGLISH_LC_MESSAGES);
   });
 });
-

@@ -1,5 +1,12 @@
 import type { RedisClient } from '../../../cache/types.ts';
-import type { RateLimitCount, RateLimitCounter, RateLimitStore, RateLimitStoreCallback, RateLimitStoreClass, RateLimitStoreOptions } from '../../types.ts';
+import type {
+  RateLimitCount,
+  RateLimitCounter,
+  RateLimitStore,
+  RateLimitStoreCallback,
+  RateLimitStoreClass,
+  RateLimitStoreOptions,
+} from '../../types.ts';
 
 /** Every rate-limit counter lives under this prefix, beside the catalog cache's `orders:v1:products:`. */
 export const RATE_LIMIT_KEY_PREFIX = 'orders:rate-limit:';
@@ -21,7 +28,12 @@ function isCounterReply(reply: unknown): reply is readonly [number, number] {
 }
 
 async function incrementCounter(redis: RedisClient, { key, windowMs }: RateLimitCount): Promise<RateLimitCounter> {
-  const reply: unknown = await redis.eval(INCREMENT_SCRIPT, SCRIPT_KEY_COUNT, `${RATE_LIMIT_KEY_PREFIX}${key}`, windowMs);
+  const reply: unknown = await redis.eval(
+    INCREMENT_SCRIPT,
+    SCRIPT_KEY_COUNT,
+    `${RATE_LIMIT_KEY_PREFIX}${key}`,
+    windowMs,
+  );
   if (!isCounterReply(reply)) {
     throw new Error(`Unexpected rate-limit counter reply: ${JSON.stringify(reply)}`);
   }
@@ -34,7 +46,11 @@ function toError(thrown: unknown): Error {
 }
 
 // The plugin's store API is callback-based; a failure goes to onError too, as the plugin drops it (skipOnError).
-async function incrementInto(options: RateLimitStoreOptions, count: RateLimitCount, callback: RateLimitStoreCallback): Promise<void> {
+async function incrementInto(
+  options: RateLimitStoreOptions,
+  count: RateLimitCount,
+  callback: RateLimitStoreCallback,
+): Promise<void> {
   let counter: RateLimitCounter;
   try {
     counter = await incrementCounter(options.redis, count);

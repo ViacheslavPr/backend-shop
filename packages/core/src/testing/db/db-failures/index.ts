@@ -162,7 +162,12 @@ export async function captureOtherDatabaseFailures(): Promise<readonly CapturedF
       name: 'foreign key violation (P2003)',
       error: await rejectionOf(
         testPrisma.refreshToken.create({
-          data: { userId: MISSING_USER_ID, familyId: crypto.randomUUID(), tokenHash: ORPHAN_TOKEN_HASH, expiresAt: ORPHAN_TOKEN_EXPIRY },
+          data: {
+            userId: MISSING_USER_ID,
+            familyId: crypto.randomUUID(),
+            tokenHash: ORPHAN_TOKEN_HASH,
+            expiresAt: ORPHAN_TOKEN_EXPIRY,
+          },
         }),
       ),
     },

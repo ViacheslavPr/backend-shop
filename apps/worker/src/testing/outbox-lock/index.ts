@@ -1,4 +1,11 @@
-import { TEST_LOCK_HOLD_LIMIT_MS, deferred, lockGateOf, lockWaitersBehind, testPrisma, waitForLockWaiters } from '@orders/core/testing';
+import {
+  TEST_LOCK_HOLD_LIMIT_MS,
+  deferred,
+  lockGateOf,
+  lockWaitersBehind,
+  testPrisma,
+  waitForLockWaiters,
+} from '@orders/core/testing';
 import type { LockGate } from '@orders/core/testing';
 import type { Tx } from '@orders/core';
 import type { OutboxLock } from '../types.ts';
@@ -42,7 +49,10 @@ export async function holdOutboxLock(mode: keyof typeof LOCK_STATEMENTS = 'ACCES
  * Resolves once a query is blocked behind `lock`. `contender` is the operation expected to block, when the test has
  * its promise (a worker process's exit): if it settles first, the wait fails at once instead of timing out.
  */
-export async function waitForBlockedOutboxQuery(lock: OutboxLock, contender: Promise<unknown> = UNSEEN_CONTENDER): Promise<void> {
+export async function waitForBlockedOutboxQuery(
+  lock: OutboxLock,
+  contender: Promise<unknown> = UNSEEN_CONTENDER,
+): Promise<void> {
   await waitForLockWaiters(lock.gate, 1, [contender]);
 }
 

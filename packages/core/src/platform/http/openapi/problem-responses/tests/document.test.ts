@@ -15,7 +15,10 @@ describe('problemResponses inside buildOpenApiDocument', () => {
       operationId: 'listThings',
       tags: ['things'],
       summary: 'List things',
-      responses: { 200: { description: 'The things' }, ...problemResponses({ 400: ['INVALID_CURSOR'], 500: ['INTERNAL'] }) },
+      responses: {
+        200: { description: 'The things' },
+        ...problemResponses({ 400: ['INVALID_CURSOR'], 500: ['INTERNAL'] }),
+      },
     };
   }
 
@@ -34,7 +37,17 @@ describe('problemResponses inside buildOpenApiDocument', () => {
             content: {
               [PROBLEM_CONTENT_TYPE]: {
                 schema: PROBLEM_DETAILS_REF,
-                examples: { INVALID_CURSOR: { value: { type: 'about:blank', title: 'Bad Request', status: 400, code: 'INVALID_CURSOR', requestId: EXAMPLE_REQUEST_ID } } },
+                examples: {
+                  INVALID_CURSOR: {
+                    value: {
+                      type: 'about:blank',
+                      title: 'Bad Request',
+                      status: 400,
+                      code: 'INVALID_CURSOR',
+                      requestId: EXAMPLE_REQUEST_ID,
+                    },
+                  },
+                },
               },
             },
           },
@@ -43,7 +56,17 @@ describe('problemResponses inside buildOpenApiDocument', () => {
             content: {
               [PROBLEM_CONTENT_TYPE]: {
                 schema: PROBLEM_DETAILS_REF,
-                examples: { INTERNAL: { value: { type: 'about:blank', title: 'Internal Server Error', status: 500, code: 'INTERNAL', requestId: EXAMPLE_REQUEST_ID } } },
+                examples: {
+                  INTERNAL: {
+                    value: {
+                      type: 'about:blank',
+                      title: 'Internal Server Error',
+                      status: 500,
+                      code: 'INTERNAL',
+                      requestId: EXAMPLE_REQUEST_ID,
+                    },
+                  },
+                },
               },
             },
           },

@@ -20,11 +20,21 @@ const { app, prisma } = testApp;
 let inspector: RedisClient;
 
 async function post(name: string): Promise<LightMyRequestResponse> {
-  return app.inject({ method: 'POST', url: '/products', headers: { [API_KEY_HEADER]: TEST_API_KEY }, payload: { name, priceMinor: 1 } });
+  return app.inject({
+    method: 'POST',
+    url: '/products',
+    headers: { [API_KEY_HEADER]: TEST_API_KEY },
+    payload: { name, priceMinor: 1 },
+  });
 }
 
 async function patchPrice(id: number, priceMinor: number): Promise<LightMyRequestResponse> {
-  return app.inject({ method: 'PATCH', url: `/products/${id}/price`, headers: { [API_KEY_HEADER]: TEST_API_KEY }, payload: { priceMinor } });
+  return app.inject({
+    method: 'PATCH',
+    url: `/products/${id}/price`,
+    headers: { [API_KEY_HEADER]: TEST_API_KEY },
+    payload: { priceMinor },
+  });
 }
 
 async function generation(): Promise<string> {
@@ -90,7 +100,11 @@ describe('the Redis state a committed catalog write leaves for public-api', () =
     const third = await generation();
 
     expect(statuses).toEqual([200, 201, 200]);
-    expect([first, second, third]).toEqual([expect.stringMatching(UUID_V4), expect.stringMatching(UUID_V4), expect.stringMatching(UUID_V4)]);
+    expect([first, second, third]).toEqual([
+      expect.stringMatching(UUID_V4),
+      expect.stringMatching(UUID_V4),
+      expect.stringMatching(UUID_V4),
+    ]);
     expect(new Set([GENERATION_BEFORE_WRITE, first, second, third]).size).toBe(4);
     expect(await redisState(inspector)).toEqual({ [CATALOG_GENERATION_KEY]: third });
   });

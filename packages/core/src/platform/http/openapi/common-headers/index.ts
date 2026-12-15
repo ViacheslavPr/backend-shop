@@ -24,7 +24,9 @@ export const REQUEST_ID_RESPONSE_HEADER: Readonly<Record<string, ResponseHeaderS
 const RequestIdHeaderValue = z
   .string()
   .optional()
-  .meta({ description: `Optional correlation id, echoed in the ${REQUEST_ID_HEADER} response header. A value that does not match ${VALID_REQUEST_ID.source} is replaced by a generated UUID, never refused.` });
+  .meta({
+    description: `Optional correlation id, echoed in the ${REQUEST_ID_HEADER} response header. A value that does not match ${VALID_REQUEST_ID.source} is replaced by a generated UUID, never refused.`,
+  });
 
 function withRequestIdResponse(response: ResponseSpec): ResponseSpec {
   return { ...response, headers: { ...response.headers, ...REQUEST_ID_RESPONSE_HEADER } };
@@ -35,7 +37,11 @@ function assertNoRequestId(operation: OperationSpec): void {
   if (Object.keys(operation.headers?.shape ?? {}).some((name) => name.toLowerCase() === REQUEST_ID_HEADER)) {
     throw new Error(`${operation.operationId} already declares the ${REQUEST_ID_HEADER} header parameter`);
   }
-  const status = Object.keys(operation.responses).find((key) => Object.keys(operation.responses[Number(key)]?.headers ?? {}).some((name) => name.toLowerCase() === REQUEST_ID_HEADER));
+  const status = Object.keys(operation.responses).find((key) =>
+    Object.keys(operation.responses[Number(key)]?.headers ?? {}).some(
+      (name) => name.toLowerCase() === REQUEST_ID_HEADER,
+    ),
+  );
   if (status !== undefined) {
     throw new Error(`${operation.operationId} already declares the ${REQUEST_ID_HEADER} header of response ${status}`);
   }
@@ -50,6 +56,8 @@ export function withRequestId(operation: OperationSpec): OperationSpec {
   return {
     ...operation,
     headers: z.object({ ...operation.headers?.shape, [REQUEST_ID_HEADER]: RequestIdHeaderValue }),
-    responses: Object.fromEntries(Object.entries(operation.responses).map(([status, response]) => [status, withRequestIdResponse(response)])),
+    responses: Object.fromEntries(
+      Object.entries(operation.responses).map(([status, response]) => [status, withRequestIdResponse(response)]),
+    ),
   };
 }

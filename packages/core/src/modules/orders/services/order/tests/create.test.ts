@@ -22,7 +22,15 @@ import {
 import { fulfilled, rejections } from '../../../../../testing/settlements/index.ts';
 import { raceBehindUncommittedOrder } from '../../../../../testing/lock-races/index.ts';
 import { CLOCK_SLACK_MS } from '../../../../../testing/timeouts/index.ts';
-import { IDEMPOTENCY_KEY, ORDER_CREATED_AT_ISO, dbState, historyRows, insertOrder, itemRows, orderRows } from '../../../../../testing/order-helpers/index.ts';
+import {
+  IDEMPOTENCY_KEY,
+  ORDER_CREATED_AT_ISO,
+  dbState,
+  historyRows,
+  insertOrder,
+  itemRows,
+  orderRows,
+} from '../../../../../testing/order-helpers/index.ts';
 import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';
 
 const deps = { prisma: testPrisma };
@@ -109,7 +117,14 @@ describe('createOrder: successful order', () => {
     ];
     expect(result).toEqual({
       replayed: false,
-      order: { id: 1, userId: anna, status: 'CREATED', createdAt: expect.any(Date), items: expectedItems, totalMinor: 897_000 },
+      order: {
+        id: 1,
+        userId: anna,
+        status: 'CREATED',
+        createdAt: expect.any(Date),
+        items: expectedItems,
+        totalMinor: 897_000,
+      },
     });
     expectWithinWindow(result.order.createdAt, before, after);
     // Assert: rows
@@ -125,7 +140,9 @@ describe('createOrder: successful order', () => {
     ]);
     expect(await itemRows()).toEqual(expectedItems.map((item) => ({ orderId: 1, ...item })));
     const history = await historyRows();
-    expect(history).toEqual([{ id: 1, orderId: 1, fromStatus: null, toStatus: 'CREATED', changedAt: expect.any(Date) }]);
+    expect(history).toEqual([
+      { id: 1, orderId: 1, fromStatus: null, toStatus: 'CREATED', changedAt: expect.any(Date) },
+    ]);
     expectWithinWindow(history[0]?.changedAt ?? new Date(0), before, after);
     expect(await outboxRows()).toEqual([
       pendingEvent('order.created', { orderId: 1, userId: anna, totalMinor: 897_000, items: expectedItems }),
@@ -137,7 +154,11 @@ describe('createOrder: successful order', () => {
     const productsBefore = (await dbState()).products;
 
     // Act
-    await createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: [{ productId: MONITOR.id, quantity: 3 }] });
+    await createOrder(deps, {
+      userId: anna,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      items: [{ productId: MONITOR.id, quantity: 3 }],
+    });
 
     // Assert
     expect((await dbState()).products).toEqual(productsBefore);
@@ -164,7 +185,12 @@ describe('createOrder: successful order', () => {
     expect(result.order.totalMinor).toBe(1_696_000);
     expect(await itemRows()).toEqual(expectedItems.map((item) => ({ orderId: result.order.id, ...item })));
     expect(await outboxRows()).toEqual([
-      pendingEvent('order.created', { orderId: result.order.id, userId: anna, totalMinor: 1_696_000, items: expectedItems }),
+      pendingEvent('order.created', {
+        orderId: result.order.id,
+        userId: anna,
+        totalMinor: 1_696_000,
+        items: expectedItems,
+      }),
     ]);
     expect((await orderRows()).map(({ requestHash }) => requestHash)).toEqual([HASH_K3_M1]);
   });
@@ -195,11 +221,17 @@ describe('createOrder: successful order', () => {
     await testPrisma.product.update({ where: { id: MOUSE.id }, data: { priceMinor: 210_000 } });
 
     // Act
-    const result = await createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: [{ productId: MOUSE.id, quantity: 1 }] });
+    const result = await createOrder(deps, {
+      userId: anna,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      items: [{ productId: MOUSE.id, quantity: 1 }],
+    });
 
     // Assert
     expect(result.order.items).toEqual([{ productId: MOUSE.id, quantity: 1, unitPriceMinor: 210_000 }]);
-    expect(await itemRows()).toEqual([{ orderId: result.order.id, productId: MOUSE.id, quantity: 1, unitPriceMinor: 210_000 }]);
+    expect(await itemRows()).toEqual([
+      { orderId: result.order.id, productId: MOUSE.id, quantity: 1, unitPriceMinor: 210_000 },
+    ]);
   });
 
   it('keeps the price snapshot when the product price changes after the order', async () => {
@@ -281,7 +313,12 @@ describe('createOrder: totals are summed exactly beyond int4', () => {
     // Assert
     expect(result.order.totalMinor).toBe(total);
     expect(await outboxRows()).toEqual([
-      pendingEvent('order.created', { orderId: result.order.id, userId: anna, totalMinor: total, items: result.order.items }),
+      pendingEvent('order.created', {
+        orderId: result.order.id,
+        userId: anna,
+        totalMinor: total,
+        items: result.order.items,
+      }),
     ]);
   });
 });
@@ -306,7 +343,11 @@ describe('createOrder: rejected requests write nothing', () => {
 
     // Act
     const error = await rejectionOf(
-      createOrder(deps, { userId: 999, idempotencyKey: IDEMPOTENCY_KEY, items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
+      createOrder(deps, {
+        userId: 999,
+        idempotencyKey: IDEMPOTENCY_KEY,
+        items: [{ productId: KEYBOARD.id, quantity: 1 }],
+      }),
     );
 
     // Assert
@@ -336,7 +377,11 @@ describe('createOrder: rejected requests write nothing', () => {
 
     // Assert
     expect(error).toBeInstanceOf(UnknownProductsError);
-    expect(error).toMatchObject({ code: 'UNKNOWN_PRODUCTS', productIds: [998, 999], message: 'Unknown products: 998, 999' });
+    expect(error).toMatchObject({
+      code: 'UNKNOWN_PRODUCTS',
+      productIds: [998, 999],
+      message: 'Unknown products: 998, 999',
+    });
     expect(await dbState()).toEqual(before);
   });
 
@@ -384,7 +429,11 @@ describe('createOrder: rejected requests write nothing', () => {
     // Act
     await withFailingOutboxInsert(async () => {
       error = await rejectionOf(
-        createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
+        createOrder(deps, {
+          userId: anna,
+          idempotencyKey: IDEMPOTENCY_KEY,
+          items: [{ productId: KEYBOARD.id, quantity: 1 }],
+        }),
       );
     });
 
@@ -397,7 +446,11 @@ describe('createOrder: rejected requests write nothing', () => {
     // Arrange
     await withFailingOutboxInsert(async () => {
       await rejectionOf(
-        createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
+        createOrder(deps, {
+          userId: anna,
+          idempotencyKey: IDEMPOTENCY_KEY,
+          items: [{ productId: KEYBOARD.id, quantity: 1 }],
+        }),
       );
     });
 
@@ -414,7 +467,12 @@ describe('createOrder: rejected requests write nothing', () => {
       { id: retry.order.id, idempotencyKey: IDEMPOTENCY_KEY },
     ]);
     expect(await outboxRows()).toEqual([
-      pendingEvent('order.created', { orderId: retry.order.id, userId: anna, totalMinor: 499_000, items: retry.order.items }),
+      pendingEvent('order.created', {
+        orderId: retry.order.id,
+        userId: anna,
+        totalMinor: 499_000,
+        items: retry.order.items,
+      }),
     ]);
   });
 });
@@ -500,13 +558,25 @@ describe('createOrder: idempotency', () => {
   });
 
   it.each([
-    { label: 'a different quantity', items: [{ productId: KEYBOARD.id, quantity: 1 }, { productId: MOUSE.id, quantity: 3 }] },
+    {
+      label: 'a different quantity',
+      items: [
+        { productId: KEYBOARD.id, quantity: 1 },
+        { productId: MOUSE.id, quantity: 3 },
+      ],
+    },
     { label: 'one product fewer', items: [{ productId: KEYBOARD.id, quantity: 1 }] },
     {
       label: 'one product more',
       items: [...ORIGINAL_ITEMS, { productId: MONITOR.id, quantity: 1 }],
     },
-    { label: 'another product', items: [{ productId: KEYBOARD.id, quantity: 1 }, { productId: MONITOR.id, quantity: 2 }] },
+    {
+      label: 'another product',
+      items: [
+        { productId: KEYBOARD.id, quantity: 1 },
+        { productId: MONITOR.id, quantity: 2 },
+      ],
+    },
   ])('same key with $label → IdempotencyConflictError, nothing written', async ({ items }) => {
     // Arrange
     await createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: ORIGINAL_ITEMS });
@@ -623,14 +693,22 @@ describe('createOrder: concurrent requests with one key', () => {
 
     // Act
     const results = await raceBehindUncommittedOrder(gateRow, 'rollback', 5, () =>
-      Array.from({ length: 5 }, async () => createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: ITEMS })),
+      Array.from({ length: 5 }, async () =>
+        createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: ITEMS }),
+      ),
     );
 
     // Assert
     expect(rejections(results)).toEqual([]);
     const outcomes = fulfilled(results);
     const winner = outcomes.find(({ replayed }) => !replayed);
-    expect(outcomes.map(({ replayed }) => replayed).toSorted()).toEqual([false, true, true, true, true]);
+    expect(outcomes.map(({ replayed }) => replayed).toSorted((a, b) => Number(a) - Number(b))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+    ]);
     expect(outcomes.map(({ order }) => order)).toEqual(Array.from({ length: 5 }, () => winner?.order));
     const expectedItems = [
       { productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 },
@@ -646,12 +724,19 @@ describe('createOrder: concurrent requests with one key', () => {
     });
     const orderId = winner?.order.id ?? 0;
     expect(await orderRows()).toEqual([
-      { id: orderId, userId: anna, status: 'CREATED', idempotencyKey: IDEMPOTENCY_KEY, requestHash: HASH_K1_M2, createdAt: winner?.order.createdAt },
+      {
+        id: orderId,
+        userId: anna,
+        status: 'CREATED',
+        idempotencyKey: IDEMPOTENCY_KEY,
+        requestHash: HASH_K1_M2,
+        createdAt: winner?.order.createdAt,
+      },
     ]);
     expect(await itemRows()).toEqual(expectedItems.map((item) => ({ orderId, ...item })));
-    expect((await historyRows()).map(({ orderId: id, fromStatus, toStatus }) => ({ id, fromStatus, toStatus }))).toEqual([
-      { id: orderId, fromStatus: null, toStatus: 'CREATED' },
-    ]);
+    expect(
+      (await historyRows()).map(({ orderId: id, fromStatus, toStatus }) => ({ id, fromStatus, toStatus })),
+    ).toEqual([{ id: orderId, fromStatus: null, toStatus: 'CREATED' }]);
     expect(await outboxRows()).toEqual([
       pendingEvent('order.created', { orderId, userId: anna, totalMinor: 897_000, items: expectedItems }),
     ]);
@@ -663,7 +748,9 @@ describe('createOrder: concurrent requests with one key', () => {
 
     // Act
     const results = await raceBehindUncommittedOrder(gateRow, 'commit', 5, () =>
-      Array.from({ length: 5 }, async () => createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: ITEMS })),
+      Array.from({ length: 5 }, async () =>
+        createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: ITEMS }),
+      ),
     );
 
     // Assert
@@ -671,9 +758,9 @@ describe('createOrder: concurrent requests with one key', () => {
     const errors = rejections(results);
     expect(errors).toHaveLength(5);
     errors.forEach(expectIdempotencyConflict);
-    expect((await orderRows()).map(({ userId, idempotencyKey, requestHash }) => ({ userId, idempotencyKey, requestHash }))).toEqual([
-      gateRow,
-    ]);
+    expect(
+      (await orderRows()).map(({ userId, idempotencyKey, requestHash }) => ({ userId, idempotencyKey, requestHash })),
+    ).toEqual([gateRow]);
     expect(await itemRows()).toEqual([]);
     expect(await historyRows()).toEqual([]);
     expect(await outboxRows()).toEqual([]);

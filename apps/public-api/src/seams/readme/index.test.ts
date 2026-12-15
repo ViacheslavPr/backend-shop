@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { compareReadmeWithRoutes, compareReadmeWithSchema, readmeDefaults } from '@orders/core/testing';
-import { DEFAULT_CREDENTIALS_RATE_LIMIT_MAX, DEFAULT_PORT, DEFAULT_RATE_LIMIT_MAX, DEFAULT_SESSION_RATE_LIMIT_MAX, EnvSchema } from '../../config/index.ts';
+import {
+  DEFAULT_CREDENTIALS_RATE_LIMIT_MAX,
+  DEFAULT_PORT,
+  DEFAULT_RATE_LIMIT_MAX,
+  DEFAULT_SESSION_RATE_LIMIT_MAX,
+  EnvSchema,
+} from '../../config/index.ts';
 import { PUBLIC_API_OPERATIONS, UNDOCUMENTED_ROUTES } from '../../routes/operations/index.ts';
 
 // The README's Configuration table and the config schema cannot drift: same variables, and the defaults the code

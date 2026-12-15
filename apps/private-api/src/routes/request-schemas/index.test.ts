@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { DEFAULT_PAGE_LIMIT, IDEMPOTENCY_KEY_PATTERN, IdempotencyKeyHeader, MAX_IDEMPOTENCY_KEY_LENGTH, OrderStatus } from '@orders/contracts';
+import {
+  DEFAULT_PAGE_LIMIT,
+  IDEMPOTENCY_KEY_PATTERN,
+  IdempotencyKeyHeader,
+  MAX_IDEMPOTENCY_KEY_LENGTH,
+  OrderStatus,
+} from '@orders/contracts';
 import { buildOpenApiDocument } from '@orders/core/http';
 import { PAGE_CURSOR_JSON, PAGE_LIMIT_JSON } from '@orders/core/testing';
 import { OptionalIdempotencyKeyHeader, StatusPageQuery } from './index.ts';
@@ -14,7 +20,11 @@ describe('StatusPageQuery', () => {
     expect(StatusPageQuery.parse({ status })).toEqual({ status, limit: DEFAULT_PAGE_LIMIT });
   });
 
-  it.each([['missing', {}], ['lower case', { status: 'created' }], ['unknown', { status: 'PAID' }]])('rejects a status that is %s on the status path', (_case, query) => {
+  it.each([
+    ['missing', {}],
+    ['lower case', { status: 'created' }],
+    ['unknown', { status: 'PAID' }],
+  ])('rejects a status that is %s on the status path', (_case, query) => {
     expect(StatusPageQuery.safeParse(query).error?.issues.map((issue) => issue.path)).toEqual([['status']]);
   });
 });
@@ -22,7 +32,15 @@ describe('StatusPageQuery', () => {
 describe('StatusPageQuery in an OpenAPI document', () => {
   it('is the page parameters of StrictPageQuery plus a required status that points at the OrderStatus component', () => {
     const document = buildOpenApiDocument({ title: 'Query', version: '0.0.0' }, [
-      { method: 'GET', path: '/orders', operationId: 'listOrdersByStatus', tags: [], summary: 'List', query: StatusPageQuery, responses: { 200: { description: 'OK' } } },
+      {
+        method: 'GET',
+        path: '/orders',
+        operationId: 'listOrdersByStatus',
+        tags: [],
+        summary: 'List',
+        query: StatusPageQuery,
+        responses: { 200: { description: 'OK' } },
+      },
     ]);
 
     expect(document.paths['/orders']?.get?.parameters).toStrictEqual([
@@ -31,7 +49,12 @@ describe('StatusPageQuery in an OpenAPI document', () => {
       { name: 'status', in: 'query', required: true, schema: { $ref: '#/components/schemas/OrderStatus' } },
     ]);
     expect(document.components.schemas).toStrictEqual({
-      OrderStatus: { type: 'string', enum: OrderStatus.options, description: OrderStatus.meta()?.description, examples: OrderStatus.meta()?.examples },
+      OrderStatus: {
+        type: 'string',
+        enum: OrderStatus.options,
+        description: OrderStatus.meta()?.description,
+        examples: OrderStatus.meta()?.examples,
+      },
     });
   });
 });
@@ -72,11 +95,24 @@ describe('IdempotencyKeyHeader in an OpenAPI document', () => {
   it.each([
     ['required (POST /orders)', IdempotencyKeyHeader, true],
     ['optional (POST /products, OptionalIdempotencyKeyHeader)', OptionalIdempotencyKeyHeader, false],
-  ] as const)('is one %s header parameter stating the length and pattern its pipe hides from the input JSON', (_name, headers, required) => {
-    const document = buildOpenApiDocument({ title: 'Header', version: '0.0.0' }, [
-      { method: 'POST', path: '/things', operationId: 'createThing', tags: [], summary: 'Create', headers, responses: { 201: { description: 'Created' } } },
-    ]);
+  ] as const)(
+    'is one %s header parameter stating the length and pattern its pipe hides from the input JSON',
+    (_name, headers, required) => {
+      const document = buildOpenApiDocument({ title: 'Header', version: '0.0.0' }, [
+        {
+          method: 'POST',
+          path: '/things',
+          operationId: 'createThing',
+          tags: [],
+          summary: 'Create',
+          headers,
+          responses: { 201: { description: 'Created' } },
+        },
+      ]);
 
-    expect(document.paths['/things']?.post?.parameters).toStrictEqual([{ name: 'idempotency-key', in: 'header', required, schema: keySchema }]);
-  });
+      expect(document.paths['/things']?.post?.parameters).toStrictEqual([
+        { name: 'idempotency-key', in: 'header', required, schema: keySchema },
+      ]);
+    },
+  );
 });

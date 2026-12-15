@@ -29,7 +29,11 @@ export async function invalidate(deps: CacheDeps, keys: readonly string[]): Prom
 
 async function deleteAndRenewGeneration(redis: Redis, keys: readonly string[]): Promise<void> {
   // exec() resolves to null only when a WATCHed key changed; no WATCH is used here, so null never occurs.
-  const results = await redis.multi().set(CATALOG_GENERATION_KEY, randomUUID()).del(...keys).exec();
+  const results = await redis
+    .multi()
+    .set(CATALOG_GENERATION_KEY, randomUUID())
+    .del(...keys)
+    .exec();
   // EXEC succeeds even when a queued command fails; such errors only show up in the per-command results.
   const failure = results?.find(([error]) => error !== null)?.[0];
   if (failure) {

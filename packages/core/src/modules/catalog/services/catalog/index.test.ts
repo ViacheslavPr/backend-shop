@@ -1,13 +1,7 @@
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import type { SeededProductRow } from '@orders/core/testing';
-import {
-  NotFoundError,
-  createProduct,
-  getProduct,
-  listProducts,
-  updateProductPrice,
-} from '../../../../index.ts';
+import { NotFoundError, createProduct, getProduct, listProducts, updateProductPrice } from '../../../../index.ts';
 import type { Product } from '../../../../index.ts';
 import { INT4_MAX } from '@orders/contracts';
 import {

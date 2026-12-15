@@ -1,6 +1,5 @@
 import type { FastifyBaseLogger, onRouteHookHandler } from 'fastify';
-import type { CacheDeps } from '@orders/core';
-import type { PrismaClient } from '@orders/core';
+import type { CacheDeps, PrismaClient } from '@orders/core';
 import type { BaseConfig, RateLimit } from '@orders/core/http';
 
 export interface PrivateAppDeps {

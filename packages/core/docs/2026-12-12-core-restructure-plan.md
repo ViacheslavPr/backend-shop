@@ -6,20 +6,20 @@ This is a refactor: behavior, export signatures, SQL and test assertions do not 
 
 ## What we decided and why
 
-| Decision | Why |
-|---|---|
-| Was 3 apps + 6 packages → now 3 apps + 2 packages: `@orders/contracts` and `@orders/core` | 4.3k lines of code do not justify 6 sets of `package.json`/tsconfig/vitest; the packages are not published and are tested against one database |
-| `contracts` stays a separate package | it has a second consumer, the frontend; it depends only on `zod` |
-| `entities` is not a separate package but a folder in the module | one consumer (`core`); the frontend works with DTOs from the contracts, not with entities |
-| The apps (`public-api`, `private-api`, `worker`) stay as they are | these are three deployments; they hold only wiring: entry, config, routes, auth hooks |
-| Microservices: no | at the current size they bring three databases, a broker and eventual consistency with no benefit |
-| Inside `core`: `modules/<module>/{services,repositories,entities,mappers,cache}` | clear to someone coming from the frontend; a module = a feature folder |
-| `platform/` is technical code (db, cache, http, process, logger), `shared/` is code shared by modules (errors, pagination) | `platform` knows no business words and does not import `modules` |
-| Tests next to the code: `foo.ts` + `foo.test.ts`, helpers in `src/testing/` (superseded by Task 2.8: one folder per unit) | easier to find a test, and you can see what is not covered |
-| Role suffixes: `.service.ts`, `.repository.ts`, `.entity.ts`, `.mapper.ts`, `.cache.ts`, `.contracts.ts` (superseded by Task 2.8: the folder name carries no suffix) | the file's role is visible from its name |
-| The service owns the transaction and passes `tx` to the repositories | writing the order and the outbox event stay atomic |
-| Services are functions `(deps, input)`; a repository is an object `<name>Repository` with methods `(tx, …)` | no classes and no DI container |
-| HTTP error handling lives in `platform/http/errors` and is wired in `createHttpApp` | one place for both APIs |
+| Decision                                                                                                                                                             | Why                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Was 3 apps + 6 packages → now 3 apps + 2 packages: `@orders/contracts` and `@orders/core`                                                                            | 4.3k lines of code do not justify 6 sets of `package.json`/tsconfig/vitest; the packages are not published and are tested against one database |
+| `contracts` stays a separate package                                                                                                                                 | it has a second consumer, the frontend; it depends only on `zod`                                                                               |
+| `entities` is not a separate package but a folder in the module                                                                                                      | one consumer (`core`); the frontend works with DTOs from the contracts, not with entities                                                      |
+| The apps (`public-api`, `private-api`, `worker`) stay as they are                                                                                                    | these are three deployments; they hold only wiring: entry, config, routes, auth hooks                                                          |
+| Microservices: no                                                                                                                                                    | at the current size they bring three databases, a broker and eventual consistency with no benefit                                              |
+| Inside `core`: `modules/<module>/{services,repositories,entities,mappers,cache}`                                                                                     | clear to someone coming from the frontend; a module = a feature folder                                                                         |
+| `platform/` is technical code (db, cache, http, process, logger), `shared/` is code shared by modules (errors, pagination)                                           | `platform` knows no business words and does not import `modules`                                                                               |
+| Tests next to the code: `foo.ts` + `foo.test.ts`, helpers in `src/testing/` (superseded by Task 2.8: one folder per unit)                                            | easier to find a test, and you can see what is not covered                                                                                     |
+| Role suffixes: `.service.ts`, `.repository.ts`, `.entity.ts`, `.mapper.ts`, `.cache.ts`, `.contracts.ts` (superseded by Task 2.8: the folder name carries no suffix) | the file's role is visible from its name                                                                                                       |
+| The service owns the transaction and passes `tx` to the repositories                                                                                                 | writing the order and the outbox event stay atomic                                                                                             |
+| Services are functions `(deps, input)`; a repository is an object `<name>Repository` with methods `(tx, …)`                                                          | no classes and no DI container                                                                                                                 |
+| HTTP error handling lives in `platform/http/errors` and is wired in `createHttpApp`                                                                                  | one place for both APIs                                                                                                                        |
 
 The rules are written down in `.claude/skills/code-structure`, `typescript-rules`, `project-conventions`, `safe-refactor`, `safe-execution`, `real-tests` and in the agents.
 
@@ -58,20 +58,24 @@ Superseded by Task 2.8: the `.service.ts` / `foo.ts` + `foo.test.ts` file names 
 The Phase 1 review (APPROVE after fixes) found import-direction violations that were not in the original plan. They have been added to tasks 2.0, 2.1, 2.3, 2.6.
 
 ### Task 2.0: safety test "no Fastify" (a new test, not a refactor)
+
 - In `src/process.test.ts`: a child process with a resolve hook that throws on `fastify` imports `@orders/core` and `@orders/core/process`; both must load. The same technique as in `prisma/core-schema.test.ts` for the generated client.
 - Why: after the merge `fastify` became a dependency of `core`, and the worker loads `@orders/core`; a static folder scan does not catch this.
 
 ### Task 2.1: shared and types
+
 - `DomainErrorCode`, `NotFoundEntity` → `shared/errors/types.ts`. After this `platform/http/errors` does not import `modules/`.
 - `Page<T>`, `CursorPosition`, `PageDto` → `shared/pagination/types.ts`. After this `shared/pagination/page-dto.ts` does not import `platform/`.
 - `Deps`, `Tx` → `platform/db/types.ts`.
 
 ### Task 2.2: outbox
+
 - `repositories/append-outbox-event.ts` → `repositories/outbox.repository.ts` (`outboxRepository.append(tx, type, payload)`).
 - `EventPayload` → `modules/outbox/types.ts`. `modules/outbox/index.ts` is the module's public API.
 - The `appendOutboxEvent` export from `@orders/core` is kept (the worker and the tests use it).
 
 ### Task 2.3: catalog
+
 - `services/{create,get,list,update-product-price}.ts` → `services/catalog.service.ts`.
 - Prisma queries and `SELECT … FOR NO KEY UPDATE` → `repositories/product.repository.ts`.
 - `Product` → `entities/product.entity.ts`; inputs → `modules/catalog/types.ts`.
@@ -80,6 +84,7 @@ The Phase 1 review (APPROVE after fixes) found import-direction violations that 
 - **Deviation (accepted during execution):** instead of a parameter, `read-through.ts` and `invalidate.ts` were moved to `modules/catalog/cache/*.cache.ts` together with the types `ReadThroughSpec`, `Decoded`, `Snapshot`, `PendingWrite` (→ `modules/catalog/types.ts`). Reason: both are used only by the catalog, and a parameter would have changed the public signatures of `readThrough`/`invalidate` from `@orders/core`. What remained in `platform/cache` is the Redis client, the URL, `CacheDeps`/`CacheLog` and `LoggableError`.
 
 ### Task 2.4: auth
+
 - `register-user`, `verify-credentials` → `services/auth.service.ts`; `password.ts` stays next to it.
 - `issue`/`rotate`/`revoke-refresh-token` → `services/refresh-token.service.ts`.
 - `repositories/refresh-token-store.ts` → `repositories/refresh-token.repository.ts`; user queries → `repositories/user.repository.ts`.
@@ -87,6 +92,7 @@ The Phase 1 review (APPROVE after fixes) found import-direction violations that 
 - Done: `prisma/seed.ts` hashes passwords through `modules/auth/services/password` (remove the second argon2 configuration). This changes the seed's behavior only if the parameters differ: compare them first, and if they differ, stop and ask.
 
 ### Task 2.5: orders
+
 - `services/create/*` → `services/order.service.ts` (create + replay + merge items); if over 200 lines, `services/create/`.
 - `services/read/*` → into `order.service.ts` (get, getById, list).
 - `services/status/*`, `services/history/*` → `services/order-status.service.ts`.
@@ -95,13 +101,16 @@ The Phase 1 review (APPROVE after fixes) found import-direction violations that 
 - `modules/types.ts` is deleted (everything is split across the modules).
 
 ### Task 2.6: boundary check
+
 - **User's decision (superseded):** no dependency-cruiser (it does not work with typescript 7.0). Boundaries are held by review and by the `structure-keeper` audit.
 - Done: `dependency-cruiser` 18.9.1 and `pnpm lint:deps` (`b2d411d`), with the swc parser; the user approved both new dependencies (`dependency-cruiser` and `@swc/core`). Rules tightened, one fixture tree per rule (`a998df7`).
 - Done: the test now reads "the db testing barrel (src/testing/db) exports exactly its documented runtime API" (`3711eb3`).
 - Done: the "Migration status" section of `code-structure` is removed after the audits of 2026-12-13 (the last one, on `ec40cf1`, had one blocking finding, fixed with the removal).
 
 ### Task 2.7: closing the structure-keeper audit
+
 The audit after 2.5 returned NOT CLEAN. What was done:
+
 - **A1.** `orders/mappers/order-row.mapper.ts` was moved into the new `repositories/order-read.repository.ts` (`orderReadRepository`: findById, findByIdForUser, getExisting, findPage), where row parsing became private. `order.repository.ts` kept the writes and the short selects. `shared/errors/db-errors.ts` moved to `platform/db/db-errors.ts` (shared no longer touches Prisma). Added `SqlFragment` to `platform/db/types.ts`, so `orders/types.ts` does not import Prisma. `getTotalMinor(db: Tx)`. catalog exposes only `findProductPrices`. Added the type `OrderStatusChange`, moved `CurrentOrderStatus` to `orders/types.ts`, and the seed imports `computeOrderRequestHash` from `orders/index.ts`. The result of `findByIdempotencyKey` became `readonly` (only the type changes).
 - **A2.** Types moved to their proper places. The process config, env shape and shutdown moved from `platform/http/types.ts` to `platform/process/types.ts`. The test helper types (`LogLine`, `LogSink`, `ServiceExit`, `ServiceProcess`, `ServiceProcessOptions`) and `DbErrorInfo` from `prisma/types.ts` moved to `src/testing/types.ts`. `EventType` from `contracts/src/types.ts` moved next to `EVENT_TYPES` in `events/event.contracts.ts`, and `contracts/src/types.ts` was deleted. In the seed the type `Transaction` was replaced with `Tx`. `computeOrderRequestHash` takes `OrderItemRequest[]`.
 - **A3 (tests).** Mixed imports of the form `import { a, type B }` were split into a separate `import type` (12 files). The status history blocks moved to `order-status.service.history.test.ts` (test names unchanged). `contracts-seam.test.ts` and `db-clock.test.ts` moved to `prisma/`; the first now imports `@orders/contracts`. The outbox envelope test was renamed to `outbox.repository.envelope.test.ts`. Exported test helper types were gathered in `src/testing/types.ts` (in contracts, `IssueSummary`), the duplicate `ItemRow` was removed, and the local schema test types with a different shape got a prefix (`SchemaProductRow`, `SchemaHistoryRow`, `SchemaUserRow`, `SchemaTokenRow`). The outbox test uses `Tx`. The static check "no Fastify in /process" now also looks at `platform/process/types.ts` (+1 test, 958 in total).
@@ -110,6 +119,7 @@ The audit after 2.5 returned NOT CLEAN. What was done:
 - **Deviation from 2.5, accepted:** `order-request-hash.entity.ts` stays a separate file (it has its own test and the seed uses it). `orderRepository.userExists` reads `users` inside orders, because there is no orders → auth link.
 
 ### Task 2.8: every unit in its own folder (user's decision 2026-12-12)
+
 - Rule: a unit is a folder named without the role suffix, with `index.ts` and `index.test.ts` inside. If there are many tests, the extra files go in `<unit>/tests/<flow>.test.ts`. Seam tests between modules go in `src/seams/<name>/index.test.ts`.
 - Applied to contracts, core and the three apps. One-off scripts built the old → new move map, moved the files and fixed the paths in imports and in `new URL(…, import.meta.url)`; they are not kept in the repo.
 - Only entries, `types.ts` and the pinned `testing/` files remain as flat files.
@@ -126,6 +136,7 @@ The audit after 2.5 returned NOT CLEAN. What was done:
 - Done (F17, `039c3d6`): the helpers `parseBase`, `configErrorMessage` and others, copied in `env-schemas/` and `parse-env/`, were extracted to `src/testing/env/`.
 
 ## Resolved questions
+
 - Decided (coordinator, 2026-12-13), done in `a14b072`: the apps' `AppDeps` and `AppConfig` are renamed per app, `PublicAppDeps`/`PublicAppConfig` and `PrivateAppDeps`/`PrivateAppConfig`. The two shapes differ and private-api sees both (its catalog-cache seam imports `@orders/public-api/app`; since 2026-12-13 it no longer does, apps never import each other), so one name could not stay. This renames exported app types; nothing outside the repository imports them.
 - Decided: `/dev:review` (the user's global skill) does not review this repository; it is reviewed by its own `code-reviewer` agent and the project skills. Its rule 31 (Joi/Yup at the controller) and rule 6 (no abstraction with a single implementation) do not apply here: requests are validated with Zod through `parseRequest`, and the repository layer is required by `code-structure`. The global skill stays unchanged.
 - Done (F16, `5a8ac76`): `INT4_MAX` was declared in six places (contracts and core); there is now one, exported from `@orders/contracts`.

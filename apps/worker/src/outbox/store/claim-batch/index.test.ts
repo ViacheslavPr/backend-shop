@@ -19,6 +19,16 @@ const LIMITS = { batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS }
 
 class RollbackSignal extends Error {}
 
+/** How a transaction ended: committed, rolled back by a RollbackSignal, or failed with any other error. */
+async function outcomeOf(transaction: Promise<unknown>): Promise<string> {
+  try {
+    await transaction;
+    return 'committed';
+  } catch (error) {
+    return error instanceof RollbackSignal ? 'rolled back' : 'failed';
+  }
+}
+
 function row(id: string, occurredAt: Date, n: number, attempts = 0): OutboxRow {
   return { id, type: 'order.created', version: EVENT_VERSION, payload: { n }, occurredAt, attempts };
 }
@@ -187,10 +197,7 @@ describe('claimBatch row locking (SKIP LOCKED)', () => {
       await gate;
       throw new RollbackSignal('rollback A');
     });
-    const outcomeA = txA.then(
-      () => 'committed',
-      (error: unknown) => (error instanceof RollbackSignal ? 'rolled back' : 'failed'),
-    );
+    const outcomeA = outcomeOf(txA);
 
     // Act: B runs while A is still open and holds its rows
     const rowsA = await claimedByA;
@@ -198,7 +205,10 @@ describe('claimBatch row locking (SKIP LOCKED)', () => {
     const timeout = new Promise<'blocked'>((resolve) => {
       timer = setTimeout(() => resolve('blocked'), TEST_RACE_MS);
     });
-    const rowsB = await Promise.race([claim({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS }), timeout]).finally(() => {
+    const rowsB = await Promise.race([
+      claim({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS }),
+      timeout,
+    ]).finally(() => {
       clearTimeout(timer);
     });
     release();
@@ -229,7 +239,7 @@ describe('markProcessed', () => {
     const processedAt = after[0]?.processedAt;
     expect(processedAt).toBeInstanceOf(Date);
     expect(processedAt?.getTime()).toBeGreaterThanOrEqual(startedAt - 1000);
-    expect(after).toEqual([{ ...(before[0] ?? {}), processedAt }, before[1]]);
+    expect(after).toEqual([{ ...before[0], processedAt }, before[1]]);
     expect(after[1]?.processedAt).toBeNull();
   });
 
@@ -276,8 +286,26 @@ describe('markFailed', () => {
     expect(afterFirst[0]).toMatchObject({ id: ID_1, attempts: 1, lastError: 'Error: boom', processedAt: null });
     expect(second).toBe(2);
     expect(afterSecond).toEqual([
-      { id: ID_1, type: 'order.created', version: EVENT_VERSION, payload: { n: 1 }, occurredAt: T1, processedAt: null, attempts: 2, lastError: 'TypeError: again' },
-      { id: ID_2, type: 'order.created', version: EVENT_VERSION, payload: { n: 2 }, occurredAt: T2, processedAt: null, attempts: 0, lastError: null },
+      {
+        id: ID_1,
+        type: 'order.created',
+        version: EVENT_VERSION,
+        payload: { n: 1 },
+        occurredAt: T1,
+        processedAt: null,
+        attempts: 2,
+        lastError: 'TypeError: again',
+      },
+      {
+        id: ID_2,
+        type: 'order.created',
+        version: EVENT_VERSION,
+        payload: { n: 2 },
+        occurredAt: T2,
+        processedAt: null,
+        attempts: 0,
+        lastError: null,
+      },
     ]);
   });
 
@@ -301,10 +329,12 @@ describe('markFailed', () => {
     const before = await readOutbox();
 
     // Act
-    const error = await testPrisma.$transaction((tx) => markFailed(tx, ID_2, 'Error: boom')).then(
-      () => undefined,
-      (caught: unknown) => caught,
-    );
+    const error = await testPrisma
+      .$transaction((tx) => markFailed(tx, ID_2, 'Error: boom'))
+      .then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
 
     // Assert
     expect(error).toBeInstanceOf(Error);
@@ -318,15 +348,12 @@ describe('markFailed', () => {
     const before = await readOutbox();
 
     // Act
-    const outcome = await testPrisma
-      .$transaction(async (tx) => {
+    const outcome = await outcomeOf(
+      testPrisma.$transaction(async (tx) => {
         await markFailed(tx, ID_1, 'Error: boom');
         throw new RollbackSignal('abort');
-      })
-      .then(
-        () => 'committed',
-        (error: unknown) => (error instanceof RollbackSignal ? 'rolled back' : 'failed'),
-      );
+      }),
+    );
 
     // Assert
     expect(outcome).toBe('rolled back');

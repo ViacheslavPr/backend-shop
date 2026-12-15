@@ -232,6 +232,7 @@ Every name in here is a real file or function, checked against the code after fi
   3. A stores the old price back into the cache.
 
   The generation token changed in step 2, so A's store in step 3 is refused.
+
 - **Worst case.** If Redis is unreachable for both the API and the worker, a cached price (or a list without the new product) stays at most 60 s (the cache TTL).
 - **An unchanged price** writes no UPDATE and no outbox event, so only the API invalidation runs. A missing product → 404 before any invalidation.
 - **Invalidation happens twice,** for a price change and for a new product alike. The API does it right after the write. The worker does it again from the event (`product.price_changed` or `product.created`), in case the API's attempt failed because Redis was down.

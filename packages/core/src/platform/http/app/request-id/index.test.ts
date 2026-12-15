@@ -6,7 +6,9 @@ import { MAX_REQUEST_ID_LENGTH } from './index.ts';
 const testApp = buildTestApp();
 const { app, rawLines, logLines } = testApp;
 
-async function getHealth(headers?: Record<string, string>): Promise<{ status: number; body: unknown; requestId: unknown }> {
+async function getHealth(
+  headers?: Record<string, string>,
+): Promise<{ status: number; body: unknown; requestId: unknown }> {
   const response = await app.inject({ method: 'GET', url: '/health', ...(headers ? { headers } : {}) });
   return { status: response.statusCode, body: response.json(), requestId: response.headers['x-request-id'] };
 }
@@ -119,7 +121,11 @@ describe('requestId in logs', () => {
 
     const first = await getHealth({ 'x-request-id': 'first-req' });
     const second = await getHealth({ 'x-request-id': 'second-req' });
-    const reqIds = new Set(logLines().map((line) => line['reqId']).filter((reqId) => reqId !== undefined));
+    const reqIds = new Set(
+      logLines()
+        .map((line) => line['reqId'])
+        .filter((reqId) => reqId !== undefined),
+    );
 
     expect(first.requestId).toBe('first-req');
     expect(second.requestId).toBe('second-req');

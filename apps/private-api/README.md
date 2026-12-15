@@ -9,17 +9,17 @@ product write it invalidates the cache keys, and the outbox event it writes lets
 
 Port `3001` by default. Errors are `application/problem+json`. Each `GET` also answers `HEAD`, behind the same key.
 
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| `POST` | `/products` | `x-api-key` | create a product (writes `product.created` to the outbox); optional `Idempotency-Key`: a repeat with the same key and body answers `200` with the product created first, the same key with another body `409 IDEMPOTENCY_CONFLICT` |
-| `PATCH` | `/products/:id/price` | `x-api-key` | change a product's price (writes `product.price_changed`) |
-| `GET` | `/orders?status=` | `x-api-key` | every user's orders in one status, cursor-paginated |
-| `GET` | `/orders/:id` | `x-api-key` | any user's order |
-| `GET` | `/orders/:id/history` | `x-api-key` | status history of any order |
-| `POST` | `/orders/:id/status` | `x-api-key` | move an order along the state machine (writes `order.status_changed`) |
-| `GET` | `/health` | none | liveness: always `200 {"status":"ok"}`, touches neither Postgres nor Redis |
-| `GET` | `/ready` | none | readiness: pings Postgres and Redis (see Operations) |
-| `GET` | `/openapi.json` | `x-api-key` | the OpenAPI 3.1 document of this API as JSON (no Swagger UI) |
+| Method  | Path                  | Auth        | Purpose                                                                                                                                                                                                                            |
+| ------- | --------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`  | `/products`           | `x-api-key` | create a product (writes `product.created` to the outbox); optional `Idempotency-Key`: a repeat with the same key and body answers `200` with the product created first, the same key with another body `409 IDEMPOTENCY_CONFLICT` |
+| `PATCH` | `/products/:id/price` | `x-api-key` | change a product's price (writes `product.price_changed`)                                                                                                                                                                          |
+| `GET`   | `/orders?status=`     | `x-api-key` | every user's orders in one status, cursor-paginated                                                                                                                                                                                |
+| `GET`   | `/orders/:id`         | `x-api-key` | any user's order                                                                                                                                                                                                                   |
+| `GET`   | `/orders/:id/history` | `x-api-key` | status history of any order                                                                                                                                                                                                        |
+| `POST`  | `/orders/:id/status`  | `x-api-key` | move an order along the state machine (writes `order.status_changed`)                                                                                                                                                              |
+| `GET`   | `/health`             | none        | liveness: always `200 {"status":"ok"}`, touches neither Postgres nor Redis                                                                                                                                                         |
+| `GET`   | `/ready`              | none        | readiness: pings Postgres and Redis (see Operations)                                                                                                                                                                               |
+| `GET`   | `/openapi.json`       | `x-api-key` | the OpenAPI 3.1 document of this API as JSON (no Swagger UI)                                                                                                                                                                       |
 
 Every business route sits behind the key check; `/health`, `/ready` and the not-found handler do not. A request
 without a valid `x-api-key` header gets `401` with `WWW-Authenticate: ApiKey header="x-api-key"`; a key sent as
@@ -41,17 +41,17 @@ Read from the environment by `src/config/index.ts` (shared rules: `baseEnvShape`
 `packages/core/src/platform/process/env/env-schemas`). Every invalid variable is reported in one error on stderr, which
 names the variable but never echoes its value, and the process exits 1 before anything is built.
 
-| Variable | Required | Default | Rule |
-|---|---|---|---|
-| `PORT` | no | `3001` | digits only, 1..65535 |
-| `HOST` | no | `0.0.0.0` | non-empty |
-| `DATABASE_URL` | yes | - | non-empty string (the `orders` PostgreSQL database) |
-| `REDIS_URL` | yes | - | URL with scheme `redis` or `rediss` (the product cache it invalidates) |
-| `PRIVATE_API_KEY` | yes | - | at least 32 characters, printable ASCII without space (`0x21`..`0x7E`); clients send it in `x-api-key` |
-| `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset |
-| `SHUTDOWN_TIMEOUT_MS` | no | `10000` | digits only, 1..600000 |
-| `TRUST_PROXY` | no | empty | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits) |
-| `RATE_LIMIT_MAX` | no | `300` | digits only, 1..1000000; requests per minute per client IP |
+| Variable              | Required | Default   | Rule                                                                                                                          |
+| --------------------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                | no       | `3001`    | digits only, 1..65535                                                                                                         |
+| `HOST`                | no       | `0.0.0.0` | non-empty                                                                                                                     |
+| `DATABASE_URL`        | yes      | -         | non-empty string (the `orders` PostgreSQL database)                                                                           |
+| `REDIS_URL`           | yes      | -         | URL with scheme `redis` or `rediss` (the product cache it invalidates)                                                        |
+| `PRIVATE_API_KEY`     | yes      | -         | at least 32 characters, printable ASCII without space (`0x21`..`0x7E`); clients send it in `x-api-key`                        |
+| `LOG_LEVEL`           | no       | `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset                                               |
+| `SHUTDOWN_TIMEOUT_MS` | no       | `10000`   | digits only, 1..600000                                                                                                        |
+| `TRUST_PROXY`         | no       | empty     | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits) |
+| `RATE_LIMIT_MAX`      | no       | `300`     | digits only, 1..1000000; requests per minute per client IP                                                                    |
 
 ## Rate limits
 

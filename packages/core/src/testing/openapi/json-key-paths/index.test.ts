@@ -9,7 +9,11 @@ describe('jsonKeyPaths', () => {
       list: [[{ $id: 1 }]],
     };
 
-    expect(jsonKeyPaths(value, '$id')).toEqual(['/$id', '/paths/~1orders~1{id}/get/parameters/0/schema/$id', '/list/0/0/$id']);
+    expect(jsonKeyPaths(value, '$id')).toEqual([
+      '/$id',
+      '/paths/~1orders~1{id}/get/parameters/0/schema/$id',
+      '/list/0/0/$id',
+    ]);
   });
 
   it('ignores string values equal to the key and keys that only contain it', () => {

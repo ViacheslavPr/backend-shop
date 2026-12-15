@@ -35,6 +35,18 @@ export interface Schedule {
 /** The outbox polling loop: a schedule of ticks. */
 export type WorkerLoop = Schedule;
 
+/**
+ * One pass of a timer chain: gets the chain's stop signal, resolves to the delay before the next pass. It must not
+ * reject: a pass handles (logs) its own failures, or stop() would rethrow them.
+ */
+export type TimerChainPass = (signal: AbortSignal) => Promise<number>;
+
+/** A timer chain: start() schedules the first pass (once), stop() ends it and waits for a running pass. */
+export interface TimerChain {
+  readonly start: (firstDelayMs: number) => void;
+  readonly stop: () => Promise<void>;
+}
+
 /** Raw outbox row: type and version are not validated yet. */
 export interface OutboxRow {
   readonly id: string;

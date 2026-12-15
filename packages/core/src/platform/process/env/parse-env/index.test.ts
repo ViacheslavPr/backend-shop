@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { baseEnvShape, parseEnv } from '../../../../http.ts';
-import { BASE_DEFAULT_PORT, FAKE_DATABASE_URL, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
+import {
+  BASE_DEFAULT_PORT,
+  FAKE_DATABASE_URL,
+  baseErrorMessage,
+  configErrorMessage,
+  parseBase,
+} from '../../../../testing/env/index.ts';
 
 describe('parseEnv error format', () => {
   it('reports every invalid variable in one pinned message', () => {

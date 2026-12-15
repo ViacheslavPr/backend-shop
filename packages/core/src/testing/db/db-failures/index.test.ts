@@ -43,17 +43,43 @@ describe('captureUnavailableDatabaseFailures', () => {
 
     // Assert
     expect(failures.map(shapeOf)).toEqual([
-      { name: 'connection refused, model query', errorClass: KNOWN, prismaCode: 'P1001', driverKind: 'DatabaseNotReachable', reason: REFUSED_REASON },
+      {
+        name: 'connection refused, model query',
+        errorClass: KNOWN,
+        prismaCode: 'P1001',
+        driverKind: 'DatabaseNotReachable',
+        reason: REFUSED_REASON,
+      },
       {
         name: 'connection refused, raw query',
         errorClass: KNOWN,
         prismaCode: 'P2010',
         driverKind: 'DatabaseNotReachable',
-        reason: expect.stringMatching(/^Raw query failed\. Code: `N\/A`\. Message: `Can't reach database server at 127\.0\.0\.1:\d+`$/),
+        reason: expect.stringMatching(
+          /^Raw query failed\. Code: `N\/A`\. Message: `Can't reach database server at 127\.0\.0\.1:\d+`$/,
+        ),
       },
-      { name: 'connection refused, interactive transaction', errorClass: KNOWN, prismaCode: 'P1001', driverKind: 'DatabaseNotReachable', reason: REFUSED_REASON },
-      { name: 'host not found, model query', errorClass: KNOWN, prismaCode: 'P1001', driverKind: 'DatabaseNotReachable', reason: "Can't reach database server at db.invalid" },
-      { name: 'connection reset, model query', errorClass: KNOWN, prismaCode: 'P1017', driverKind: 'ConnectionClosed', reason: 'Server has closed the connection.' },
+      {
+        name: 'connection refused, interactive transaction',
+        errorClass: KNOWN,
+        prismaCode: 'P1001',
+        driverKind: 'DatabaseNotReachable',
+        reason: REFUSED_REASON,
+      },
+      {
+        name: 'host not found, model query',
+        errorClass: KNOWN,
+        prismaCode: 'P1001',
+        driverKind: 'DatabaseNotReachable',
+        reason: "Can't reach database server at db.invalid",
+      },
+      {
+        name: 'connection reset, model query',
+        errorClass: KNOWN,
+        prismaCode: 'P1017',
+        driverKind: 'ConnectionClosed',
+        reason: 'Server has closed the connection.',
+      },
       {
         name: 'connection reset, raw query',
         errorClass: KNOWN,
@@ -61,8 +87,20 @@ describe('captureUnavailableDatabaseFailures', () => {
         driverKind: 'ConnectionClosed',
         reason: 'Raw query failed. Code: `N/A`. Message: `Server has closed the connection.`',
       },
-      { name: 'connection closed by the server, model query', errorClass: 'Error', prismaCode: undefined, driverKind: undefined, reason: 'Connection terminated unexpectedly' },
-      { name: 'new-connection timeout, model query', errorClass: 'Error', prismaCode: undefined, driverKind: undefined, reason: 'Connection terminated due to connection timeout' },
+      {
+        name: 'connection closed by the server, model query',
+        errorClass: 'Error',
+        prismaCode: undefined,
+        driverKind: undefined,
+        reason: 'Connection terminated unexpectedly',
+      },
+      {
+        name: 'new-connection timeout, model query',
+        errorClass: 'Error',
+        prismaCode: undefined,
+        driverKind: undefined,
+        reason: 'Connection terminated due to connection timeout',
+      },
       {
         name: `startup rejected with ${TOO_MANY_CLIENTS.sqlState}, model query`,
         errorClass: KNOWN,
@@ -134,7 +172,13 @@ describe('captureUnavailableDatabaseFailures', () => {
         driverKind: undefined,
         reason: 'Transaction API error: Unable to start a transaction in the given time.',
       },
-      { name: 'pool full, slot wait timeout', errorClass: 'Error', prismaCode: undefined, driverKind: undefined, reason: 'timeout exceeded when trying to connect' },
+      {
+        name: 'pool full, slot wait timeout',
+        errorClass: 'Error',
+        prismaCode: undefined,
+        driverKind: undefined,
+        reason: 'timeout exceeded when trying to connect',
+      },
     ]);
   });
 });

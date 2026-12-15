@@ -54,6 +54,6 @@ describe('expectProblem and bodyOf', () => {
   it('expectProblem fails on a non-problem response', async () => {
     const response = await respond('/health');
 
-    expect(() => expectProblem(response, 200, 'X')).toThrow();
+    expect(() => expectProblem(response, 200, 'X')).toThrow(/problem\\\+json/);
   });
 });

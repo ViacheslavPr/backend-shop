@@ -9,20 +9,45 @@ const DOCUMENT = {
     '/things/{id}': {
       get: {
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', pattern: '^[1-9][0-9]*$' } }],
-        responses: { '200': { description: 'A thing', content: { [PROBLEM_CONTENT_TYPE]: { schema: { $ref: '#/components/schemas/Thing' } } } } },
+        responses: {
+          '200': {
+            description: 'A thing',
+            content: { [PROBLEM_CONTENT_TYPE]: { schema: { $ref: '#/components/schemas/Thing' } } },
+          },
+        },
       },
     },
   },
-  components: { schemas: { Thing: { type: 'object', properties: { name: { type: 'string', minLength: 1 } }, required: ['name'], additionalProperties: false } } },
+  components: {
+    schemas: {
+      Thing: {
+        type: 'object',
+        properties: { name: { type: 'string', minLength: 1 } },
+        required: ['name'],
+        additionalProperties: false,
+      },
+    },
+  },
 };
 
 const THING = ['components', 'schemas', 'Thing'];
 const ID_PARAMETER = ['paths', '/things/{id}', 'get', 'parameters', '0', 'schema'];
-const PROBLEM_MEDIA_SCHEMA = ['paths', '/things/{id}', 'get', 'responses', '200', 'content', PROBLEM_CONTENT_TYPE, 'schema'];
+const PROBLEM_MEDIA_SCHEMA = [
+  'paths',
+  '/things/{id}',
+  'get',
+  'responses',
+  '200',
+  'content',
+  PROBLEM_CONTENT_TYPE,
+  'schema',
+];
 
 describe('pointerFragment', () => {
   it('escapes ~ and / per RFC 6901 and percent-encodes what a URI fragment cannot hold', () => {
-    expect(pointerFragment(['paths', '/things/{id}', 'a~b', PROBLEM_CONTENT_TYPE])).toBe('/paths/~1things~1%7Bid%7D/a~0b/application~1problem%2Bjson');
+    expect(pointerFragment(['paths', '/things/{id}', 'a~b', PROBLEM_CONTENT_TYPE])).toBe(
+      '/paths/~1things~1%7Bid%7D/a~0b/application~1problem%2Bjson',
+    );
   });
 
   it('is empty for the document root', () => {
@@ -52,7 +77,10 @@ describe('createDocumentValidator', () => {
     const strict = createDocumentValidator(DOCUMENT);
     const loose = createDocumentValidator({ ...DOCUMENT, components: { schemas: { Thing: { type: 'object' } } } });
     try {
-      expect([await strict.isValid(THING, { extra: 1 }), await loose.isValid(THING, { extra: 1 })]).toEqual([false, true]);
+      expect([await strict.isValid(THING, { extra: 1 }), await loose.isValid(THING, { extra: 1 })]).toEqual([
+        false,
+        true,
+      ]);
     } finally {
       strict.close();
       loose.close();

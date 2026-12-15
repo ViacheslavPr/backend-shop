@@ -31,8 +31,12 @@ export const productRepository = {
 
   /** Inserts the product; a keyed request also stores its key and hash (UNIQUE on the key: P2002 if it is taken). */
   async create(db: Tx, input: CreateProductInput | KeyedProductRequest): Promise<Product> {
-    const keyed = 'requestHash' in input ? { idempotencyKey: input.idempotencyKey, requestHash: input.requestHash } : {};
-    return db.product.create({ data: { name: input.name, priceMinor: input.priceMinor, ...keyed }, select: PRODUCT_COLUMNS });
+    const keyed =
+      'requestHash' in input ? { idempotencyKey: input.idempotencyKey, requestHash: input.requestHash } : {};
+    return db.product.create({
+      data: { name: input.name, priceMinor: input.priceMinor, ...keyed },
+      select: PRODUCT_COLUMNS,
+    });
   },
 
   // Concurrent price changes of one product must serialize so each event's oldPriceMinor is the previous newPriceMinor.

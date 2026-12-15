@@ -91,7 +91,9 @@ describe('CreateProductRequest', () => {
   });
 
   it.each(NOT_PLAIN_TEXT)('rejects a name containing %s with one custom issue', (_case, inner) => {
-    expect(issuesOf(CreateProductRequest, { ...VALID, name: `Te${inner}a` })).toEqual([{ code: 'custom', path: ['name'] }]);
+    expect(issuesOf(CreateProductRequest, { ...VALID, name: `Te${inner}a` })).toEqual([
+      { code: 'custom', path: ['name'] },
+    ]);
   });
 
   it.each(ACCEPTED_PRICES)('accepts priceMinor %s', (_case, priceMinor) => {

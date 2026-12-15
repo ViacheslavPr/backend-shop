@@ -35,7 +35,11 @@ describe('createOrder: a row deleted between the existence check and the order I
 
     // Act
     const [outcome] = await raceBehindUserDeletion(anna, async () =>
-      createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
+      createOrder(deps, {
+        userId: anna,
+        idempotencyKey: IDEMPOTENCY_KEY,
+        items: [{ productId: KEYBOARD.id, quantity: 1 }],
+      }),
     );
 
     // Assert
@@ -54,7 +58,11 @@ describe('createOrder: a row deleted between the existence check and the order I
 
     // Act
     const [outcome] = await raceBehindProductDeletion(KEYBOARD.id, async () =>
-      createOrder(deps, { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, items: [{ productId: KEYBOARD.id, quantity: 1 }] }),
+      createOrder(deps, {
+        userId: anna,
+        idempotencyKey: IDEMPOTENCY_KEY,
+        items: [{ productId: KEYBOARD.id, quantity: 1 }],
+      }),
     );
 
     // Assert
@@ -64,7 +72,8 @@ describe('createOrder: a row deleted between the existence check and the order I
       kind: 'ForeignKeyConstraintViolation',
       pgCode: '23503',
       constraint: 'order_items_product_id_fkey',
-      pgMessage: 'insert or update on table "order_items" violates foreign key constraint "order_items_product_id_fkey"',
+      pgMessage:
+        'insert or update on table "order_items" violates foreign key constraint "order_items_product_id_fkey"',
     });
     expect(await dbState()).toEqual({ ...before, products: [] });
     expect(await productRows()).toEqual([]);

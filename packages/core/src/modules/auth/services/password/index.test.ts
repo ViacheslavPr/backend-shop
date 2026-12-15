@@ -23,7 +23,7 @@ async function cpuMsOf(passwordHash: string): Promise<{ readonly isValid: boolea
 }
 
 function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
 }
 
@@ -33,17 +33,17 @@ describe('isPasswordValid', () => {
     const passwordHash = await hashPassword(PASSWORD);
 
     // Act + Assert
-    expect([await isPasswordValid(passwordHash, PASSWORD), await isPasswordValid(passwordHash, `${PASSWORD}!`)]).toEqual([
-      true,
-      false,
-    ]);
+    expect([
+      await isPasswordValid(passwordHash, PASSWORD),
+      await isPasswordValid(passwordHash, `${PASSWORD}!`),
+    ]).toEqual([true, false]);
   });
 
   it('rejects the legacy marker, whatever the password, without a library error', async () => {
-    expect([await isPasswordValid(LEGACY_PASSWORD_HASH, PASSWORD), await isPasswordValid(LEGACY_PASSWORD_HASH, LEGACY_PASSWORD_HASH)]).toEqual([
-      false,
-      false,
-    ]);
+    expect([
+      await isPasswordValid(LEGACY_PASSWORD_HASH, PASSWORD),
+      await isPasswordValid(LEGACY_PASSWORD_HASH, LEGACY_PASSWORD_HASH),
+    ]).toEqual([false, false]);
   });
 
   it('spends a full argon2 verify on the legacy marker: its CPU cost is comparable to a mismatch against DUMMY_PASSWORD_HASH', async () => {

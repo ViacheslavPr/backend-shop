@@ -1,4 +1,7 @@
-import { DATABASE_STATEMENT_TIMEOUT_MS, DATABASE_TRANSACTION_TIMEOUT_MS } from '../../platform/db/create-prisma-client/index.ts';
+import {
+  DATABASE_STATEMENT_TIMEOUT_MS,
+  DATABASE_TRANSACTION_TIMEOUT_MS,
+} from '../../platform/db/create-prisma-client/index.ts';
 // The one source of how long tests wait and how often they poll. A value that must differ gets its own name here,
 // with the reason it differs.
 
@@ -68,4 +71,5 @@ export const TEST_SCALED_TRANSACTION_TIMEOUT_MS =
  * below it. Prisma does not abort a query in flight when its transaction expires, so only a lock released after the
  * expiry tells the two orders apart: statement timeout first → 57014 (503); transaction first → P2028 (500).
  */
-export const TEST_LOCK_HELD_PAST_TRANSACTION_MS = 2 * TEST_SCALED_TRANSACTION_TIMEOUT_MS - TEST_SCALED_STATEMENT_TIMEOUT_MS;
+export const TEST_LOCK_HELD_PAST_TRANSACTION_MS =
+  2 * TEST_SCALED_TRANSACTION_TIMEOUT_MS - TEST_SCALED_STATEMENT_TIMEOUT_MS;

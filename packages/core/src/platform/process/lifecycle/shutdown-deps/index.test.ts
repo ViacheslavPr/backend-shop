@@ -26,7 +26,7 @@ function record(behavior: Partial<ClientBehavior>): Recorded {
   const errors: (readonly [string, unknown])[] = [];
   const app = {
     log: {
-      info: vi.fn(),
+      info: vi.fn<ShutdownApp['log']['info']>(),
       error: (context: object, message: string): void => {
         errors.push([message, 'err' in context && context.err instanceof Error ? context.err.message : context]);
       },
@@ -118,7 +118,10 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
 
   function shutdownWith(recorded: Recorded): { readonly run: () => Promise<void>; readonly exitCodes: number[] } {
     const exitCodes: number[] = [];
-    const deps = { ...buildShutdownDeps(recorded.app, recorded.clients, TIMEOUT_MS), exit: (code: number) => void exitCodes.push(code) };
+    const deps = {
+      ...buildShutdownDeps(recorded.app, recorded.clients, TIMEOUT_MS),
+      exit: (code: number) => void exitCodes.push(code),
+    };
     return { run: () => createShutdownHandler(deps)('SIGTERM'), exitCodes };
   }
 

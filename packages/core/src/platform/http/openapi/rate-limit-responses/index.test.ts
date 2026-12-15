@@ -1,24 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { ProblemDetails } from '@orders/contracts';
-import { PROBLEM_CODE, RETRY_AFTER_RESPONSE_HEADER, buildOpenApiDocument, problemResponses, withRateLimit } from '../../../../http.ts';
+import {
+  PROBLEM_CODE,
+  RETRY_AFTER_RESPONSE_HEADER,
+  buildOpenApiDocument,
+  problemResponses,
+  withRateLimit,
+} from '../../../../http.ts';
 import type { OperationSpec } from '../../../../http.ts';
 import { openApiProblems } from '../../../../testing/openapi/openapi-problems/index.ts';
 import { PROBLEM_CONTENT_TYPE } from '../../errors/problem/index.ts';
 import { RATE_LIMITED_RESPONSE_HEADERS, RATE_LIMIT_RESPONSE_HEADERS } from './index.ts';
 
 function operation(overrides: Partial<OperationSpec>): OperationSpec {
-  return { method: 'POST', path: '/things', operationId: 'createThing', tags: [], summary: 'Create', responses: { 201: { description: 'Created' }, 204: { description: 'Nothing' } }, ...overrides };
+  return {
+    method: 'POST',
+    path: '/things',
+    operationId: 'createThing',
+    tags: [],
+    summary: 'Create',
+    responses: { 201: { description: 'Created' }, 204: { description: 'Nothing' } },
+    ...overrides,
+  };
 }
 
 describe('withRateLimit', () => {
   it('adds the 429 RATE_LIMITED problem response with Retry-After and x-ratelimit-* required', () => {
     const limited = withRateLimit(operation({}));
 
-    expect(limited.responses[429]).toStrictEqual(problemResponses({ 429: [PROBLEM_CODE.rateLimited] }, { 429: RATE_LIMITED_RESPONSE_HEADERS })[429]);
+    expect(limited.responses[429]).toStrictEqual(
+      problemResponses({ 429: [PROBLEM_CODE.rateLimited] }, { 429: RATE_LIMITED_RESPONSE_HEADERS })[429],
+    );
     expect(limited.responses[429]?.description).toBe('Too Many Requests: RATE_LIMITED');
     expect(limited.responses[429]?.contentType).toBe(PROBLEM_CONTENT_TYPE);
     expect(limited.responses[429]?.schema).toBe(ProblemDetails);
-    expect(Object.entries(limited.responses[429]?.headers ?? {}).map(([name, header]) => [name, header.required])).toEqual([
+    expect(
+      Object.entries(limited.responses[429]?.headers ?? {}).map(([name, header]) => [name, header.required]),
+    ).toEqual([
       ['Retry-After', true],
       ['X-RateLimit-Limit', true],
       ['X-RateLimit-Remaining', true],
@@ -27,9 +45,19 @@ describe('withRateLimit', () => {
   });
 
   it('adds the optional x-ratelimit-* headers to every other response, next to the headers it already had', () => {
-    const limited = withRateLimit(operation({ responses: { 201: { description: 'Created', headers: RETRY_AFTER_RESPONSE_HEADER }, 204: { description: 'Nothing' } } }));
+    const limited = withRateLimit(
+      operation({
+        responses: {
+          201: { description: 'Created', headers: RETRY_AFTER_RESPONSE_HEADER },
+          204: { description: 'Nothing' },
+        },
+      }),
+    );
 
-    expect(limited.responses[201]).toStrictEqual({ description: 'Created', headers: { ...RETRY_AFTER_RESPONSE_HEADER, ...RATE_LIMIT_RESPONSE_HEADERS } });
+    expect(limited.responses[201]).toStrictEqual({
+      description: 'Created',
+      headers: { ...RETRY_AFTER_RESPONSE_HEADER, ...RATE_LIMIT_RESPONSE_HEADERS },
+    });
     expect(limited.responses[204]).toStrictEqual({ description: 'Nothing', headers: RATE_LIMIT_RESPONSE_HEADERS });
     expect(Object.entries(RATE_LIMIT_RESPONSE_HEADERS).map(([name, header]) => [name, header.required])).toEqual([
       ['X-RateLimit-Limit', false],
@@ -43,13 +71,21 @@ describe('withRateLimit', () => {
 
     const { responses: _responses, ...rest } = withRateLimit(original);
 
-    expect(rest).toStrictEqual({ method: 'POST', path: '/things', operationId: 'createThing', tags: [], summary: 'Create', description: 'Keeps me', security: [] });
+    expect(rest).toStrictEqual({
+      method: 'POST',
+      path: '/things',
+      operationId: 'createThing',
+      tags: [],
+      summary: 'Create',
+      description: 'Keeps me',
+      security: [],
+    });
   });
 
   it('refuses an operation that already documents a 429', () => {
-    expect(() => withRateLimit(operation({ responses: { 201: { description: 'Created' }, 429: { description: 'Slow down' } } }))).toThrow(
-      new Error('createThing already documents response 429'),
-    );
+    expect(() =>
+      withRateLimit(operation({ responses: { 201: { description: 'Created' }, 429: { description: 'Slow down' } } })),
+    ).toThrow(new Error('createThing already documents response 429'));
   });
 
   it('builds a valid OpenAPI document', async () => {

@@ -127,7 +127,10 @@ describe('waitForLockWaiters', () => {
     // Act
     const { outcome, waited } = await holdingAdvisoryLock(GATE_KEY, async (gate) => {
       const waiting = waitForLockWaiters(gate, 1, [Promise.reject(reason)]);
-      return { outcome: await settlesWithin(waiting, FAIL_FAST_WITHIN_MS), waited: await Promise.allSettled([waiting]) };
+      return {
+        outcome: await settlesWithin(waiting, FAIL_FAST_WITHIN_MS),
+        waited: await Promise.allSettled([waiting]),
+      };
     });
 
     // Assert

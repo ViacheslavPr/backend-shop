@@ -31,9 +31,6 @@ async function verifyBearerToken(deps: TokenCheckDeps, token: string): Promise<n
 }
 
 /** Stateless: returns the user id from the access token without touching the database. */
-export async function authenticate(
-  request: FastifyRequest,
-  deps: TokenCheckDeps,
-): Promise<number> {
+export async function authenticate(request: FastifyRequest, deps: TokenCheckDeps): Promise<number> {
   return verifyBearerToken(deps, extractBearerToken(request.headers.authorization));
 }

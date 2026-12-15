@@ -1,11 +1,25 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS, registerUser } from '@orders/core';
-import { MAX_EMAIL_LENGTH, MAX_USER_NAME_LENGTH, TOKEN_TYPE_BEARER, ProblemDetails, TokenResponse } from '@orders/contracts';
+import {
+  MAX_EMAIL_LENGTH,
+  MAX_USER_NAME_LENGTH,
+  TOKEN_TYPE_BEARER,
+  ProblemDetails,
+  TokenResponse,
+} from '@orders/contracts';
 import type { RegisterRequest } from '@orders/contracts';
-import { ANNA, BORIS, JSON_CONTENT_TYPE, expectedSha256Hex, truncateAll } from '@orders/core/testing';
+import {
+  ANNA,
+  BORIS,
+  JSON_CONTENT_TYPE,
+  expectedSha256Hex,
+  truncateAll,
+  bodyOf,
+  expectProblem,
+  issuePaths,
+} from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../../auth/access-token/index.ts';
-import { bodyOf, expectProblem, issuePaths } from '@orders/core/testing';
 import { buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
 import { TEST_PASSWORD } from '../../testing/auth/index.ts';
 
@@ -30,7 +44,12 @@ function emailOf(length: number): string {
 }
 
 async function postJson(url: string, payload: unknown): Promise<LightMyRequestResponse> {
-  return app.inject({ method: 'POST', url, payload: JSON.stringify(payload), headers: { 'content-type': JSON_CONTENT_TYPE } });
+  return app.inject({
+    method: 'POST',
+    url,
+    payload: JSON.stringify(payload),
+    headers: { 'content-type': JSON_CONTENT_TYPE },
+  });
 }
 
 async function register(credentials: RegisterRequest = ANNA_CREDENTIALS): Promise<LightMyRequestResponse> {
@@ -66,7 +85,16 @@ async function counts(): Promise<{ users: number; refreshTokens: number }> {
   return { users: await prisma.user.count(), refreshTokens: await prisma.refreshToken.count() };
 }
 
-async function refreshRows(): Promise<{ id: string; familyId: string; tokenHash: string; expiresAt: Date; revokedAt: Date | null; replacedById: string | null }[]> {
+async function refreshRows(): Promise<
+  {
+    id: string;
+    familyId: string;
+    tokenHash: string;
+    expiresAt: Date;
+    revokedAt: Date | null;
+    replacedById: string | null;
+  }[]
+> {
   return prisma.refreshToken.findMany({
     orderBy: { createdAt: 'asc' },
     select: { id: true, familyId: true, tokenHash: true, expiresAt: true, revokedAt: true, replacedById: true },
@@ -129,16 +157,25 @@ describe('POST /auth/register', () => {
     expect(user?.name).toBe(ANNA.name);
     expect(user?.passwordHash).not.toBe(TEST_PASSWORD);
     expect(user?.passwordHash.startsWith('$argon2id$')).toBe(true);
-    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user?.id);
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(
+      user?.id,
+    );
   });
 
   it('stores exactly one refresh token, hashed, for the new user', async () => {
     const tokens = await registerAnna();
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
-    const rows = await prisma.refreshToken.findMany({ select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true } });
+    const rows = await prisma.refreshToken.findMany({
+      select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true },
+    });
     expect(rows).toEqual([
-      { userId: user.id, tokenHash: expectedSha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
+      {
+        userId: user.id,
+        tokenHash: expectedSha256Hex(tokens.refreshToken),
+        expiresAt: FAMILY_EXPIRES_AT,
+        revokedAt: null,
+      },
     ]);
     expect(rows[0]?.tokenHash).not.toBe(tokens.refreshToken);
   });
@@ -180,7 +217,11 @@ describe('POST /auth/register', () => {
     { name: 'password of 11 characters', body: { ...ANNA_CREDENTIALS, password: 'p'.repeat(11) }, path: 'password' },
     { name: 'password of 129 characters', body: { ...ANNA_CREDENTIALS, password: 'p'.repeat(129) }, path: 'password' },
     { name: 'whitespace-only name', body: { ...ANNA_CREDENTIALS, name: '   ' }, path: 'name' },
-    { name: 'name of 201 characters', body: { ...ANNA_CREDENTIALS, name: 'n'.repeat(MAX_USER_NAME_LENGTH + 1) }, path: 'name' },
+    {
+      name: 'name of 201 characters',
+      body: { ...ANNA_CREDENTIALS, name: 'n'.repeat(MAX_USER_NAME_LENGTH + 1) },
+      path: 'name',
+    },
     { name: 'invalid email', body: { ...ANNA_CREDENTIALS, email: 'not-an-email' }, path: 'email' },
     { name: 'missing password', body: { email: EMAIL, name: ANNA.name }, path: 'password' },
   ])('rejects $name with 400 VALIDATION_FAILED and creates nothing', async ({ body, path }) => {
@@ -194,9 +235,17 @@ describe('POST /auth/register', () => {
   it.each([
     { name: 'a name with U+0000', body: { ...ANNA_CREDENTIALS, name: `A${NUL}B` }, path: 'name' },
     { name: 'a name with a lone surrogate', body: { ...ANNA_CREDENTIALS, name: `A${LONE_SURROGATE}B` }, path: 'name' },
-    { name: 'a password with U+0000', body: { ...ANNA_CREDENTIALS, password: `${TEST_PASSWORD}${NUL}` }, path: 'password' },
+    {
+      name: 'a password with U+0000',
+      body: { ...ANNA_CREDENTIALS, password: `${TEST_PASSWORD}${NUL}` },
+      path: 'password',
+    },
     { name: 'an email with U+0000', body: { ...ANNA_CREDENTIALS, email: `an${NUL}na@example.com` }, path: 'email' },
-    { name: 'an email of 255 characters', body: { ...ANNA_CREDENTIALS, email: emailOf(MAX_EMAIL_LENGTH + 1) }, path: 'email' },
+    {
+      name: 'an email of 255 characters',
+      body: { ...ANNA_CREDENTIALS, email: emailOf(MAX_EMAIL_LENGTH + 1) },
+      path: 'email',
+    },
     { name: 'an email of 8000 characters', body: { ...ANNA_CREDENTIALS, email: emailOf(8000) }, path: 'email' },
   ])('rejects $name with 400 VALIDATION_FAILED at that field and writes no row', async ({ body, path }) => {
     const response = await postJson('/auth/register', body);
@@ -248,7 +297,7 @@ describe('POST /auth/register', () => {
   it('answers [201, 409] for two concurrent registrations of one email and keeps one user', async () => {
     const responses = await Promise.all([register(), register({ ...ANNA_CREDENTIALS, email: 'ANNA@example.com' })]);
 
-    expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    expect(responses.map((response) => response.statusCode).toSorted((a, b) => a - b)).toEqual([201, 409]);
     const conflict = responses.find((response) => response.statusCode === 409);
     expect(conflict).toBeDefined();
     expect(ProblemDetails.parse(conflict?.json()).code).toBe('EMAIL_TAKEN');
@@ -291,10 +340,21 @@ describe('POST /auth/register: user and refresh token are written together', () 
     const users = await prisma.user.findMany({ select: { id: true, email: true, name: true } });
     expect(users).toEqual([{ id: expect.any(Number), email: EMAIL, name: ANNA.name }]);
     const [user] = users;
-    expect(await prisma.refreshToken.findMany({ select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true } })).toEqual([
-      { userId: user?.id, tokenHash: expectedSha256Hex(tokens.refreshToken), expiresAt: FAMILY_EXPIRES_AT, revokedAt: null },
+    expect(
+      await prisma.refreshToken.findMany({
+        select: { userId: true, tokenHash: true, expiresAt: true, revokedAt: true },
+      }),
+    ).toEqual([
+      {
+        userId: user?.id,
+        tokenHash: expectedSha256Hex(tokens.refreshToken),
+        expiresAt: FAMILY_EXPIRES_AT,
+        revokedAt: null,
+      },
     ]);
-    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user?.id);
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(
+      user?.id,
+    );
   });
 
   it('lets the retried account log in with the password of the retry', async () => {
@@ -335,36 +395,64 @@ const ACUTE_NFC = 'é';
 
 describe('auth routes: password length is counted after NFC normalisation', () => {
   it.each([
-    { registered: 'NFD (256 units)', registerWith: ACUTE_NFD.repeat(128), login: 'NFC (128 units)', loginWith: ACUTE_NFC.repeat(128) },
-    { registered: 'NFC (128 units)', registerWith: ACUTE_NFC.repeat(128), login: 'NFD (256 units)', loginWith: ACUTE_NFD.repeat(128) },
-    { registered: 'NFD (13 units)', registerWith: `${'p'.repeat(11)}${ACUTE_NFD}`, login: 'NFC (12 units)', loginWith: `${'p'.repeat(11)}${ACUTE_NFC}` },
-    { registered: 'NFC (12 units)', registerWith: `${'p'.repeat(11)}${ACUTE_NFC}`, login: 'NFD (13 units)', loginWith: `${'p'.repeat(11)}${ACUTE_NFD}` },
-  ])('registers with the $registered spelling and logs in with the $login spelling', async ({ registerWith, loginWith }) => {
-    // Arrange
-    const registered = await register({ ...ANNA_CREDENTIALS, password: registerWith });
-    expect(registered.statusCode).toBe(201);
-    const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
+    {
+      registered: 'NFD (256 units)',
+      registerWith: ACUTE_NFD.repeat(128),
+      login: 'NFC (128 units)',
+      loginWith: ACUTE_NFC.repeat(128),
+    },
+    {
+      registered: 'NFC (128 units)',
+      registerWith: ACUTE_NFC.repeat(128),
+      login: 'NFD (256 units)',
+      loginWith: ACUTE_NFD.repeat(128),
+    },
+    {
+      registered: 'NFD (13 units)',
+      registerWith: `${'p'.repeat(11)}${ACUTE_NFD}`,
+      login: 'NFC (12 units)',
+      loginWith: `${'p'.repeat(11)}${ACUTE_NFC}`,
+    },
+    {
+      registered: 'NFC (12 units)',
+      registerWith: `${'p'.repeat(11)}${ACUTE_NFC}`,
+      login: 'NFD (13 units)',
+      loginWith: `${'p'.repeat(11)}${ACUTE_NFD}`,
+    },
+  ])(
+    'registers with the $registered spelling and logs in with the $login spelling',
+    async ({ registerWith, loginWith }) => {
+      // Arrange
+      const registered = await register({ ...ANNA_CREDENTIALS, password: registerWith });
+      expect(registered.statusCode).toBe(201);
+      const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
 
-    // Act
-    const response = await login(EMAIL, loginWith);
+      // Act
+      const response = await login(EMAIL, loginWith);
 
-    // Assert
-    expect(response.statusCode).toBe(200);
-    const tokens = TokenResponse.parse(bodyOf(response));
-    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user.id);
-    expect(await counts()).toEqual({ users: 1, refreshTokens: 2 });
-  });
+      // Assert
+      expect(response.statusCode).toBe(200);
+      const tokens = TokenResponse.parse(bodyOf(response));
+      await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(
+        user.id,
+      );
+      expect(await counts()).toEqual({ users: 1, refreshTokens: 2 });
+    },
+  );
 
   it.each([
     { name: '11 units in NFC (12 as sent, NFD)', password: `${'p'.repeat(10)}${ACUTE_NFD}` },
     { name: '129 units in NFC (130 as sent, NFD)', password: `${'p'.repeat(128)}${ACUTE_NFD}` },
-  ])('rejects registration with a password of $name with 400 VALIDATION_FAILED and creates nothing', async ({ password }) => {
-    const response = await register({ ...ANNA_CREDENTIALS, password });
+  ])(
+    'rejects registration with a password of $name with 400 VALIDATION_FAILED and creates nothing',
+    async ({ password }) => {
+      const response = await register({ ...ANNA_CREDENTIALS, password });
 
-    const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
-    expect(JSON.stringify(problem.details)).toContain('"password"');
-    expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
-  });
+      const problem = expectProblem(response, 400, 'VALIDATION_FAILED');
+      expect(JSON.stringify(problem.details)).toContain('"password"');
+      expect(await counts()).toEqual({ users: 0, refreshTokens: 0 });
+    },
+  );
 
   it('rejects login with a password of 129 units in NFC (130 as sent, NFD) with 400 VALIDATION_FAILED', async () => {
     await registerAnna();
@@ -386,7 +474,9 @@ describe('POST /auth/login', () => {
 
     expect(response.statusCode).toBe(200);
     const tokens = TokenResponse.parse(bodyOf(response));
-    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user.id);
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(
+      user.id,
+    );
     expect((await counts()).refreshTokens).toBe(2);
   });
 
@@ -426,20 +516,25 @@ describe('POST /auth/login', () => {
     { name: 'a password with a trailing line feed', email: EMAIL, password: `${TEST_PASSWORD}\n` },
     { name: 'a password with a lone surrogate', email: EMAIL, password: `${TEST_PASSWORD}${LONE_SURROGATE}` },
     { name: 'an email of 300 characters', email: emailOf(300), password: TEST_PASSWORD },
-  ])('lets an account registered under the old rules with $name log in: 200 and a new refresh token', async ({ email, password }) => {
-    // Arrange
-    const user = await registerUser({ prisma }, { email, name: ANNA.name, password });
-    const before = await counts();
+  ])(
+    'lets an account registered under the old rules with $name log in: 200 and a new refresh token',
+    async ({ email, password }) => {
+      // Arrange
+      const user = await registerUser({ prisma }, { email, name: ANNA.name, password });
+      const before = await counts();
 
-    // Act
-    const response = await login(email, password);
+      // Act
+      const response = await login(email, password);
 
-    // Assert
-    expect(response.statusCode).toBe(200);
-    const tokens = TokenResponse.parse(bodyOf(response));
-    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user.id);
-    expect(await counts()).toEqual({ users: before.users, refreshTokens: before.refreshTokens + 1 });
-  });
+      // Assert
+      expect(response.statusCode).toBe(200);
+      const tokens = TokenResponse.parse(bodyOf(response));
+      await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(
+        user.id,
+      );
+      expect(await counts()).toEqual({ users: before.users, refreshTokens: before.refreshTokens + 1 });
+    },
+  );
 
   it('answers 401 INVALID_CREDENTIALS (not 500) for an unknown email of 8000 characters: it is only looked up', async () => {
     await registerAnna();
@@ -489,7 +584,9 @@ describe('POST /auth/refresh', () => {
     expect(second.refreshExpiresAt).toBe(first.refreshExpiresAt);
     expect(second.refreshExpiresAt).toBe(FAMILY_EXPIRES_AT.toISOString());
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL }, select: { id: true } });
-    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: second.accessToken, now: currentNow })).resolves.toBe(user.id);
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: second.accessToken, now: currentNow })).resolves.toBe(
+      user.id,
+    );
     const [oldRow, newRow] = await refreshRows();
     expect(oldRow?.tokenHash).toBe(expectedSha256Hex(first.refreshToken));
     expect(newRow?.tokenHash).toBe(expectedSha256Hex(second.refreshToken));
@@ -577,7 +674,7 @@ describe('POST /auth/refresh', () => {
 
     const responses = await Promise.all([refresh(tokens.refreshToken), refresh(tokens.refreshToken)]);
 
-    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 401]);
+    expect(responses.map((response) => response.statusCode).toSorted((a, b) => a - b)).toEqual([200, 401]);
     const rejected = responses.find((response) => response.statusCode === 401);
     expect(rejected).toBeDefined();
     expect(ProblemDetails.parse(rejected?.json()).code).toBe('REFRESH_TOKEN_REUSED');
@@ -683,7 +780,11 @@ describe('auth routes: log redaction', () => {
     const loggedIn = tokensOf(await login(EMAIL, TEST_PASSWORD));
     const refreshed = tokensOf(await refresh(registered.refreshToken));
     await logout(loggedIn.refreshToken);
-    const rejectedRegistration = await register({ ...ANNA_CREDENTIALS, email: 'bob@example.com', password: REJECTED_PASSWORD });
+    const rejectedRegistration = await register({
+      ...ANNA_CREDENTIALS,
+      email: 'bob@example.com',
+      password: REJECTED_PASSWORD,
+    });
     expectProblem(rejectedRegistration, 400, 'VALIDATION_FAILED');
     const secrets = [
       TEST_PASSWORD,

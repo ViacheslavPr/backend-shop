@@ -59,14 +59,21 @@ describe('registerRateLimit: Redis unavailable (fail open)', () => {
 
     for (let sent = 0; sent < REQUESTS; sent += 1) await app.inject({ method: 'GET', url: LIMITED_URL });
 
-    const warnings = logLines().filter((line) => line['level'] === LEVEL_WARN).map(stableLogLine);
+    const warnings = logLines()
+      .filter((line) => line['level'] === LEVEL_WARN)
+      .map(stableLogLine);
     expect(warnings).toEqual([
       {
         level: LEVEL_WARN,
         service: 'http-kit-test',
         msg: RATE_LIMIT_UNAVAILABLE_MESSAGE,
         // pino's err serializer adds type and stack to the plain object toLoggableError hands it.
-        err: { type: 'Object', name: 'Error', message: "Stream isn't writeable and enableOfflineQueue options is false", stack: '' },
+        err: {
+          type: 'Object',
+          name: 'Error',
+          message: "Stream isn't writeable and enableOfflineQueue options is false",
+          stack: '',
+        },
         suppressed: 0,
       },
     ]);

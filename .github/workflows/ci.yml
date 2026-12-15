@@ -45,6 +45,13 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - name: Lint (oxlint, type-aware)
+        # After setup: the type-aware rules need the generated Prisma client, or every query is typed `any`.
+        run: pnpm lint
+
+      - name: Format check (oxfmt)
+        run: pnpm format:check
+
       - name: Import rules and root scripts
         # dependency-cruiser over every package and app, then scripts/ type-checked and tested.
         run: |

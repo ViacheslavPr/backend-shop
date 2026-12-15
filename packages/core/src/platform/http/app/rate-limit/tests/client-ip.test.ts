@@ -46,11 +46,19 @@ async function readyApp(trustProxy?: readonly string[]): Promise<TestApp['app']>
   return testApp.app;
 }
 
-async function statusesOf(app: TestApp['app'], requests: readonly { remoteAddress: string; forwardedFor?: string }[]): Promise<number[]> {
+async function statusesOf(
+  app: TestApp['app'],
+  requests: readonly { remoteAddress: string; forwardedFor?: string }[],
+): Promise<number[]> {
   const statuses: number[] = [];
   for (const { remoteAddress, forwardedFor } of requests) {
     const headers = forwardedFor === undefined ? {} : { 'x-forwarded-for': forwardedFor };
-    const response: LightMyRequestResponse = await app.inject({ method: 'GET', url: LIMITED_URL, remoteAddress, headers });
+    const response: LightMyRequestResponse = await app.inject({
+      method: 'GET',
+      url: LIMITED_URL,
+      remoteAddress,
+      headers,
+    });
     statuses.push(response.statusCode);
   }
   return statuses;
@@ -79,7 +87,11 @@ describe('registerRateLimit: the client is its IP', () => {
   it('puts the addresses of one /64 IPv6 network in one counter, as the plugin does by default', async () => {
     const app = await readyApp();
 
-    const statuses = await statusesOf(app, [{ remoteAddress: '2001:db8::1' }, { remoteAddress: '2001:db8::2' }, { remoteAddress: '2001:db8:0:0:ffff::3' }]);
+    const statuses = await statusesOf(app, [
+      { remoteAddress: '2001:db8::1' },
+      { remoteAddress: '2001:db8::2' },
+      { remoteAddress: '2001:db8:0:0:ffff::3' },
+    ]);
 
     expect(statuses).toEqual([200, 200, 429]);
     expect(await redis.keys('*')).toEqual([keyOf('2001:db8::')]);
@@ -130,7 +142,13 @@ describe('registerRateLimit: X-Forwarded-For', () => {
   it('takes the entry the trusted proxy appended, never one the client wrote in front of it', async () => {
     const app = await readyApp([PROXY_IP]);
 
-    const statuses = await statusesOf(app, ['10.9.9.1', '10.9.9.2', '10.9.9.3'].map((spoofed) => ({ remoteAddress: PROXY_IP, forwardedFor: `${spoofed}, ${CLIENT_A}` })));
+    const statuses = await statusesOf(
+      app,
+      ['10.9.9.1', '10.9.9.2', '10.9.9.3'].map((spoofed) => ({
+        remoteAddress: PROXY_IP,
+        forwardedFor: `${spoofed}, ${CLIENT_A}`,
+      })),
+    );
 
     expect(statuses).toEqual([200, 200, 429]);
     expect(await redis.keys('*')).toEqual([keyOf(CLIENT_A)]);
@@ -139,7 +157,10 @@ describe('registerRateLimit: X-Forwarded-For', () => {
   it('ignores X-Forwarded-For from a peer that is not a trusted proxy', async () => {
     const app = await readyApp([PROXY_IP]);
 
-    const statuses = await statusesOf(app, [CLIENT_A, CLIENT_B, '198.51.100.7'].map((forwardedFor) => ({ remoteAddress: DIRECT_PEER, forwardedFor })));
+    const statuses = await statusesOf(
+      app,
+      [CLIENT_A, CLIENT_B, '198.51.100.7'].map((forwardedFor) => ({ remoteAddress: DIRECT_PEER, forwardedFor })),
+    );
 
     expect(statuses).toEqual([200, 200, 429]);
     expect(await redis.keys('*')).toEqual([keyOf(DIRECT_PEER)]);

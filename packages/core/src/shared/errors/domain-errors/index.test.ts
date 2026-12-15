@@ -1,5 +1,17 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { ConcurrentModificationError, DomainError, EmailTakenError, IdempotencyConflictError, InvalidCredentialsError, InvalidCursorError, InvalidRefreshTokenError, InvalidStatusTransitionError, NotFoundError, RefreshTokenReusedError, UnknownProductsError } from '../../../index.ts';
+import {
+  ConcurrentModificationError,
+  DomainError,
+  EmailTakenError,
+  IdempotencyConflictError,
+  InvalidCredentialsError,
+  InvalidCursorError,
+  InvalidRefreshTokenError,
+  InvalidStatusTransitionError,
+  NotFoundError,
+  RefreshTokenReusedError,
+  UnknownProductsError,
+} from '../../../index.ts';
 import type { DomainErrorCode } from '../types.ts';
 
 // Spec §6 "Errors": the stable codes apps map to HTTP. Copied verbatim from the spec.
@@ -47,7 +59,7 @@ describe('DomainError hierarchy', () => {
     const codes = ONE_OF_EACH.map(({ error }) => error.code);
 
     // Assert
-    expect([...codes].sort()).toEqual([...SPEC_CODES].sort());
+    expect(codes.toSorted()).toEqual(SPEC_CODES.toSorted());
   });
 
   it('DomainErrorCode is exactly the union of the spec codes', () => {
@@ -197,15 +209,18 @@ describe('DomainError public contract per class', () => {
     },
   ] as const;
 
-  it.each(cases)('$name: exact code, message, name, details and instanceof', ({ error, cls, name, code, message, details }) => {
-    // Assert
-    expect(error).toBeInstanceOf(cls);
-    expect(error).toBeInstanceOf(DomainError);
-    expect(error.code).toBe(code);
-    expect(error.message).toBe(message);
-    expect(error.name).toBe(name);
-    expect(error.details).toStrictEqual(details);
-  });
+  it.each(cases)(
+    '$name: exact code, message, name, details and instanceof',
+    ({ error, cls, name, code, message, details }) => {
+      // Assert
+      expect(error).toBeInstanceOf(cls);
+      expect(error).toBeInstanceOf(DomainError);
+      expect(error.code).toBe(code);
+      expect(error.message).toBe(message);
+      expect(error.name).toBe(name);
+      expect(error.details).toStrictEqual(details);
+    },
+  );
 
   it('UnknownProductsError details carry a single id and an empty list faithfully', () => {
     // Act
@@ -226,4 +241,3 @@ describe('DomainError public contract per class', () => {
     expect(error.message).toBe(`${entity} not found`);
   });
 });
-

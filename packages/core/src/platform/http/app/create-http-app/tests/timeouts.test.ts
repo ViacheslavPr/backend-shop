@@ -2,7 +2,10 @@ import { connect } from 'node:net';
 import type { Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLogger } from '../../../../logger/create-logger/index.ts';
-import { DATABASE_STATEMENT_TIMEOUT_MS, DATABASE_TRANSACTION_TIMEOUT_MS } from '../../../../db/create-prisma-client/index.ts';
+import {
+  DATABASE_STATEMENT_TIMEOUT_MS,
+  DATABASE_TRANSACTION_TIMEOUT_MS,
+} from '../../../../db/create-prisma-client/index.ts';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '../../../../process/env/env-schemas/index.ts';
 import { createLogSink } from '../../../../../testing/http/index.ts';
 import { ANY_PORT, LOOPBACK } from '../../../../../testing/http/free-port/index.ts';
@@ -20,7 +23,8 @@ const GET_HEALTH = `GET /health HTTP/1.1\r\nHost: ${LOOPBACK}\r\n\r\n`;
 const REQUEST_TIMEOUT_STATUS_LINE = 'HTTP/1.1 408 Request Timeout';
 const OK_STATUS_LINE = 'HTTP/1.1 200 OK';
 /** How late Node may notice an expired request: one connection check after the timeout, plus timer lag. */
-const LATEST_TIMEOUT_MS = TEST_HTTP_REQUEST_TIMEOUT_MS + TEST_HTTP_REQUEST_TIMEOUT_MS / REQUEST_TIMEOUT_CHECKS + TIMEOUT_SLACK_MS;
+const LATEST_TIMEOUT_MS =
+  TEST_HTTP_REQUEST_TIMEOUT_MS + TEST_HTTP_REQUEST_TIMEOUT_MS / REQUEST_TIMEOUT_CHECKS + TIMEOUT_SLACK_MS;
 
 const apps: FastifyInstance[] = [];
 const sockets: Socket[] = [];
@@ -33,7 +37,11 @@ afterEach(async () => {
 /** A listening app with the test request timeout; `handled` counts the requests that reached the echo handler. */
 async function listeningApp(): Promise<{ port: number; handled: () => number }> {
   let handledCount = 0;
-  const logger = createLogger({ service: 'http-timeout-test', level: 'info', destination: createLogSink().destination });
+  const logger = createLogger({
+    service: 'http-timeout-test',
+    level: 'info',
+    destination: createLogSink().destination,
+  });
   const app = createHttpApp({ logger, readiness: READY_CHECKS, requestTimeoutMs: TEST_HTTP_REQUEST_TIMEOUT_MS });
   apps.push(app);
   app.post(ECHO_URL, (request) => {
@@ -87,29 +95,47 @@ describe('createHttpApp request timeout', () => {
 
   it('applies HTTP_REQUEST_TIMEOUT_MS when no timeout is given, in the Node server it created', () => {
     // Arrange
-    const logger = createLogger({ service: 'http-timeout-test', level: 'info', destination: createLogSink().destination });
+    const logger = createLogger({
+      service: 'http-timeout-test',
+      level: 'info',
+      destination: createLogSink().destination,
+    });
 
     // Act
     const app = createHttpApp({ logger, readiness: READY_CHECKS });
     apps.push(app);
 
     // Assert: Node derives headersTimeout from the requestTimeout its constructor got (min(60 s, requestTimeout)).
-    expect([app.server.requestTimeout, app.server.headersTimeout]).toEqual([HTTP_REQUEST_TIMEOUT_MS, HTTP_REQUEST_TIMEOUT_MS]);
+    expect([app.server.requestTimeout, app.server.headersTimeout]).toEqual([
+      HTTP_REQUEST_TIMEOUT_MS,
+      HTTP_REQUEST_TIMEOUT_MS,
+    ]);
   });
 
-  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('refuses requestTimeoutMs %s (0 would turn the timeout off) with the exact message', (requestTimeoutMs) => {
-    // Arrange
-    const logger = createLogger({ service: 'http-timeout-test', level: 'info', destination: createLogSink().destination });
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    'refuses requestTimeoutMs %s (0 would turn the timeout off) with the exact message',
+    (requestTimeoutMs) => {
+      // Arrange
+      const logger = createLogger({
+        service: 'http-timeout-test',
+        level: 'info',
+        destination: createLogSink().destination,
+      });
 
-    // Act + Assert
-    expect(() => createHttpApp({ logger, readiness: READY_CHECKS, requestTimeoutMs })).toThrow(
-      new Error(`requestTimeoutMs must be a positive integer, got ${String(requestTimeoutMs)}`),
-    );
-  });
+      // Act + Assert
+      expect(() => createHttpApp({ logger, readiness: READY_CHECKS, requestTimeoutMs })).toThrow(
+        new Error(`requestTimeoutMs must be a positive integer, got ${String(requestTimeoutMs)}`),
+      );
+    },
+  );
 
   it('accepts requestTimeoutMs 1, the smallest valid value', () => {
     // Arrange
-    const logger = createLogger({ service: 'http-timeout-test', level: 'info', destination: createLogSink().destination });
+    const logger = createLogger({
+      service: 'http-timeout-test',
+      level: 'info',
+      destination: createLogSink().destination,
+    });
 
     // Act
     const app = createHttpApp({ logger, readiness: READY_CHECKS, requestTimeoutMs: 1 });

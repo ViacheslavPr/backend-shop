@@ -2,8 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { testPrisma, truncateAll } from '../db/truncate/index.ts';
 import { productRows, seedProducts, SEEDED_AT } from '../domain-helpers/index.ts';
 import { raceBehindRowLock, raceBehindUncommittedOrder } from './index.ts';
-import { insertUser } from '../users/index.ts';
-import { ANNA } from '../users/index.ts';
+import { insertUser, ANNA } from '../users/index.ts';
 import { IDEMPOTENCY_KEY, orderRows } from '../order-helpers/index.ts';
 
 // The race helpers open the gate only once every contender is blocked behind it, then hand back how each
@@ -36,7 +35,9 @@ describe('raceBehindRowLock', () => {
 
     // Assert
     expect(values).toEqual([RAISED]);
-    expect(await productRows()).toEqual([{ ...PRODUCT, priceMinor: RAISED.priceMinor, createdAt: SEEDED_AT, updatedAt: expect.any(Date) }]);
+    expect(await productRows()).toEqual([
+      { ...PRODUCT, priceMinor: RAISED.priceMinor, createdAt: SEEDED_AT, updatedAt: expect.any(Date) },
+    ]);
   });
 
   it('fails with the rejection as its cause when a contender rejects after waiting behind the gate', async () => {
@@ -45,15 +46,18 @@ describe('raceBehindRowLock', () => {
 
     // Act
     const raced = raceBehindRowLock(PRODUCT.id, 1, () => [
-      raisePrice().then(() => {
+      (async () => {
+        await raisePrice();
         throw reason;
-      }),
+      })(),
     ]);
 
     // Assert
     await expect(raced).rejects.toThrow(new Error('A raced contender was rejected'));
     await expect(raced).rejects.toMatchObject({ cause: reason });
-    expect(await productRows()).toEqual([{ ...PRODUCT, priceMinor: RAISED.priceMinor, createdAt: SEEDED_AT, updatedAt: expect.any(Date) }]);
+    expect(await productRows()).toEqual([
+      { ...PRODUCT, priceMinor: RAISED.priceMinor, createdAt: SEEDED_AT, updatedAt: expect.any(Date) },
+    ]);
   });
 
   it('fails without waiting for the gate when a contender settles before it is blocked', async () => {

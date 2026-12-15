@@ -2,11 +2,26 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { REDIS_COMMAND_TIMEOUT_MS } from '@orders/core';
-import { FAKE_REDIS_URL, INVALID_ENV_HEADER, LOCAL_REDIS_URL, configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
+import {
+  FAKE_REDIS_URL,
+  INVALID_ENV_HEADER,
+  LOCAL_REDIS_URL,
+  configErrorMessage as configErrorMessageOf,
+  readEnvExample,
+} from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
 import { BATCH_TRANSACTION_TIMEOUT_MS } from '../outbox/processing/process-batch/index.ts';
 import { MAX_RETRY_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS } from '../outbox/store/mark-event/index.ts';
-import { DEFAULT_BATCH_SIZE, DEFAULT_MAX_ATTEMPTS, DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS, DEFAULT_OUTBOX_RETENTION_HOURS, DEFAULT_POLL_INTERVAL_MS, DEFAULT_SHUTDOWN_TIMEOUT_MS, MAX_BATCH_SIZE, loadConfig } from './index.ts';
+import {
+  DEFAULT_BATCH_SIZE,
+  DEFAULT_MAX_ATTEMPTS,
+  DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
+  DEFAULT_OUTBOX_RETENTION_HOURS,
+  DEFAULT_POLL_INTERVAL_MS,
+  DEFAULT_SHUTDOWN_TIMEOUT_MS,
+  MAX_BATCH_SIZE,
+  loadConfig,
+} from './index.ts';
 
 const DB_URL = 'postgresql://u:secret-pass@127.0.0.1:5433/orders_test';
 const BASE = { DATABASE_URL: DB_URL, REDIS_URL: FAKE_REDIS_URL };
@@ -126,14 +141,20 @@ describe('bounded integer variables', () => {
     ['OUTBOX_RETENTION_HOURS', 1, 8760],
     ['OUTBOX_CLEANUP_INTERVAL_MS', 60_000, 86_400_000],
   ] as const;
-  const ACCEPTED_CASES = BOUNDS.flatMap(([name, min, max]) => [
-    [name, String(min), min],
-    [name, String(max), max],
-  ] as const);
-  const REJECTED_CASES = BOUNDS.flatMap(([name, min, max]) => [
-    [name, String(min - 1)],
-    [name, String(max + 1)],
-  ] as const);
+  const ACCEPTED_CASES = BOUNDS.flatMap(
+    ([name, min, max]) =>
+      [
+        [name, String(min), min],
+        [name, String(max), max],
+      ] as const,
+  );
+  const REJECTED_CASES = BOUNDS.flatMap(
+    ([name, min, max]) =>
+      [
+        [name, String(min - 1)],
+        [name, String(max + 1)],
+      ] as const,
+  );
   const FIELD = {
     POLL_INTERVAL_MS: 'pollIntervalMs',
     BATCH_SIZE: 'batchSize',

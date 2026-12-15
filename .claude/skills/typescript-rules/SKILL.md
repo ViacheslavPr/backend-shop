@@ -6,27 +6,29 @@ description: Orders Lab TypeScript conventions — strict typing without any/as/
 # TypeScript rules
 
 - `strict` mode on. No `any`, no type assertions (`x as T`), no non-null `!` (generated code excepted). Use narrowing, type guards and `satisfies`. `as const` is allowed — it narrows, it does not cast.
-- ESM only. Named exports only, no default exports.
+- ESM only. Named exports only, no default exports (except `vitest.config.ts` and `prisma.config.ts`: Vitest and Prisma load the default export).
 - Explicit return types on exported functions.
 - `readonly` for data that must not change; prefer `const` and immutable updates.
 - Use `unknown` for untrusted input and narrow it (later: Zod at API boundaries).
 - Errors: throw `Error` subclasses with a clear message; never swallow errors; never `catch` just to rethrow unchanged.
-- `async`/`await` only, no `.then` chains; no floating promises.
+- `async`/`await` only, no `.then` chains; no floating promises. `void promise` is the one deliberate escape hatch, for a fire-and-forget call that handles its own errors (`void app.register(...)`).
 - No unused exports, variables or parameters.
+- `pnpm lint` enforces most of these rules (no `any`, no `as` except `as const`, no `!`, `import type` at top level, explicit return types on exports, no default exports, no floating promises except `void`, no `.then`). A finding is fixed, not disabled.
 
 ## Where types live
+
 Do not declare a named type in the file that uses it, even a private one used by a single function. Each named `type`/`interface` has exactly one home:
 
-| Kind | Home |
-|---|---|
-| domain shape (`Order`, `Product`, `User`, `StatusHistoryEntry`) | `modules/<module>/entities/<name>/index.ts` |
-| other types of a module (inputs, `Deps`, raw row shapes) | `modules/<module>/types.ts` |
-| platform / shared types | `types.ts` of that first-level folder (`platform/http/types.ts`, `shared/pagination/types.ts`) |
-| HTTP and event shapes | `@orders/contracts`, inferred from the Zod schema |
-| app types | `apps/<app>/src/types.ts` |
-| seed data shapes | `packages/core/prisma/types.ts` |
-| repository scripts | `scripts/types.ts` |
-| test helper types (core, contracts, apps) | `src/testing/types.ts` of that package or app (see the Tests rule below) |
+| Kind                                                            | Home                                                                                           |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| domain shape (`Order`, `Product`, `User`, `StatusHistoryEntry`) | `modules/<module>/entities/<name>/index.ts`                                                    |
+| other types of a module (inputs, `Deps`, raw row shapes)        | `modules/<module>/types.ts`                                                                    |
+| platform / shared types                                         | `types.ts` of that first-level folder (`platform/http/types.ts`, `shared/pagination/types.ts`) |
+| HTTP and event shapes                                           | `@orders/contracts`, inferred from the Zod schema                                              |
+| app types                                                       | `apps/<app>/src/types.ts`                                                                      |
+| seed data shapes                                                | `packages/core/prisma/types.ts`                                                                |
+| repository scripts                                              | `scripts/types.ts`                                                                             |
+| test helper types (core, contracts, apps)                       | `src/testing/types.ts` of that package or app (see the Tests rule below)                       |
 
 - Files import them with `import type { … } from '<relative>/….ts'`. `index.ts` re-exports the public ones by name with `export type { … }`; never `export * from …` — that would make every internal type public API.
 - Always the top-level form `import type { X } from '…'`, never `import { type X } from '…'`: with `verbatimModuleSyntax` the latter is kept as a runtime side-effect import (e.g. it would load Fastify into `@orders/core/process`).

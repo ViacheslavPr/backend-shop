@@ -30,5 +30,9 @@ export function buildProblem(spec: ProblemSpec, request: FastifyRequest): Proble
 }
 
 export function sendProblem(reply: FastifyReply, problem: SerializedProblem): void {
-  void reply.code(problem.status).headers(problem.headers ?? {}).type(PROBLEM_CONTENT_TYPE).send(problem.body);
+  void reply
+    .code(problem.status)
+    .headers(problem.headers ?? {})
+    .type(PROBLEM_CONTENT_TYPE)
+    .send(problem.body);
 }

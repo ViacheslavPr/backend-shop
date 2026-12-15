@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { INT4_MAX, ProductDto } from '@orders/contracts';
-import { JSON_CONTENT, ProblemIssues, truncateAll } from '@orders/core/testing';
-import { bodyOf, expectProblem } from '@orders/core/testing';
+import { JSON_CONTENT, ProblemIssues, truncateAll, bodyOf, expectProblem } from '@orders/core/testing';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { bearerAuthorization } from '../../testing/auth/index.ts';
 
@@ -52,7 +51,12 @@ describe('GET /products', () => {
     const response = await app.inject({ method: 'GET', url: '/products' });
 
     expect(response.statusCode).toBe(200);
-    expect(z.array(ProductDto).parse(bodyOf(response)).map((p) => [p.id, p.name, p.priceMinor])).toEqual([
+    expect(
+      z
+        .array(ProductDto)
+        .parse(bodyOf(response))
+        .map((p) => [p.id, p.name, p.priceMinor]),
+    ).toEqual([
       [1, 'Product 1', 100],
       [2, 'Product 2', 200],
       [3, 'Product 3', 300],
@@ -76,13 +80,17 @@ describe('GET /products', () => {
     const body = bodyOf(response);
     expect(z.array(ProductDto).parse(body)).toEqual(expected);
     expect(body).toEqual(expected);
-    expect(expected.map((p) => p.id)).toEqual([...expected.map((p) => p.id)].sort((a, b) => a - b));
+    expect(expected.map((p) => p.id)).toEqual(expected.map((p) => p.id).toSorted((a, b) => a - b));
   });
 
   it('is public: a garbage Authorization header does not change the answer', async () => {
     const expected = await seedProducts();
 
-    const response = await app.inject({ method: 'GET', url: '/products', headers: { authorization: bearerAuthorization('x') } });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/products',
+      headers: { authorization: bearerAuthorization('x') },
+    });
 
     expect(response.statusCode).toBe(200);
     expect(bodyOf(response)).toEqual(expected);

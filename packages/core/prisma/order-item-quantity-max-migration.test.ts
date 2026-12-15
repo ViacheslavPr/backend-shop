@@ -94,7 +94,9 @@ async function tableCounts(): Promise<TableCounts[]> {
 }
 
 /** Runs `work` in a transaction that is always rolled back; returns how it ended and what `work` returned. */
-async function inRolledBackTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<{ ended: unknown; result: T | undefined }> {
+async function inRolledBackTransaction<T>(
+  work: (tx: Tx) => Promise<T>,
+): Promise<{ ended: unknown; result: T | undefined }> {
   let result: T | undefined;
   const ended = await rejectionOf(
     testPrisma.$transaction(async (tx) => {
@@ -207,7 +209,10 @@ describe('20261213120000_order_item_quantity_max_not_valid', () => {
 
     // Assert
     expect(ended).toBeInstanceOf(RollBack);
-    expect(result).toEqual({ validatedBefore: [true], after: [{ definition: NOT_VALID_DEFINITION, validated: false }] });
+    expect(result).toEqual({
+      validatedBefore: [true],
+      after: [{ definition: NOT_VALID_DEFINITION, validated: false }],
+    });
   });
 
   it('is idempotent on a database that applied the NOT VALID version', async () => {

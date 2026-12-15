@@ -29,14 +29,17 @@ afterAll(async () => {
 /** PHC string of argon2id: $argon2id$v=19$m=<mem>,t=<time>,p=<par>$<salt>$<hash> (base64 without padding). */
 const ARGON2ID_PHC = /^\$argon2id\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$/;
 
-
 /** Every users row (all columns), ordered by id. */
 async function userRows(): Promise<UserRow[]> {
   return testPrisma.user.findMany({ orderBy: { id: 'asc' } });
 }
 
 /** Rows of every table registerUser/verifyCredentials must never touch. */
-async function otherTablesState(): Promise<{ readonly refreshTokens: number; readonly orders: number; readonly outbox: number }> {
+async function otherTablesState(): Promise<{
+  readonly refreshTokens: number;
+  readonly orders: number;
+  readonly outbox: number;
+}> {
   return {
     refreshTokens: await testPrisma.refreshToken.count(),
     orders: await testPrisma.order.count(),
@@ -66,7 +69,7 @@ const INVALID_CREDENTIALS = {
 } as const;
 
 function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
 }
 
@@ -96,7 +99,7 @@ describe('registerUser', () => {
 
     // Assert: the result has exactly the domain fields, and they are the stored row's values
     const [row] = await userRows();
-    expect(Object.keys(user).sort()).toEqual(['createdAt', 'email', 'id', 'name']);
+    expect(Object.keys(user).toSorted()).toEqual(['createdAt', 'email', 'id', 'name']);
     expect(user).toEqual({ id: row?.id, email: ANNA.email, name: ANNA.name, createdAt: row?.createdAt });
     expect(await userRows()).toEqual([
       { id: user.id, email: ANNA.email, name: ANNA.name, passwordHash: expect.any(String), createdAt: user.createdAt },
@@ -160,24 +163,23 @@ describe('registerUser', () => {
     expect(await otherTablesState()).toEqual(UNTOUCHED);
   });
 
-  it.each([
-    { raw: 'Anna@Example.COM' },
-    { raw: '  anna@example.com ' },
-    { raw: '  Anna@Example.COM ' },
-  ])('rejects $raw (normalized by RegisterRequest) as the taken anna@example.com', async ({ raw }) => {
-    // Arrange: the contract normalizes at the boundary, business-logic enforces uniqueness on the result
-    await registerUser(deps, ANNA);
-    const before = await userRows();
-    const input = RegisterRequest.parse({ email: raw, name: 'Impostor', password: 'impostor-password-1' });
+  it.each([{ raw: 'Anna@Example.COM' }, { raw: '  anna@example.com ' }, { raw: '  Anna@Example.COM ' }])(
+    'rejects $raw (normalized by RegisterRequest) as the taken anna@example.com',
+    async ({ raw }) => {
+      // Arrange: the contract normalizes at the boundary, business-logic enforces uniqueness on the result
+      await registerUser(deps, ANNA);
+      const before = await userRows();
+      const input = RegisterRequest.parse({ email: raw, name: 'Impostor', password: 'impostor-password-1' });
 
-    // Act
-    const error = await rejectionOf(registerUser(deps, input));
+      // Act
+      const error = await rejectionOf(registerUser(deps, input));
 
-    // Assert
-    expect(input.email).toBe(ANNA.email);
-    expectEmailTaken(error);
-    expect(await userRows()).toEqual(before);
-  });
+      // Assert
+      expect(input.email).toBe(ANNA.email);
+      expectEmailTaken(error);
+      expect(await userRows()).toEqual(before);
+    },
+  );
 
   it('maps losing the unique-email race (row committed after its own check) to EmailTakenError', async () => {
     // Arrange: a concurrent registration of the same email holds an uncommitted INSERT
@@ -188,7 +190,9 @@ describe('registerUser', () => {
 
     // Assert: a domain error, not a raw Prisma P2002; only the winner's row exists
     expectEmailTaken(rejectionReason(result));
-    expect((await userRows()).map(({ email, name, passwordHash }) => ({ email, name, passwordHash }))).toEqual([winner]);
+    expect((await userRows()).map(({ email, name, passwordHash }) => ({ email, name, passwordHash }))).toEqual([
+      winner,
+    ]);
   });
 });
 
@@ -211,8 +215,12 @@ describe('verifyCredentials', () => {
     const before = await userRows();
 
     // Act
-    const wrongPassword = await rejectionOf(verifyCredentials(deps, { email: ANNA.email, password: 'not-the-password' }));
-    const unknownEmail = await rejectionOf(verifyCredentials(deps, { email: 'nobody@example.com', password: ANNA.password }));
+    const wrongPassword = await rejectionOf(
+      verifyCredentials(deps, { email: ANNA.email, password: 'not-the-password' }),
+    );
+    const unknownEmail = await rejectionOf(
+      verifyCredentials(deps, { email: 'nobody@example.com', password: ANNA.password }),
+    );
 
     // Assert: same class, name, code and message — the response must not reveal whether the email exists
     expect(failureIdentity(wrongPassword)).toEqual(INVALID_CREDENTIALS);
@@ -251,23 +259,38 @@ describe('verifyCredentials', () => {
   });
 
   it.each([
-    { case: 'the legacy marker, with the marker as password', passwordHash: LEGACY_PASSWORD_HASH, password: LEGACY_PASSWORD_HASH },
-    { case: 'the legacy marker, with an ordinary password', passwordHash: LEGACY_PASSWORD_HASH, password: ANNA.password },
+    {
+      case: 'the legacy marker, with the marker as password',
+      passwordHash: LEGACY_PASSWORD_HASH,
+      password: LEGACY_PASSWORD_HASH,
+    },
+    {
+      case: 'the legacy marker, with an ordinary password',
+      passwordHash: LEGACY_PASSWORD_HASH,
+      password: ANNA.password,
+    },
     { case: 'an empty string', passwordHash: '', password: '' },
     { case: 'plaintext equal to the password', passwordHash: ANNA.password, password: ANNA.password },
-    { case: 'a truncated argon2id PHC string', passwordHash: '$argon2id$v=19$m=19456,t=2,p=1$', password: ANNA.password },
-  ])('rejects login with InvalidCredentialsError when password_hash is $case (unparseable)', async ({ passwordHash, password }) => {
-    // Arrange: such rows exist only from migration #2 backfill or manual inserts
-    await testPrisma.user.create({ data: { email: ANNA.email, name: ANNA.name, passwordHash } });
-    const before = await userRows();
+    {
+      case: 'a truncated argon2id PHC string',
+      passwordHash: '$argon2id$v=19$m=19456,t=2,p=1$',
+      password: ANNA.password,
+    },
+  ])(
+    'rejects login with InvalidCredentialsError when password_hash is $case (unparseable)',
+    async ({ passwordHash, password }) => {
+      // Arrange: such rows exist only from migration #2 backfill or manual inserts
+      await testPrisma.user.create({ data: { email: ANNA.email, name: ANNA.name, passwordHash } });
+      const before = await userRows();
 
-    // Act
-    const error = await rejectionOf(verifyCredentials(deps, { email: ANNA.email, password }));
+      // Act
+      const error = await rejectionOf(verifyCredentials(deps, { email: ANNA.email, password }));
 
-    // Assert: never a parser/library error, never a success
-    expect(failureIdentity(error)).toEqual(INVALID_CREDENTIALS);
-    expect(await userRows()).toEqual(before);
-  });
+      // Assert: never a parser/library error, never a success
+      expect(failureIdentity(error)).toEqual(INVALID_CREDENTIALS);
+      expect(await userRows()).toEqual(before);
+    },
+  );
 
   it('spends comparable time on an unknown email as on a wrong password (argon2 runs against a dummy hash)', async () => {
     // Arrange: one warm-up of each path, then 5 measured calls each

@@ -60,7 +60,11 @@ async function terminateOnceWaiting(applicationName: string): Promise<void> {
  * the termination fails, `release` lets the operation end (frees the lock it waits on) and the victim is settled before
  * the termination error propagates: nothing rejects unobserved, and the victim client disconnects without waiting.
  */
-async function terminatedRejection(applicationName: string, operation: Promise<unknown>, release?: () => void): Promise<unknown> {
+async function terminatedRejection(
+  applicationName: string,
+  operation: Promise<unknown>,
+  release?: () => void,
+): Promise<unknown> {
   const victim = rejectionOf(operation);
   try {
     await terminateOnceWaiting(applicationName);

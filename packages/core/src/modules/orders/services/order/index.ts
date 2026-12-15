@@ -1,6 +1,10 @@
 import { EVENT_TYPE } from '@orders/contracts';
 import { isForeignKeyViolationOf, isUniqueViolation } from '../../../../platform/db/db-errors/index.ts';
-import { IdempotencyConflictError, NotFoundError, UnknownProductsError } from '../../../../shared/errors/domain-errors/index.ts';
+import {
+  IdempotencyConflictError,
+  NotFoundError,
+  UnknownProductsError,
+} from '../../../../shared/errors/domain-errors/index.ts';
 import { findProductPrices } from '../../../catalog/index.ts';
 import { outboxRepository } from '../../../outbox/index.ts';
 import { computeOrderRequestHash } from '../../entities/order-request-hash/index.ts';
@@ -45,7 +49,11 @@ async function createOrReplayInTx(tx: Tx, request: CanonicalOrderRequest): Promi
 
 // A concurrent request with the same key committed first: UNIQUE(user_id, idempotency_key) aborted our transaction,
 // so the winner's order is read in a fresh query and judged by the same replay rule.
-async function replayAfterLostRace(deps: Deps, request: CanonicalOrderRequest, error: unknown): Promise<CreateOrderResult> {
+async function replayAfterLostRace(
+  deps: Deps,
+  request: CanonicalOrderRequest,
+  error: unknown,
+): Promise<CreateOrderResult> {
   if (!isUniqueViolation(error)) {
     throw error;
   }
@@ -83,7 +91,12 @@ async function insertOrder(tx: Tx, request: CanonicalOrderRequest): Promise<Orde
   const id = await createOrderRow(tx, request, items);
   const order = await orderReadRepository.getExisting(tx, id);
   const { userId, totalMinor } = order;
-  await outboxRepository.append(tx, EVENT_TYPE.orderCreated, { orderId: id, userId, totalMinor, items: [...order.items] });
+  await outboxRepository.append(tx, EVENT_TYPE.orderCreated, {
+    orderId: id,
+    userId,
+    totalMinor,
+    items: [...order.items],
+  });
   return order;
 }
 
@@ -99,7 +112,10 @@ async function createOrderRow(tx: Tx, request: CanonicalOrderRequest, items: rea
 
 /** Snapshots each product's current price; every missing product id is reported at once (input order: ascending). */
 async function priceItems(tx: Tx, items: readonly OrderItemRequest[]): Promise<readonly OrderItem[]> {
-  const prices = await findProductPrices(tx, items.map(({ productId }) => productId));
+  const prices = await findProductPrices(
+    tx,
+    items.map(({ productId }) => productId),
+  );
   const missingIds = items.map(({ productId }) => productId).filter((productId) => !prices.has(productId));
   if (missingIds.length > 0) {
     throw new UnknownProductsError(missingIds);
@@ -131,10 +147,18 @@ export async function getOrderById(deps: Deps, input: GetOrderByIdInput): Promis
 
 /** The user's orders, newest first; a cursor is only a position, so a foreign one never leaks other users' orders. */
 export async function listUserOrders(deps: Deps, input: ListUserOrdersInput): Promise<Page<Order>> {
-  return orderReadRepository.findPage(deps.prisma, { userId: input.userId }, { limit: input.limit, cursor: input.cursor });
+  return orderReadRepository.findPage(
+    deps.prisma,
+    { userId: input.userId },
+    { limit: input.limit, cursor: input.cursor },
+  );
 }
 
 /** Orders of every user in one status, newest first (back-office view). */
 export async function listOrdersByStatus(deps: Deps, input: ListOrdersByStatusInput): Promise<Page<Order>> {
-  return orderReadRepository.findPage(deps.prisma, { status: input.status }, { limit: input.limit, cursor: input.cursor });
+  return orderReadRepository.findPage(
+    deps.prisma,
+    { status: input.status },
+    { limit: input.limit, cursor: input.cursor },
+  );
 }

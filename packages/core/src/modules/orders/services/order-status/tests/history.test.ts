@@ -34,7 +34,13 @@ let keySequence = 0;
 /** Inserts a one-keyboard order of `userId` at `createdAt` (ISO) with a fresh idempotency key; returns its id. */
 async function insertKeyboardOrder(userId: number, createdAt: string, status?: OrderStatus): Promise<number> {
   keySequence += 1;
-  return insertOrder({ userId, idempotencyKey: `fixture-${String(keySequence)}`, createdAt: new Date(createdAt), items: ONE_KEYBOARD, status });
+  return insertOrder({
+    userId,
+    idempotencyKey: `fixture-${String(keySequence)}`,
+    createdAt: new Date(createdAt),
+    items: ONE_KEYBOARD,
+    status,
+  });
 }
 
 describe('getOrderStatusHistory', () => {
@@ -46,7 +52,12 @@ describe('getOrderStatusHistory', () => {
       data: [
         { orderId, fromStatus: 'CONFIRMED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
         { orderId, fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T12:00:00.000Z') },
-        { orderId: otherOrder, fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T12:00:00.000Z') },
+        {
+          orderId: otherOrder,
+          fromStatus: 'CREATED',
+          toStatus: 'CONFIRMED',
+          changedAt: new Date('2026-12-01T12:00:00.000Z'),
+        },
         { orderId, fromStatus: 'SHIPPED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
       ],
     });
@@ -100,7 +111,12 @@ describe('getOrderStatusHistoryById', () => {
       data: [
         { orderId, fromStatus: 'CONFIRMED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
         { orderId, fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T12:00:00.000Z') },
-        { orderId: annasOrder, fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: new Date('2026-12-01T13:00:00.000Z') },
+        {
+          orderId: annasOrder,
+          fromStatus: 'CREATED',
+          toStatus: 'CONFIRMED',
+          changedAt: new Date('2026-12-01T13:00:00.000Z'),
+        },
         { orderId, fromStatus: 'SHIPPED', toStatus: 'SHIPPED', changedAt: new Date('2026-12-02T09:00:00.000Z') },
       ],
     });
@@ -131,7 +147,9 @@ describe('getOrderStatusHistoryById', () => {
       items: [{ productId: KEYBOARD.id, quantity: 1, unitPriceMinor: 499_000 }],
     });
 
-    const error = await rejectionOf(getOrderStatusHistoryById(deps, { orderId: offset === null ? INT4_MAX : existing + offset }));
+    const error = await rejectionOf(
+      getOrderStatusHistoryById(deps, { orderId: offset === null ? INT4_MAX : existing + offset }),
+    );
 
     expectOrderNotFound(error);
   });

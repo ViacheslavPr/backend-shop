@@ -1,17 +1,30 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
-import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { ANNA, rejectionOf, stableLogLine, waitForRedisReady } from '@orders/core/testing';
+import {
+  changeOrderStatus,
+  createOrder,
+  createProduct,
+  registerUser,
+  updateProductPrice,
+  CATALOG_GENERATION_KEY,
+  productKey,
+  productListKey,
+} from '@orders/core';
+import {
+  ANNA,
+  rejectionOf,
+  stableLogLine,
+  waitForRedisReady,
+  testPrisma,
+  truncateAll,
+  freePort,
+  LEVEL_INFO,
+} from '@orders/core/testing';
 import type { EventEnvelope } from '@orders/contracts';
-import { testPrisma, truncateAll } from '@orders/core/testing';
-import { freePort } from '@orders/core/testing';
-import type { LogLine } from '@orders/core/testing';
 import { decodeEvent } from '../decode-event/index.ts';
 import { handleEvent, NOTIFICATION_MESSAGE } from './index.ts';
 import { buildTestWorker } from '../../testing/build-test-worker/index.ts';
 import { claimOfType } from '../../testing/claimed-events/index.ts';
 import { flushRedis } from '../../testing/redis/index.ts';
-import { LEVEL_INFO } from '@orders/core/testing';
 import { EVENT_VERSION } from '@orders/contracts';
 
 const businessDeps = { prisma: testPrisma };
@@ -33,7 +46,13 @@ function priceChanged(productId: number): EventEnvelope {
 }
 
 function productCreated(productId: number): EventEnvelope {
-  return { id: EVENT_ID, type: 'product.created', version: EVENT_VERSION, occurredAt: OCCURRED_AT, payload: { productId } };
+  return {
+    id: EVENT_ID,
+    type: 'product.created',
+    version: EVENT_VERSION,
+    occurredAt: OCCURRED_AT,
+    payload: { productId },
+  };
 }
 
 beforeAll(async () => {

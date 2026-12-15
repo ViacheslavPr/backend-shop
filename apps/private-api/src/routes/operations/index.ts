@@ -25,7 +25,13 @@ import {
   withRateLimit,
   withRequestId,
 } from '@orders/core/http';
-import type { ApiDocumentInfo, OpenApiDocument, OperationSpec, ProblemCodesByStatus, ResponseHeaderSpec } from '@orders/core/http';
+import type {
+  ApiDocumentInfo,
+  OpenApiDocument,
+  OperationSpec,
+  ProblemCodesByStatus,
+  ResponseHeaderSpec,
+} from '@orders/core/http';
 import { API_KEY_CHALLENGE } from '../../auth/require-api-key/index.ts';
 import { OptionalIdempotencyKeyHeader, StatusPageQuery } from '../request-schemas/index.ts';
 
@@ -36,12 +42,18 @@ export const UNDOCUMENTED_ROUTES: readonly string[] = [...LIVENESS_ROUTES, ...do
 export const OPENAPI_FILE = new URL('../../../openapi.json', import.meta.url);
 
 const API_KEY_CHALLENGE_HEADER: Readonly<Record<string, ResponseHeaderSpec>> = {
-  'WWW-Authenticate': { description: 'The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.', required: true, schema: z.literal(API_KEY_CHALLENGE) },
+  'WWW-Authenticate': {
+    description: 'The ApiKey challenge (RFC 9110 11.6.1): names the header that carries the key.',
+    required: true,
+    schema: z.literal(API_KEY_CHALLENGE),
+  },
 };
 
 // Every route but the probes sits behind the key hook, which answers 401 before the handler runs.
 function keyedProblems(...codeSets: readonly ProblemCodesByStatus[]): OperationSpec['responses'] {
-  return serverProblemResponses(combineProblemCodes(...codeSets, { 401: [PROBLEM_CODE.unauthorized] }), { 401: API_KEY_CHALLENGE_HEADER });
+  return serverProblemResponses(combineProblemCodes(...codeSets, { 401: [PROBLEM_CODE.unauthorized] }), {
+    401: API_KEY_CHALLENGE_HEADER,
+  });
 }
 
 const PRODUCT_OPERATIONS: readonly OperationSpec[] = [
@@ -57,7 +69,10 @@ const PRODUCT_OPERATIONS: readonly OperationSpec[] = [
     body: CreateProductRequest,
     responses: {
       201: { description: 'The new product', schema: ProductDto },
-      200: { description: 'A retry with the same Idempotency-Key and body: the product created first', schema: ProductDto },
+      200: {
+        description: 'A retry with the same Idempotency-Key and body: the product created first',
+        schema: ProductDto,
+      },
       ...keyedProblems(JSON_BODY_PROBLEMS, { 409: [PROBLEM_CODE.idempotencyConflict] }),
     },
   },
@@ -67,10 +82,14 @@ const PRODUCT_OPERATIONS: readonly OperationSpec[] = [
     operationId: 'changeProductPrice',
     tags: ['products'],
     summary: 'Change the price of a product',
-    description: 'Writes a product.price_changed event in the same transaction when the price changes (an unchanged price writes nothing); orders already placed keep their prices.',
+    description:
+      'Writes a product.price_changed event in the same transaction when the price changes (an unchanged price writes nothing); orders already placed keep their prices.',
     params: StrictIdParam,
     body: UpdateProductPriceRequest,
-    responses: { 200: { description: 'The product with its new price', schema: ProductDto }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, JSON_BODY_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }) },
+    responses: {
+      200: { description: 'The product with its new price', schema: ProductDto },
+      ...keyedProblems(PATH_PARAMETER_PROBLEMS, JSON_BODY_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }),
+    },
   },
 ];
 
@@ -82,7 +101,10 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     tags: ['orders'],
     summary: 'List the orders of every user in one status, newest first',
     query: StatusPageQuery,
-    responses: { 200: { description: 'One page of orders', schema: OrderPageDto }, ...keyedProblems({ 400: [PROBLEM_CODE.validationFailed, PROBLEM_CODE.invalidCursor] }) },
+    responses: {
+      200: { description: 'One page of orders', schema: OrderPageDto },
+      ...keyedProblems({ 400: [PROBLEM_CODE.validationFailed, PROBLEM_CODE.invalidCursor] }),
+    },
   },
   {
     method: 'GET',
@@ -91,7 +113,10 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     tags: ['orders'],
     summary: 'Get any order',
     params: StrictIdParam,
-    responses: { 200: { description: 'The order', schema: OrderDto }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }) },
+    responses: {
+      200: { description: 'The order', schema: OrderDto },
+      ...keyedProblems(PATH_PARAMETER_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }),
+    },
   },
   {
     method: 'GET',
@@ -100,7 +125,10 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     tags: ['orders'],
     summary: 'Get the status history of any order, oldest first',
     params: StrictIdParam,
-    responses: { 200: { description: 'Every status change', schema: OrderStatusHistoryDto }, ...keyedProblems(PATH_PARAMETER_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }) },
+    responses: {
+      200: { description: 'Every status change', schema: OrderStatusHistoryDto },
+      ...keyedProblems(PATH_PARAMETER_PROBLEMS, { 404: [PROBLEM_CODE.notFound] }),
+    },
   },
   {
     method: 'POST',
@@ -113,7 +141,10 @@ const ORDER_OPERATIONS: readonly OperationSpec[] = [
     body: ChangeOrderStatusRequest,
     responses: {
       200: { description: 'The order in its new status', schema: OrderDto },
-      ...keyedProblems(PATH_PARAMETER_PROBLEMS, JSON_BODY_PROBLEMS, { 404: [PROBLEM_CODE.notFound], 409: [PROBLEM_CODE.invalidStatusTransition, PROBLEM_CODE.concurrentModification] }),
+      ...keyedProblems(PATH_PARAMETER_PROBLEMS, JSON_BODY_PROBLEMS, {
+        404: [PROBLEM_CODE.notFound],
+        409: [PROBLEM_CODE.invalidStatusTransition, PROBLEM_CODE.concurrentModification],
+      }),
     },
   },
 ];
@@ -135,19 +166,30 @@ const READINESS_OPERATION: OperationSpec = {
 
 // Every operation but the readiness probe is rate limited (app.ts: buildApp's rateLimit option).
 /** Every route of the private API but UNDOCUMENTED_ROUTES, described with the schemas its handlers parse with. */
-export const PRIVATE_API_OPERATIONS: readonly OperationSpec[] = [READINESS_OPERATION, ...[...PRODUCT_OPERATIONS, ...ORDER_OPERATIONS].map(withRateLimit)].map(withRequestId);
+export const PRIVATE_API_OPERATIONS: readonly OperationSpec[] = [
+  READINESS_OPERATION,
+  ...[...PRODUCT_OPERATIONS, ...ORDER_OPERATIONS].map(withRateLimit),
+].map(withRequestId);
 
 const PRIVATE_API_INFO: ApiDocumentInfo = {
   title: 'Orders Lab private API',
   version: packageVersion(new URL('../../../package.json', import.meta.url)),
-  description: 'Back-office API for internal services: catalog changes and every user\'s orders. Errors are RFC 9457 problem details (application/problem+json).',
+  description:
+    "Back-office API for internal services: catalog changes and every user's orders. Errors are RFC 9457 problem details (application/problem+json).",
   servers: [{ url: '/' }],
   tags: [
     { name: 'products', description: 'Catalog changes' },
     { name: 'orders', description: 'Orders of every user' },
     { name: 'health', description: 'Probes for the orchestrator' },
   ],
-  securitySchemes: { apiKeyAuth: { type: 'apiKey', in: 'header', name: API_KEY_HEADER, description: 'The service key shared with the calling services.' } },
+  securitySchemes: {
+    apiKeyAuth: {
+      type: 'apiKey',
+      in: 'header',
+      name: API_KEY_HEADER,
+      description: 'The service key shared with the calling services.',
+    },
+  },
   security: [{ apiKeyAuth: [] }],
 };
 

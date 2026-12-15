@@ -5,7 +5,12 @@ import { createRedisClient } from '../../../index.ts';
 import { testRedisUrl } from '../../../testing/redis/index.ts';
 import { recordingLog, redisTracker, waitReady } from '../../../testing/redis/redis/index.ts';
 import { rejectionOf } from '../../../testing/rejection-of/index.ts';
-import { REDIS_COMMAND_TIMEOUT_MS, REDIS_CONNECT_TIMEOUT_MS, REDIS_RECONNECT_MAX_DELAY_MS, REDIS_RECONNECT_STEP_MS } from './index.ts';
+import {
+  REDIS_COMMAND_TIMEOUT_MS,
+  REDIS_CONNECT_TIMEOUT_MS,
+  REDIS_RECONNECT_MAX_DELAY_MS,
+  REDIS_RECONNECT_STEP_MS,
+} from './index.ts';
 
 const clients = redisTracker();
 const { track } = clients;
@@ -23,9 +28,12 @@ function retryDelay(redis: Redis, attempt: number): unknown {
 
 describe('createRedisClient options', () => {
   it('fails fast by the spec numbers: 200 ms per command, 1 s to connect, reconnect every 200 ms x attempt up to 2 s', () => {
-    expect([REDIS_COMMAND_TIMEOUT_MS, REDIS_CONNECT_TIMEOUT_MS, REDIS_RECONNECT_STEP_MS, REDIS_RECONNECT_MAX_DELAY_MS]).toEqual([
-      200, 1000, 200, 2000,
-    ]);
+    expect([
+      REDIS_COMMAND_TIMEOUT_MS,
+      REDIS_CONNECT_TIMEOUT_MS,
+      REDIS_RECONNECT_STEP_MS,
+      REDIS_RECONNECT_MAX_DELAY_MS,
+    ]).toEqual([200, 1000, 200, 2000]);
   });
 
   it('sets fail-fast options from the spec', () => {

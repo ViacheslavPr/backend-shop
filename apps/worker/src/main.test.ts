@@ -1,10 +1,26 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice } from '@orders/core';
-import { productKey, productListKey } from '@orders/core';
-import { ANNA, FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE, hasExited, waitForRedisReady, waitUntil } from '@orders/core/testing';
+import {
+  changeOrderStatus,
+  createOrder,
+  createProduct,
+  registerUser,
+  updateProductPrice,
+  productKey,
+  productListKey,
+} from '@orders/core';
+import {
+  ANNA,
+  FORCED_EXIT_MESSAGE,
+  SHUTTING_DOWN_MESSAGE,
+  hasExited,
+  waitForRedisReady,
+  waitUntil,
+  testPrisma,
+  truncateAll,
+  TEST_PROCESS_WAIT_MS,
+  freePort,
+} from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
-import { testPrisma, truncateAll } from '@orders/core/testing';
-import { TEST_PROCESS_WAIT_MS, freePort } from '@orders/core/testing';
 import type { ServiceExit, ServiceProcess } from '@orders/core/testing';
 import { buildTestWorker } from './testing/build-test-worker/index.ts';
 import { holdOutboxLock, waitForBlockedOutboxQuery } from './testing/outbox-lock/index.ts';
@@ -24,7 +40,12 @@ import {
 } from './testing/worker-process/index.ts';
 import { BATCH_FAILED_MESSAGE } from './outbox/processing/worker-loop/index.ts';
 import { SERVICE_NAME, STARTED_MESSAGE } from './shared/service/index.ts';
-import { DEFAULT_BATCH_SIZE, DEFAULT_MAX_ATTEMPTS, DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS, DEFAULT_OUTBOX_RETENTION_HOURS } from './config/index.ts';
+import {
+  DEFAULT_BATCH_SIZE,
+  DEFAULT_MAX_ATTEMPTS,
+  DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
+  DEFAULT_OUTBOX_RETENTION_HOURS,
+} from './config/index.ts';
 
 const businessDeps = { prisma: testPrisma };
 const helper = buildTestWorker();
@@ -83,7 +104,11 @@ describe('worker process end to end', () => {
     // Arrange
     const running = startWorker();
     await waitForReady(running);
-    const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: ANNA.password });
+    const user = await registerUser(businessDeps, {
+      email: 'buyer@example.com',
+      name: 'Buyer',
+      password: ANNA.password,
+    });
     const { product } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     await helper.redis.set(productKey(product.id), 'stale-product');
     await helper.redis.set(productListKey(), 'stale-list');
@@ -106,7 +131,9 @@ describe('worker process end to end', () => {
     // Assert
     expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
     const notifications = outputLines(running).filter((line) => 'notification' in line);
-    expect(notifications.map((line) => [line['notification'], line['orderId'], line['fromStatus'], line['toStatus']])).toEqual([
+    expect(
+      notifications.map((line) => [line['notification'], line['orderId'], line['fromStatus'], line['toStatus']]),
+    ).toEqual([
       ['order.created', order.id, undefined, undefined],
       ['order.status_changed', order.id, 'CREATED', 'CONFIRMED'],
     ]);
@@ -141,7 +168,9 @@ describe('worker process signals', () => {
 
     // Assert
     expect(exit).toEqual({ code: EXIT_SUCCESS, signal: null });
-    expect(linesWithMessage(running, SHUTTING_DOWN_MESSAGE)).toEqual([expect.objectContaining({ signal, service: SERVICE_NAME })]);
+    expect(linesWithMessage(running, SHUTTING_DOWN_MESSAGE)).toEqual([
+      expect.objectContaining({ signal, service: SERVICE_NAME }),
+    ]);
   });
 });
 
@@ -270,7 +299,11 @@ describe('worker process shutdown with an in-flight batch', () => {
 
     // Act
     running.child.kill('SIGTERM');
-    await waitForLines(running, (lines) => lines.some((line) => line['msg'] === SHUTTING_DOWN_MESSAGE), SHUTTING_DOWN_MESSAGE);
+    await waitForLines(
+      running,
+      (lines) => lines.some((line) => line['msg'] === SHUTTING_DOWN_MESSAGE),
+      SHUTTING_DOWN_MESSAGE,
+    );
     const whileLocked = await stateAfter(running, GRACE_MS);
     await lock.release();
     lock = undefined;
@@ -316,7 +349,11 @@ describe('worker process shutdown with an in-flight batch', () => {
     await waitForReady(running);
     await waitForBlockedClaim(held, running);
     running.child.kill('SIGTERM');
-    await waitForLines(running, (lines) => lines.some((line) => line['msg'] === SHUTTING_DOWN_MESSAGE), SHUTTING_DOWN_MESSAGE);
+    await waitForLines(
+      running,
+      (lines) => lines.some((line) => line['msg'] === SHUTTING_DOWN_MESSAGE),
+      SHUTTING_DOWN_MESSAGE,
+    );
 
     // Act
     running.child.kill('SIGTERM');

@@ -3,7 +3,7 @@ import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { testPrisma } from '../db/truncate/index.ts';
 import { NotFoundError } from '../../index.ts';
 import { outboxRows, productRows, seedProducts } from '../domain-helpers/index.ts';
-import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderKeys, OrderRow, OutboxRowState } from '../types.ts';
+import type { DbState, FixtureOrder, HistoryRow, ItemRow, OrderKeys, OrderRow } from '../types.ts';
 import type { OrderItem } from '../../modules/orders/index.ts';
 
 /** The idempotency key a test creates its one order under. */
@@ -11,7 +11,6 @@ export const IDEMPOTENCY_KEY = 'key-1';
 
 /** The created_at order fixtures default to: before TEST_NOW, so "older than now" holds. */
 export const ORDER_CREATED_AT_ISO = '2026-12-01T10:00:00.000Z';
-
 
 /** Every orders row (without updated_at), ordered by id. */
 export async function orderRows(): Promise<OrderRow[]> {
@@ -54,7 +53,9 @@ export async function insertOrder(order: FixtureOrder): Promise<number> {
       requestHash: `fixture-hash-${order.idempotencyKey}`,
       status: order.status ?? 'CREATED',
       createdAt: order.createdAt,
-      statusHistory: { create: [...(order.history ?? [{ fromStatus: null, toStatus: 'CREATED', changedAt: order.createdAt }])] },
+      statusHistory: {
+        create: [...(order.history ?? [{ fromStatus: null, toStatus: 'CREATED', changedAt: order.createdAt }])],
+      },
     },
     select: { id: true },
   });
@@ -110,7 +111,15 @@ export async function seedSafeIntegerBoundaryItems(firstProductId: number, extra
     .map((productId) => ({ productId, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: INT4_MAX }));
   return [
     ...fullLines,
-    { productId: firstProductId + FULL_LINE_COUNT, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: PARTIAL_LINE_PRICE_MINOR },
-    { productId: firstProductId + FULL_LINE_COUNT + 1, quantity: 1, unitPriceMinor: LAST_LINE_PRICE_MINOR + extraMinor },
+    {
+      productId: firstProductId + FULL_LINE_COUNT,
+      quantity: MAX_ORDER_QUANTITY,
+      unitPriceMinor: PARTIAL_LINE_PRICE_MINOR,
+    },
+    {
+      productId: firstProductId + FULL_LINE_COUNT + 1,
+      quantity: 1,
+      unitPriceMinor: LAST_LINE_PRICE_MINOR + extraMinor,
+    },
   ];
 }

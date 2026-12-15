@@ -1,7 +1,16 @@
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LEVEL_ERROR, UUID_V4, canBind, freePort, isLogLine, killIfRunning, startServiceProcess, waitForHealth } from '../../../../testing/http/index.ts';
+import {
+  LEVEL_ERROR,
+  UUID_V4,
+  canBind,
+  freePort,
+  isLogLine,
+  killIfRunning,
+  startServiceProcess,
+  waitForHealth,
+} from '../../../../testing/http/index.ts';
 import { TEST_PROCESS_WAIT_MS } from '../../../../testing/timeouts/index.ts';
 import { createTracker } from '../../../../testing/tracker/index.ts';
 import { withTimeout } from '../../../../testing/with-timeout/index.ts';
@@ -46,7 +55,12 @@ async function takenPort<T>(use: (port: number) => Promise<T>): Promise<T> {
 
 /** The disconnect-related messages, in the order they were logged. */
 function disconnectMessages(lines: readonly LogLine[]): unknown[] {
-  const wanted: unknown[] = [CACHE_DISCONNECTED, DATABASE_DISCONNECTED, CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECT_FAILED_MESSAGE];
+  const wanted: unknown[] = [
+    CACHE_DISCONNECTED,
+    DATABASE_DISCONNECTED,
+    CACHE_DISCONNECT_FAILED_MESSAGE,
+    DATABASE_DISCONNECT_FAILED_MESSAGE,
+  ];
   return lines.map((line) => line['msg']).filter((msg) => wanted.includes(msg));
 }
 
@@ -83,7 +97,13 @@ describe('service started from http-kit pieces', () => {
 
   it('exits 1 on SIGTERM when the cache disconnect throws, still disconnecting the database', async () => {
     const port = await freePort();
-    const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info', ...CACHE_FAILS });
+    const running = startFixture({
+      DATABASE_URL: DB_URL,
+      FIXTURE_TOKEN: TOKEN,
+      PORT: String(port),
+      LOG_LEVEL: 'info',
+      ...CACHE_FAILS,
+    });
 
     await waitForHealth(running, port);
     running.child.kill('SIGTERM');
@@ -91,7 +111,11 @@ describe('service started from http-kit pieces', () => {
 
     expect(exit).toEqual({ code: EXIT_FAILURE, signal: null });
     const lines = jsonLines(running.output());
-    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECTED]);
+    expect(disconnectMessages(lines)).toEqual([
+      CACHE_DISCONNECTED,
+      CACHE_DISCONNECT_FAILED_MESSAGE,
+      DATABASE_DISCONNECTED,
+    ]);
     const failure = lines.find((line) => line['msg'] === CACHE_DISCONNECT_FAILED_MESSAGE);
     expect(failure?.['level']).toBe(LEVEL_ERROR);
     expect(JSON.stringify(failure)).toContain('fixture cache disconnect failed');
@@ -111,7 +135,12 @@ describe('service started from http-kit pieces', () => {
 
   it('exits 1 with a structured error log and disconnects the cache and the database when the port is taken', async () => {
     const lines = await takenPort(async (port) => {
-      const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info' });
+      const running = startFixture({
+        DATABASE_URL: DB_URL,
+        FIXTURE_TOKEN: TOKEN,
+        PORT: String(port),
+        LOG_LEVEL: 'info',
+      });
 
       const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on EADDRINUSE');
 
@@ -127,7 +156,13 @@ describe('service started from http-kit pieces', () => {
 
   it('still disconnects the database when the cache throws after a failed listen, and exits 1', async () => {
     const lines = await takenPort(async (port) => {
-      const running = startFixture({ DATABASE_URL: DB_URL, FIXTURE_TOKEN: TOKEN, PORT: String(port), LOG_LEVEL: 'info', ...CACHE_FAILS });
+      const running = startFixture({
+        DATABASE_URL: DB_URL,
+        FIXTURE_TOKEN: TOKEN,
+        PORT: String(port),
+        LOG_LEVEL: 'info',
+        ...CACHE_FAILS,
+      });
 
       const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on EADDRINUSE');
 
@@ -137,7 +172,11 @@ describe('service started from http-kit pieces', () => {
 
     const errors = lines.filter((line) => line['level'] === LEVEL_ERROR);
     expect(errors.map((line) => line['msg'])).toEqual([START_FAILED_MESSAGE, CACHE_DISCONNECT_FAILED_MESSAGE]);
-    expect(disconnectMessages(lines)).toEqual([CACHE_DISCONNECTED, CACHE_DISCONNECT_FAILED_MESSAGE, DATABASE_DISCONNECTED]);
+    expect(disconnectMessages(lines)).toEqual([
+      CACHE_DISCONNECTED,
+      CACHE_DISCONNECT_FAILED_MESSAGE,
+      DATABASE_DISCONNECTED,
+    ]);
   });
 });
 
@@ -179,7 +218,11 @@ describe('loadConfigOrExit', () => {
 
   it('writes the whole ConfigError message before exiting, even one larger than a pipe buffer', async () => {
     const running = processes.track(
-      startServiceProcess({ cwd: FIXTURE_DIR, env: { [MESSAGE_LINES_ENV]: String(CONFIG_ERROR_LINES) }, entry: CONFIG_ERROR_ENTRY }),
+      startServiceProcess({
+        cwd: FIXTURE_DIR,
+        env: { [MESSAGE_LINES_ENV]: String(CONFIG_ERROR_LINES) },
+        entry: CONFIG_ERROR_ENTRY,
+      }),
     );
 
     const exit = await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit on config error');

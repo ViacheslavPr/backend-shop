@@ -26,6 +26,8 @@ describe('computeProductRequestHash', () => {
     ['another price', { name: 'Keyboard', priceMinor: 7_991 }],
   ])('differs for %s', (_case, other) => {
     // Act + Assert
-    expect(computeProductRequestHash(other)).not.toBe(computeProductRequestHash({ name: 'Keyboard', priceMinor: 7_990 }));
+    expect(computeProductRequestHash(other)).not.toBe(
+      computeProductRequestHash({ name: 'Keyboard', priceMinor: 7_990 }),
+    );
   });
 });

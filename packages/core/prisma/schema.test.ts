@@ -4,10 +4,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { INT4_MAX, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { createPrismaClient, OrderStatus } from '../src/index.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
-import type { DbErrorInfo } from '../src/testing/db/index.ts';
-import type { ItemRow } from '../src/testing/types.ts';
-import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
 import type {
+  ItemRow,
   ColumnRow,
   ConstraintColumnsRow,
   ForeignKeyRow,
@@ -17,6 +15,15 @@ import type {
   SeededProductRow,
   UserIdentityRow,
 } from '../src/testing/types.ts';
+import {
+  captureDbError,
+  checkViolation,
+  foreignKeyViolation,
+  restrictViolation,
+  runNode,
+  runPrismaCli,
+  uniqueViolation,
+} from '../src/testing/db/schema-helpers/index.ts';
 import { newOrderKeys } from '../src/testing/order-helpers/index.ts';
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { ANNA, BORIS, FIXTURE_PASSWORD_HASH } from '../src/testing/users/index.ts';
@@ -154,7 +161,9 @@ describe('order_items composite key', () => {
     const orderId = await createOrderId(user.id);
 
     // Act
-    await testPrisma.orderItem.create({ data: { orderId, productId: keyboard.id, quantity: 1, unitPriceMinor: 499000 } });
+    await testPrisma.orderItem.create({
+      data: { orderId, productId: keyboard.id, quantity: 1, unitPriceMinor: 499000 },
+    });
     await testPrisma.orderItem.create({ data: { orderId, productId: mouse.id, quantity: 2, unitPriceMinor: 199000 } });
 
     // Assert
@@ -424,7 +433,10 @@ describe('CHECK constraints', () => {
 // ---------------------------------------------------------------------------
 
 describe('migrations (seam)', () => {
-  const IDEMPOTENCY_KEY_MIGRATION = new URL('migrations/20261213140000_product_idempotency_key/migration.sql', import.meta.url);
+  const IDEMPOTENCY_KEY_MIGRATION = new URL(
+    'migrations/20261213140000_product_idempotency_key/migration.sql',
+    import.meta.url,
+  );
 
   /** The SQL statements of a migration file, comments and blank lines dropped, each trimmed and without its `;`. */
   function statementsOf(file: URL): string[] {
@@ -505,7 +517,9 @@ describe('foreign keys', () => {
 
     // Act
     const error = await captureDbError(
-      testPrisma.orderItem.create({ data: { orderId: orderId + 1, productId: product.id, quantity: 1, unitPriceMinor: 1 } }),
+      testPrisma.orderItem.create({
+        data: { orderId: orderId + 1, productId: product.id, quantity: 1, unitPriceMinor: 1 },
+      }),
     );
 
     // Assert
@@ -534,7 +548,9 @@ describe('foreign keys', () => {
     const user = await createUser();
     const product = await createProduct(MOUSE, 199000);
     const orderId = await createOrderId(user.id);
-    await testPrisma.orderItem.create({ data: { orderId, productId: product.id, quantity: 2, unitPriceMinor: 199000 } });
+    await testPrisma.orderItem.create({
+      data: { orderId, productId: product.id, quantity: 2, unitPriceMinor: 199000 },
+    });
 
     // Act
     const error = await captureDbError(testPrisma.product.delete({ where: { id: product.id } }));
@@ -599,7 +615,9 @@ describe('foreign keys', () => {
     const ordered = await createProduct(MOUSE, 199000);
     const neverOrdered = await createProduct('Mouse mat', 49000);
     const orderId = await createOrderId(user.id);
-    await testPrisma.orderItem.create({ data: { orderId, productId: ordered.id, quantity: 1, unitPriceMinor: 199000 } });
+    await testPrisma.orderItem.create({
+      data: { orderId, productId: ordered.id, quantity: 1, unitPriceMinor: 199000 },
+    });
 
     // Act
     await testPrisma.product.delete({ where: { id: neverOrdered.id } });
@@ -650,7 +668,9 @@ describe('foreign keys', () => {
 
     // Assert
     expect(await readOrders()).toEqual([{ id: keptOrderId, userId: user.id, status: OrderStatus.CREATED }]);
-    expect(await readItems()).toEqual([{ orderId: keptOrderId, productId: mouse.id, quantity: 1, unitPriceMinor: 199000 }]);
+    expect(await readItems()).toEqual([
+      { orderId: keptOrderId, productId: mouse.id, quantity: 1, unitPriceMinor: 199000 },
+    ]);
     expect(await readHistory()).toEqual([{ orderId: keptOrderId, fromStatus: null, toStatus: OrderStatus.CREATED }]);
     expect(await readProducts()).toEqual([keyboard, mouse]);
     expect(await readUsers()).toEqual([user]);
@@ -671,8 +691,12 @@ describe('transactions (no partial writes)', () => {
       testPrisma.$transaction(async (tx) => {
         const order = await tx.order.create({ data: { userId: user.id, ...newOrderKeys() } });
         await tx.orderStatusHistory.create({ data: { orderId: order.id, toStatus: OrderStatus.CREATED } });
-        await tx.orderItem.create({ data: { orderId: order.id, productId: keyboard.id, quantity: 1, unitPriceMinor: 499000 } });
-        await tx.orderItem.create({ data: { orderId: order.id, productId: mouse.id, quantity: 0, unitPriceMinor: 199000 } });
+        await tx.orderItem.create({
+          data: { orderId: order.id, productId: keyboard.id, quantity: 1, unitPriceMinor: 499000 },
+        });
+        await tx.orderItem.create({
+          data: { orderId: order.id, productId: mouse.id, quantity: 0, unitPriceMinor: 199000 },
+        });
       }),
     );
 
@@ -695,8 +719,12 @@ describe('transactions (no partial writes)', () => {
     const orderId = await testPrisma.$transaction(async (tx) => {
       const order = await tx.order.create({ data: { userId: user.id, ...newOrderKeys() } });
       await tx.orderStatusHistory.create({ data: { orderId: order.id, toStatus: OrderStatus.CREATED } });
-      await tx.orderItem.create({ data: { orderId: order.id, productId: keyboard.id, quantity: 1, unitPriceMinor: 499000 } });
-      await tx.orderItem.create({ data: { orderId: order.id, productId: mouse.id, quantity: 1, unitPriceMinor: 199000 } });
+      await tx.orderItem.create({
+        data: { orderId: order.id, productId: keyboard.id, quantity: 1, unitPriceMinor: 499000 },
+      });
+      await tx.orderItem.create({
+        data: { orderId: order.id, productId: mouse.id, quantity: 1, unitPriceMinor: 199000 },
+      });
       return order.id;
     });
 
@@ -890,7 +918,8 @@ describe('defaults and uniqueness', () => {
     const orderId = await createOrderId(user.id);
 
     // Act
-    const updated = await testPrisma.$executeRaw`UPDATE orders SET status = ${'SHIPPED'}::order_status WHERE id = ${orderId}`;
+    const updated =
+      await testPrisma.$executeRaw`UPDATE orders SET status = ${'SHIPPED'}::order_status WHERE id = ${orderId}`;
 
     // Assert
     expect(updated).toBe(1);
@@ -942,7 +971,13 @@ describe('physical schema', () => {
       { table: 'order_items', column: 'product_id', ...int4, nullable: 'NO', columnDefault: null },
       { table: 'order_items', column: 'quantity', ...int4, nullable: 'NO', columnDefault: null },
       { table: 'order_items', column: 'unit_price_minor', ...int4, nullable: 'NO', columnDefault: null },
-      { table: 'order_status_history', column: 'changed_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
+      {
+        table: 'order_status_history',
+        column: 'changed_at',
+        ...tstz,
+        nullable: 'NO',
+        columnDefault: 'clock_timestamp()',
+      },
       { table: 'order_status_history', column: 'from_status', ...status, nullable: 'YES', columnDefault: null },
       {
         table: 'order_status_history',
@@ -961,7 +996,13 @@ describe('physical schema', () => {
       { table: 'orders', column: 'updated_at', ...tstz, nullable: 'NO', columnDefault: null },
       { table: 'orders', column: 'user_id', ...int4, nullable: 'NO', columnDefault: null },
       { table: 'products', column: 'created_at', ...tstz, nullable: 'NO', columnDefault: 'CURRENT_TIMESTAMP' },
-      { table: 'products', column: 'id', ...int4, nullable: 'NO', columnDefault: "nextval('products_id_seq'::regclass)" },
+      {
+        table: 'products',
+        column: 'id',
+        ...int4,
+        nullable: 'NO',
+        columnDefault: "nextval('products_id_seq'::regclass)",
+      },
       // Optional Idempotency-Key of POST /products (private-api): both null for a product created without one.
       { table: 'products', column: 'idempotency_key', ...text, nullable: 'YES', columnDefault: null },
       { table: 'products', column: 'name', ...text, nullable: 'NO', columnDefault: null },
@@ -1017,7 +1058,13 @@ describe('physical schema', () => {
 
     // Assert
     expect(rows).toEqual([
-      { name: 'order_items_order_id_fkey', table: 'order_items', columns: 'order_id', references: 'orders(id)', onDelete: 'c' },
+      {
+        name: 'order_items_order_id_fkey',
+        table: 'order_items',
+        columns: 'order_id',
+        references: 'orders(id)',
+        onDelete: 'c',
+      },
       {
         name: 'order_items_product_id_fkey',
         table: 'order_items',
@@ -1085,7 +1132,10 @@ describe('physical schema', () => {
         definition: 'CREATE UNIQUE INDEX products_idempotency_key_key ON public.products USING btree (idempotency_key)',
       },
       { name: 'products_pkey', definition: 'CREATE UNIQUE INDEX products_pkey ON public.products USING btree (id)' },
-      { name: 'users_email_key', definition: 'CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)' },
+      {
+        name: 'users_email_key',
+        definition: 'CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)',
+      },
       { name: 'users_pkey', definition: 'CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)' },
     ]);
   });

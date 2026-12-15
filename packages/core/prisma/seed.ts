@@ -13,15 +13,7 @@ import {
   SHIPPED_ORDER,
   USERS,
 } from './seed-data.ts';
-import type {
-  OrderSeed,
-  ProductSeed,
-  SeededRefs,
-  SeedResult,
-  StatusStep,
-  StoredProduct,
-  UserSeed,
-} from './types.ts';
+import type { OrderSeed, ProductSeed, SeededRefs, SeedResult, StatusStep, StoredProduct, UserSeed } from './types.ts';
 
 export type { SeedResult } from './types.ts';
 
@@ -93,9 +85,7 @@ async function createOrder(tx: Tx, refs: SeededRefs, order: OrderSeed): Promise<
   return created.id;
 }
 
-function toHistoryRows(
-  steps: readonly StatusStep[],
-): Prisma.OrderStatusHistoryCreateWithoutOrderInput[] {
+function toHistoryRows(steps: readonly StatusStep[]): Prisma.OrderStatusHistoryCreateWithoutOrderInput[] {
   return steps.map((step, index) => ({
     fromStatus: steps[index - 1]?.status ?? null,
     toStatus: step.status,

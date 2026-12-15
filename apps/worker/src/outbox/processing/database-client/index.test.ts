@@ -2,7 +2,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DATABASE_STATEMENT_TIMEOUT_MS } from '@orders/core';
 import type { PrismaClient } from '@orders/core';
-import { STATEMENT_TIMEOUT_MESSAGE, TEST_SCALED_STATEMENT_TIMEOUT_MS, rejectionOf, testDatabaseUrl, truncateAll } from '@orders/core/testing';
+import {
+  STATEMENT_TIMEOUT_MESSAGE,
+  TEST_SCALED_STATEMENT_TIMEOUT_MS,
+  rejectionOf,
+  testDatabaseUrl,
+  truncateAll,
+} from '@orders/core/testing';
 import { BATCH_TRANSACTION_TIMEOUT_MS, processBatch } from '../process-batch/index.ts';
 import { WORKER_STATEMENT_TIMEOUT_MS, createWorkerPrismaClient } from './index.ts';
 import { buildTestWorker } from '../../../testing/build-test-worker/index.ts';
@@ -32,7 +38,7 @@ afterEach(async () => {
 });
 
 describe('createWorkerPrismaClient', () => {
-  it('keeps the statement timeout strictly below the batch transaction timeout, both above the APIs\' statement timeout', () => {
+  it("keeps the statement timeout strictly below the batch transaction timeout, both above the APIs' statement timeout", () => {
     // Assert: a stuck statement is cancelled by the server (a failed batch, retried) before the transaction expires.
     expect([WORKER_STATEMENT_TIMEOUT_MS, BATCH_TRANSACTION_TIMEOUT_MS]).toEqual([25_000, 30_000]);
     expect(WORKER_STATEMENT_TIMEOUT_MS).toBeLessThan(BATCH_TRANSACTION_TIMEOUT_MS);
@@ -45,7 +51,9 @@ describe('createWorkerPrismaClient', () => {
     clients.push(prisma);
 
     // Act
-    const rows = await prisma.$queryRaw<{ setting: string }[]>`SELECT setting FROM pg_settings WHERE name = 'statement_timeout'`;
+    const rows = await prisma.$queryRaw<
+      { setting: string }[]
+    >`SELECT setting FROM pg_settings WHERE name = 'statement_timeout'`;
 
     // Assert
     expect(rows.map(({ setting }) => Number(setting))).toEqual([WORKER_STATEMENT_TIMEOUT_MS]);
@@ -73,7 +81,9 @@ describe('createWorkerPrismaClient', () => {
     const failure = await failing;
 
     // Assert
-    expect(failure).toMatchObject({ message: expect.stringContaining(`Code: \`57014\`. Message: \`${STATEMENT_TIMEOUT_MESSAGE}\``) });
+    expect(failure).toMatchObject({
+      message: expect.stringContaining(`Code: \`57014\`. Message: \`${STATEMENT_TIMEOUT_MESSAGE}\``),
+    });
     expect(await readOutbox()).toEqual(before);
   });
 });

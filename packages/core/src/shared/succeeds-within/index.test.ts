@@ -59,9 +59,13 @@ describe('succeedsWithin', () => {
     process.on('unhandledRejection', recordUnhandled);
     let isResultSettled = false;
     const result = succeedsWithin(settleAfter(TIMEOUT_MS + LATE_BY_MS, 'reject'), TIMEOUT_MS);
-    void result.finally(() => {
-      isResultSettled = true;
-    });
+    void (async () => {
+      try {
+        await result;
+      } finally {
+        isResultSettled = true;
+      }
+    })();
     try {
       // Act: the timeout fires first, then the operation rejects
       await vi.advanceTimersByTimeAsync(TIMEOUT_MS);

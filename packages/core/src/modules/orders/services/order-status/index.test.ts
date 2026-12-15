@@ -25,7 +25,14 @@ import { raceBehindOrderLock } from '../../../../testing/lock-races/index.ts';
 import { raceBehindOrderDeletion, withOrderRowLocked } from '../../../../testing/order-row-lock/index.ts';
 import { waitForLockWaiters } from '../../../../testing/lock-gate/index.ts';
 import { CLOCK_SLACK_MS } from '../../../../testing/timeouts/index.ts';
-import { ORDER_CREATED_AT_ISO, dbState, expectOrderNotFound, historyRows, insertOrder, orderRows } from '../../../../testing/order-helpers/index.ts';
+import {
+  ORDER_CREATED_AT_ISO,
+  dbState,
+  expectOrderNotFound,
+  historyRows,
+  insertOrder,
+  orderRows,
+} from '../../../../testing/order-helpers/index.ts';
 import { ANNA, BORIS, insertUser } from '../../../../testing/users/index.ts';
 import type { StatusTransition } from '../../../../shared/errors/types.ts';
 
@@ -127,12 +134,19 @@ function expectConcurrentModification(error: unknown): void {
   expect(error).toMatchObject({ code: 'CONCURRENT_MODIFICATION', message: 'The resource was modified concurrently' });
 }
 
-function statusChanged(orderId: number, userId: number, fromStatus: OrderStatus, toStatus: OrderStatus): ReturnType<typeof pendingEvent> {
+function statusChanged(
+  orderId: number,
+  userId: number,
+  fromStatus: OrderStatus,
+  toStatus: OrderStatus,
+): ReturnType<typeof pendingEvent> {
   return pendingEvent('order.status_changed', { orderId, userId, fromStatus, toStatus });
 }
 
 /** Per order: the status, and the to_status of its latest history row by (changed_at, id). */
-async function statusVsLatestHistory(): Promise<{ readonly id: number; readonly status: string; readonly latest: string | null }[]> {
+async function statusVsLatestHistory(): Promise<
+  { readonly id: number; readonly status: string; readonly latest: string | null }[]
+> {
   return testPrisma.$queryRaw`
     SELECT o.id, o.status::text AS status,
       (SELECT h.to_status::text FROM order_status_history h
@@ -156,7 +170,9 @@ async function brokenHistoryLinks(): Promise<{ readonly id: number }[]> {
 /** The status and latest history of every order agree — the order's status is the end of its history chain. */
 async function expectStatusInvariant(): Promise<void> {
   const rows = await statusVsLatestHistory();
-  expect(rows.map(({ id, latest }) => ({ id, status: latest }))).toEqual(rows.map(({ id, status }) => ({ id, status })));
+  expect(rows.map(({ id, latest }) => ({ id, status: latest }))).toEqual(
+    rows.map(({ id, status }) => ({ id, status })),
+  );
   expect(await brokenHistoryLinks()).toEqual([]);
 }
 
@@ -196,9 +212,7 @@ describe('changeOrderStatus: allowed transitions', () => {
       expect(result).toEqual(orderOf(target, boris, to));
       expect(await getOrder(deps, { userId: boris, orderId: target })).toEqual(result);
       const after = await dbState();
-      expect(after.orders).toEqual(
-        before.orders.map((row) => (row.id === target ? { ...row, status: to } : row)),
-      );
+      expect(after.orders).toEqual(before.orders.map((row) => (row.id === target ? { ...row, status: to } : row)));
       expect(after.items).toEqual(before.items);
       expect(after.products).toEqual(before.products);
       expect(after.history).toEqual([
@@ -319,7 +333,13 @@ describe('changeOrderStatus: atomicity', () => {
     const after = await dbState();
     expect(after.history).toEqual([
       ...before.history,
-      { id: expect.any(Number), orderId: target, fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: expect.any(Date) },
+      {
+        id: expect.any(Number),
+        orderId: target,
+        fromStatus: 'CREATED',
+        toStatus: 'CONFIRMED',
+        changedAt: expect.any(Date),
+      },
     ]);
     expect(after.outbox).toEqual([statusChanged(target, boris, 'CREATED', 'CONFIRMED')]);
   });

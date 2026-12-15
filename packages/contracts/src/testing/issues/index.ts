@@ -18,7 +18,7 @@ export function issuesOf(schema: z.ZodType, input: unknown): IssueSummary[] {
   }
   return result.error.issues
     .map((issue): IssueSummary => ({ code: issue.code, path: issue.path }))
-    .sort((a, b) => JSON.stringify(a.path).localeCompare(JSON.stringify(b.path)));
+    .toSorted((a, b) => JSON.stringify(a.path).localeCompare(JSON.stringify(b.path)));
 }
 
 /** A string of exactly `length` UTF-16 code units. */

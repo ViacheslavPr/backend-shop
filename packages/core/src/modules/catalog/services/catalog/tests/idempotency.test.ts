@@ -16,7 +16,10 @@ const KEYBOARD_HASH = expectedSha256Hex('{"name":"Keyboard","priceMinor":7990}')
 const CONCURRENT_REQUESTS = 8;
 
 async function storedKeys(): Promise<ProductKeyRow[]> {
-  return testPrisma.product.findMany({ select: { id: true, idempotencyKey: true, requestHash: true }, orderBy: { id: 'asc' } });
+  return testPrisma.product.findMany({
+    select: { id: true, idempotencyKey: true, requestHash: true },
+    orderBy: { id: 'asc' },
+  });
 }
 
 beforeEach(async () => {
@@ -126,7 +129,9 @@ describe('createProduct: concurrent requests with one key', () => {
   it('identical requests at once create one product and one product.created event; the others replay it', async () => {
     // Act
     const results = await Promise.all(
-      Array.from({ length: CONCURRENT_REQUESTS }, async () => createProduct(deps, { ...KEYBOARD, idempotencyKey: PRODUCT_KEY })),
+      Array.from({ length: CONCURRENT_REQUESTS }, async () =>
+        createProduct(deps, { ...KEYBOARD, idempotencyKey: PRODUCT_KEY }),
+      ),
     );
 
     // Assert
@@ -152,7 +157,7 @@ describe('createProduct: concurrent requests with one key', () => {
     expect(rows).toHaveLength(1);
     const winners = outcomes.filter((outcome) => outcome.status === 'fulfilled');
     expect(winners).toEqual([{ status: 'fulfilled', value: { product: rows[0], replayed: false } }]);
-    const losers = outcomes.flatMap((outcome) => (outcome.status === 'rejected' ? [outcome.reason] : []));
+    const losers = outcomes.flatMap((outcome): unknown[] => (outcome.status === 'rejected' ? [outcome.reason] : []));
     expect(losers).toHaveLength(CONCURRENT_REQUESTS - 1);
     for (const reason of losers) {
       expect(reason).toBeInstanceOf(IdempotencyConflictError);

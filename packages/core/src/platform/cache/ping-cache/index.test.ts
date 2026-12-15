@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Redis } from 'ioredis';
 import { CACHE_PING_TIMEOUT_MS, createRedisClient, pingCache } from '../../../index.ts';
 import { startSilentServer } from '../../../testing/http/index.ts';
 import type { SilentServer } from '../../../testing/types.ts';

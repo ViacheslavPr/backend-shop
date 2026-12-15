@@ -14,7 +14,13 @@ import {
 } from '../../../../index.ts';
 import { invalidateOrThrow } from './index.ts';
 import { flushTestRedis, testRedisUrl } from '../../../../testing/redis/index.ts';
-import { SANITIZED_ERROR, plainClient, recordingLog, redisTracker, waitReady } from '../../../../testing/redis/redis/index.ts';
+import {
+  SANITIZED_ERROR,
+  plainClient,
+  recordingLog,
+  redisTracker,
+  waitReady,
+} from '../../../../testing/redis/redis/index.ts';
 import { CACHE_UNAVAILABLE_MESSAGE } from '../cache-unavailable/index.ts';
 
 const clients = redisTracker();

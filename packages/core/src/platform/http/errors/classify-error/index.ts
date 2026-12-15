@@ -17,10 +17,18 @@ import {
 import type { Classifier, FastifyStatusError, ProblemSpec } from '../../types.ts';
 import { PROBLEM_CODE, SERVICE_UNAVAILABLE_CODE } from '../problem-code/index.ts';
 
-const UNAUTHORIZED_PROBLEM: ProblemSpec = { status: UNAUTHORIZED, code: PROBLEM_CODE.unauthorized, detail: 'Authentication required' };
+const UNAUTHORIZED_PROBLEM: ProblemSpec = {
+  status: UNAUTHORIZED,
+  code: PROBLEM_CODE.unauthorized,
+  detail: 'Authentication required',
+};
 const WWW_AUTHENTICATE_HEADER = 'www-authenticate';
 // No headers here: the limiter has set Retry-After and x-ratelimit-* on the reply before throwing.
-const RATE_LIMITED_PROBLEM: ProblemSpec = { status: TOO_MANY_REQUESTS, code: PROBLEM_CODE.rateLimited, detail: RATE_LIMITED_DETAIL };
+const RATE_LIMITED_PROBLEM: ProblemSpec = {
+  status: TOO_MANY_REQUESTS,
+  code: PROBLEM_CODE.rateLimited,
+  detail: RATE_LIMITED_DETAIL,
+};
 
 export const INTERNAL_PROBLEM: ProblemSpec = { status: INTERNAL_SERVER_ERROR, code: PROBLEM_CODE.internal };
 

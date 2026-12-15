@@ -39,12 +39,36 @@ describe('test Redis guard: TEST_REDIS_URL database index', () => {
   });
 
   it.each([
-    { title: 'DB 0', testUrl: 'redis://localhost:6380/0', message: 'TEST_REDIS_URL points at Redis database 0, expected 15' },
-    { title: 'no path (= DB 0)', testUrl: 'redis://localhost:6380', message: 'TEST_REDIS_URL points at Redis database 0, expected 15' },
-    { title: 'DB 14 (one below)', testUrl: 'redis://localhost:6380/14', message: 'TEST_REDIS_URL points at Redis database 14, expected 15' },
-    { title: 'DB 16 (one above)', testUrl: 'redis://localhost:6380/16', message: 'TEST_REDIS_URL points at Redis database 16, expected 15' },
-    { title: 'a non-numeric index', testUrl: 'redis://localhost:6380/abc', message: 'TEST_REDIS_URL has an invalid Redis database index "abc"' },
-    { title: 'a partly numeric index', testUrl: 'redis://localhost:6380/15abc', message: 'TEST_REDIS_URL has an invalid Redis database index "15abc"' },
+    {
+      title: 'DB 0',
+      testUrl: 'redis://localhost:6380/0',
+      message: 'TEST_REDIS_URL points at Redis database 0, expected 15',
+    },
+    {
+      title: 'no path (= DB 0)',
+      testUrl: 'redis://localhost:6380',
+      message: 'TEST_REDIS_URL points at Redis database 0, expected 15',
+    },
+    {
+      title: 'DB 14 (one below)',
+      testUrl: 'redis://localhost:6380/14',
+      message: 'TEST_REDIS_URL points at Redis database 14, expected 15',
+    },
+    {
+      title: 'DB 16 (one above)',
+      testUrl: 'redis://localhost:6380/16',
+      message: 'TEST_REDIS_URL points at Redis database 16, expected 15',
+    },
+    {
+      title: 'a non-numeric index',
+      testUrl: 'redis://localhost:6380/abc',
+      message: 'TEST_REDIS_URL has an invalid Redis database index "abc"',
+    },
+    {
+      title: 'a partly numeric index',
+      testUrl: 'redis://localhost:6380/15abc',
+      message: 'TEST_REDIS_URL has an invalid Redis database index "15abc"',
+    },
     { title: 'a URL that does not parse', testUrl: 'not a url', message: 'TEST_REDIS_URL is not a valid URL' },
   ])('rejects $title', ({ testUrl, message }) => {
     // Act

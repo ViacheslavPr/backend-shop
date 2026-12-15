@@ -40,13 +40,13 @@ Every business write that produces an event appends a row to `outbox_events` in 
 transaction. The worker claims batches with `FOR UPDATE SKIP LOCKED` (several workers may run) and
 delivers at least once.
 
-| Path | What it is | Docs |
-|---|---|---|
-| `packages/contracts` (`@orders/contracts`) | Zod 4 schemas and inferred types for HTTP and events; depends only on `zod` | [README](packages/contracts/README.md) |
-| `packages/core` (`@orders/core`) | modules (catalog, auth, orders, outbox), platform, shared, Prisma schema, migrations, seed, test helpers | [README](packages/core/README.md), [system walkthrough](packages/core/docs/system-walkthrough.md) |
-| `apps/public-api` | customer API: `/auth/*`, `/products*`, `/orders*` | [README](apps/public-api/README.md), [how it works](apps/public-api/docs/how-it-works.md) |
-| `apps/private-api` | staff API behind `x-api-key`: products, all orders, status changes | [README](apps/private-api/README.md), [how it works](apps/private-api/docs/how-it-works.md) |
-| `apps/worker` | outbox worker: `order.created`, `order.status_changed`, `product.price_changed`, `product.created`; deletes old processed events | [README](apps/worker/README.md), [how it works](apps/worker/docs/how-it-works.md) |
+| Path                                       | What it is                                                                                                                       | Docs                                                                                              |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `packages/contracts` (`@orders/contracts`) | Zod 4 schemas and inferred types for HTTP and events; depends only on `zod`                                                      | [README](packages/contracts/README.md)                                                            |
+| `packages/core` (`@orders/core`)           | modules (catalog, auth, orders, outbox), platform, shared, Prisma schema, migrations, seed, test helpers                         | [README](packages/core/README.md), [system walkthrough](packages/core/docs/system-walkthrough.md) |
+| `apps/public-api`                          | customer API: `/auth/*`, `/products*`, `/orders*`                                                                                | [README](apps/public-api/README.md), [how it works](apps/public-api/docs/how-it-works.md)         |
+| `apps/private-api`                         | staff API behind `x-api-key`: products, all orders, status changes                                                               | [README](apps/private-api/README.md), [how it works](apps/private-api/docs/how-it-works.md)       |
+| `apps/worker`                              | outbox worker: `order.created`, `order.status_changed`, `product.price_changed`, `product.created`; deletes old processed events | [README](apps/worker/README.md), [how it works](apps/worker/docs/how-it-works.md)                 |
 
 ## Requirements
 
@@ -129,11 +129,11 @@ Details: `apps/public-api/README.md`, Rate limits.
 Each API describes itself as an OpenAPI 3.1 document built from the same Zod schemas its routes
 parse with (`apps/<api>/src/routes/operations`):
 
-| | public-api (`:3000`) | private-api (`:3001`) |
-|---|---|---|
-| Swagger UI | `GET /docs`, open | none (a browser would not send `x-api-key`) |
-| Document | `GET /openapi.json`, open | `GET /openapi.json`, needs `x-api-key` (401 without it) |
-| Committed copy | `apps/public-api/openapi.json` | `apps/private-api/openapi.json` |
+|                | public-api (`:3000`)           | private-api (`:3001`)                                   |
+| -------------- | ------------------------------ | ------------------------------------------------------- |
+| Swagger UI     | `GET /docs`, open              | none (a browser would not send `x-api-key`)             |
+| Document       | `GET /openapi.json`, open      | `GET /openapi.json`, needs `x-api-key` (401 without it) |
+| Committed copy | `apps/public-api/openapi.json` | `apps/private-api/openapi.json`                         |
 
 - The committed copies make every API change visible in a PR diff. After changing a route, a schema,
   its `.meta` or the app's version (`info.version` comes from its `package.json`), run `pnpm openapi:update` and commit the files; the operations test of each app
@@ -167,6 +167,32 @@ pnpm tsc:scripts && pnpm test:scripts      # the root scripts/ (no database)
   DB by hand.
 - Test files in a package run sequentially (`fileParallelism: false`) and truncate the shared test
   database between tests.
+
+## Lint and format
+
+One root config each: `.oxlintrc.json` (oxlint, with oxlint-tsgolint for the type-aware rules) and `.oxfmtrc.json`
+(oxfmt: single quotes, semicolons, trailing commas, 120 columns for code; Markdown prose keeps its own wrapping).
+
+```sh
+pnpm lint                                  # oxlint over the whole repository, type-aware; any warning fails
+pnpm format                                # oxfmt writes every file it formats
+pnpm format:check                          # oxfmt, check only (what CI runs)
+```
+
+- The type-aware rules read each package's `tsconfig.json`, and the Prisma client must be generated first
+  (`pnpm db:generate`), or every query is typed `any`.
+- A finding is fixed in the code. `pnpm format` fixes every format finding; `pnpm exec oxlint --fix` fixes the lint
+  findings that have a safe fix. A disable comment (`// oxlint-disable-next-line <rule> -- <reason>`) is the
+  exception and always names its reason; `pnpm lint` reports one that no longer suppresses anything.
+- `.oxlintrc.json` `overrides`: tests and test helpers (`**/*.test.ts`, `**/testing/**/*.ts`,
+  `**/fixtures/**/*.ts`) relax four rules: function length, parameter count, `consistent-function-scoping`, and
+  `no-unsafe-assignment` (Vitest's asymmetric matchers are typed `any`). `vitest.config.ts` and `prisma.config.ts` may
+  default-export (their tools load the default export); `packages/core/prisma/seed.ts`, `scripts/lint-deps/index.ts`
+  and fixtures may use `console`.
+- `no-floating-promises` accepts `void`: it is the deliberate escape hatch for a fire-and-forget call that handles its
+  own errors (`void app.register(...)`, `void incrementInto(...)`); every other promise is awaited.
+- Not linted or formatted: Prisma's `generated/` and `scripts/lint-deps/fixtures/`; oxfmt also leaves the generated
+  `apps/*/openapi.json` (written by `pnpm openapi:update`) and `pnpm-lock.yaml` alone.
 
 ## Docker
 
@@ -210,8 +236,9 @@ when a newer push queues behind it, so every `main` run tests every app.
 .github/actions/affected/    does this change affect a package? (below)
 ```
 
-- `repo`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint:deps`; `tsc` and tests of
-  `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the `migrate` image.
+- `repo`: fails when a Dockerfile's Node version does not start with `.nvmrc`; `pnpm lint`; `pnpm format:check`;
+  `pnpm lint:deps`; `tsc` and tests of `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the
+  `migrate` image.
 - `service (<app>)`: one job per folder of `apps/` with a `package.json`, found at run time, so a new app gets its
   job without editing the workflow. `tsc` and Vitest for that app against `docker compose up postgres redis` (the
   same services and ports as locally, with `packages/core/.env.example` as `.env`), then its image. On a pull
@@ -241,7 +268,7 @@ packages/core/
   src/seams/              tests of joints between modules (and the constants guard)
   src/testing/            test DB, test Redis, HTTP and domain test helpers
 apps/<api>/src/           server.ts, app.ts, config/, routes/, auth/
-apps/worker/src/          main.ts, config/, outbox/, events/
+apps/worker/src/          main.ts, config/, outbox/, events/, shared/ (timer chain, scheduler, failure text)
 ```
 
 - **One folder per unit:** `services/order/index.ts` + `index.test.ts`; extra flows go to

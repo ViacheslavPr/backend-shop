@@ -23,7 +23,7 @@ export function fulfilled<T>(results: readonly PromiseSettledResult<T>[]): T[] {
 
 /** The rejection reasons among settled contenders, in order. */
 export function rejections<T>(results: readonly PromiseSettledResult<T>[]): unknown[] {
-  return results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+  return results.flatMap((result): unknown[] => (result.status === 'rejected' ? [result.reason] : []));
 }
 
 async function settledMarker<T>(promise: Promise<T>): Promise<'settled'> {

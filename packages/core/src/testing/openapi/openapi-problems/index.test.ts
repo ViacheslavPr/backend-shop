@@ -21,9 +21,14 @@ describe('openApiProblems', () => {
   });
 
   it('reports the validator message for a path parameter that is not declared', async () => {
-    const missingParameter = { ...VALID, paths: { '/things/{id}': { get: { ...VALID.paths['/things/{id}'].get, parameters: [] } } } };
+    const missingParameter = {
+      ...VALID,
+      paths: { '/things/{id}': { get: { ...VALID.paths['/things/{id}'].get, parameters: [] } } },
+    };
 
-    expect(await openApiProblems(missingParameter)).toEqual(['`/paths/things/{id}/get` is missing path parameter(s) for `{id}`.']);
+    expect(await openApiProblems(missingParameter)).toEqual([
+      '`/paths/things/{id}/get` is missing path parameter(s) for `{id}`.',
+    ]);
   });
 
   it('does not mutate the document it validates', async () => {
@@ -34,7 +39,12 @@ describe('openApiProblems', () => {
     expect(document).toStrictEqual(VALID);
   });
 
-  it.each([[null], ['3.1.1'], [{ swagger: '2.0' }], [{ openapi: 3.1 }], [{ openapi: '2.0' }]])('rejects %j as not an OpenAPI 3.x document', async (value) => {
-    expect(await openApiProblems(value)).toEqual(['not an OpenAPI 3.x document: `openapi` is not a 3.x version string']);
-  });
+  it.each([[null], ['3.1.1'], [{ swagger: '2.0' }], [{ openapi: 3.1 }], [{ openapi: '2.0' }]])(
+    'rejects %j as not an OpenAPI 3.x document',
+    async (value) => {
+      expect(await openApiProblems(value)).toEqual([
+        'not an OpenAPI 3.x document: `openapi` is not a 3.x version string',
+      ]);
+    },
+  );
 });

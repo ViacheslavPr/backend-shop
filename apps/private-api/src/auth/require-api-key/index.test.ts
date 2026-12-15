@@ -2,7 +2,13 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { API_KEY_HEADER, ProblemDetails, TOKEN_TYPE_BEARER } from '@orders/contracts';
 import { createHttpApp } from '@orders/core/http';
-import { JSON_CONTENT_TYPE, LEVEL_INFO, createLogSink, expectProblem, expectUnauthorizedProblem } from '@orders/core/testing';
+import {
+  JSON_CONTENT_TYPE,
+  LEVEL_INFO,
+  createLogSink,
+  expectProblem,
+  expectUnauthorizedProblem,
+} from '@orders/core/testing';
 import { createLogger } from '@orders/core';
 import { EXPECTED_API_KEY_CHALLENGE } from '../../testing/api-key/index.ts';
 import { attachDocumentGuard } from '../../testing/openapi-guard/index.ts';
@@ -71,7 +77,11 @@ describe('requireApiKey rejects with the exact 401', () => {
     ['the header repeated (node joins it into "key, key")', { [API_KEY_HEADER]: [KEY, KEY] }],
     ['the key in the Authorization header instead', { authorization: `${TOKEN_TYPE_BEARER} ${KEY}` }],
   ])('%s', async (_name, headers) => {
-    const response = await app.inject({ method: 'GET', url: '/__test/guarded', headers: { ...headers, 'x-request-id': 'req-401' } });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/__test/guarded',
+      headers: { ...headers, 'x-request-id': 'req-401' },
+    });
 
     expectUnauthorizedProblem(response, { url: '/__test/guarded', challenge: EXPECTED_API_KEY_CHALLENGE });
     expect(response.headers['x-request-id']).toBe('req-401');

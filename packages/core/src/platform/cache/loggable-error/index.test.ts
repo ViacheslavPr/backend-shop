@@ -8,12 +8,18 @@ describe('toLoggableError', () => {
   });
 
   it('keeps name, message and a string code of an Error, and nothing else', () => {
-    const error = Object.assign(new Error('refused'), { code: 'ECONNREFUSED', command: { name: 'get', args: ['secret'] } });
+    const error = Object.assign(new Error('refused'), {
+      code: 'ECONNREFUSED',
+      command: { name: 'get', args: ['secret'] },
+    });
 
     expect(toLoggableError(error)).toEqual({ name: 'Error', message: 'refused', code: 'ECONNREFUSED' });
   });
 
   it('drops a code that is not a string', () => {
-    expect(toLoggableError(Object.assign(new TypeError('bad'), { code: 42 }))).toEqual({ name: 'TypeError', message: 'bad' });
+    expect(toLoggableError(Object.assign(new TypeError('bad'), { code: 42 }))).toEqual({
+      name: 'TypeError',
+      message: 'bad',
+    });
   });
 });

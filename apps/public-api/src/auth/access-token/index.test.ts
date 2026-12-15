@@ -65,10 +65,9 @@ describe('signAccessToken', () => {
     const verified = await jwtVerify(token, key(SECRET), { algorithms: ['HS256'], currentDate: NOW });
 
     expect(verified.payload.sub).toBe('5');
-    await expect(jwtVerify(token, key(OTHER_SECRET), { algorithms: ['HS256'], currentDate: NOW })).rejects.toHaveProperty(
-      'code',
-      'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
-    );
+    await expect(
+      jwtVerify(token, key(OTHER_SECRET), { algorithms: ['HS256'], currentDate: NOW }),
+    ).rejects.toHaveProperty('code', 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED');
   });
 });
 
@@ -94,13 +93,17 @@ describe('verifyAccessToken', () => {
   it('rejects a token exactly at exp (iat + 900 s)', async () => {
     const token = await signAccessToken(SECRET, { userId: 9, now: NOW });
 
-    await expect(verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, ACCESS_TOKEN_TTL_SECONDS) })).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(
+      verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, ACCESS_TOKEN_TTL_SECONDS) }),
+    ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
   it('rejects a token long after exp', async () => {
     const token = await signAccessToken(SECRET, { userId: 9, now: NOW });
 
-    await expect(verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, SECONDS_PER_DAY) })).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(verifyAccessToken(SECRET, { token, now: secondsAfter(NOW, SECONDS_PER_DAY) })).rejects.toBeInstanceOf(
+      UnauthorizedError,
+    );
   });
 
   describe('rejections (always UnauthorizedError)', () => {
@@ -134,9 +137,19 @@ describe('verifyAccessToken', () => {
       ["sub ''", () => signRaw(validPayload(''))],
       ["sub ' 7'", () => signRaw(validPayload(' 7'))],
       ["typ 'at+jwt'", () => signRaw(validPayload(), { typ: 'at+jwt' })],
-      ['an iat 60 s in the future', () => signRaw({ sub: '7', iat: IAT + 60, exp: IAT + 60 + ACCESS_TOKEN_TTL_SECONDS })],
-      ['an iat 1 hour in the future', () => signRaw({ sub: '7', iat: IAT + SECONDS_PER_HOUR, exp: IAT + SECONDS_PER_HOUR + ACCESS_TOKEN_TTL_SECONDS })],
-      ['a lifetime of 901 s (exp = iat + 901)', () => signRaw({ sub: '7', iat: IAT, exp: IAT + ACCESS_TOKEN_TTL_SECONDS + 1 })],
+      [
+        'an iat 60 s in the future',
+        () => signRaw({ sub: '7', iat: IAT + 60, exp: IAT + 60 + ACCESS_TOKEN_TTL_SECONDS }),
+      ],
+      [
+        'an iat 1 hour in the future',
+        () =>
+          signRaw({ sub: '7', iat: IAT + SECONDS_PER_HOUR, exp: IAT + SECONDS_PER_HOUR + ACCESS_TOKEN_TTL_SECONDS }),
+      ],
+      [
+        'a lifetime of 901 s (exp = iat + 901)',
+        () => signRaw({ sub: '7', iat: IAT, exp: IAT + ACCESS_TOKEN_TTL_SECONDS + 1 }),
+      ],
       ['a lifetime of one day', () => signRaw({ sub: '7', iat: IAT, exp: IAT + SECONDS_PER_DAY })],
       ['garbage a.b.c', async () => 'a.b.c'],
       ['an empty string', async () => ''],
@@ -171,10 +184,13 @@ describe('verifyAccessToken', () => {
       const expired = await signAccessToken(SECRET, { userId: 7, now: NOW });
       const forged = await signRaw(validPayload(), { secret: OTHER_SECRET });
 
-      const expiredFailure = await verifyAccessToken(SECRET, { token: expired, now: secondsAfter(NOW, ACCESS_TOKEN_TTL_SECONDS) }).catch(
+      const expiredFailure = await verifyAccessToken(SECRET, {
+        token: expired,
+        now: secondsAfter(NOW, ACCESS_TOKEN_TTL_SECONDS),
+      }).catch((error: unknown) => error);
+      const forgedFailure = await verifyAccessToken(SECRET, { token: forged, now: NOW }).catch(
         (error: unknown) => error,
       );
-      const forgedFailure = await verifyAccessToken(SECRET, { token: forged, now: NOW }).catch((error: unknown) => error);
 
       expect(expiredFailure).toEqual(new UnauthorizedError());
       expect(forgedFailure).toEqual(new UnauthorizedError());
@@ -187,7 +203,12 @@ describe('verifyAccessToken', () => {
     });
 
     it('rejects an otherwise valid token whose exp is already past, signed via SignJWT', async () => {
-      const token = await new SignJWT({}).setProtectedHeader({ alg: 'HS256', typ: 'JWT' }).setSubject('7').setIssuedAt(IAT - 1000).setExpirationTime(IAT - 100).sign(key(SECRET));
+      const token = await new SignJWT({})
+        .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+        .setSubject('7')
+        .setIssuedAt(IAT - 1000)
+        .setExpirationTime(IAT - 100)
+        .sign(key(SECRET));
 
       await expect(verifyAccessToken(SECRET, { token, now: NOW })).rejects.toBeInstanceOf(UnauthorizedError);
     });
@@ -211,7 +232,10 @@ describe('multibyte secret', () => {
   it('signs with the key bytes Buffer.from(secret, "utf8")', async () => {
     const token = await signAccessToken(CYRILLIC_SECRET, { userId: 11, now: NOW });
 
-    const verified = await jwtVerify(token, Buffer.from(CYRILLIC_SECRET, 'utf8'), { algorithms: ['HS256'], currentDate: NOW });
+    const verified = await jwtVerify(token, Buffer.from(CYRILLIC_SECRET, 'utf8'), {
+      algorithms: ['HS256'],
+      currentDate: NOW,
+    });
 
     expect(verified.payload.sub).toBe('11');
   });

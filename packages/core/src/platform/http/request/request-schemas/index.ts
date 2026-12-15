@@ -21,12 +21,10 @@ export const StrictPageQuery = z.object({
       'x-minimum': MIN_CANONICAL_INTEGER,
       'x-maximum': MAX_PAGE_LIMIT,
     }),
-  cursor: z
-    .string()
-    .min(1)
-    .max(MAX_CURSOR_LENGTH)
-    .optional()
-    .meta({ description: 'Opaque base64url cursor: nextCursor of the previous page. Absent for the first page; a malformed one answers 400 INVALID_CURSOR.' }),
+  cursor: z.string().min(1).max(MAX_CURSOR_LENGTH).optional().meta({
+    description:
+      'Opaque base64url cursor: nextCursor of the previous page. Absent for the first page; a malformed one answers 400 INVALID_CURSOR.',
+  }),
 });
 
 export const StrictIdParam = z.object({

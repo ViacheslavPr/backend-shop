@@ -1,12 +1,16 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { InvalidCredentialsError, REFRESH_TOKEN_TTL_MS } from '@orders/core';
+import { InvalidCredentialsError, REFRESH_TOKEN_TTL_MS, Prisma } from '@orders/core';
 import { INT4_MAX, TOKEN_TYPE_BEARER, TokenResponse } from '@orders/contracts';
-import { Prisma } from '@orders/core';
 import { ANNA, insertUser, rejectionOf, toDbErrorInfo, truncateAll } from '@orders/core/testing';
 import { ACCESS_TOKEN_TTL_SECONDS, verifyAccessToken } from '../access-token/index.ts';
 import { issueTokens } from './index.ts';
 import type { PublicAppDeps } from '../../app.ts';
-import { UNTHROTTLED_RATE_LIMITS, buildTestApp, TEST_JWT_SECRET, TEST_NOW } from '../../testing/build-test-app/index.ts';
+import {
+  UNTHROTTLED_RATE_LIMITS,
+  buildTestApp,
+  TEST_JWT_SECRET,
+  TEST_NOW,
+} from '../../testing/build-test-app/index.ts';
 
 const testApp = buildTestApp();
 const deps: PublicAppDeps = {
@@ -38,7 +42,9 @@ describe('issueTokens: success', () => {
     expect(tokens.tokenType).toBe(TOKEN_TYPE_BEARER);
     expect(tokens.expiresIn).toBe(ACCESS_TOKEN_TTL_SECONDS);
     expect(tokens.refreshExpiresAt).toBe(new Date(TEST_NOW.getTime() + REFRESH_TOKEN_TTL_MS).toISOString());
-    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(userId);
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(
+      userId,
+    );
     const rows = await testApp.prisma.refreshToken.findMany({
       select: { userId: true, expiresAt: true, revokedAt: true, replacedById: true },
     });

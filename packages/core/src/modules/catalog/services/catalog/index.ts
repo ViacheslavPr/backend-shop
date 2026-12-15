@@ -61,7 +61,11 @@ async function createOrReplayInTx(tx: Tx, request: KeyedProductRequest): Promise
 
 // A concurrent request with the same key committed first: UNIQUE(idempotency_key) aborted our transaction, so the
 // winner's product is read in a fresh query and judged by the same replay rule.
-async function replayAfterLostRace(deps: Deps, request: KeyedProductRequest, error: unknown): Promise<CreateProductResult> {
+async function replayAfterLostRace(
+  deps: Deps,
+  request: KeyedProductRequest,
+  error: unknown,
+): Promise<CreateProductResult> {
   if (!isUniqueViolation(error)) {
     throw error;
   }

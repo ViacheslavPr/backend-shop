@@ -14,11 +14,19 @@ function locationOf(pointer: readonly string[]): string {
 
 // JSON Schema `examples` is an array of values of the schema that holds it.
 function schemaExamples(schemaPointer: readonly string[], examples: readonly unknown[]): readonly ExampleCheck[] {
-  return examples.map((value, index) => ({ location: locationOf([...schemaPointer, EXAMPLES_KEY, String(index)]), schemaPointer, hasValue: true, value }));
+  return examples.map((value, index) => ({
+    location: locationOf([...schemaPointer, EXAMPLES_KEY, String(index)]),
+    schemaPointer,
+    hasValue: true,
+    value,
+  }));
 }
 
 // An `examples` map of a media type, parameter or header: each Example Object's `value` is a value of the owner's schema.
-function mapExamples(ownerPointer: readonly string[], examples: Readonly<Record<string, unknown>>): readonly ExampleCheck[] {
+function mapExamples(
+  ownerPointer: readonly string[],
+  examples: Readonly<Record<string, unknown>>,
+): readonly ExampleCheck[] {
   return Object.entries(examples).map(([name, example]) => ({
     location: locationOf([...ownerPointer, EXAMPLES_KEY, name]),
     schemaPointer: [...ownerPointer, 'schema'],
@@ -60,7 +68,9 @@ export async function openApiExampleFailures(document: unknown): Promise<readonl
   try {
     const checks = collectExamples(document, []);
     const failures = await Promise.all(
-      checks.map(async (check) => (check.hasValue && (await validator.isValid(check.schemaPointer, check.value)) ? [] : [check.location])),
+      checks.map(async (check) =>
+        check.hasValue && (await validator.isValid(check.schemaPointer, check.value)) ? [] : [check.location],
+      ),
     );
     return failures.flat();
   } finally {

@@ -41,18 +41,21 @@ describe('updateProductPrice ↔ createOrder on the same product', () => {
 
     // Act: the price change locks and updates the product, then stays open (its outbox insert is held);
     // meanwhile an order for the same product is placed.
-    const { orderOutcome, order, priceChange } = await withOutboxEventTypeBlocked('product.price_changed', async (gate) => {
-      const changing = updateProductPrice(deps, { productId: KEYBOARD.id, priceMinor: NEW_PRICE });
-      const inFlight = Promise.allSettled([changing]);
-      await waitForLockWaiters(gate, 1, [changing]);
-      const placing = createOrder(deps, {
-        userId: anna,
-        idempotencyKey: IDEMPOTENCY_KEY,
-        items: [{ productId: KEYBOARD.id, quantity: 2 }],
-      });
-      const outcome = await settlesWithin(placing, TEST_RACE_MS);
-      return { orderOutcome: outcome, order: Promise.allSettled([placing]), priceChange: inFlight };
-    });
+    const { orderOutcome, order, priceChange } = await withOutboxEventTypeBlocked(
+      'product.price_changed',
+      async (gate) => {
+        const changing = updateProductPrice(deps, { productId: KEYBOARD.id, priceMinor: NEW_PRICE });
+        const inFlight = Promise.allSettled([changing]);
+        await waitForLockWaiters(gate, 1, [changing]);
+        const placing = createOrder(deps, {
+          userId: anna,
+          idempotencyKey: IDEMPOTENCY_KEY,
+          items: [{ productId: KEYBOARD.id, quantity: 2 }],
+        });
+        const outcome = await settlesWithin(placing, TEST_RACE_MS);
+        return { orderOutcome: outcome, order: Promise.allSettled([placing]), priceChange: inFlight };
+      },
+    );
     const [placed] = await order;
     const [changed] = await priceChange;
 
@@ -83,7 +86,7 @@ describe('updateProductPrice ↔ createOrder on the same product', () => {
       { id: KEYBOARD.id, priceMinor: NEW_PRICE },
     ]);
     const events = await outboxRows();
-    expect([...events].sort((a, b) => a.type.localeCompare(b.type))).toEqual([
+    expect(events.toSorted((a, b) => a.type.localeCompare(b.type))).toEqual([
       pendingEvent('order.created', {
         orderId: 1,
         userId: anna,

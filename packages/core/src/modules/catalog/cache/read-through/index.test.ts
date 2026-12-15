@@ -3,9 +3,21 @@ import type { Redis } from 'ioredis';
 import { NotFoundError } from '@orders/core';
 import { ProductDto } from '@orders/contracts';
 import { freePort, rejectionOf } from '@orders/core/testing';
-import { CATALOG_GENERATION_KEY, createRedisClient, invalidateProduct, productKey, readThrough } from '../../../../index.ts';
+import {
+  CATALOG_GENERATION_KEY,
+  createRedisClient,
+  invalidateProduct,
+  productKey,
+  readThrough,
+} from '../../../../index.ts';
 import { flushTestRedis, testRedisUrl } from '../../../../testing/redis/index.ts';
-import { SANITIZED_ERROR, plainClient, recordingLog, redisTracker, waitReady } from '../../../../testing/redis/redis/index.ts';
+import {
+  SANITIZED_ERROR,
+  plainClient,
+  recordingLog,
+  redisTracker,
+  waitReady,
+} from '../../../../testing/redis/redis/index.ts';
 import { productFixture } from '../../../../testing/redis/product/index.ts';
 import { CACHE_UNAVAILABLE_MESSAGE } from '../cache-unavailable/index.ts';
 
@@ -41,7 +53,7 @@ describe('readThrough: miss, hit, ttl', () => {
   it('loads once on a miss, stores the JSON of the result and sets a ttl in 1..ttlSeconds', async () => {
     // Arrange
     const log = recordingLog();
-    const load = vi.fn(async () => STALE);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => STALE);
 
     // Act
     const result = await readThrough({ redis, log }, spec(load));
@@ -61,7 +73,10 @@ describe('readThrough: miss, hit, ttl', () => {
     expect(await inspector.exists(CATALOG_GENERATION_KEY)).toBe(0);
 
     // Act
-    await readThrough({ redis, log: recordingLog() }, spec(async () => STALE));
+    await readThrough(
+      { redis, log: recordingLog() },
+      spec(async () => STALE),
+    );
 
     // Assert
     expect(JSON.parse((await inspector.get(KEY)) ?? 'null')).toEqual(STALE);
@@ -71,8 +86,11 @@ describe('readThrough: miss, hit, ttl', () => {
   it('serves the second call from Redis without calling load', async () => {
     // Arrange
     const log = recordingLog();
-    await readThrough({ redis, log }, spec(async () => STALE));
-    const load = vi.fn(async () => FRESH);
+    await readThrough(
+      { redis, log },
+      spec(async () => STALE),
+    );
+    const load = vi.fn<() => Promise<ProductDto>>(async () => FRESH);
 
     // Act
     const result = await readThrough({ redis, log }, spec(load));
@@ -89,7 +107,10 @@ describe('readThrough: miss, hit, ttl', () => {
     const log = recordingLog();
 
     // Act
-    const result = await readThrough({ redis, log }, spec(async () => STALE));
+    const result = await readThrough(
+      { redis, log },
+      spec(async () => STALE),
+    );
 
     // Assert
     expect(result).toEqual(STALE);
@@ -103,7 +124,10 @@ describe('readThrough: miss, hit, ttl', () => {
     await inspector.set(other, 'untouched');
 
     // Act
-    await readThrough({ redis, log: recordingLog() }, spec(async () => STALE));
+    await readThrough(
+      { redis, log: recordingLog() },
+      spec(async () => STALE),
+    );
 
     // Assert
     expect((await inspector.keys('*')).toSorted()).toEqual([KEY, other].toSorted());
@@ -114,14 +138,17 @@ describe('readThrough: miss, hit, ttl', () => {
 describe('readThrough: invalid cached entries', () => {
   it.each([
     { title: 'text that is not JSON', stored: 'not json' },
-    { title: 'JSON that fails the schema (priceMinor is a string)', stored: JSON.stringify({ ...STALE, priceMinor: '1' }) },
+    {
+      title: 'JSON that fails the schema (priceMinor is a string)',
+      stored: JSON.stringify({ ...STALE, priceMinor: '1' }),
+    },
     { title: 'JSON null', stored: 'null' },
     { title: 'an empty JSON array', stored: '[]' },
   ])('treats $title as a miss, warns and overwrites it with the loaded value', async ({ stored }) => {
     // Arrange
     await inspector.set(KEY, stored);
     const log = recordingLog();
-    const load = vi.fn(async () => FRESH);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => FRESH);
 
     // Act
     const result = await readThrough({ redis, log }, spec(load));
@@ -145,9 +172,12 @@ describe('readThrough: corrupt entry and failing load', () => {
 
     // Act
     const error = await rejectionOf(
-      readThrough({ redis, log: recordingLog() }, spec(async () => {
-        throw notFound;
-      })),
+      readThrough(
+        { redis, log: recordingLog() },
+        spec(async () => {
+          throw notFound;
+        }),
+      ),
     );
 
     // Assert
@@ -164,9 +194,12 @@ describe('readThrough: load failures', () => {
 
     // Act
     const error = await rejectionOf(
-      readThrough({ redis, log }, spec(async () => {
-        throw notFound;
-      })),
+      readThrough(
+        { redis, log },
+        spec(async () => {
+          throw notFound;
+        }),
+      ),
     );
 
     // Assert
@@ -182,9 +215,12 @@ describe('readThrough: load failures', () => {
 
     // Act
     const error = await rejectionOf(
-      readThrough({ redis, log: recordingLog() }, spec(async () => {
-        throw boom;
-      })),
+      readThrough(
+        { redis, log: recordingLog() },
+        spec(async () => {
+          throw boom;
+        }),
+      ),
     );
 
     // Assert
@@ -198,7 +234,7 @@ describe('readThrough: race with invalidation (writer commits between DB read an
     // Arrange
     const log = recordingLog();
     const deps = { redis, log };
-    const staleLoad = vi.fn(async () => {
+    const staleLoad = vi.fn<() => Promise<ProductDto>>(async () => {
       await invalidateProduct(deps, 7);
       return STALE;
     });
@@ -215,7 +251,7 @@ describe('readThrough: race with invalidation (writer commits between DB read an
     expect(log.entries).toEqual([]);
 
     // Act: the next reader loads again and stores the fresh value
-    const freshLoad = vi.fn(async () => FRESH);
+    const freshLoad = vi.fn<() => Promise<ProductDto>>(async () => FRESH);
     const second = await readThrough(deps, spec(freshLoad));
 
     // Assert
@@ -227,31 +263,37 @@ describe('readThrough: race with invalidation (writer commits between DB read an
   it.each([
     { title: 'generation key absent when the reader started', before: false },
     { title: 'a previous invalidation had set a token', before: true },
-  ])('does not store a stale value after a Redis restart (FLUSHDB) plus invalidation during load: $title', async ({ before }) => {
-    // Arrange
-    const log = recordingLog();
-    const deps = { redis, log };
-    await (before ? invalidateProduct(deps, 7) : Promise.resolve());
-    const tokenAtRead = await inspector.get(CATALOG_GENERATION_KEY);
-    const staleLoad = async (): Promise<ProductDto> => {
-      await inspector.flushdb();
-      await invalidateProduct(deps, 7);
-      return STALE;
-    };
+  ])(
+    'does not store a stale value after a Redis restart (FLUSHDB) plus invalidation during load: $title',
+    async ({ before }) => {
+      // Arrange
+      const log = recordingLog();
+      const deps = { redis, log };
+      await (before ? invalidateProduct(deps, 7) : Promise.resolve());
+      const tokenAtRead = await inspector.get(CATALOG_GENERATION_KEY);
+      const staleLoad = async (): Promise<ProductDto> => {
+        await inspector.flushdb();
+        await invalidateProduct(deps, 7);
+        return STALE;
+      };
 
-    // Act
-    const result = await readThrough(deps, spec(staleLoad));
+      // Act
+      const result = await readThrough(deps, spec(staleLoad));
 
-    // Assert
-    expect(result).toEqual(STALE);
-    expect(await inspector.exists(KEY)).toBe(0);
-    expect(await inspector.get(CATALOG_GENERATION_KEY)).not.toBe(tokenAtRead);
-    expect(log.entries).toEqual([]);
-  });
+      // Assert
+      expect(result).toEqual(STALE);
+      expect(await inspector.exists(KEY)).toBe(0);
+      expect(await inspector.get(CATALOG_GENERATION_KEY)).not.toBe(tokenAtRead);
+      expect(log.entries).toEqual([]);
+    },
+  );
 
   it('control: without an invalidation inside load the value is cached', async () => {
     // Act
-    await readThrough({ redis, log: recordingLog() }, spec(async () => STALE));
+    await readThrough(
+      { redis, log: recordingLog() },
+      spec(async () => STALE),
+    );
 
     // Assert
     expect(JSON.parse((await inspector.get(KEY)) ?? 'null')).toEqual(STALE);
@@ -263,7 +305,7 @@ describe('readThrough: Redis unavailable', () => {
     // Arrange
     const down = track(createRedisClient(`redis://127.0.0.1:${await freePort()}/0`, recordingLog()));
     const log = recordingLog();
-    const load = vi.fn(async () => STALE);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => STALE);
 
     // Act
     const result = await readThrough({ redis: down, log }, spec(load));
@@ -283,9 +325,12 @@ describe('readThrough: Redis unavailable', () => {
 
     // Act
     const error = await rejectionOf(
-      readThrough({ redis: down, log: recordingLog() }, spec(async () => {
-        throw notFound;
-      })),
+      readThrough(
+        { redis: down, log: recordingLog() },
+        spec(async () => {
+          throw notFound;
+        }),
+      ),
     );
 
     // Assert
@@ -295,7 +340,7 @@ describe('readThrough: Redis unavailable', () => {
   it('returns the loaded value within the command timeout when Redis hangs (CLIENT PAUSE 600)', async () => {
     // Arrange
     const log = recordingLog();
-    const load = vi.fn(async () => STALE);
+    const load = vi.fn<() => Promise<ProductDto>>(async () => STALE);
     await inspector.call('CLIENT', 'PAUSE', String(REDIS_PAUSE_MS), 'ALL');
     const startedAt = performance.now();
 
@@ -327,7 +372,10 @@ describe('readThrough: write failure', () => {
     const log = recordingLog();
 
     // Act
-    const result = await readThrough({ redis, log }, spec(async () => STALE));
+    const result = await readThrough(
+      { redis, log },
+      spec(async () => STALE),
+    );
 
     // Assert
     expect(result).toEqual(STALE);

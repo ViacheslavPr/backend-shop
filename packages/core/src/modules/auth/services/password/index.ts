@@ -5,7 +5,8 @@ import { PASSWORD_NORMAL_FORM } from '@orders/contracts';
  * argon2id hash (library defaults) of a random throwaway string. Verifying against it for an unknown email
  * costs the same as a real check, so response time does not reveal whether the email is registered.
  */
-export const DUMMY_PASSWORD_HASH = '$argon2id$v=19$m=19456,t=2,p=1$4RJyrIEUPKtu0o0jSTpU/w$K45j7EGINV6bjKG/qB/gWA+1eZiT3RFg8PYUkZawkNs';
+export const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$4RJyrIEUPKtu0o0jSTpU/w$K45j7EGINV6bjKG/qB/gWA+1eZiT3RFg8PYUkZawkNs';
 
 /** The code @node-rs/argon2 rejects with when the stored string is not a decodable PHC hash. */
 const UNDECODABLE_HASH_CODE = 'InvalidArg';

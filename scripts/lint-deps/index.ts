@@ -68,8 +68,12 @@ export async function lintDeps(root: string): Promise<LintDepsReport> {
   const result = resultOf((await cruise(folders, { ...options, validate: true, baseDir: root })).output);
   const report = await format(result, { outputType: 'err' });
   const onDisk = folders.flatMap((folder) => typescriptFilesIn(root, folder));
-  const missed = uncruisedFiles(onDisk, result.modules.map(({ source }) => source));
-  return { violations: result.summary.violations.length, found: foundIn(result), text: String(report.output), missed };
+  const missed = uncruisedFiles(
+    onDisk,
+    result.modules.map(({ source }) => source),
+  );
+  const text = typeof report.output === 'string' ? report.output : JSON.stringify(report.output);
+  return { violations: result.summary.violations.length, found: foundIn(result), text, missed };
 }
 
 function exitCodeOf(report: LintDepsReport): number {

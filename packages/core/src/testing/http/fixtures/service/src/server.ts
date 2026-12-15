@@ -17,7 +17,10 @@ import type { BaseConfig, ShutdownClients } from '../../../../../http.ts';
 const FIXTURE_DEFAULT_PORT = 4321;
 const MIN_TOKEN_BYTES = 8;
 
-const EnvSchema = z.object({ ...baseEnvShape(FIXTURE_DEFAULT_PORT), FIXTURE_TOKEN: minBytesSecretSchema(MIN_TOKEN_BYTES) });
+const EnvSchema = z.object({
+  ...baseEnvShape(FIXTURE_DEFAULT_PORT),
+  FIXTURE_TOKEN: minBytesSecretSchema(MIN_TOKEN_BYTES),
+});
 
 function loadConfig(): BaseConfig {
   const env = parseEnv(EnvSchema, process.env);
@@ -34,7 +37,11 @@ function loadConfig(): BaseConfig {
 const config = loadConfigOrExit(loadConfig);
 const logger = createLogger({ service: 'fixture-service', level: config.logLevel });
 // The fixture has no real database or cache, so its readiness stand-ins are always up.
-const app = createHttpApp({ logger, readiness: { database: async () => true, cache: async () => true }, trustProxy: config.trustProxy });
+const app = createHttpApp({
+  logger,
+  readiness: { database: async () => true, cache: async () => true },
+  trustProxy: config.trustProxy,
+});
 // Stand-ins for Redis and prisma that log what reached them; FIXTURE_CACHE_DISCONNECT_FAILS=1 makes the cache throw
 // the way a synchronous ioredis disconnect would.
 const cacheDisconnectFails = process.env['FIXTURE_CACHE_DISCONNECT_FAILS'] === '1';

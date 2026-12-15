@@ -9,7 +9,12 @@ describe('redisUrlOnPort', () => {
     const test = new URL(testRedisUrl);
 
     expect({ host: url.hostname, port: url.port }).toEqual({ host: LOOPBACK, port: '1' });
-    expect([url.protocol, url.username, url.password, url.pathname]).toEqual([test.protocol, test.username, test.password, test.pathname]);
+    expect([url.protocol, url.username, url.password, url.pathname]).toEqual([
+      test.protocol,
+      test.username,
+      test.password,
+      test.pathname,
+    ]);
   });
 });
 

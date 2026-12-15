@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LEVEL_INFO, TEST_POLL_MS, TEST_WAIT_MS, truncateAll, waitUntil } from '@orders/core/testing';
+import { LEVEL_INFO, TEST_POLL_MS, truncateAll } from '@orders/core/testing';
 import { createCleanupSchedule } from './index.ts';
 import type { Schedule } from '../../../types.ts';
 import { CLEANUP_BATCH_SIZE } from '../../store/delete-processed/index.ts';
@@ -22,7 +22,11 @@ let lock: OutboxLock | undefined;
 function buildSchedule(): ScheduleUnderTest {
   const worker = buildTestWorker();
   const scheduler = createManualScheduler();
-  const schedule = createCleanupSchedule(worker.deps, { ...worker.settings, outboxRetentionHours: TEST_RETENTION_HOURS }, scheduler.schedule);
+  const schedule = createCleanupSchedule(
+    worker.deps,
+    { ...worker.settings, outboxRetentionHours: TEST_RETENTION_HOURS },
+    scheduler.schedule,
+  );
   cleanups.push(async () => {
     await schedule.stop();
     await worker.close();

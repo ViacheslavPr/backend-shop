@@ -33,7 +33,10 @@ afterAll(() => {
   redis.disconnect();
 });
 
-function storeOn(client: Redis, onError: (error: Error) => void = () => undefined): InstanceType<ReturnType<typeof redisRateLimitStore>> {
+function storeOn(
+  client: Redis,
+  onError: (error: Error) => void = () => undefined,
+): InstanceType<ReturnType<typeof redisRateLimitStore>> {
   const Store = redisRateLimitStore({ redis: client, onError });
   return new Store();
 }
@@ -72,7 +75,10 @@ describe('redisRateLimitStore: one fixed-window counter per key in Redis', () =>
     const store = storeOn(redis);
     await increment(store, TEST_RATE_LIMIT_WINDOW_MS);
     await increment(store, TEST_RATE_LIMIT_WINDOW_MS);
-    await waitUntil(async () => (await redis.exists(STORED_KEY)) === 0, { timeoutMs: TEST_WAIT_MS, what: 'the counter to expire' });
+    await waitUntil(async () => (await redis.exists(STORED_KEY)) === 0, {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'the counter to expire',
+    });
 
     const next = await increment(store, TEST_RATE_LIMIT_WINDOW_MS);
 
@@ -112,7 +118,10 @@ describe('redisRateLimitStore: Redis unavailable', () => {
     const down = createRedisClient(await unreachableRedisUrl(), recordingLog());
     const failures: Error[] = [];
     try {
-      const outcome = await increment(storeOn(down, (error) => failures.push(error)), MS_PER_MINUTE);
+      const outcome = await increment(
+        storeOn(down, (error) => failures.push(error)),
+        MS_PER_MINUTE,
+      );
 
       expect(outcome.counter).toBeUndefined();
       expect(outcome.error?.message).toBe("Stream isn't writeable and enableOfflineQueue options is false");

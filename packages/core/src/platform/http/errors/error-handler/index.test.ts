@@ -37,7 +37,12 @@ interface DomainCase {
 
 const DOMAIN_CASES: readonly DomainCase[] = [
   { error: new NotFoundError('order'), status: 404, title: 'Not Found', details: { entity: 'order' } },
-  { error: new UnknownProductsError([3, 7]), status: 422, title: 'Unprocessable Entity', details: { productIds: [3, 7] } },
+  {
+    error: new UnknownProductsError([3, 7]),
+    status: 422,
+    title: 'Unprocessable Entity',
+    details: { productIds: [3, 7] },
+  },
   { error: new IdempotencyConflictError(), status: 409, title: 'Conflict', details: {} },
   {
     error: new InvalidStatusTransitionError('SHIPPED', 'CREATED'),
@@ -142,9 +147,11 @@ beforeAll(async () => {
     throw new Error('secret db detail');
   });
   app.get('/__test/throw-string', () => {
+    // oxlint-disable-next-line typescript/only-throw-error -- the handler under test must cope with a thrown non-Error
     throw 'secret string';
   });
   app.get('/__test/throw-object', () => {
+    // oxlint-disable-next-line typescript/only-throw-error -- the handler under test must cope with a thrown non-Error
     throw { secret: 'plain object' };
   });
   app.post('/__test/schema', { schema: { body: { type: 'object', required: ['a'] } } }, () => ({ ok: true }));
@@ -163,7 +170,8 @@ beforeAll(async () => {
           throw new Error('log sink failure');
         };
         request.log = new Proxy(request.log, {
-          get: (target, property, receiver) => (property === 'info' ? failingInfo : Reflect.get(target, property, receiver)),
+          get: (target, property, receiver): unknown =>
+            property === 'info' ? failingInfo : Reflect.get(target, property, receiver),
         });
       },
     },
@@ -517,49 +525,61 @@ describe('unexpected errors', () => {
 });
 
 describe('database unavailable', () => {
-  it.each(UNAVAILABLE)('answers $name with 503 SERVICE_UNAVAILABLE, Retry-After and a fixed detail', async ({ url }) => {
-    // Act
-    const response = await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-down' } });
+  it.each(UNAVAILABLE)(
+    'answers $name with 503 SERVICE_UNAVAILABLE, Retry-After and a fixed detail',
+    async ({ url }) => {
+      // Act
+      const response = await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-down' } });
 
-    // Assert
-    expect(response.statusCode).toBe(503);
-    expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
-    expect(response.headers['retry-after']).toBe(String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS));
-    expect(response.headers['x-request-id']).toBe('db-down');
-    expect(response.json()).toStrictEqual({
-      type: 'about:blank',
-      title: 'Service Unavailable',
-      status: 503,
-      code: SERVICE_UNAVAILABLE_CODE,
-      detail: DATABASE_UNAVAILABLE_DETAIL,
-      instance: url,
-      requestId: 'db-down',
-    });
-    for (const detail of DRIVER_DETAILS) expect(response.body).not.toContain(detail);
-  });
+      // Assert
+      expect(response.statusCode).toBe(503);
+      expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
+      expect(response.headers['retry-after']).toBe(String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS));
+      expect(response.headers['x-request-id']).toBe('db-down');
+      expect(response.json()).toStrictEqual({
+        type: 'about:blank',
+        title: 'Service Unavailable',
+        status: 503,
+        code: SERVICE_UNAVAILABLE_CODE,
+        detail: DATABASE_UNAVAILABLE_DETAIL,
+        instance: url,
+        requestId: 'db-down',
+      });
+      for (const detail of DRIVER_DETAILS) expect(response.body).not.toContain(detail);
+    },
+  );
 
-  it.each(UNAVAILABLE)('logs the original error of $name once at error level, never as a client problem', async ({ url, error }) => {
-    // Act
-    await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-down-log' } });
+  it.each(UNAVAILABLE)(
+    'logs the original error of $name once at error level, never as a client problem',
+    async ({ url, error }) => {
+      // Act
+      await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-down-log' } });
 
-    // Assert: pino appends the messages of the error's causes to its own.
-    const lines = linesOfRequest('db-down-log');
-    const errorLines = lines.filter((line) => line['level'] === LEVEL_ERROR);
-    expect(errorLines).toHaveLength(1);
-    expect(errorLines[0]).toMatchObject({ msg: 'Unhandled error', err: { message: expect.stringContaining(messageOf(error)) } });
-    expect(lines.filter((line) => line['msg'] === DATABASE_UNAVAILABLE_DETAIL)).toEqual([]);
-  });
+      // Assert: pino appends the messages of the error's causes to its own.
+      const lines = linesOfRequest('db-down-log');
+      const errorLines = lines.filter((line) => line['level'] === LEVEL_ERROR);
+      expect(errorLines).toHaveLength(1);
+      expect(errorLines[0]).toMatchObject({
+        msg: 'Unhandled error',
+        err: { message: expect.stringContaining(messageOf(error)) },
+      });
+      expect(lines.filter((line) => line['msg'] === DATABASE_UNAVAILABLE_DETAIL)).toEqual([]);
+    },
+  );
 
-  it.each(UNAVAILABLE)('marks the error line of $name with dbFailure only when it is a statement timeout', async ({ name, url }) => {
-    // Act
-    await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-failure-field' } });
+  it.each(UNAVAILABLE)(
+    'marks the error line of $name with dbFailure only when it is a statement timeout',
+    async ({ name, url }) => {
+      // Act
+      await app.inject({ method: 'GET', url, headers: { 'x-request-id': 'db-failure-field' } });
 
-    // Assert: an always-slow query shows up as its own kind of 503 in the logs.
-    const errorLines = linesOfRequest('db-failure-field').filter((line) => line['level'] === LEVEL_ERROR);
-    expect(errorLines.map((line) => line['dbFailure'])).toEqual([
-      name.startsWith('statement timeout') ? DB_FAILURE_STATEMENT_TIMEOUT : undefined,
-    ]);
-  });
+      // Assert: an always-slow query shows up as its own kind of 503 in the logs.
+      const errorLines = linesOfRequest('db-failure-field').filter((line) => line['level'] === LEVEL_ERROR);
+      expect(errorLines.map((line) => line['dbFailure'])).toEqual([
+        name.startsWith('statement timeout') ? DB_FAILURE_STATEMENT_TIMEOUT : undefined,
+      ]);
+    },
+  );
 
   it('a 500 still carries no Retry-After', async () => {
     // Act
@@ -706,7 +726,11 @@ describe('UnauthorizedError challenge', () => {
   const EXPECTED_DETAIL = 'Authentication required';
 
   it('answers 401 UNAUTHORIZED without www-authenticate when no challenge is given', async () => {
-    const response = await app.inject({ method: 'GET', url: '/__test/unauthorized', headers: { 'x-request-id': 'u-none' } });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/__test/unauthorized',
+      headers: { 'x-request-id': 'u-none' },
+    });
 
     expect(response.statusCode).toBe(401);
     expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
@@ -723,7 +747,11 @@ describe('UnauthorizedError challenge', () => {
   });
 
   it('sets www-authenticate to the given challenge', async () => {
-    const response = await app.inject({ method: 'GET', url: '/__test/unauthorized-bearer', headers: { 'x-request-id': 'u-bearer' } });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/__test/unauthorized-bearer',
+      headers: { 'x-request-id': 'u-bearer' },
+    });
 
     expect(response.statusCode).toBe(401);
     expect(response.headers['www-authenticate']).toBe(TOKEN_TYPE_BEARER);

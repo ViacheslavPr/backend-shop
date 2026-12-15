@@ -30,17 +30,31 @@ describe('PATH_PARAMETER_PROBLEMS against a real app', () => {
   });
 
   it('lists the code of a parameter one character over maxParamLength under 414, and passes the longest allowed', async () => {
-    const tooLong = expectProblem(await app.inject({ method: 'GET', url: `/things/${'1'.repeat(MAX_PARAM_LENGTH + 1)}` }), 414, 'URI_TOO_LONG');
+    const tooLong = expectProblem(
+      await app.inject({ method: 'GET', url: `/things/${'1'.repeat(MAX_PARAM_LENGTH + 1)}` }),
+      414,
+      'URI_TOO_LONG',
+    );
     const longest = await app.inject({ method: 'GET', url: `/things/${'1'.repeat(MAX_PARAM_LENGTH)}` });
 
-    expect([PATH_PARAMETER_PROBLEMS[414], tooLong.code, longest.statusCode]).toEqual([[tooLong.code], 'URI_TOO_LONG', 200]);
+    expect([PATH_PARAMETER_PROBLEMS[414], tooLong.code, longest.statusCode]).toEqual([
+      [tooLong.code],
+      'URI_TOO_LONG',
+      200,
+    ]);
   });
 });
 
 describe('JSON_BODY_PROBLEMS against a real app', () => {
   it.each([
     ['malformed JSON', 400, 'BAD_REQUEST', { 'content-type': JSON_CONTENT_TYPE }, '{'],
-    ['a body over the limit', 413, 'PAYLOAD_TOO_LARGE', { 'content-type': JSON_CONTENT_TYPE }, `"${'x'.repeat(BODY_LIMIT_BYTES)}"`],
+    [
+      'a body over the limit',
+      413,
+      'PAYLOAD_TOO_LARGE',
+      { 'content-type': JSON_CONTENT_TYPE },
+      `"${'x'.repeat(BODY_LIMIT_BYTES)}"`,
+    ],
     ['a body that is not JSON', 415, 'UNSUPPORTED_MEDIA_TYPE', { 'content-type': 'application/xml' }, '<x/>'],
   ] as const)('lists the code of %s under its status', async (_case, status, code, headers, payload) => {
     const problem = expectProblem(await app.inject({ method: 'POST', url: '/things', headers, payload }), status, code);

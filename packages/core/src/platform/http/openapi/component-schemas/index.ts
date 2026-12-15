@@ -32,7 +32,12 @@ function toComponentRef(ref: string): string {
 }
 
 function rewriteObjectRefs(json: JsonSchema): JsonSchema {
-  return Object.fromEntries(Object.entries(json).map(([key, child]) => [key, key === '$ref' && typeof child === 'string' ? toComponentRef(child) : rewriteRefs(child)]));
+  return Object.fromEntries(
+    Object.entries(json).map(([key, child]) => [
+      key,
+      key === '$ref' && typeof child === 'string' ? toComponentRef(child) : rewriteRefs(child),
+    ]),
+  );
 }
 
 function rewriteRefs(value: unknown): unknown {

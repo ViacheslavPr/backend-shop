@@ -38,10 +38,12 @@ alive with refresh tokens, browse the catalog, place orders and read their own o
 ```
 
 **It owns:**
+
 - users and their refresh tokens (register, login, refresh, logout);
 - creating orders for the logged-in user, and reading that user's orders and their history.
 
 **It does not:**
+
 - write products or change order status. Those are back-office writes in `apps/private-api`.
 - handle events. It only appends `order.created` to `outbox_events`; `apps/worker` delivers it.
 - invalidate the product cache. It only reads through it; private-api and the worker clear it.
@@ -52,19 +54,19 @@ alive with refresh tokens, browse the catalog, place orders and read their own o
 
 ### Environment (`apps/public-api/src/config/index.ts`)
 
-| Variable | Required | Default | Rule |
-|---|---|---|---|
-| `PORT` | no | `3000` | digits only, 1..65535 |
-| `HOST` | no | `0.0.0.0` | non-empty |
-| `DATABASE_URL` | yes | - | non-empty string |
-| `REDIS_URL` | yes | - | URL with scheme `redis` or `rediss` |
-| `JWT_SECRET` | yes | - | at least 32 **bytes** (UTF-8); the length check trims the value, signing uses it exactly as given |
-| `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset |
-| `SHUTDOWN_TIMEOUT_MS` | no | `10000` | digits only, 1..600000 |
-| `TRUST_PROXY` | no | empty | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated; never `true` |
-| `RATE_LIMIT_MAX` | no | `100` | digits only, 1..1000000, per minute per IP, the `global` bucket |
-| `RATE_LIMIT_CREDENTIALS_MAX` | no | `10` | digits only, 1..1000000, `credentials` bucket (login, register) |
-| `RATE_LIMIT_SESSION_MAX` | no | `30` | digits only, 1..1000000, `session` bucket (refresh, logout) |
+| Variable                     | Required | Default   | Rule                                                                                                  |
+| ---------------------------- | -------- | --------- | ----------------------------------------------------------------------------------------------------- |
+| `PORT`                       | no       | `3000`    | digits only, 1..65535                                                                                 |
+| `HOST`                       | no       | `0.0.0.0` | non-empty                                                                                             |
+| `DATABASE_URL`               | yes      | -         | non-empty string                                                                                      |
+| `REDIS_URL`                  | yes      | -         | URL with scheme `redis` or `rediss`                                                                   |
+| `JWT_SECRET`                 | yes      | -         | at least 32 **bytes** (UTF-8); the length check trims the value, signing uses it exactly as given     |
+| `LOG_LEVEL`                  | no       | `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset                           |
+| `SHUTDOWN_TIMEOUT_MS`        | no       | `10000`   | digits only, 1..600000                                                                                |
+| `TRUST_PROXY`                | no       | empty     | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated; never `true` |
+| `RATE_LIMIT_MAX`             | no       | `100`     | digits only, 1..1000000, per minute per IP, the `global` bucket                                       |
+| `RATE_LIMIT_CREDENTIALS_MAX` | no       | `10`      | digits only, 1..1000000, `credentials` bucket (login, register)                                       |
+| `RATE_LIMIT_SESSION_MAX`     | no       | `30`      | digits only, 1..1000000, `session` bucket (refresh, logout)                                           |
 
 Shared rules come from `baseEnvShape` in `packages/core/src/platform/process/env/env-schemas`.
 Every invalid variable is reported in one `ConfigError`. `loadConfigOrExit` prints it to stderr
@@ -121,8 +123,8 @@ answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"
 `DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
 `$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
 7.10 does not abort a query in flight when its transaction expires: were the statement timeout the longer one, a lock
-released between the two would let the statement through on an expired transaction, whose commit fails with P2028, a
-500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
+released between the two would let the statement through on an expired transaction, whose commit fails with P2028,
+a 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
 (`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
 overrides it for its own transaction only. Each connection also starts with `idle_in_transaction_session_timeout` =
 `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` (10 s, 5 s past the client's transaction timeout): a session left idle
@@ -294,15 +296,15 @@ The other 401s of this API (`INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`,
 
 Classifiers run in this order; the first match wins:
 
-| Thrown | Status | `code` | `details` |
-|---|---|---|---|
-| `DomainError` | from `DOMAIN_ERROR_STATUS` | the error's code | always present: the error's context, or `{}` |
-| `RequestValidationError` (from `parseRequest`) | 400 | `VALIDATION_FAILED` | `{ issues: [{ path, message }] }` |
-| `UnauthorizedError` | 401 | `UNAUTHORIZED` | none (`detail` is "Authentication required"); `www-authenticate` if a challenge is set |
-| `RateLimitedError` (the rate limiter) | 429 | `RATE_LIMITED` | none (`detail` is "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
-| Fastify's own `FST_*` error with a 4xx status | that status | from the status phrase (`BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`) | none (`detail` is Fastify's message) |
-| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 | `SERVICE_UNAVAILABLE` | none; `detail` is "Database unavailable", header `Retry-After: 1` |
-| anything else (including a raw `ZodError`) | 500 | `INTERNAL` | none, and no `detail` either; message and stack are only logged |
+| Thrown                                                                              | Status                     | `code`                                                                                | `details`                                                                                      |
+| ----------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `DomainError`                                                                       | from `DOMAIN_ERROR_STATUS` | the error's code                                                                      | always present: the error's context, or `{}`                                                   |
+| `RequestValidationError` (from `parseRequest`)                                      | 400                        | `VALIDATION_FAILED`                                                                   | `{ issues: [{ path, message }] }`                                                              |
+| `UnauthorizedError`                                                                 | 401                        | `UNAUTHORIZED`                                                                        | none (`detail` is "Authentication required"); `www-authenticate` if a challenge is set         |
+| `RateLimitedError` (the rate limiter)                                               | 429                        | `RATE_LIMITED`                                                                        | none (`detail` is "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
+| Fastify's own `FST_*` error with a 4xx status                                       | that status                | from the status phrase (`BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`) | none (`detail` is Fastify's message)                                                           |
+| the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503                        | `SERVICE_UNAVAILABLE`                                                                 | none; `detail` is "Database unavailable", header `Retry-After: 1`                              |
+| anything else (including a raw `ZodError`)                                          | 500                        | `INTERNAL`                                                                            | none, and no `detail` either; message and stack are only logged                                |
 
 Domain statuses used by this app: `NOT_FOUND` 404, `UNKNOWN_PRODUCTS` 422,
 `IDEMPOTENCY_CONFLICT` 409, `EMAIL_TAKEN` 409, `INVALID_CREDENTIALS` 401,
@@ -372,10 +374,10 @@ content security policy that allows only same-origin scripts and connections, an
 
 **Input** (body, `RegisterRequest` in `packages/contracts/src/auth`):
 
-| Field | Rule |
-|---|---|
-| `email` | trimmed, lower-cased, then must be a valid email of at most `MAX_EMAIL_LENGTH` (254, RFC 5321) characters |
-| `name` | trimmed, 1..`MAX_USER_NAME_LENGTH` (200) characters |
+| Field      | Rule                                                                                                              |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| `email`    | trimmed, lower-cased, then must be a valid email of at most `MAX_EMAIL_LENGTH` (254, RFC 5321) characters         |
+| `name`     | trimmed, 1..`MAX_USER_NAME_LENGTH` (200) characters                                                               |
 | `password` | NFC-normalized, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
 
 On registration no field may hold a C0 control character (U+0000..U+001F), DEL (U+007F) or a lone surrogate (`plainText` in
@@ -405,16 +407,17 @@ and answer 500; the length bound on `email` keeps its unique-index entry under P
 
 **Responses**
 
-| Status | `code` | When |
-|---|---|---|
-| 201 | - | user created, tokens issued |
-| 400 | `VALIDATION_FAILED` | bad email or over 254, name empty after trim or > 200, password < 12 or > 128 after NFC, a control character or lone surrogate in any field, missing field, no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
-| 409 | `EMAIL_TAKEN` | email already registered (compared after lower-casing), including the loser of two concurrent registrations |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
+| Status | `code`              | When                                                                                                                                                                                                                                    |
+| ------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 201    | -                   | user created, tokens issued                                                                                                                                                                                                             |
+| 400    | `VALIDATION_FAILED` | bad email or over 254, name empty after trim or > 200, password < 12 or > 128 after NFC, a control character or lone surrogate in any field, missing field, no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
+| 409    | `EMAIL_TAKEN`       | email already registered (compared after lower-casing), including the loser of two concurrent registrations                                                                                                                             |
+| plus   | -                   | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`)                                                                                                             |
 
 **Writes:** one `users` row and one `refresh_tokens` row, committed together or not at all. No Redis.
 
 **Why it works this way**
+
 - The email is normalized by the contract, so `Anna@Example.COM` and `anna@example.com` are the
   same account; the unique index on `users.email` enforces it, also under a race.
 - The user and the first refresh token share one transaction, so a failed token insert leaves no
@@ -454,12 +457,12 @@ accounts registered before those rules (a tab or line feed in the password, a lo
 
 **Responses**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | - | credentials match |
-| 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format |
-| 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
+| Status | `code`                | When                                                                                                                                                                         |
+| ------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200    | -                     | credentials match                                                                                                                                                            |
+| 400    | `VALIDATION_FAILED`   | empty password, password > 128 after NFC, invalid email format                                                                                                               |
+| 401    | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
+| plus   | -                     | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`)                                                  |
 
 **Writes:** one new `refresh_tokens` row (a new family). Every login starts its own family, so
 two devices have independent sessions.
@@ -501,18 +504,19 @@ wrong password, so response time does not reveal which emails are registered or 
 
 **Responses**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | - | the token was active; a new pair is issued |
-| 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
-| 401 | `REFRESH_TOKEN_REUSED` | the token was already rotated; the whole family is now revoked |
-| 401 | `INVALID_REFRESH_TOKEN` | unknown token; a token that was never rotated and is revoked (logout or family revocation) or expired (`now >= expires_at`); or the user was deleted (its tokens cascade away). A token that was rotated always gives `REFRESH_TOKEN_REUSED`, even after logout or expiry. |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
+| Status | `code`                  | When                                                                                                                                                                                                                                                                       |
+| ------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200    | -                       | the token was active; a new pair is issued                                                                                                                                                                                                                                 |
+| 400    | `VALIDATION_FAILED`     | empty token or longer than 512                                                                                                                                                                                                                                             |
+| 401    | `REFRESH_TOKEN_REUSED`  | the token was already rotated; the whole family is now revoked                                                                                                                                                                                                             |
+| 401    | `INVALID_REFRESH_TOKEN` | unknown token; a token that was never rotated and is revoked (logout or family revocation) or expired (`now >= expires_at`); or the user was deleted (its tokens cascade away). A token that was rotated always gives `REFRESH_TOKEN_REUSED`, even after logout or expiry. |
+| plus   | -                       | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`)                                                                                                                                                |
 
 **Writes:** `refresh_tokens`: one INSERT and one UPDATE on success; on reuse, an UPDATE of the
 family's active rows. No Redis.
 
 **Why it works this way**
+
 - **Rotation.** Each refresh token works once. Using it marks it replaced and returns a new one.
 - **Reuse detection.** A replaced token that comes back means two parties hold it, one of them
   probably a thief. The service cannot tell which, so it revokes the whole family and both must
@@ -550,16 +554,17 @@ family's active rows. No Redis.
 
 **Responses**
 
-| Status | `code` | When |
-|---|---|---|
-| 204 | - | always for a well-formed token: active, already revoked, rotated, or unknown |
-| 400 | `VALIDATION_FAILED` | empty token or longer than 512 |
-| plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
+| Status | `code`              | When                                                                                                                        |
+| ------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 204    | -                   | always for a well-formed token: active, already revoked, rotated, or unknown                                                |
+| 400    | `VALIDATION_FAILED` | empty token or longer than 512                                                                                              |
+| plus   | -                   | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 429 `RATE_LIMITED`, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
 **Writes:** `refresh_tokens.revoked_at` on the family's still-active rows. Earlier revocation
 times are kept.
 
 **Why**
+
 - An unknown token still gives 204, so logout reveals nothing about which tokens exist.
 - Logout with an old, already rotated token of the family also ends the session.
 - The family lock serializes logout with a concurrent refresh, so no new token outlives logout.
@@ -618,13 +623,13 @@ times are kept.
 
 **Responses**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | - | product exists (from cache or DB) |
-| 400 | `VALIDATION_FAILED` | id not canonical or above int4 |
-| 404 | `NOT_FOUND`, `details: { entity: "product" }` | no such product |
-| 500 | `INTERNAL` | anything unexpected |
-| 503 | `SERVICE_UNAVAILABLE` | a cache miss and the database is unavailable; `Retry-After: 1` |
+| Status | `code`                                        | When                                                           |
+| ------ | --------------------------------------------- | -------------------------------------------------------------- |
+| 200    | -                                             | product exists (from cache or DB)                              |
+| 400    | `VALIDATION_FAILED`                           | id not canonical or above int4                                 |
+| 404    | `NOT_FOUND`, `details: { entity: "product" }` | no such product                                                |
+| 500    | `INTERNAL`                                    | anything unexpected                                            |
+| 503    | `SERVICE_UNAVAILABLE`                         | a cache miss and the database is unavailable; `Retry-After: 1` |
 
 **Writes:** Redis `orders:v1:products:<id>` on a miss. A 404 is not cached, so a product created
 later shows up on the next request.
@@ -635,13 +640,13 @@ later shows up on the next request.
 
 **Input**
 
-| Where | Field | Rule |
-|---|---|---|
-| header | `Idempotency-Key` | required, 1..`MAX_IDEMPOTENCY_KEY_LENGTH` (200) characters, printable ASCII `\x21-\x7E` only (no spaces) |
-| body | `items` | array of 1..`MAX_ORDER_ITEMS` (50) lines |
-| body | `items[].productId` | integer 1..`INT4_MAX` (2147483647) |
-| body | `items[].quantity` | integer 1..`MAX_ORDER_QUANTITY` (10000) |
-| body | `items` (summed) | quantities of one `productId` summed over its lines: at most `MAX_ORDER_QUANTITY` (10000) |
+| Where  | Field               | Rule                                                                                                     |
+| ------ | ------------------- | -------------------------------------------------------------------------------------------------------- |
+| header | `Idempotency-Key`   | required, 1..`MAX_IDEMPOTENCY_KEY_LENGTH` (200) characters, printable ASCII `\x21-\x7E` only (no spaces) |
+| body   | `items`             | array of 1..`MAX_ORDER_ITEMS` (50) lines                                                                 |
+| body   | `items[].productId` | integer 1..`INT4_MAX` (2147483647)                                                                       |
+| body   | `items[].quantity`  | integer 1..`MAX_ORDER_QUANTITY` (10000)                                                                  |
+| body   | `items` (summed)    | quantities of one `productId` summed over its lines: at most `MAX_ORDER_QUANTITY` (10000)                |
 
 Checks run in order: token and user (in the hook, before body parsing), then the header, then
 the body. If both the header and the body are wrong, only the header issue is reported. Prices,
@@ -695,23 +700,24 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 
 **Responses**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | - | same key, same items (after merging): the stored order, no new rows |
-| 201 | - | new order created |
-| 400 | `VALIDATION_FAILED` | key missing, empty, > `MAX_IDEMPOTENCY_KEY_LENGTH`, with a space or non-ASCII; items empty or > `MAX_ORDER_ITEMS`; quantity 0, negative, fractional or > `MAX_ORDER_QUANTITY`; quantities of one productId summing to > `MAX_ORDER_QUANTITY` (one issue at `["items"]`); productId 0 or > int4; no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
-| 400 / 413 / 415 | framework codes | broken JSON, body > 1 MiB, wrong content type (after the token check) |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token; or the token's user no longer exists |
-| 409 | `IDEMPOTENCY_CONFLICT` | same key, different items; also the loser of two parallel requests with one key and different bodies |
-| 422 | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending |
-| 500 | `INTERNAL` | anything unexpected |
-| 503 | `SERVICE_UNAVAILABLE` | the database is unavailable (unreachable, connection lost, refused or terminated session, pool full); `Retry-After: 1` |
+| Status          | `code`                                               | When                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200             | -                                                    | same key, same items (after merging): the stored order, no new rows                                                                                                                                                                                                                                                                                                         |
+| 201             | -                                                    | new order created                                                                                                                                                                                                                                                                                                                                                           |
+| 400             | `VALIDATION_FAILED`                                  | key missing, empty, > `MAX_IDEMPOTENCY_KEY_LENGTH`, with a space or non-ASCII; items empty or > `MAX_ORDER_ITEMS`; quantity 0, negative, fractional or > `MAX_ORDER_QUANTITY`; quantities of one productId summing to > `MAX_ORDER_QUANTITY` (one issue at `["items"]`); productId 0 or > int4; no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
+| 400 / 413 / 415 | framework codes                                      | broken JSON, body > 1 MiB, wrong content type (after the token check)                                                                                                                                                                                                                                                                                                       |
+| 401             | `UNAUTHORIZED` + `www-authenticate: Bearer`          | no or bad token; or the token's user no longer exists                                                                                                                                                                                                                                                                                                                       |
+| 409             | `IDEMPOTENCY_CONFLICT`                               | same key, different items; also the loser of two parallel requests with one key and different bodies                                                                                                                                                                                                                                                                        |
+| 422             | `UNKNOWN_PRODUCTS`, `details: { productIds: [...] }` | one or more products do not exist; every missing id, ascending                                                                                                                                                                                                                                                                                                              |
+| 500             | `INTERNAL`                                           | anything unexpected                                                                                                                                                                                                                                                                                                                                                         |
+| 503             | `SERVICE_UNAVAILABLE`                                | the database is unavailable (unreachable, connection lost, refused or terminated session, pool full); `Retry-After: 1`                                                                                                                                                                                                                                                      |
 
 **Writes** (all in one transaction, or none): `orders` (with `idempotency_key`, `request_hash`),
 `order_items` (one per distinct product, with `unit_price_minor` copied from `products`),
 `order_status_history` (`null -> CREATED`), `outbox_events` (`order.created`). No Redis.
 
 **Why it works this way**
+
 - **Idempotency.** A client that times out can resend the same request with the same key. It
   gets the same order back (200) instead of a second order. The key is scoped per user: another
   user with the same key gets their own order.
@@ -738,10 +744,10 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 
 **Input** (query, `StrictPageQuery`):
 
-| Field | Rule |
-|---|---|
-| `limit` | optional, default `DEFAULT_PAGE_LIMIT` (20); canonical integer 1..`MAX_PAGE_LIMIT` (100) (`05`, `1e1`, `0x10`, `-1`, empty, repeated all give 400) |
-| `cursor` | optional, 1..`MAX_CURSOR_LENGTH` (500) characters, opaque value from a previous `nextCursor` |
+| Field    | Rule                                                                                                                                               |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limit`  | optional, default `DEFAULT_PAGE_LIMIT` (20); canonical integer 1..`MAX_PAGE_LIMIT` (100) (`05`, `1e1`, `0x10`, `-1`, empty, repeated all give 400) |
+| `cursor` | optional, 1..`MAX_CURSOR_LENGTH` (500) characters, opaque value from a previous `nextCursor`                                                       |
 
 **Flow**
 
@@ -764,17 +770,18 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 
 **Responses**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | - | a page, possibly `{ items: [], nextCursor: null }` |
-| 400 | `VALIDATION_FAILED` | bad `limit`, empty or too long `cursor` |
-| 400 | `INVALID_CURSOR` | a cursor this API could not have produced |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists (checked before the query) |
-| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | as in section 3 (503 with `Retry-After: 1`) |
+| Status    | `code`                                      | When                                                                             |
+| --------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| 200       | -                                           | a page, possibly `{ items: [], nextCursor: null }`                               |
+| 400       | `VALIDATION_FAILED`                         | bad `limit`, empty or too long `cursor`                                          |
+| 400       | `INVALID_CURSOR`                            | a cursor this API could not have produced                                        |
+| 401       | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists (checked before the query) |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL`          | as in section 3 (503 with `Retry-After: 1`)                                      |
 
 **Writes:** none.
 
 **Why it works this way (cursor pagination)**
+
 - **Keyset, not offset.** The page is "orders older than this position". New orders arriving
   while the client pages do not shift pages or cause duplicates.
 - **`id` breaks ties.** Orders with equal `created_at` are ordered by `id DESC`, so none are
@@ -808,13 +815,13 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 
 **Responses**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | - | the order exists and belongs to the caller |
-| 400 | `VALIDATION_FAILED` | bad id |
-| 401 | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists |
-| 404 | `NOT_FOUND`, `details: { entity: "order" }` | no such order, **or another user's order** |
-| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | as in section 3 (503 with `Retry-After: 1`) |
+| Status    | `code`                                      | When                                                  |
+| --------- | ------------------------------------------- | ----------------------------------------------------- |
+| 200       | -                                           | the order exists and belongs to the caller            |
+| 400       | `VALIDATION_FAILED`                         | bad id                                                |
+| 401       | `UNAUTHORIZED` + `www-authenticate: Bearer` | no or bad token, or the token's user no longer exists |
+| 404       | `NOT_FOUND`, `details: { entity: "order" }` | no such order, **or another user's order**            |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL`          | as in section 3 (503 with `Retry-After: 1`)           |
 
 **Writes:** none.
 
@@ -855,11 +862,11 @@ entries, since `SHIPPED` is final.
 public-api only **reads** the cache. Invalidation lives in private-api (after a product write)
 and the worker (on `product.price_changed`); see section 6 of the system walkthrough.
 
-| Key | Holds | Written by public-api |
-|---|---|---|
-| `orders:v1:products:list` | JSON `ProductDto[]` | on a list miss, `EX 60` |
-| `orders:v1:products:<id>` | JSON `ProductDto` | on a product miss, `EX 60` |
-| `orders:v1:products:generation` | random UUID, replaced on every invalidation | never; only read |
+| Key                               | Holds                                                           | Written by public-api                                 |
+| --------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- |
+| `orders:v1:products:list`         | JSON `ProductDto[]`                                             | on a list miss, `EX 60`                               |
+| `orders:v1:products:<id>`         | JSON `ProductDto`                                               | on a product miss, `EX 60`                            |
+| `orders:v1:products:generation`   | random UUID, replaced on every invalidation                     | never; only read                                      |
 | `orders:rate-limit:<bucket>:<ip>` | a request count, not part of the cache (section 3, Rate limits) | on every limited request, `PEXPIRE` 60 s on the first |
 
 `v1` is the format version of the cached value; bump it when `ProductDto` changes.
@@ -905,14 +912,14 @@ and the worker (on `product.price_changed`); see section 6 of the system walkthr
 
 ### Access token (JWT)
 
-| Property | Value |
-|---|---|
-| Algorithm | HS256 only (HS512 and `alg: none` are rejected) |
-| Header | signed with exactly `{ alg: "HS256", typ: "JWT" }`. On verify: alg must be HS256; typ must equal JWT case-insensitively (`application/jwt` is also accepted); other typ values (e.g. `at+jwt`) are rejected; extra header fields are ignored |
-| Claims | signed with exactly `{ sub, iat, exp }`: `sub` (user id as a string), `iat` (seconds, floored), `exp = iat + 900`. On verify: extra claims are ignored; `nbf` is enforced if present |
-| Key | UTF-8 bytes of `JWT_SECRET` |
-| TTL | 900 s; valid until `iat + 899`, rejected at `iat + 900` |
-| Revocation | none for logout: the token itself is stateless and logout does not end it early. After user deletion every `/orders*` route answers 401: the `requireUser` hook checks that the user still exists on each request |
+| Property   | Value                                                                                                                                                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Algorithm  | HS256 only (HS512 and `alg: none` are rejected)                                                                                                                                                                                              |
+| Header     | signed with exactly `{ alg: "HS256", typ: "JWT" }`. On verify: alg must be HS256; typ must equal JWT case-insensitively (`application/jwt` is also accepted); other typ values (e.g. `at+jwt`) are rejected; extra header fields are ignored |
+| Claims     | signed with exactly `{ sub, iat, exp }`: `sub` (user id as a string), `iat` (seconds, floored), `exp = iat + 900`. On verify: extra claims are ignored; `nbf` is enforced if present                                                         |
+| Key        | UTF-8 bytes of `JWT_SECRET`                                                                                                                                                                                                                  |
+| TTL        | 900 s; valid until `iat + 899`, rejected at `iat + 900`                                                                                                                                                                                      |
+| Revocation | none for logout: the token itself is stateless and logout does not end it early. After user deletion every `/orders*` route answers 401: the `requireUser` hook checks that the user still exists on each request                            |
 
 ```
  register / login / refresh
@@ -968,34 +975,34 @@ family is one login; it has one absolute expiry, 30 days after login.
 
 Routes are in `apps/public-api/src/routes/`; services in `packages/core/src/modules/`.
 
-| Endpoint | Route file | Core service | Test file |
-|---|---|---|---|
-| `POST /auth/register` | `routes/auth/index.ts` | `auth/services/auth` `registerUserWithSession` (+ `auth/services/refresh-token` `startTokenFamily`) | `routes/auth/index.test.ts`, core `auth/services/auth/tests/register-with-session.test.ts` |
-| `POST /auth/login` | `routes/auth/index.ts` (+ `auth/issue-tokens`) | `auth/services/auth` `verifyCredentials`, `auth/services/refresh-token` `issueRefreshToken` | `routes/auth/index.test.ts` |
-| `POST /auth/refresh` | `routes/auth/index.ts` | `auth/services/refresh-token` `rotateRefreshToken` | `routes/auth/index.test.ts` |
-| `POST /auth/logout` | `routes/auth/index.ts` | `auth/services/refresh-token` `revokeRefreshToken` | `routes/auth/index.test.ts` |
-| `GET /products` | `routes/products/index.ts` | `catalog/services/catalog` `listProducts`, `catalog/cache/catalog` `cachedProductList` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts`, `routes/products/tests/cache-contract.test.ts` |
-| `GET /products/:id` | `routes/products/index.ts` | `catalog/services/catalog` `getProduct`, `catalog/cache/catalog` `cachedProduct` | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts`, `routes/products/tests/cache-contract.test.ts` |
-| `POST /orders` | `routes/orders/index.ts` (+ `IdempotencyKeyHeader` of `@orders/contracts`) | `orders/services/order` `createOrder` | `routes/orders/tests/create.test.ts` |
-| `GET /orders` | `routes/orders/index.ts` | `orders/services/order` `listUserOrders` | `routes/orders/tests/read.test.ts` |
-| `GET /orders/:id` | `routes/orders/index.ts` | `orders/services/order` `getOrder` | `routes/orders/tests/read.test.ts` |
-| `GET /orders/:id/history` | `routes/orders/index.ts` | `orders/services/order-status` `getOrderStatusHistory` | `routes/orders/tests/read.test.ts` |
+| Endpoint                  | Route file                                                                 | Core service                                                                                        | Test file                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `POST /auth/register`     | `routes/auth/index.ts`                                                     | `auth/services/auth` `registerUserWithSession` (+ `auth/services/refresh-token` `startTokenFamily`) | `routes/auth/index.test.ts`, core `auth/services/auth/tests/register-with-session.test.ts`                             |
+| `POST /auth/login`        | `routes/auth/index.ts` (+ `auth/issue-tokens`)                             | `auth/services/auth` `verifyCredentials`, `auth/services/refresh-token` `issueRefreshToken`         | `routes/auth/index.test.ts`                                                                                            |
+| `POST /auth/refresh`      | `routes/auth/index.ts`                                                     | `auth/services/refresh-token` `rotateRefreshToken`                                                  | `routes/auth/index.test.ts`                                                                                            |
+| `POST /auth/logout`       | `routes/auth/index.ts`                                                     | `auth/services/refresh-token` `revokeRefreshToken`                                                  | `routes/auth/index.test.ts`                                                                                            |
+| `GET /products`           | `routes/products/index.ts`                                                 | `catalog/services/catalog` `listProducts`, `catalog/cache/catalog` `cachedProductList`              | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts`, `routes/products/tests/cache-contract.test.ts` |
+| `GET /products/:id`       | `routes/products/index.ts`                                                 | `catalog/services/catalog` `getProduct`, `catalog/cache/catalog` `cachedProduct`                    | `routes/products/index.test.ts`, `routes/products/tests/cache.test.ts`, `routes/products/tests/cache-contract.test.ts` |
+| `POST /orders`            | `routes/orders/index.ts` (+ `IdempotencyKeyHeader` of `@orders/contracts`) | `orders/services/order` `createOrder`                                                               | `routes/orders/tests/create.test.ts`                                                                                   |
+| `GET /orders`             | `routes/orders/index.ts`                                                   | `orders/services/order` `listUserOrders`                                                            | `routes/orders/tests/read.test.ts`                                                                                     |
+| `GET /orders/:id`         | `routes/orders/index.ts`                                                   | `orders/services/order` `getOrder`                                                                  | `routes/orders/tests/read.test.ts`                                                                                     |
+| `GET /orders/:id/history` | `routes/orders/index.ts`                                                   | `orders/services/order-status` `getOrderStatusHistory`                                              | `routes/orders/tests/read.test.ts`                                                                                     |
 
 Cross-cutting:
 
-| Concern | File |
-|---|---|
-| Bearer check | `apps/public-api/src/auth/authenticate` (tests next to it) |
-| `/orders*` guard (token, then user exists) | `apps/public-api/src/auth/require-user`, wired in `apps/public-api/src/app.ts`; tests in `routes/orders/tests/auth.test.ts`, `routes/orders/tests/unreachable-db.test.ts`, `routes/orders/tests/user-deleted-mid-request.test.ts` (user deleted after the hook, before the insert, and during the insert's foreign-key check), `app.test.ts` (every `/orders*` route requires the token) |
-| User id for the handler | `apps/public-api/src/auth/request-user` (`rememberUser`, `authenticatedUser`) |
-| User still exists | `packages/core/src/modules/auth/services/user-exists` (`userExists`) |
-| JWT sign / verify | `apps/public-api/src/auth/access-token` |
-| Env | `apps/public-api/src/config`, `packages/core/src/platform/process/env` |
-| Startup, shutdown | `apps/public-api/src/server.ts` (+ `server.test.ts`), `packages/core/src/platform/process/lifecycle` |
-| Fastify app, request id, `/health`, `/ready` | `packages/core/src/platform/http/app`, pings in `packages/core/src/platform/{db/ping-database,cache/ping-cache}` |
-| Error mapping | `packages/core/src/platform/http/errors` |
-| Request schemas | `packages/contracts/src`, `packages/core/src/platform/http/request` |
-| Cursor | `packages/core/src/shared/pagination/cursor` |
+| Concern                                      | File                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bearer check                                 | `apps/public-api/src/auth/authenticate` (tests next to it)                                                                                                                                                                                                                                                                                                                               |
+| `/orders*` guard (token, then user exists)   | `apps/public-api/src/auth/require-user`, wired in `apps/public-api/src/app.ts`; tests in `routes/orders/tests/auth.test.ts`, `routes/orders/tests/unreachable-db.test.ts`, `routes/orders/tests/user-deleted-mid-request.test.ts` (user deleted after the hook, before the insert, and during the insert's foreign-key check), `app.test.ts` (every `/orders*` route requires the token) |
+| User id for the handler                      | `apps/public-api/src/auth/request-user` (`rememberUser`, `authenticatedUser`)                                                                                                                                                                                                                                                                                                            |
+| User still exists                            | `packages/core/src/modules/auth/services/user-exists` (`userExists`)                                                                                                                                                                                                                                                                                                                     |
+| JWT sign / verify                            | `apps/public-api/src/auth/access-token`                                                                                                                                                                                                                                                                                                                                                  |
+| Env                                          | `apps/public-api/src/config`, `packages/core/src/platform/process/env`                                                                                                                                                                                                                                                                                                                   |
+| Startup, shutdown                            | `apps/public-api/src/server.ts` (+ `server.test.ts`), `packages/core/src/platform/process/lifecycle`                                                                                                                                                                                                                                                                                     |
+| Fastify app, request id, `/health`, `/ready` | `packages/core/src/platform/http/app`, pings in `packages/core/src/platform/{db/ping-database,cache/ping-cache}`                                                                                                                                                                                                                                                                         |
+| Error mapping                                | `packages/core/src/platform/http/errors`                                                                                                                                                                                                                                                                                                                                                 |
+| Request schemas                              | `packages/contracts/src`, `packages/core/src/platform/http/request`                                                                                                                                                                                                                                                                                                                      |
+| Cursor                                       | `packages/core/src/shared/pagination/cursor`                                                                                                                                                                                                                                                                                                                                             |
 
 ---
 

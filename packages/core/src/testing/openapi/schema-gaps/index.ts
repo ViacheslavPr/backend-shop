@@ -1,8 +1,21 @@
-import type { JsonSchema, OpenApiDocument, OpenApiMediaType, OpenApiOperation, OpenApiParameter, OpenApiResponse } from '../../../platform/http/types.ts';
+import type {
+  JsonSchema,
+  OpenApiDocument,
+  OpenApiMediaType,
+  OpenApiOperation,
+  OpenApiParameter,
+  OpenApiResponse,
+} from '../../../platform/http/types.ts';
 import { COMPONENT_PREFIX } from '../../../platform/http/openapi/component-schemas/index.ts';
 
 function isComponentRef(schema: unknown): boolean {
-  return typeof schema === 'object' && schema !== null && '$ref' in schema && typeof schema.$ref === 'string' && schema.$ref.startsWith(COMPONENT_PREFIX);
+  return (
+    typeof schema === 'object' &&
+    schema !== null &&
+    '$ref' in schema &&
+    typeof schema.$ref === 'string' &&
+    schema.$ref.startsWith(COMPONENT_PREFIX)
+  );
 }
 
 // A list of components (`ProductDto[]`) needs no name of its own: its items carry the id and the description.
@@ -43,7 +56,9 @@ function operationGaps(label: string, operation: OpenApiOperation): readonly str
   return [
     ...parameterGaps(label, operation.parameters ?? []),
     ...contentGaps(`${label} requestBody`, operation.requestBody?.content ?? {}),
-    ...Object.entries(operation.responses).flatMap(([status, response]) => responseGaps(`${label} ${status}`, response)),
+    ...Object.entries(operation.responses).flatMap(([status, response]) =>
+      responseGaps(`${label} ${status}`, response),
+    ),
   ];
 }
 
@@ -53,7 +68,9 @@ function operationGaps(label: string, operation: OpenApiOperation): readonly str
  */
 export function openApiSchemaGaps(document: OpenApiDocument): readonly string[] {
   const operations = Object.entries(document.paths).flatMap(([path, item]) =>
-    Object.entries(item).flatMap(([method, operation]) => (operation === undefined ? [] : [{ label: `${method.toUpperCase()} ${path}`, operation }])),
+    Object.entries(item).flatMap(([method, operation]) =>
+      operation === undefined ? [] : [{ label: `${method.toUpperCase()} ${path}`, operation }],
+    ),
   );
   return [...componentGaps(document), ...operations.flatMap(({ label, operation }) => operationGaps(label, operation))];
 }

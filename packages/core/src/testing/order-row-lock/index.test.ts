@@ -17,7 +17,12 @@ let orderId = 0;
 beforeEach(async () => {
   await truncateAll();
   const userId = await insertUser(ANNA.email, ANNA.name);
-  orderId = await insertOrder({ userId, idempotencyKey: IDEMPOTENCY_KEY, createdAt: new Date(ORDER_CREATED_AT_ISO), items: [] });
+  orderId = await insertOrder({
+    userId,
+    idempotencyKey: IDEMPOTENCY_KEY,
+    createdAt: new Date(ORDER_CREATED_AT_ISO),
+    items: [],
+  });
 });
 
 afterAll(async () => {

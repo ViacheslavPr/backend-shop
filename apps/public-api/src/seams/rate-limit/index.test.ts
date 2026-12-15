@@ -99,12 +99,18 @@ async function sendTimes(testApp: PublicApiTestApp, times: number, request: Sent
 }
 
 function summary(response: LightMyRequestResponse): { status: number; headers: Record<string, unknown> } {
-  const headers = Object.fromEntries(LIMIT_HEADERS.filter((name) => name in response.headers).map((name) => [name, response.headers[name]]));
+  const headers = Object.fromEntries(
+    LIMIT_HEADERS.filter((name) => name in response.headers).map((name) => [name, response.headers[name]]),
+  );
   return { status: response.statusCode, headers };
 }
 
 function counting(max: number, remaining: number): Record<string, string> {
-  return { 'x-ratelimit-limit': String(max), 'x-ratelimit-remaining': String(remaining), 'x-ratelimit-reset': WINDOW_SECONDS };
+  return {
+    'x-ratelimit-limit': String(max),
+    'x-ratelimit-remaining': String(remaining),
+    'x-ratelimit-reset': WINDOW_SECONDS,
+  };
 }
 
 function exceeded(max: number): Record<string, string> {
@@ -153,15 +159,18 @@ describe('public API: the global limit', () => {
     expect(over.headers['www-authenticate']).toBeUndefined();
   });
 
-  it.each(['/health', '/ready', '/openapi.json', '/docs', '/docs/json'])('never limits GET %s, and keeps no counter for it', async (url) => {
-    const testApp = await readyApp();
-    await sendTimes(testApp, GLOBAL_MAX + 1, { method: 'GET', url: '/products' });
+  it.each(['/health', '/ready', '/openapi.json', '/docs', '/docs/json'])(
+    'never limits GET %s, and keeps no counter for it',
+    async (url) => {
+      const testApp = await readyApp();
+      await sendTimes(testApp, GLOBAL_MAX + 1, { method: 'GET', url: '/products' });
 
-    const responses = await sendTimes(testApp, GLOBAL_MAX + 1, { method: 'GET', url });
+      const responses = await sendTimes(testApp, GLOBAL_MAX + 1, { method: 'GET', url });
 
-    expect(responses.map(summary)).toEqual(responses.map(() => ({ status: 200, headers: {} })));
-    expect(await counterKeys()).toEqual([keyOf(GLOBAL_BUCKET)]);
-  });
+      expect(responses.map(summary)).toEqual(responses.map(() => ({ status: 200, headers: {} })));
+      expect(await counterKeys()).toEqual([keyOf(GLOBAL_BUCKET)]);
+    },
+  );
 });
 
 describe('public API: the auth buckets', () => {
@@ -218,7 +227,12 @@ describe('public API: the client IP', () => {
   async function statusesFrom(testApp: PublicApiTestApp, forwardedFor: readonly string[]): Promise<number[]> {
     const statuses: number[] = [];
     for (const client of forwardedFor) {
-      const response = await testApp.app.inject({ method: 'GET', url: '/products', remoteAddress: PROXY_IP, headers: { 'x-forwarded-for': client } });
+      const response = await testApp.app.inject({
+        method: 'GET',
+        url: '/products',
+        remoteAddress: PROXY_IP,
+        headers: { 'x-forwarded-for': client },
+      });
       statuses.push(response.statusCode);
     }
     return statuses;

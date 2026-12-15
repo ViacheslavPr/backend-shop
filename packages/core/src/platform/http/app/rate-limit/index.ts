@@ -67,11 +67,16 @@ function limiterOf(app: FastifyInstance, bucket: string, limit: RateLimit): Rate
   return async (request, reply) => handler.call(app, request, reply);
 }
 
-function bucketLimiters(app: FastifyInstance, buckets: readonly RateLimitBucket[]): ReadonlyMap<string, RateLimitLimiter> {
-  return new Map(buckets.flatMap((bucket) => {
-    const limiter = limiterOf(app, bucket.name, bucket.limit);
-    return bucket.routes.map((route): [string, RateLimitLimiter] => [route, limiter]);
-  }));
+function bucketLimiters(
+  app: FastifyInstance,
+  buckets: readonly RateLimitBucket[],
+): ReadonlyMap<string, RateLimitLimiter> {
+  return new Map(
+    buckets.flatMap((bucket) => {
+      const limiter = limiterOf(app, bucket.name, bucket.limit);
+      return bucket.routes.map((route): [string, RateLimitLimiter] => [route, limiter]);
+    }),
+  );
 }
 
 function isUnder(url: string, path: string): boolean {
@@ -82,7 +87,10 @@ function isUnder(url: string, path: string): boolean {
  * The onRequest hook that picks the bucket of each request. A request no route matched (404) is not counted, as the
  * plugin's own per-route hooks would not count it either.
  */
-function selectLimiter(app: FastifyInstance, options: RateLimitOptions): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
+function selectLimiter(
+  app: FastifyInstance,
+  options: RateLimitOptions,
+): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
   const exemptPaths = [...ALWAYS_EXEMPT_PATHS, ...(options.exemptPaths ?? [])];
   const limiters = bucketLimiters(app, options.buckets ?? []);
   const globalLimiter = limiterOf(app, GLOBAL_BUCKET, options.global);
@@ -109,7 +117,9 @@ function assertBucketRoutesExist(app: FastifyInstance, buckets: readonly RateLim
     routeKeysOf(route).forEach((key) => registered.add(key));
   });
   app.addHook('onReady', async () => {
-    const missing = buckets.flatMap((bucket) => bucket.routes.filter((route) => !registered.has(route)).map((route) => ({ bucket: bucket.name, route })));
+    const missing = buckets.flatMap((bucket) =>
+      bucket.routes.filter((route) => !registered.has(route)).map((route) => ({ bucket: bucket.name, route })),
+    );
     const [first] = missing;
     if (first !== undefined) {
       throw new Error(`Rate limit bucket "${first.bucket}" names ${first.route}, which is no route of the app`);
@@ -130,7 +140,11 @@ function assertBucketRoutesExist(app: FastifyInstance, buckets: readonly RateLim
 export function registerRateLimit(app: FastifyInstance, options: RateLimitOptions): void {
   assertOptions(options);
   assertBucketRoutesExist(app, options.buckets ?? []);
-  const warn = throttledWarn(app.log, { message: RATE_LIMIT_UNAVAILABLE_MESSAGE, intervalMs: RATE_LIMIT_WARNING_INTERVAL_MS, now: () => performance.now() });
+  const warn = throttledWarn(app.log, {
+    message: RATE_LIMIT_UNAVAILABLE_MESSAGE,
+    intervalMs: RATE_LIMIT_WARNING_INTERVAL_MS,
+    now: () => performance.now(),
+  });
   void app.register(fastifyRateLimit, {
     global: false,
     store: redisRateLimitStore({ redis: options.redis, onError: (error) => warn({ err: toLoggableError(error) }) }),

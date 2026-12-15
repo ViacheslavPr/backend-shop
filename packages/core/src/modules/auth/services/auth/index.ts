@@ -21,7 +21,11 @@ export async function registerUser(deps: Deps, input: RegisterUserInput): Promis
  * Stores a user and the first token of a new family in one transaction, so a failed token insert leaves no account.
  * The password is hashed before the transaction opens: argon2 is slow and must not hold a connection.
  */
-export async function registerUserWithSession(deps: Deps, input: RegisterUserInput, now: Date): Promise<RegisteredUserSession> {
+export async function registerUserWithSession(
+  deps: Deps,
+  input: RegisterUserInput,
+  now: Date,
+): Promise<RegisteredUserSession> {
   const user = { email: input.email, name: input.name, passwordHash: await hashPassword(input.password) };
   try {
     return await deps.prisma.$transaction(async (tx) => createUserWithSession(tx, user, now));

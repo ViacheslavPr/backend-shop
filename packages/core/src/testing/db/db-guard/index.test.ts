@@ -14,9 +14,17 @@ const DEV_URL = 'postgresql://orders:orders@localhost:5433/orders';
 
 describe('test database guard: TEST_DATABASE_URL vs DATABASE_URL', () => {
   it.each([
-    { title: 'the configured test DB', testUrl: 'postgresql://orders:orders@localhost:5433/orders_test', expected: 'orders_test' },
+    {
+      title: 'the configured test DB',
+      testUrl: 'postgresql://orders:orders@localhost:5433/orders_test',
+      expected: 'orders_test',
+    },
     { title: 'shortest valid suffix', testUrl: 'postgresql://orders:orders@localhost:5433/x_test', expected: 'x_test' },
-    { title: 'query string ignored', testUrl: 'postgresql://orders:orders@localhost:5433/orders_test?sslmode=disable', expected: 'orders_test' },
+    {
+      title: 'query string ignored',
+      testUrl: 'postgresql://orders:orders@localhost:5433/orders_test?sslmode=disable',
+      expected: 'orders_test',
+    },
   ])('accepts $title and returns its name', ({ testUrl, expected }) => {
     // Act
     const name = resolveTestDatabaseName(testUrl, DEV_URL);

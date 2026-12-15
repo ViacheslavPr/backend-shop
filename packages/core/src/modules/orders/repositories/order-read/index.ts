@@ -2,7 +2,15 @@ import { OrderStatus } from '@orders/contracts';
 import { Prisma } from '../../../../../generated/prisma/client.ts';
 import { decodeCursor, encodeCursor } from '../../../../shared/pagination/cursor/index.ts';
 import type { Order, OrderItem } from '../../entities/order/index.ts';
-import type { OrderHead, OrderListFilter, OrderPageQuery, OrderPageRequest, OrderQuery, PositionedOrder, RawOrderRow } from '../../types.ts';
+import type {
+  OrderHead,
+  OrderListFilter,
+  OrderPageQuery,
+  OrderPageRequest,
+  OrderQuery,
+  PositionedOrder,
+  RawOrderRow,
+} from '../../types.ts';
 import type { Page } from '../../../../shared/pagination/types.ts';
 import type { Tx } from '../../../../platform/db/types.ts';
 
@@ -32,7 +40,9 @@ export const orderReadRepository = {
 };
 
 function toFilterSql(filter: OrderListFilter): Prisma.Sql {
-  return 'userId' in filter ? Prisma.sql`o.user_id = ${filter.userId}` : Prisma.sql`o.status = ${filter.status}::order_status`;
+  return 'userId' in filter
+    ? Prisma.sql`o.user_id = ${filter.userId}`
+    : Prisma.sql`o.status = ${filter.status}::order_status`;
 }
 
 // position_created_at is the cursor's createdAt: its to_char format is the SQL side of UTC_MICROSECONDS_FORMAT in
@@ -52,7 +62,10 @@ async function findOrders(db: Tx, query: OrderQuery): Promise<readonly Positione
     ORDER BY o.created_at DESC, o.id DESC
     LIMIT ${query.limit}`;
   const heads = rows.map(toOrderHead);
-  const itemsByOrder = await findItemsByOrder(db, heads.map(({ id }) => id));
+  const itemsByOrder = await findItemsByOrder(
+    db,
+    heads.map(({ id }) => id),
+  );
   return heads.map((head) => toPositionedOrder(head, itemsByOrder.get(head.id) ?? []));
 }
 
@@ -61,7 +74,10 @@ async function findOrder(db: Tx, filter: Prisma.Sql): Promise<Order | null> {
   return found?.order ?? null;
 }
 
-async function findItemsByOrder(db: Tx, orderIds: readonly number[]): Promise<ReadonlyMap<number, readonly OrderItem[]>> {
+async function findItemsByOrder(
+  db: Tx,
+  orderIds: readonly number[],
+): Promise<ReadonlyMap<number, readonly OrderItem[]>> {
   const rows = await db.orderItem.findMany({
     where: { orderId: { in: [...orderIds] } },
     orderBy: [{ orderId: 'asc' }, { productId: 'asc' }],

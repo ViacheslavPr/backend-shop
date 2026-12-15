@@ -1,6 +1,11 @@
 import type { z } from 'zod';
 import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_CURSOR_LENGTH, MAX_PAGE_LIMIT } from '@orders/contracts';
-import { CANONICAL_POSITIVE_INTEGER, MIN_CANONICAL_INTEGER, StrictIdParam, StrictPageQuery } from '../../../platform/http/request/request-schemas/index.ts';
+import {
+  CANONICAL_POSITIVE_INTEGER,
+  MIN_CANONICAL_INTEGER,
+  StrictIdParam,
+  StrictPageQuery,
+} from '../../../platform/http/request/request-schemas/index.ts';
 
 function descriptionOf(schema: z.ZodType): string | undefined {
   return schema.meta()?.description;

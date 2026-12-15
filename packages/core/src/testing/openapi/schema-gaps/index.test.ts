@@ -6,11 +6,16 @@ import { JSON_CONTENT_TYPE } from '../../../platform/http/openapi/build-document
 const THING_REF = { $ref: '#/components/schemas/Thing' };
 const DESCRIBED_ID = { type: 'string', description: 'Thing id' };
 
-function documentWith(operation: Partial<OpenApiOperation>, schemas: OpenApiDocument['components']['schemas'] = { Thing: { type: 'object', description: 'A thing' } }): OpenApiDocument {
+function documentWith(
+  operation: Partial<OpenApiOperation>,
+  schemas: OpenApiDocument['components']['schemas'] = { Thing: { type: 'object', description: 'A thing' } },
+): OpenApiDocument {
   return {
     openapi: '3.1.1',
     info: { title: 'Gaps', version: '1.0.0' },
-    paths: { '/things/{id}': { put: { operationId: 'putThing', tags: [], summary: 'Put', responses: {}, ...operation } } },
+    paths: {
+      '/things/{id}': { put: { operationId: 'putThing', tags: [], summary: 'Put', responses: {}, ...operation } },
+    },
     components: { schemas },
   };
 }
@@ -24,7 +29,11 @@ describe('openApiSchemaGaps', () => {
       ],
       requestBody: { required: true, content: { [JSON_CONTENT_TYPE]: { schema: THING_REF } } },
       responses: {
-        '200': { description: 'OK', headers: { 'x-request-id': { description: 'Echoed id', schema: { type: 'string' } } }, content: { [JSON_CONTENT_TYPE]: { schema: { type: 'array', items: THING_REF } } } },
+        '200': {
+          description: 'OK',
+          headers: { 'x-request-id': { description: 'Echoed id', schema: { type: 'string' } } },
+          content: { [JSON_CONTENT_TYPE]: { schema: { type: 'array', items: THING_REF } } },
+        },
         '204': { description: 'No body' },
       },
     });
@@ -38,7 +47,11 @@ describe('openApiSchemaGaps', () => {
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', description: '  ' } }],
         requestBody: { required: true, content: { [JSON_CONTENT_TYPE]: { schema: { type: 'object' } } } },
         responses: {
-          '200': { description: 'OK', headers: { 'retry-after': { schema: { type: 'string' } } }, content: { [JSON_CONTENT_TYPE]: { schema: { type: 'array', items: { type: 'string' } } } } },
+          '200': {
+            description: 'OK',
+            headers: { 'retry-after': { schema: { type: 'string' } } },
+            content: { [JSON_CONTENT_TYPE]: { schema: { type: 'array', items: { type: 'string' } } } },
+          },
         },
       },
       { Thing: { type: 'object' } },

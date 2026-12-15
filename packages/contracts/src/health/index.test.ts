@@ -19,9 +19,21 @@ describe('ReadinessResponse rejects', () => {
 
   it.each([
     ['status "ok" (the /health word)', { ...READY, status: 'ok' }, [{ code: 'invalid_value', path: ['status'] }]],
-    ['database "unknown"', { ...READY, checks: { ...READY.checks, database: 'unknown' } }, [{ code: 'invalid_value', path: ['checks', 'database'] }]],
-    ['cache as a boolean', { ...READY, checks: { ...READY.checks, cache: true } }, [{ code: 'invalid_value', path: ['checks', 'cache'] }]],
-    ['a missing cache check', { status: 'ready', checks: { database: 'up' } }, [{ code: 'invalid_value', path: ['checks', 'cache'] }]],
+    [
+      'database "unknown"',
+      { ...READY, checks: { ...READY.checks, database: 'unknown' } },
+      [{ code: 'invalid_value', path: ['checks', 'database'] }],
+    ],
+    [
+      'cache as a boolean',
+      { ...READY, checks: { ...READY.checks, cache: true } },
+      [{ code: 'invalid_value', path: ['checks', 'cache'] }],
+    ],
+    [
+      'a missing cache check',
+      { status: 'ready', checks: { database: 'up' } },
+      [{ code: 'invalid_value', path: ['checks', 'cache'] }],
+    ],
     ['missing checks', { status: 'ready' }, [{ code: 'invalid_type', path: ['checks'] }]],
   ])('%s', (_case, body, issues) => {
     expect(issuesOf(ReadinessResponse, body)).toEqual(issues);

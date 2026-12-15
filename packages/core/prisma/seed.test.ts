@@ -4,7 +4,13 @@ import { INT4_MAX, INT4_MIN, MAX_ORDER_QUANTITY } from '@orders/contracts';
 import { createPrismaClient, getOrderTotalMinor, OrderStatus } from '../src/index.ts';
 import { seed } from './seed.ts';
 import type { SeedResult } from './types.ts';
-import type { HistoryRowWithoutId, ItemRow, OrderRow, SeededProductRow, UserIdentityRow } from '../src/testing/types.ts';
+import type {
+  HistoryRowWithoutId,
+  ItemRow,
+  OrderRow,
+  SeededProductRow,
+  UserIdentityRow,
+} from '../src/testing/types.ts';
 import type { UserCredentials } from '../src/modules/auth/types.ts';
 import { testDatabaseUrl, testPrisma, truncateAll } from '../src/testing/db/index.ts';
 import { captureDbError, runTsx } from '../src/testing/db/schema-helpers/index.ts';
@@ -128,7 +134,6 @@ const EXPECTED_TOTALS = [
   { orderId: 3, total: 5197000n },
 ] as const;
 
-
 // ---------------------------------------------------------------------------
 // Readers (real rows from the test DB)
 // ---------------------------------------------------------------------------
@@ -243,7 +248,9 @@ function byChangedAtThenId(a: HistoryEntry, b: HistoryEntry): number {
 }
 
 function changedAtNeverDecreases(entries: readonly HistoryEntry[]): boolean {
-  return entries.slice(1).every((entry, index) => entry.changedAt.getTime() >= (entries[index]?.changedAt.getTime() ?? 0));
+  return entries
+    .slice(1)
+    .every((entry, index) => entry.changedAt.getTime() >= (entries[index]?.changedAt.getTime() ?? 0));
 }
 
 /**
@@ -301,7 +308,10 @@ function invariantHolds(orderId: number): InvariantFacts {
 /** Per order: whether history times strictly increase (spec §6 seed data has no ties). */
 async function readChangedAtStrictlyIncreasingByOrder(): Promise<{ orderId: number; strictlyIncreasing: boolean }[]> {
   const orders = await testPrisma.order.findMany({
-    select: { id: true, statusHistory: { select: { changedAt: true }, orderBy: [{ changedAt: 'asc' }, { id: 'asc' }] } },
+    select: {
+      id: true,
+      statusHistory: { select: { changedAt: true }, orderBy: [{ changedAt: 'asc' }, { id: 'asc' }] },
+    },
     orderBy: { id: 'asc' },
   });
   return orders.map((order) => ({
@@ -327,10 +337,22 @@ async function insertOrderWithTiedHistory(status: OrderStatus): Promise<number> 
     data: { orderId: order.id, fromStatus: null, toStatus: OrderStatus.CREATED, changedAt: TIE_T0 },
   });
   await testPrisma.orderStatusHistory.create({
-    data: { id: 101, orderId: order.id, fromStatus: OrderStatus.CONFIRMED, toStatus: OrderStatus.SHIPPED, changedAt: TIE_T1 },
+    data: {
+      id: 101,
+      orderId: order.id,
+      fromStatus: OrderStatus.CONFIRMED,
+      toStatus: OrderStatus.SHIPPED,
+      changedAt: TIE_T1,
+    },
   });
   await testPrisma.orderStatusHistory.create({
-    data: { id: 100, orderId: order.id, fromStatus: OrderStatus.CREATED, toStatus: OrderStatus.CONFIRMED, changedAt: TIE_T1 },
+    data: {
+      id: 100,
+      orderId: order.id,
+      fromStatus: OrderStatus.CREATED,
+      toStatus: OrderStatus.CONFIRMED,
+      changedAt: TIE_T1,
+    },
   });
   return order.id;
 }
@@ -564,7 +586,11 @@ describe('status invariant: equal changed_at is resolved by id (larger id is las
         statusHistory: {
           create: [
             { fromStatus: null, toStatus: OrderStatus.CREATED, changedAt: TIE_T0 },
-            { fromStatus: OrderStatus.CREATED, toStatus: OrderStatus.CONFIRMED, changedAt: new Date('2026-12-07T14:00:00.000Z') },
+            {
+              fromStatus: OrderStatus.CREATED,
+              toStatus: OrderStatus.CONFIRMED,
+              changedAt: new Date('2026-12-07T14:00:00.000Z'),
+            },
             { fromStatus: OrderStatus.CONFIRMED, toStatus: OrderStatus.SHIPPED, changedAt: TIE_T1 },
           ],
         },
@@ -603,9 +629,9 @@ describe('seed: price snapshot', () => {
       { orderId: 1, unitPriceMinor: 199000 },
       { orderId: 3, unitPriceMinor: 199000 },
     ]);
-    expect(await Promise.all(EXPECTED_TOTALS.map(async ({ orderId }) => getOrderTotalMinor(testPrisma, orderId)))).toEqual(
-      [897000n, 2499000n, 5197000n],
-    );
+    expect(
+      await Promise.all(EXPECTED_TOTALS.map(async ({ orderId }) => getOrderTotalMinor(testPrisma, orderId))),
+    ).toEqual([897000n, 2499000n, 5197000n]);
   });
 
   it('price snapshot: changing price again still keeps totals', async () => {
@@ -616,9 +642,9 @@ describe('seed: price snapshot', () => {
     await testPrisma.product.update({ where: { id: MONITOR }, data: { priceMinor: 3000000 } });
 
     // Assert
-    expect(await Promise.all(EXPECTED_TOTALS.map(async ({ orderId }) => getOrderTotalMinor(testPrisma, orderId)))).toEqual(
-      [897000n, 2499000n, 5197000n],
-    );
+    expect(
+      await Promise.all(EXPECTED_TOTALS.map(async ({ orderId }) => getOrderTotalMinor(testPrisma, orderId))),
+    ).toEqual([897000n, 2499000n, 5197000n]);
     expect(await readItems()).toEqual(EXPECTED_ITEMS);
     expect(await readProducts()).toEqual([
       { id: KEYBOARD, name: PRODUCTS.keyboard.name, priceMinor: 499000 },
@@ -725,10 +751,16 @@ describe('seed: credentials and idempotency keys (migration №2)', () => {
     async ({ userId, password, otherPassword }) => {
       // Arrange
       await seed(testPrisma);
-      const { passwordHash } = await testPrisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } });
+      const { passwordHash } = await testPrisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { passwordHash: true },
+      });
 
       // Act
-      const verified = { own: await verifyArgon2(passwordHash, password), other: await verifyArgon2(passwordHash, otherPassword) };
+      const verified = {
+        own: await verifyArgon2(passwordHash, password),
+        other: await verifyArgon2(passwordHash, otherPassword),
+      };
 
       // Assert
       expect(verified).toEqual({ own: true, other: false });
@@ -758,7 +790,10 @@ describe('seed: credentials and idempotency keys (migration №2)', () => {
 
     // Assert
     expect(
-      await testPrisma.order.findMany({ select: { id: true, idempotencyKey: true, requestHash: true }, orderBy: { id: 'asc' } }),
+      await testPrisma.order.findMany({
+        select: { id: true, idempotencyKey: true, requestHash: true },
+        orderBy: { id: 'asc' },
+      }),
     ).toEqual(EXPECTED_ORDERS.map(({ id, idempotencyKey, requestHash }) => ({ id, idempotencyKey, requestHash })));
   });
 
@@ -871,22 +906,30 @@ describe('getOrderTotalMinor', () => {
     for (const item of items) {
       const product = await testPrisma.product.create({ data: { name: item.name, priceMinor: item.unitPriceMinor } });
       await testPrisma.orderItem.create({
-        data: { orderId: order.id, productId: product.id, quantity: item.quantity, unitPriceMinor: item.unitPriceMinor },
+        data: {
+          orderId: order.id,
+          productId: product.id,
+          quantity: item.quantity,
+          unitPriceMinor: item.unitPriceMinor,
+        },
       });
     }
     return order.id;
   }
 
-  it.each(EXPECTED_TOTALS)('sums quantity × unit price of seeded order $orderId → $total', async ({ orderId, total }) => {
-    // Arrange
-    await seed(testPrisma);
+  it.each(EXPECTED_TOTALS)(
+    'sums quantity × unit price of seeded order $orderId → $total',
+    async ({ orderId, total }) => {
+      // Arrange
+      await seed(testPrisma);
 
-    // Act
-    const result = await getOrderTotalMinor(testPrisma, orderId);
+      // Act
+      const result = await getOrderTotalMinor(testPrisma, orderId);
 
-    // Assert
-    expect(result).toBe(total);
-  });
+      // Assert
+      expect(result).toBe(total);
+    },
+  );
 
   it('returns a JS bigint, not number/Decimal/string (raw SQL ↔ TS seam)', async () => {
     // Arrange
@@ -956,10 +999,26 @@ describe('getOrderTotalMinor', () => {
   it.each([
     { title: 'NaN', orderId: Number.NaN, message: 'orderId must be an integer in int4 range, got NaN' },
     { title: 'a fraction', orderId: 1.5, message: 'orderId must be an integer in int4 range, got 1.5' },
-    { title: 'Infinity', orderId: Number.POSITIVE_INFINITY, message: 'orderId must be an integer in int4 range, got Infinity' },
-    { title: '-Infinity', orderId: Number.NEGATIVE_INFINITY, message: 'orderId must be an integer in int4 range, got -Infinity' },
-    { title: 'int4 max + 1', orderId: INT4_MAX + 1, message: `orderId must be an integer in int4 range, got ${INT4_MAX + 1}` },
-    { title: 'int4 min - 1', orderId: INT4_MIN - 1, message: `orderId must be an integer in int4 range, got ${INT4_MIN - 1}` },
+    {
+      title: 'Infinity',
+      orderId: Number.POSITIVE_INFINITY,
+      message: 'orderId must be an integer in int4 range, got Infinity',
+    },
+    {
+      title: '-Infinity',
+      orderId: Number.NEGATIVE_INFINITY,
+      message: 'orderId must be an integer in int4 range, got -Infinity',
+    },
+    {
+      title: 'int4 max + 1',
+      orderId: INT4_MAX + 1,
+      message: `orderId must be an integer in int4 range, got ${INT4_MAX + 1}`,
+    },
+    {
+      title: 'int4 min - 1',
+      orderId: INT4_MIN - 1,
+      message: `orderId must be an integer in int4 range, got ${INT4_MIN - 1}`,
+    },
   ])('rejects $title with RangeError before querying', async ({ orderId, message }) => {
     // Arrange
     await seed(testPrisma);

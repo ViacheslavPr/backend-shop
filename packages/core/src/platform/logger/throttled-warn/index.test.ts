@@ -22,7 +22,11 @@ describe('throttledWarn', () => {
 
   it('drops calls until the interval has passed: one before it is dropped, the one at it logs and counts the dropped', () => {
     const log = recordingLog();
-    const warn = throttledWarn(log, { message: MESSAGE, intervalMs: INTERVAL_MS, now: clockAt([0, 1, INTERVAL_MS - 1, INTERVAL_MS]) });
+    const warn = throttledWarn(log, {
+      message: MESSAGE,
+      intervalMs: INTERVAL_MS,
+      now: clockAt([0, 1, INTERVAL_MS - 1, INTERVAL_MS]),
+    });
 
     warn({ call: 1 });
     warn({ call: 2 });

@@ -18,12 +18,18 @@
     "test": "pnpm -r --workspace-concurrency=1 test",
     "lint:deps": "node scripts/lint-deps/index.ts",
     "test:scripts": "vitest run --root scripts",
-    "tsc:scripts": "tsc --noEmit -p scripts"
+    "tsc:scripts": "tsc --noEmit -p scripts",
+    "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
   },
   "devDependencies": {
     "@swc/core": "1.16.30",
     "@types/node": "catalog:",
     "dependency-cruiser": "18.9.1",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

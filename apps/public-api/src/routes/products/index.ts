@@ -1,6 +1,5 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { getProduct, listProducts } from '@orders/core';
-import { cachedProduct, cachedProductList } from '@orders/core';
+import { getProduct, listProducts, cachedProduct, cachedProductList } from '@orders/core';
 import type { CacheDeps } from '@orders/core';
 import type { ProductDto } from '@orders/contracts';
 import { parseRequest, StrictIdParam, toProductDto } from '@orders/core/http';
