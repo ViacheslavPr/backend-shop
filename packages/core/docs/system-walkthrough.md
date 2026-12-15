@@ -232,7 +232,8 @@ Every name in here is a real file or function, checked against the code after fi
 ```
  POST /auth/login {email, password}
    verifyCredentials: argon2id; unknown email and wrong password look identical
-   (same error, comparable time: a dummy hash is verified for unknown emails)
+   (same error, comparable time: a dummy hash is verified for unknown emails
+   and for undecodable legacy hashes)
    ▼
    access token  = JWT, 15 min, stateless            refresh token = 32 random bytes; only its
                                                      SHA-256 is stored in the DB;

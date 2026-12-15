@@ -164,6 +164,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'TIMEOUT_SLACK_MS', value: 500, path: TIMEOUTS },
   { name: 'MAX_ERROR_STATUS', value: 599, path: `${CONTRACTS}shared/problem/index.ts`, isDistinctive: true },
   { name: 'MS_PER_SECOND', value: 1_000, path: TIME },
+  { name: 'MICROSECONDS_PER_MS', value: 1_000, path: `${CORE}modules/auth/services/password/index.test.ts` },
   { name: 'CLOCK_SLACK_MS', value: 1_000, path: TIMEOUTS },
   { name: 'DEFAULT_POLL_INTERVAL_MS', value: 1_000, path: WORKER_CONFIG },
   { name: 'CLEANUP_BATCH_SIZE', value: 1_000, path: 'apps/worker/src/outbox/store/delete-processed/index.ts' },

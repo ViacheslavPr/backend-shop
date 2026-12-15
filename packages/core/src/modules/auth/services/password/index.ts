@@ -15,12 +15,16 @@ export async function hashPassword(password: string): Promise<string> {
   return hash(normalizePassword(password));
 }
 
-/** Whether `password` matches `passwordHash`; a hash that cannot be decoded (legacy marker) matches nothing. */
+/**
+ * Whether `password` matches `passwordHash`; a hash that cannot be decoded (legacy marker) matches nothing, after a
+ * verify against DUMMY_PASSWORD_HASH, so such an account costs a login as much time as a wrong password does.
+ */
 export async function isPasswordValid(passwordHash: string, password: string): Promise<boolean> {
+  const normalized = normalizePassword(password);
   try {
-    return await verify(passwordHash, normalizePassword(password));
+    return await verify(passwordHash, normalized);
   } catch (error: unknown) {
-    return treatUndecodableHashAsMismatch(error);
+    return treatUndecodableHashAsMismatch(error, normalized);
   }
 }
 
@@ -29,10 +33,13 @@ function normalizePassword(password: string): string {
   return password.normalize(PASSWORD_NORMAL_FORM);
 }
 
-function treatUndecodableHashAsMismatch(error: unknown): false {
+// The library rejects an undecodable hash before hashing anything; answering at once would let response time tell
+// legacy accounts apart, so the dummy verify spends the time a real mismatch would.
+async function treatUndecodableHashAsMismatch(error: unknown, normalizedPassword: string): Promise<false> {
   if (!isUndecodableHashError(error)) {
     throw error;
   }
+  await verify(DUMMY_PASSWORD_HASH, normalizedPassword);
   return false;
 }
 

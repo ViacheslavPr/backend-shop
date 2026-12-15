@@ -410,7 +410,8 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
  verifyCredentials (core modules/auth/services/auth)
    | SELECT id, password_hash FROM users WHERE email = ?
    | argon2 verify against the stored hash, or against DUMMY_PASSWORD_HASH
-   |   when the email is unknown (same cost either way)
+   |   when the email is unknown (same cost either way); a stored hash argon2
+   |   cannot decode (legacy marker) is also followed by a DUMMY_PASSWORD_HASH verify
    | unknown email or wrong password -> InvalidCredentialsError -> 401
    v
  issueTokens (apps/public-api/src/auth/issue-tokens)
@@ -433,8 +434,8 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 **Writes:** one new `refresh_tokens` row (a new family). Every login starts its own family, so
 two devices have independent sessions.
 
-**Why:** the dummy hash makes a wrong email cost as much as a wrong password, so response time
-does not reveal which emails are registered.
+**Why:** the dummy hash makes a wrong email, and an account with an undecodable legacy hash, cost as much as a
+wrong password, so response time does not reveal which emails are registered or which accounts are legacy.
 
 ### 4.3 `POST /auth/refresh`
 
