@@ -19,6 +19,7 @@ import {
 import {
   DATABASE_CONNECT_TIMEOUT_MS,
   DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  DATABASE_KEEPALIVE_INITIAL_DELAY_MS,
   DATABASE_STATEMENT_TIMEOUT_MS,
   DATABASE_TRANSACTION_TIMEOUT_MS,
   IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS,
@@ -384,7 +385,11 @@ describe('createPrismaClient idle-in-transaction timeout', () => {
 });
 
 describe('createPrismaClient TCP keepalive', () => {
-  it('turns on TCP keepalive on the socket of every connection it opens', async () => {
+  it('probes after DATABASE_KEEPALIVE_INITIAL_DELAY_MS (10 s) of silence, not after the OS default of about 2 h', () => {
+    expect(DATABASE_KEEPALIVE_INITIAL_DELAY_MS).toBe(10_000);
+  });
+
+  it('turns on TCP keepalive with DATABASE_KEEPALIVE_INITIAL_DELAY_MS on the socket of every connection it opens', async () => {
     // Arrange: observe the socket call node-postgres makes; the call still goes through.
     const setKeepAlive = vi.spyOn(Socket.prototype, 'setKeepAlive');
 
@@ -392,7 +397,7 @@ describe('createPrismaClient TCP keepalive', () => {
     await client().$queryRaw`SELECT 1`;
 
     // Assert
-    expect(setKeepAlive.mock.calls).toEqual([[true, 0]]);
+    expect(setKeepAlive.mock.calls).toEqual([[true, DATABASE_KEEPALIVE_INITIAL_DELAY_MS]]);
   });
 });
 

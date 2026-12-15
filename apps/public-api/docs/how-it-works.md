@@ -123,7 +123,9 @@ overrides it for its own transaction only. Each connection also starts with `idl
 `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` (10 s, 5 s past the client's transaction timeout): a session left idle
 inside a transaction the client gave up is terminated by PostgreSQL and its locks released. It cannot end a live
 transaction of the app, whose transactions all use the client's 5 s timeout; a per-call `$transaction` timeout longer
-than that would need a longer idle timeout too. TCP keepalive is on for every connection, so a peer that vanished without closing is noticed. A connection to an unreachable host is released by the client's connect timeout
+than that would need a longer idle timeout too. TCP keepalive is on for every connection, with the first probe after 10 s of silence
+(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`, not the OS default of about 2 h), so a peer that vanished without closing is
+noticed within that delay plus the OS's probe interval and count. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
 such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
 connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`

@@ -45,6 +45,13 @@ export const IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS = 5_000;
 /** The APIs' idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS past their transaction timeout. */
 export const DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS = DATABASE_TRANSACTION_TIMEOUT_MS + IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS;
 
+/**
+ * How long a connection may be silent before the OS sends its first TCP keepalive probe (pg's
+ * keepAliveInitialDelayMillis; 0 would leave the OS default, about 2 h on Linux). A peer that vanished without a FIN
+ * is then noticed within this delay plus the OS's probe interval and count, not hours later.
+ */
+export const DATABASE_KEEPALIVE_INITIAL_DELAY_MS = 10_000;
+
 function connectTimeoutMs(transactionMaxWaitMs = 0): number {
   return Math.max(DATABASE_CONNECT_TIMEOUT_MS, transactionMaxWaitMs + CONNECT_TIMEOUT_PAST_MAX_WAIT_MS);
 }
@@ -74,7 +81,8 @@ function assertTimeoutOrder(
  * with (DATABASE_STATEMENT_TIMEOUT_MS by default) and must be below `transactionTimeoutMs`;
  * `set_config('statement_timeout', …, true)` inside a transaction still overrides it for that transaction only.
  * `idleInTransactionTimeoutMs` is the idle_in_transaction_session_timeout of every connection (IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS
- * past `transactionTimeoutMs` by default) and must be above `transactionTimeoutMs`. Every connection has TCP keepalive on.
+ * past `transactionTimeoutMs` by default) and must be above `transactionTimeoutMs`. Every connection has TCP keepalive
+ * on, first probe after DATABASE_KEEPALIVE_INITIAL_DELAY_MS.
  * The invariant (statement_timeout below the transaction timeout) holds for client-wide values only: a per-call
  * `$transaction(fn, { timeout })` below `statementTimeoutMs` would bypass it, and no code passes one.
  */
@@ -98,9 +106,10 @@ export function createPrismaClient(
     // Both sent in the startup packet: the session has them before its first statement, no extra round trip.
     statement_timeout: statementTimeoutMs,
     idle_in_transaction_session_timeout: idleInTransactionTimeoutMs,
-    // TCP keepalive probes (OS default interval): a connection whose peer vanished without a FIN is noticed and
-    // dropped, instead of staying in the pool until a query hangs on it.
+    // TCP keepalive: a connection whose peer vanished without a FIN is noticed and dropped, instead of staying in the
+    // pool until a query hangs on it. The first probe follows DATABASE_KEEPALIVE_INITIAL_DELAY_MS of silence.
     keepAlive: true,
+    keepAliveInitialDelayMillis: DATABASE_KEEPALIVE_INITIAL_DELAY_MS,
   });
   const maxWait = transactionMaxWaitMs === undefined ? {} : { maxWait: transactionMaxWaitMs };
   return new PrismaClient({ adapter, transactionOptions: { timeout: transactionTimeoutMs, ...maxWait } });

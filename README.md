@@ -101,7 +101,8 @@ below the transaction timeout, and a statement canceled by it answers 503. A ses
 is ended by PostgreSQL 5 s past the client's transaction timeout (`idle_in_transaction_session_timeout`: 10 s in the
 APIs, 35 s in the worker). With the production clients no transaction outlives its timeout, so this only ends sessions
 the client gave up; a `$transaction(fn, { timeout })` longer than the client's would need a longer idle timeout too
-(the test client sets one for its lock gates). Every connection has TCP keepalive on. The HTTP server itself gives a client
+(the test client sets one for its lock gates). Every connection has TCP keepalive on, with the first probe after 10 s of silence
+(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`; the OS default is about 2 h on Linux). The HTTP server itself gives a client
 30 s (`HTTP_REQUEST_TIMEOUT_MS`) to send a whole request and answers `408` and closes the connection after that; an
 idle keep-alive connection is not affected. `/ready` answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
