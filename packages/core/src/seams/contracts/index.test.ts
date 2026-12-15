@@ -47,7 +47,7 @@ describe('EVENT_TYPES <-> CHECK outbox_events_type_check', () => {
     );
 
     // Assert: exactly one such constraint, listing exactly the contract's event types
-    expect(literalsPerConstraint).toEqual([[...EVENT_TYPES].toSorted()]);
+    expect(literalsPerConstraint).toEqual([EVENT_TYPES.toSorted()]);
   });
 
   it('the database accepts an outbox row for every EVENT_TYPES value', async () => {
@@ -57,7 +57,7 @@ describe('EVENT_TYPES <-> CHECK outbox_events_type_check', () => {
     }
 
     // Assert
-    expect(await outboxTypes()).toEqual([...EVENT_TYPES].toSorted());
+    expect(await outboxTypes()).toEqual(EVENT_TYPES.toSorted());
   });
 
   it('the database rejects a type outside EVENT_TYPES with outbox_events_type_check and writes nothing', async () => {

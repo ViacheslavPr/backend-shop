@@ -145,6 +145,6 @@ describe('docsRoutes with the UI (public API)', () => {
   });
 
   it('registers exactly the routes docsRouteKeys({ ui: true }) names', () => {
-    expect([...registered.routes].toSorted()).toEqual([...docsRouteKeys({ ui: true })].toSorted());
+    expect(registered.routes.toSorted()).toEqual(docsRouteKeys({ ui: true }).toSorted());
   });
 });

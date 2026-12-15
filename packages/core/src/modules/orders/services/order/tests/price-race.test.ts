@@ -86,7 +86,7 @@ describe('updateProductPrice ↔ createOrder on the same product', () => {
       { id: KEYBOARD.id, priceMinor: NEW_PRICE },
     ]);
     const events = await outboxRows();
-    expect([...events].toSorted((a, b) => a.type.localeCompare(b.type))).toEqual([
+    expect(events.toSorted((a, b) => a.type.localeCompare(b.type))).toEqual([
       pendingEvent('order.created', {
         orderId: 1,
         userId: anna,

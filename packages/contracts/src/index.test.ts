@@ -59,7 +59,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
 
 describe('@orders/contracts public API', () => {
   it('the entry point exports exactly the schemas, constants and helpers of the plan', () => {
-    expect(Object.keys(contracts).toSorted()).toEqual([...EXPECTED_RUNTIME_EXPORTS].toSorted());
+    expect(Object.keys(contracts).toSorted()).toEqual(EXPECTED_RUNTIME_EXPORTS.toSorted());
   });
 
   it('INT4_MAX is the PostgreSQL int4 maximum, the one bound every app and core share', () => {

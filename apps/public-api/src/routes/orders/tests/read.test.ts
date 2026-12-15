@@ -153,7 +153,7 @@ describe('GET /orders: pages', () => {
       pages += 1;
     } while (cursor !== null);
 
-    expect(walked).toEqual([...ids].toReversed());
+    expect(walked).toEqual(ids.toReversed());
     expect(pages).toBe(5);
   });
 
@@ -174,7 +174,7 @@ describe('GET /orders: pages', () => {
       pages += 1;
     } while (cursor !== null);
 
-    expect(walked).toEqual([...ids].toReversed());
+    expect(walked).toEqual(ids.toReversed());
     expect(pages).toBe(3);
   });
 
@@ -193,7 +193,7 @@ describe('GET /orders: pages', () => {
       cursor = result.nextCursor;
     } while (cursor !== null);
 
-    expect(walked).toEqual([...ids].toSorted((a, b) => b - a));
+    expect(walked).toEqual(ids.toSorted((a, b) => b - a));
   });
 
   it('does not return a next cursor when the count equals the limit exactly', async () => {

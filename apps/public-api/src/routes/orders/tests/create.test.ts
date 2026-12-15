@@ -284,7 +284,7 @@ describe('POST /orders: idempotency', () => {
       postOrder([{ productId: ticketB, quantity: 1 }]),
     ]);
 
-    const [winner, loser] = [...responses].toSorted((a, b) => a.statusCode - b.statusCode);
+    const [winner, loser] = responses.toSorted((a, b) => a.statusCode - b.statusCode);
     expect(winner?.statusCode).toBe(201);
     expectProblem(present(loser), 409, 'IDEMPOTENCY_CONFLICT');
     expect(await snapshot()).toEqual({ orders: 1, items: 1, history: 1, events: 1 });

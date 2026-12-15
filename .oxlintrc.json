@@ -19,7 +19,9 @@
   "ignorePatterns": ["**/generated/**", "scripts/lint-deps/fixtures/**"],
   "rules": {
     // Type-aware.
-    "typescript/no-floating-promises": "error",
+    // `void` stays the deliberate escape hatch for a fire-and-forget call that handles its own errors
+    // (`void app.register(...)`, `void incrementInto(...)`).
+    "typescript/no-floating-promises": ["error", { "ignoreVoid": true }],
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error",
     "typescript/no-unnecessary-type-assertion": "error",
@@ -42,6 +44,8 @@
     "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
     "typescript/no-non-null-assertion": "error",
     "typescript/consistent-type-imports": "error",
+    // `import { type X }` is kept as a runtime import under verbatimModuleSyntax: only the top-level form.
+    "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
     "typescript/no-import-type-side-effects": "error",
     "typescript/explicit-module-boundary-types": "error",
     "eslint/no-unused-vars": ["error", { "ignoreRestSiblings": true }],
