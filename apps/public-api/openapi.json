@@ -2786,16 +2786,15 @@
         "type": "object",
         "properties": {
           "email": {
-            "description": "E-mail address; surrounding spaces are trimmed and letters lower-cased before use; at most 254 characters after trimming (x-maxLength); no control characters or unpaired surrogates.",
+            "description": "E-mail address; surrounding spaces are trimmed and letters lower-cased before use",
             "format": "email",
-            "x-maxLength": 254,
             "examples": [
               "buyer@example.com"
             ],
             "type": "string"
           },
           "password": {
-            "description": "1-128 UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength); no control characters or unpaired surrogates.",
+            "description": "1-128 UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength).",
             "x-minLength": 1,
             "x-maxLength": 128,
             "type": "string"

@@ -350,7 +350,7 @@ content security policy that allows only same-origin scripts and connections, an
 | `name` | trimmed, 1..`MAX_USER_NAME_LENGTH` (200) characters |
 | `password` | NFC-normalized, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
 
-No field may hold a C0 control character (U+0000..U+001F), DEL (U+007F) or a lone surrogate (`plainText` in
+On registration no field may hold a C0 control character (U+0000..U+001F), DEL (U+007F) or a lone surrogate (`plainText` in
 `packages/contracts/src/shared/text`). PostgreSQL `text` cannot store U+0000, so such a name used to reach the INSERT
 and answer 500; the length bound on `email` keeps its unique-index entry under PostgreSQL's btree row limit.
 
@@ -399,7 +399,9 @@ and answer 500; the length bound on `email` keeps its unique-index entry under P
 
 **Input** (`LoginRequest`): `email` (same normalization as register), `password` NFC-normalized,
 then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
-12-unit minimum applies to new passwords only. No control characters or lone surrogates in either field.
+12-unit minimum applies to new passwords only. Login applies neither the 254-character email limit nor the
+plain-text rule of registration: the password is only verified and the email only looked up, never stored, and
+accounts registered before those rules (a tab or line feed in the password, a longer email) must still log in.
 
 **Flow**
 
@@ -427,7 +429,7 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 | Status | `code` | When |
 |---|---|---|
 | 200 | - | credentials match |
-| 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format or over 254, a control character or lone surrogate in either field |
+| 400 | `VALIDATION_FAILED` | empty password, password > 128 after NFC, invalid email format |
 | 401 | `INVALID_CREDENTIALS` | unknown email, wrong password, a stored hash that cannot be decoded, or the user deleted before the refresh token was inserted. Bodies are identical apart from `requestId`. |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 

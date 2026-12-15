@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS } from '@orders/core';
+import { MS_PER_DAY, REFRESH_TOKEN_TTL_MS, registerUser } from '@orders/core';
 import { MAX_EMAIL_LENGTH, MAX_USER_NAME_LENGTH, TOKEN_TYPE_BEARER, ProblemDetails, TokenResponse } from '@orders/contracts';
 import type { RegisterRequest } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT_TYPE, expectedSha256Hex, truncateAll } from '@orders/core/testing';
@@ -419,25 +419,46 @@ describe('POST /auth/login', () => {
     expectProblem(response, 401, 'INVALID_CREDENTIALS');
   });
 
-  it('answers 401 INVALID_CREDENTIALS for an unknown email of 254 characters (last valid length)', async () => {
-    const response = await login(emailOf(MAX_EMAIL_LENGTH), TEST_PASSWORD);
+  // Register accepted these before the plain-text and length rules: such accounts exist and must still log in. The
+  // user is stored through core's registerUser (the real argon2 hashing), bypassing today's register contract.
+  it.each([
+    { name: 'a password with a tab', email: EMAIL, password: `${TEST_PASSWORD}\tx` },
+    { name: 'a password with a trailing line feed', email: EMAIL, password: `${TEST_PASSWORD}\n` },
+    { name: 'a password with a lone surrogate', email: EMAIL, password: `${TEST_PASSWORD}${LONE_SURROGATE}` },
+    { name: 'an email of 300 characters', email: emailOf(300), password: TEST_PASSWORD },
+  ])('lets an account registered under the old rules with $name log in: 200 and a new refresh token', async ({ email, password }) => {
+    // Arrange
+    const user = await registerUser({ prisma }, { email, name: ANNA.name, password });
+    const before = await counts();
 
-    expectProblem(response, 401, 'INVALID_CREDENTIALS');
+    // Act
+    const response = await login(email, password);
+
+    // Assert
+    expect(response.statusCode).toBe(200);
+    const tokens = TokenResponse.parse(bodyOf(response));
+    await expect(verifyAccessToken(TEST_JWT_SECRET, { token: tokens.accessToken, now: TEST_NOW })).resolves.toBe(user.id);
+    expect(await counts()).toEqual({ users: before.users, refreshTokens: before.refreshTokens + 1 });
   });
 
-  it.each([
-    { name: 'an email of 255 characters', email: emailOf(MAX_EMAIL_LENGTH + 1), password: TEST_PASSWORD, path: 'email' },
-    { name: 'an email of 8000 characters', email: emailOf(8000), password: TEST_PASSWORD, path: 'email' },
-    { name: 'an email with U+0000', email: `an${NUL}na@example.com`, password: TEST_PASSWORD, path: 'email' },
-    { name: 'a password with a lone surrogate', email: EMAIL, password: `${TEST_PASSWORD}${LONE_SURROGATE}`, path: 'password' },
-  ])('rejects $name with 400 VALIDATION_FAILED at that field and writes nothing', async ({ email, password, path }) => {
+  it('answers 401 INVALID_CREDENTIALS (not 500) for an unknown email of 8000 characters: it is only looked up', async () => {
     await registerAnna();
     const before = await counts();
 
-    const response = await login(email, password);
+    const response = await login(emailOf(8000), TEST_PASSWORD);
+
+    expectProblem(response, 401, 'INVALID_CREDENTIALS');
+    expect(await counts()).toEqual(before);
+  });
+
+  it('rejects an email with U+0000 with 400 VALIDATION_FAILED at email (not a valid address) and writes nothing', async () => {
+    await registerAnna();
+    const before = await counts();
+
+    const response = await login(`an${NUL}na@example.com`, TEST_PASSWORD);
 
     expectProblem(response, 400, 'VALIDATION_FAILED');
-    expect(issuePaths(response)).toEqual([[path]]);
+    expect(issuePaths(response)).toEqual([['email']]);
     expect(await counts()).toEqual(before);
   });
 

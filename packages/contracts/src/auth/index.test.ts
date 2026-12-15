@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   Email,
   LoginRequest,
+  NewEmail,
   PASSWORD_NORMAL_FORM,
   LogoutRequest,
   RefreshRequest,
@@ -70,30 +71,48 @@ describe('Email', () => {
     expect(issuesOf(Email, input)).toEqual([{ code: 'invalid_type', path: [] }]);
   });
 
-  it('accepts an address of 254 characters (RFC 5321 maximum)', () => {
-    const email = emailOf(MAX_EMAIL_LENGTH);
-
+  it.each([
+    ['255 characters', emailOf(MAX_EMAIL_LENGTH + 1)],
+    ['8000 characters', emailOf(8000)],
+  ])('accepts an address of %s: a login only looks it up, so accounts from before the limit still match', (_case, email) => {
     expect(parseOk(Email, email)).toBe(email);
   });
 
+  it('infers a string type', () => {
+    expectTypeOf<Email>().toEqualTypeOf<string>();
+  });
+});
+
+describe('NewEmail (registration)', () => {
+  it('normalizes like Email: trim, then lowercase', () => {
+    expect(parseOk(NewEmail, '  Anna@Example.COM ')).toBe('anna@example.com');
+  });
+
+  it('rejects an invalid format like Email', () => {
+    expect(issuesOf(NewEmail, 'anna@')).toEqual([{ code: 'invalid_format', path: [] }]);
+  });
+
+  it('accepts an address of 254 characters (RFC 5321 maximum)', () => {
+    const email = emailOf(MAX_EMAIL_LENGTH);
+
+    expect(parseOk(NewEmail, email)).toBe(email);
+  });
+
   it('accepts 254 characters after trimming padding', () => {
-    expect(parseOk(Email, `  ${emailOf(MAX_EMAIL_LENGTH)}  `)).toBe(emailOf(MAX_EMAIL_LENGTH));
+    expect(parseOk(NewEmail, `  ${emailOf(MAX_EMAIL_LENGTH)}  `)).toBe(emailOf(MAX_EMAIL_LENGTH));
   });
 
   it.each([
     ['255 characters', emailOf(MAX_EMAIL_LENGTH + 1)],
     ['8000 characters (its index row would exceed the btree limit)', emailOf(8000)],
   ])('rejects an address of %s with too_big', (_case, email) => {
-    expect(issuesOf(Email, email)).toEqual([{ code: 'too_big', path: [] }]);
+    expect(issuesOf(NewEmail, email)).toEqual([{ code: 'too_big', path: [] }]);
   });
 
   it.each(NOT_PLAIN_TEXT)('rejects an address containing %s with one custom issue', (_case, inner) => {
-    expect(issuesOf(Email, `an${inner}na@example.com`)).toEqual([{ code: 'custom', path: [] }]);
+    expect(issuesOf(NewEmail, `an${inner}na@example.com`)).toEqual([{ code: 'custom', path: [] }]);
   });
 
-  it('infers a string type', () => {
-    expectTypeOf<Email>().toEqualTypeOf<string>();
-  });
 });
 
 describe('RegisterRequest', () => {
@@ -163,6 +182,12 @@ describe('RegisterRequest', () => {
     expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, password })).toEqual([{ code, path: ['password'] }]);
   });
 
+  it('rejects an email of 255 characters at path email (NewEmail)', () => {
+    expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, email: emailOf(MAX_EMAIL_LENGTH + 1) })).toEqual([
+      { code: 'too_big', path: ['email'] },
+    ]);
+  });
+
   it('rejects an invalid email at path email', () => {
     expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, email: 'not-an-email' })).toEqual([
       { code: 'invalid_format', path: ['email'] },
@@ -212,16 +237,17 @@ describe('LoginRequest', () => {
     expect(issuesOf(LoginRequest, { ...VALID_LOGIN, email: '' })).toEqual([{ code: 'invalid_format', path: ['email'] }]);
   });
 
-  it('rejects an email of 255 characters at path email', () => {
-    expect(issuesOf(LoginRequest, { ...VALID_LOGIN, email: emailOf(MAX_EMAIL_LENGTH + 1) })).toEqual([
-      { code: 'too_big', path: ['email'] },
-    ]);
+  // Registration accepted these before the plain-text and length rules; such accounts must still be able to log in.
+  it('accepts an email of 255 characters: login only looks it up', () => {
+    const email = emailOf(MAX_EMAIL_LENGTH + 1);
+
+    expect(parseOk(LoginRequest, { ...VALID_LOGIN, email })).toEqual({ ...VALID_LOGIN, email });
   });
 
-  it.each(NOT_PLAIN_TEXT)('rejects a password containing %s with one custom issue', (_case, inner) => {
-    expect(issuesOf(LoginRequest, { ...VALID_LOGIN, password: `pass${inner}word` })).toEqual([
-      { code: 'custom', path: ['password'] },
-    ]);
+  it.each(NOT_PLAIN_TEXT)('accepts a password containing %s unchanged: it is only verified, never stored', (_case, inner) => {
+    const password = `pass${inner}word`;
+
+    expect(parseOk(LoginRequest, { ...VALID_LOGIN, password })).toEqual({ ...VALID_LOGIN, password });
   });
 });
 

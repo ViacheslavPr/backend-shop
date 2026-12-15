@@ -1,6 +1,7 @@
 export { OrderStatus } from './orders/order-status/index.ts';
 export {
   Email,
+  NewEmail,
   RegisterRequest,
   LoginRequest,
   RefreshRequest,
