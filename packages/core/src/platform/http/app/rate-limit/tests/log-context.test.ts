@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Redis } from 'ioredis';
 import { REQUEST_ID_LOG_KEY } from '../../../../logger/log-context/index.ts';
 import { observeSlowRedisCommands, SLOW_REDIS_COMMAND_MESSAGE } from '../../../../cache/slow-commands/index.ts';
-import { LEVEL_INFO, LEVEL_WARN } from '../../../../../testing/http/log-levels/index.ts';
+import { createRedisClient } from '../../../../cache/redis-client/index.ts';
+import { LEVEL_WARN } from '../../../../../testing/http/log-levels/index.ts';
 import { stableLogLine } from '../../../../../testing/http/log-sink/index.ts';
 import {
   INJECT_CLIENT_IP,
@@ -11,16 +12,18 @@ import {
 } from '../../../../../testing/http/rate-limit-app/index.ts';
 import { flushTestRedis } from '../../../../../testing/redis/flush/index.ts';
 import { openTestRedis } from '../../../../../testing/redis/open-test-redis/index.ts';
+import { recordingLog } from '../../../../../testing/redis/redis/index.ts';
+import { unreachableRedisUrl } from '../../../../../testing/redis/unreachable-url/index.ts';
 import { MS_PER_MINUTE } from '../../../../../shared/time/index.ts';
-import { RATE_LIMITED_DETAIL } from '../../../errors/rate-limited-error/index.ts';
 import { RATE_LIMIT_KEY_PREFIX } from '../../rate-limit-store/index.ts';
 import { REQUEST_ID_HEADER } from '../../request-id/index.ts';
-import { GLOBAL_BUCKET } from '../index.ts';
+import { GLOBAL_BUCKET, RATE_LIMIT_UNAVAILABLE_MESSAGE } from '../index.ts';
 import type { RateLimit } from '../../../types.ts';
 import type { TestApp } from '../../../../../testing/types.ts';
 
-// Seam: the request id hook runs before the rate limiter, so the 429 line carries the request's id; the slow-command
-// observer sees the limiter's Lua script as one `eval` per counted request, named by its command only.
+// Seam: the request id hook runs before the rate limiter, so lines the limiter writes through the root logger (not
+// request.log, which binds the id by itself) carry the request's id: the fail-open warning, and the slow-command line
+// of its Lua script, named `eval` only. Moving the request id hook after the limiter fails both tests.
 
 const GLOBAL: RateLimit = { max: 1, windowMs: MS_PER_MINUTE };
 const CREDENTIALS: RateLimit = { max: 1, windowMs: MS_PER_MINUTE };
@@ -28,6 +31,7 @@ const CREDENTIALS: RateLimit = { max: 1, windowMs: MS_PER_MINUTE };
 const EVERY_COMMAND_MS = 0;
 
 let redis: Redis;
+let down: Redis | undefined;
 let testApp: TestApp;
 const stops: (() => void)[] = [];
 
@@ -37,13 +41,13 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await flushTestRedis(redis);
-  testApp = buildRateLimitTestApp({ redis, global: GLOBAL, credentials: CREDENTIALS });
-  await testApp.app.ready();
 });
 
 afterEach(async () => {
   for (const stop of stops.splice(0)) stop();
   await testApp.close();
+  down?.disconnect();
+  down = undefined;
 });
 
 afterAll(async () => {
@@ -51,30 +55,35 @@ afterAll(async () => {
   redis.disconnect();
 });
 
-async function sendAs(requestId: string): Promise<number> {
-  const response = await testApp.app.inject({
-    method: 'GET',
-    url: LIMITED_URL,
-    headers: { [REQUEST_ID_HEADER]: requestId },
-  });
-  return response.statusCode;
+async function appCountingIn(counter: Redis): Promise<TestApp> {
+  testApp = buildRateLimitTestApp({ redis: counter, global: GLOBAL, credentials: CREDENTIALS });
+  await testApp.app.ready();
+  return testApp;
 }
 
-describe('rate limiting and the log context', () => {
-  it('the 429 line carries the id of the refused request', async () => {
+async function sendAs(requestId: string): Promise<void> {
+  await testApp.app.inject({ method: 'GET', url: LIMITED_URL, headers: { [REQUEST_ID_HEADER]: requestId } });
+}
+
+describe('rate limiting inside the request log context', () => {
+  it('the fail-open warning, written by the root logger, carries the id of the request whose count failed', async () => {
+    // Arrange
+    down = createRedisClient(await unreachableRedisUrl(), recordingLog());
+    await appCountingIn(down);
+
     // Act
-    const statuses = [await sendAs('req-first'), await sendAs('req-over')];
+    await sendAs('req-count-failed');
 
     // Assert
-    expect(statuses).toEqual([200, 429]);
-    const refused = testApp.logLines().filter((line) => line['code'] === 'RATE_LIMITED');
-    expect(refused.map((line) => [line['level'], line['msg'], line[REQUEST_ID_LOG_KEY]])).toEqual([
-      [LEVEL_INFO, RATE_LIMITED_DETAIL, 'req-over'],
+    const warnings = testApp.logLines().filter((line) => line['msg'] === RATE_LIMIT_UNAVAILABLE_MESSAGE);
+    expect(warnings.map((line) => [line['level'], line[REQUEST_ID_LOG_KEY]])).toEqual([
+      [LEVEL_WARN, 'req-count-failed'],
     ]);
   });
 
   it('each counted request is one slow `eval` line under its id, with no key or client IP in it', async () => {
     // Arrange
+    await appCountingIn(redis);
     stops.push(observeSlowRedisCommands({ log: testApp.app.log, thresholdMs: EVERY_COMMAND_MS }));
 
     // Act
@@ -91,7 +100,7 @@ describe('rate limiting and the log context', () => {
         level: LEVEL_WARN,
         service: 'http-kit-test',
         [REQUEST_ID_LOG_KEY]: requestId,
-        command: expect.stringMatching(/^eval(sha)?$/),
+        command: 'eval',
         durationMs: expect.any(Number),
         msg: SLOW_REDIS_COMMAND_MESSAGE,
       })),
