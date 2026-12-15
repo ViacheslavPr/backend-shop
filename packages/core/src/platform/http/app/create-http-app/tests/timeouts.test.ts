@@ -97,21 +97,43 @@ describe('createHttpApp request timeout', () => {
     expect([app.server.requestTimeout, app.server.headersTimeout]).toEqual([HTTP_REQUEST_TIMEOUT_MS, HTTP_REQUEST_TIMEOUT_MS]);
   });
 
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('refuses requestTimeoutMs %s (0 would turn the timeout off) with the exact message', (requestTimeoutMs) => {
+    // Arrange
+    const logger = createLogger({ service: 'http-timeout-test', level: 'info', destination: createLogSink().destination });
+
+    // Act + Assert
+    expect(() => createHttpApp({ logger, readiness: READY_CHECKS, requestTimeoutMs })).toThrow(
+      new Error(`requestTimeoutMs must be a positive integer, got ${String(requestTimeoutMs)}`),
+    );
+  });
+
+  it('accepts requestTimeoutMs 1 (the smallest), checking connections every 1 ms rather than every 0', () => {
+    // Arrange
+    const logger = createLogger({ service: 'http-timeout-test', level: 'info', destination: createLogSink().destination });
+
+    // Act
+    const app = createHttpApp({ logger, readiness: READY_CHECKS, requestTimeoutMs: 1 });
+    apps.push(app);
+
+    // Assert
+    expect(app.server.requestTimeout).toBe(1);
+  });
+
   it('answers 408 and closes a connection whose body stalls, within the request timeout; the handler never runs', async () => {
     // Arrange
     const { port, handled } = await listeningApp();
-    const socket = await openSocket(port);
-    const closed = untilClosed(socket);
 
-    // Act
+    // Act: timed from before the connection opens, since Node counts the request time from the connection's start.
     const { result: response, elapsedMs } = await timed(async () => {
+      const socket = await openSocket(port);
+      const closed = untilClosed(socket);
       socket.write(STALLED_BODY_REQUEST);
       return withTimeout(closed, TEST_WAIT_MS, 'the server to close a connection with a stalled body');
     });
 
     // Assert
     expect(statusLineOf(response)).toBe(REQUEST_TIMEOUT_STATUS_LINE);
-    expect(elapsedMs).toBeGreaterThanOrEqual(TEST_HTTP_REQUEST_TIMEOUT_MS - TIMEOUT_SLACK_MS);
+    expect(elapsedMs).toBeGreaterThanOrEqual(TEST_HTTP_REQUEST_TIMEOUT_MS);
     expect(elapsedMs).toBeLessThan(LATEST_TIMEOUT_MS);
     expect(handled()).toBe(0);
   });

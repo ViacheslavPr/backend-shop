@@ -44,12 +44,23 @@ function handleFrameworkError(error: unknown, request: FastifyRequest, reply: Fa
   handleError(error, request, reply);
 }
 
+/** The request timeout, refused unless a positive integer: 0 turns Node's timeout off, the rest is meaningless. */
+function requestTimeoutOf(options: HttpAppOptions): number {
+  const requestTimeoutMs = options.requestTimeoutMs ?? HTTP_REQUEST_TIMEOUT_MS;
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs <= 0) {
+    throw new Error(`requestTimeoutMs must be a positive integer, got ${String(requestTimeoutMs)}`);
+  }
+  return requestTimeoutMs;
+}
+
 /**
  * A JSON-only Fastify app with request ids, problem+json errors, GET /health (static liveness) and GET /ready
- * (the given dependency checks); services add their routes.
+ * (the given dependency checks); services add their routes. Throws on a
+ * `requestTimeoutMs` that is not a positive integer.
  */
 export function createHttpApp(options: HttpAppOptions): FastifyInstance {
-  const requestTimeoutMs = options.requestTimeoutMs ?? HTTP_REQUEST_TIMEOUT_MS;
+  const requestTimeoutMs = requestTimeoutOf(options);
+  const connectionsCheckingInterval = Math.max(1, Math.floor(requestTimeoutMs / REQUEST_TIMEOUT_CHECKS));
   const app = fastify({
     loggerInstance: options.logger,
     genReqId: resolveRequestId,
@@ -57,7 +68,7 @@ export function createHttpApp(options: HttpAppOptions): FastifyInstance {
     requestTimeout: requestTimeoutMs,
     // Also given to the constructor: on Node 26 the property Fastify sets after it is never checked (verified: the
     // stalled-body test hangs with the property alone). Equal values, so Fastify's assignment changes nothing.
-    http: { requestTimeout: requestTimeoutMs, connectionsCheckingInterval: requestTimeoutMs / REQUEST_TIMEOUT_CHECKS },
+    http: { requestTimeout: requestTimeoutMs, connectionsCheckingInterval },
   });
   // First of all, so it sees every route, the ones a caller adds directly on the root included.
   if (options.onRoute !== undefined) {
