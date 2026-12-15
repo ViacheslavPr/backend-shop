@@ -326,23 +326,24 @@ describe('TRUST_PROXY', () => {
 describe('.env.example and scripts seam', () => {
   const packageDir = fileURLToPath(new URL('../..', import.meta.url));
 
-  it('has .env.example whose every key loadConfig accepts', async () => {
+  it('has .env.example with exactly the keys the app reads, which loadConfig accepts', async () => {
     const env = await readEnvExample(packageDir);
 
-    expect(Object.keys(env)).toEqual(
-      expect.arrayContaining([
-        'PORT',
-        'HOST',
-        'DATABASE_URL',
-        'REDIS_URL',
-        'JWT_SECRET',
-        'LOG_LEVEL',
-        'TRUST_PROXY',
-        'RATE_LIMIT_MAX',
-        'RATE_LIMIT_CREDENTIALS_MAX',
-        'RATE_LIMIT_SESSION_MAX',
-      ]),
-    );
+    expect(Object.keys(env).toSorted()).toEqual([
+      'DATABASE_URL',
+      'HOST',
+      'JWT_SECRET',
+      'LOG_LEVEL',
+      'PORT',
+      'RATE_LIMIT_CREDENTIALS_MAX',
+      'RATE_LIMIT_MAX',
+      'RATE_LIMIT_SESSION_MAX',
+      'REDIS_URL',
+      'SHUTDOWN_TIMEOUT_MS',
+      'SLOW_QUERY_MS',
+      'SLOW_REDIS_MS',
+      'TRUST_PROXY',
+    ]);
     expect(env['REDIS_URL']).toBe(LOCAL_REDIS_URL);
     expect(() => loadConfig(env)).not.toThrow();
     expect(loadConfig(env)).toMatchObject({ trustProxy: [], rateLimits: DEFAULT_RATE_LIMITS });

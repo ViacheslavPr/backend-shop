@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
+import { DEFAULT_SLOW_QUERY_MS, DEFAULT_SLOW_REDIS_MS, HTTP_SHUTDOWN_TIMEOUT_MS } from '@orders/core/http';
 import { compareReadmeWithRoutes, compareReadmeWithSchema, readmeDefaults } from '@orders/core/testing';
 import {
   DEFAULT_CREDENTIALS_RATE_LIMIT_MAX,
@@ -26,6 +26,8 @@ describe('README against config and routes', () => {
     ['RATE_LIMIT_MAX', DEFAULT_RATE_LIMIT_MAX],
     ['RATE_LIMIT_CREDENTIALS_MAX', DEFAULT_CREDENTIALS_RATE_LIMIT_MAX],
     ['RATE_LIMIT_SESSION_MAX', DEFAULT_SESSION_RATE_LIMIT_MAX],
+    ['SLOW_QUERY_MS', DEFAULT_SLOW_QUERY_MS],
+    ['SLOW_REDIS_MS', DEFAULT_SLOW_REDIS_MS],
   ])('states the code default of %s', (name, value) => {
     expect(readmeDefaults(README)[name]).toBe(String(value));
   });

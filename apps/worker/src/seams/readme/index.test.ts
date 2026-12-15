@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_SLOW_QUERY_MS, DEFAULT_SLOW_REDIS_MS } from '@orders/core/process';
 import { compareReadmeWithSchema, readmeDefaults } from '@orders/core/testing';
 import {
   DEFAULT_BATCH_SIZE,
@@ -27,6 +28,8 @@ describe('README and config', () => {
     ['SHUTDOWN_TIMEOUT_MS', DEFAULT_SHUTDOWN_TIMEOUT_MS],
     ['OUTBOX_RETENTION_HOURS', DEFAULT_OUTBOX_RETENTION_HOURS],
     ['OUTBOX_CLEANUP_INTERVAL_MS', DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS],
+    ['SLOW_QUERY_MS', DEFAULT_SLOW_QUERY_MS],
+    ['SLOW_REDIS_MS', DEFAULT_SLOW_REDIS_MS],
   ])('states the code default of %s', (name, value) => {
     expect(readmeDefaults(README)[name]).toBe(String(value));
   });
