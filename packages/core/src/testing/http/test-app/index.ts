@@ -1,7 +1,6 @@
 import { createLogger } from '../../../platform/logger/create-logger/index.ts';
 import { createHttpApp } from '../../../http.ts';
 import { createLogSink } from '../index.ts';
-import type { LogLine } from '../index.ts';
 import type { HttpAppOptions, ReadinessChecks } from '../../../platform/http/types.ts';
 import type { TestApp } from '../../types.ts';
 

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient, RedisClient } from '@orders/core';
 import type { LogLine, RegisteredRoute } from '@orders/core/testing';
-import type { PublicAppDeps, PublicRateLimits, TokenCheckDeps } from '../types.ts';
+import type { PublicRateLimits, TokenCheckDeps } from '../types.ts';
 
 export interface AuthedUser {
   readonly id: number;
