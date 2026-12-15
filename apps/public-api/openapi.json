@@ -4906,7 +4906,7 @@
             "description": "Surrounding spaces are trimmed; no control characters or unpaired surrogates."
           },
           "password": {
-            "description": "12-128 UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength); no control characters or unpaired surrogates.",
+            "description": "12-128 UTF-16 code units (String.length), counted after NFC normalization (x-minLength / x-maxLength); no control characters or unpaired surrogates.",
             "x-minLength": 12,
             "x-maxLength": 128,
             "type": "string"
@@ -4984,7 +4984,7 @@
             "type": "string"
           },
           "password": {
-            "description": "1-128 UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength).",
+            "description": "1-128 UTF-16 code units (String.length), counted after NFC normalization (x-minLength / x-maxLength).",
             "x-minLength": 1,
             "x-maxLength": 128,
             "type": "string"
