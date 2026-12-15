@@ -45,6 +45,23 @@ function resolveLevel(level: LogLevel | undefined): LogLevel {
 }
 
 /**
+ * The keys each logger binds, read once per logger: logger.bindings() parses its serialized bindings (JSON.parse)
+ * on every call. A logger's bindings are fixed when it is created (nothing here calls setBindings); a child is a new
+ * logger, and a per-request child is dropped from the map with the request.
+ */
+const boundKeysByLogger = new WeakMap<Logger, ReadonlySet<string>>();
+
+function boundKeysOf(logger: Logger): ReadonlySet<string> {
+  const cached = boundKeysByLogger.get(logger);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const keys: ReadonlySet<string> = new Set(Object.keys(logger.bindings()));
+  boundKeysByLogger.set(logger, keys);
+  return keys;
+}
+
+/**
  * A new object with the ambient context's fields (requestId, eventId) the logger does not bind itself. Fastify's request
  * logger already binds requestId: adding it again would write the key twice on one JSON line. Always a fresh object:
  * pino merges each line's fields into what the mixin returns.
@@ -54,8 +71,8 @@ function contextFieldsNotBoundBy(logger: Logger): LogContext {
   if (Object.keys(context).length === 0) {
     return {};
   }
-  const bound = logger.bindings();
-  return Object.fromEntries(Object.entries(context).filter(([field]) => !Object.hasOwn(bound, field)));
+  const bound = boundKeysOf(logger);
+  return Object.fromEntries(Object.entries(context).filter(([field]) => !bound.has(field)));
 }
 
 /** Every line written inside a log context (runWithLogContext) carries its fields, whichever logger writes it. */

@@ -140,6 +140,30 @@ describe('ambient log context', () => {
     ]);
   });
 
+  it('reads what a logger binds once, not on every line: its bindings are fixed at creation', () => {
+    const sink = createSink();
+    const logger = createLogger({ service: 'worker', destination: sink.stream }).child({ op: 'read' });
+    const bindings = vi.spyOn(logger, 'bindings');
+
+    runWithLogContext({ [REQUEST_ID_LOG_KEY]: 'r-cached' }, () => {
+      logger.info('first');
+      logger.info('second');
+      logger.info('third');
+    });
+
+    expect(bindings).toHaveBeenCalledTimes(1);
+    expect(sink.lines()).toEqual(
+      ['first', 'second', 'third'].map((msg) => ({
+        level: LEVEL_INFO,
+        time: NOW_ISO,
+        service: 'worker',
+        op: 'read',
+        [REQUEST_ID_LOG_KEY]: 'r-cached',
+        msg,
+      })),
+    );
+  });
+
   it('adds nothing outside a context', () => {
     const sink = createSink();
     const logger = createLogger({ service: 'worker', destination: sink.stream });
