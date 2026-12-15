@@ -192,7 +192,8 @@ pnpm format:check                          # oxfmt, check only (what CI runs)
 - `no-floating-promises` accepts `void`: it is the deliberate escape hatch for a fire-and-forget call that handles its
   own errors (`void app.register(...)`, `void incrementInto(...)`); every other promise is awaited.
 - Not linted or formatted: Prisma's `generated/` and `scripts/lint-deps/fixtures/`; oxfmt also leaves the generated
-  `apps/*/openapi.json` (written by `pnpm openapi:update`) and `pnpm-lock.yaml` alone.
+  `apps/*/openapi.json` (written by `pnpm openapi:update`) and `pnpm-lock.yaml` alone. `load-test/` is not linted (k6
+  scripts: its `k6/*` imports have no types) but is formatted, except `seed.sql`.
 
 ## Docker
 
@@ -271,6 +272,7 @@ packages/core/
 apps/<api>/src/           server.ts, app.ts, config/, routes/, auth/
 apps/worker/src/          main.ts, config/, outbox/, events/, shared/ (timer chain, scheduler, failure text,
                           service name)
+load-test/                hand-run k6 load regression on its own compose project (not in CI)
 ```
 
 - **One folder per unit:** `services/order/index.ts` + `index.test.ts`; extra flows go to
@@ -448,6 +450,7 @@ jq -c 'select(.requestId == "3f1c..." and .msg == "slow query") | {durationMs, q
 - [private-api README](apps/private-api/README.md) and [how it works](apps/private-api/docs/how-it-works.md)
 - [worker: how it works](apps/worker/docs/how-it-works.md) and [worker README](apps/worker/README.md)
 - [@orders/core README](packages/core/README.md), [@orders/contracts README](packages/contracts/README.md)
+- [Load test](load-test/README.md): how to run it and the last results
 - Plans: [core restructure](packages/core/docs/2026-12-12-core-restructure-plan.md),
   [fixes](packages/core/docs/2026-12-12-fixes-plan.md),
   [OpenAPI](packages/core/docs/2026-12-12-openapi-plan.md)

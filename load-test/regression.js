@@ -4,7 +4,7 @@
 //   PROFILE=stress: every rate ramps to 2x, 4x and 8x, to find where the stack stops keeping up.
 //   SKIP=a,b / ONLY=a,b: leave scenarios out / run only these (names: ALL_SCENARIOS below).
 // PRIVATE_API_KEY comes from the environment (load-test/.env); the URLs default to the stack's published ports.
-// Written for k6 0.48+: no object spread (its old Babel rejects it), so headers are merged with Object.assign.
+// Written against k6 0.48, whose Babel rejects object spread: headers are merged with Object.assign.
 import http from 'k6/http';
 import { check } from 'k6';
 const uuidv4 = () =>

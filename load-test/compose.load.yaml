@@ -12,10 +12,13 @@ services:
     ports: !override ['127.0.0.1:5435:5432']
   redis:
     ports: !override ['127.0.0.1:6382:6379']
+  # Own image tags: `up --build` here must not re-tag the dev stack's `:local` images with this checkout.
   migrate:
+    image: orders-lab/migrate:load
     environment:
       DATABASE_URL: *load-database-url
   public-api:
+    image: orders-lab/public-api:load
     ports: !override ['127.0.0.1:3020:3000']
     environment:
       DATABASE_URL: *load-database-url
@@ -26,12 +29,14 @@ services:
       RATE_LIMIT_SESSION_MAX: '1000000'
       LOG_LEVEL: warn
   private-api:
+    image: orders-lab/private-api:load
     ports: !override ['127.0.0.1:3021:3001']
     environment:
       DATABASE_URL: *load-database-url
       RATE_LIMIT_MAX: '1000000'
       LOG_LEVEL: warn
   worker:
+    image: orders-lab/worker:load
     environment:
       DATABASE_URL: *load-database-url
       LOG_LEVEL: warn

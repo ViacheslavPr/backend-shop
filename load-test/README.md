@@ -2,7 +2,7 @@
 
 A load regression of both APIs on 100k rows per table, run by hand with [k6](https://k6.io) (not part of CI). It runs
 on its own compose project, `orders-load`, with its own containers, volume and database (`orders_load`). The dev stack
-and the test database are never touched: `seed.sql` truncates every table and refuses any database but `orders_load`.
+and the test database are never touched (the apps get their own `:load` image tags too): `seed.sql` truncates every table and refuses any database but `orders_load`.
 
 | File                | What it is                                                                                   |
 | ------------------- | -------------------------------------------------------------------------------------------- |
@@ -12,7 +12,8 @@ and the test database are never touched: `seed.sql` truncates every table and re
 
 ## Run
 
-From the repository root:
+Needs k6 (written against 0.48; newer versions run it too) and Docker Compose 2.24.4+ (`!override`). Nothing in CI
+checks `compose.load.yaml`: after renaming a service in `compose.yaml`, rename it here too. From the repository root:
 
 ```sh
 # once: the stack's secrets (gitignored)
@@ -52,6 +53,28 @@ Docker Desktop on one Mac (10 CPU), k6 on the same machine.
    of failing fast.
 5. **Warn logs grow with the overload:** ~100k `slow redis command` and ~85k `slow query` lines in one stress run.
 6. **Integrity held** under stress: every order has its items, history and exactly one `order.created` event; every
-   status change its `order.status_changed` event; the outbox drained with no errors. The services recovered by
+   status change made during the run its `order.status_changed` event; the outbox drained with no errors (queries
+   below). The services recovered by
    themselves after the load stopped.
-7. **`refresh_tokens` only grows:** ~5.4k new rows in 4 min of auth load; expired rows are never deleted.
+7. **`refresh_tokens` only grows:** one stress run (3.5 min) added ~5.4k rows; expired rows are never deleted.
+
+The integrity queries, run after a stress run (the seed's own rows end at history id 169929 and order id 100000):
+
+```sh
+docker compose -p orders-load exec -T postgres psql -U orders -d orders_load -At <<'SQL'
+SELECT 'orders without items', count(*) FROM orders o WHERE NOT EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id);
+SELECT 'new orders without order.created', count(*) FROM orders o WHERE o.id > 100000 AND NOT EXISTS
+  (SELECT 1 FROM outbox_events e WHERE e.type = 'order.created' AND (e.payload->>'orderId')::int = o.id);
+SELECT 'duplicate order.created', count(*) FROM
+  (SELECT payload->>'orderId' FROM outbox_events WHERE type = 'order.created' GROUP BY 1 HAVING count(*) > 1) x;
+SELECT 'status differs from last history row', count(*) FROM orders o JOIN LATERAL (SELECT to_status FROM
+  order_status_history h WHERE h.order_id = o.id ORDER BY changed_at DESC, id DESC LIMIT 1) h ON true WHERE h.to_status <> o.status;
+SELECT 'run status changes without event', count(*) FROM order_status_history h WHERE h.id > 169929
+  AND h.from_status IS NOT NULL AND NOT EXISTS (SELECT 1 FROM outbox_events e WHERE e.type = 'order.status_changed'
+  AND (e.payload->>'orderId')::int = h.order_id AND e.payload->>'toStatus' = h.to_status::text);
+SELECT 'outbox pending / with error', count(*) FILTER (WHERE processed_at IS NULL) || ' / ' ||
+  count(*) FILTER (WHERE last_error IS NOT NULL) FROM outbox_events;
+SQL
+```
+
+Every count is 0 when integrity holds.

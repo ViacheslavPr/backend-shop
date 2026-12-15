@@ -8,6 +8,7 @@ description: Orders Lab safety rules for any agent that runs commands — test-o
 ## Data
 
 - Tests use only the test PostgreSQL DB `orders_test` (`TEST_DATABASE_URL`) and Redis DB 15. Never touch the dev DB `orders` or other Redis DBs.
+- `load-test/seed.sql` truncates every table: run it only with the command in `load-test/README.md` (it refuses any database but `orders_load`).
 - Never run: `prisma migrate reset`, `db:reset`, `db:reset:test`, `db:seed`, `docker compose down -v`. Never set `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION`.
 - Never read or print `.env` files; never put keys, tokens or passwords in reports or logs.
 
