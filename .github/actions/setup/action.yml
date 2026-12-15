@@ -1,4 +1,4 @@
-# Shared by every service CI: toolchain, dependencies, the test databases and the Prisma client.
+# Used by ci.yml's repo and service jobs: toolchain, dependencies, the test databases and the Prisma client.
 name: setup
 description: pnpm and Node from the repository, installed dependencies, PostgreSQL and Redis from compose.yaml, the generated Prisma client.
 

@@ -176,7 +176,8 @@ docker compose --profile apps stop                # graceful: worker gets 40 s, 
 
 The whole CI is one workflow, `.github/workflows/ci.yml` (push to `main`, every pull request), with read-only
 permissions and every action pinned to a commit SHA (`.github/dependabot.yml` proposes updates weekly). A newer
-push cancels a running pull request run; runs on `main` always finish.
+push cancels a running pull request run. A `main` run is never cancelled in progress, but GitHub drops a pending one
+when a newer push queues behind it, so every `main` run tests every app.
 
 ```
 .github/workflows/ci.yml     repo, service (<app>) per app, smoke
@@ -189,13 +190,15 @@ push cancels a running pull request run; runs on `main` always finish.
   `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the `migrate` image.
 - `service (<app>)`: one job per folder of `apps/` with a `package.json`, found at run time, so a new app gets its
   job without editing the workflow. `tsc` and Vitest for that app against `docker compose up postgres redis` (the
-  same services and ports as locally, with `packages/core/.env.example` as `.env`), then its image. Skipped when
-  the change does not affect the app.
+  same services and ports as locally, with `packages/core/.env.example` as `.env`), then its image. On a pull
+  request, skipped when the change does not affect the app; on a push to `main`, always run.
 - `smoke`: starts the whole compose stack with CI-only dummy secrets and checks `/ready` on both APIs, that
   `migrate` exited 0 and that the worker is running.
 
-Affected detection uses pnpm's dependency graph, not path lists. `.github/actions/affected` diffs against the pull
-request's base commit or the commit before the push (none: run). A shared file (listed only there: lockfile, root
+Affected detection runs only on pull requests and uses pnpm's dependency graph, not path lists. A push to `main`
+runs every app: diffing against the commit before the push would skip an app changed only in a dropped pending run.
+`.github/actions/affected` diffs against the pull request's base commit (`--no-renames`, so a renamed file lists its
+old path too; no base: run). A shared file (listed only there: lockfile, root
 manifests, toolchain, `docker/**`, `.github/actions/**`, `ci.yml`) runs every app. Otherwise an app runs when
 `pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the
 worker. Dependabot reads only the directories it is given, so a new shared action must be added to
