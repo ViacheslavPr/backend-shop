@@ -319,17 +319,17 @@ Every service writes one JSON object per line to stdout (pino). Messages are sta
   log context with that `requestId` and the event's `eventId`, so `notification: order created`,
   `outbox event failed` and `outbox event dead` carry the id of the HTTP request that caused them.
 - **Start/finish lines (debug).** `operation started` `{ operation, <ids> }` and `operation
-  finished` `{ operation, <ids>, outcome: 'success' | 'failure', durationMs }` around order creation (`order.create`), order status change
-  (`order.status_change`), refresh-token rotation (`refresh_token.rotate`) and product price change
-  (`product.price_change`). The worker logs `outbox batch finished` `{ claimed, processed, failed,
-  durationMs }` after every batch that claimed events (an empty poll logs nothing). `outbox cleanup
-  finished` (info) has `durationMs`, and a graceful stop ends with `shutdown complete` `{ signal,
-  exitCode, durationMs }` (info).
+  finished` `{ operation, <ids>, outcome: 'success' | 'failure', durationMs }` around order creation
+  (`order.create`), order status change (`order.status_change`), refresh-token rotation
+  (`refresh_token.rotate`) and product price change (`product.price_change`). The worker logs
+  `outbox batch finished` `{ claimed, processed, failed, durationMs }` after every batch that
+  claimed events (an empty poll logs nothing). `outbox cleanup finished` (info) has `durationMs`,
+  and a graceful stop ends with `shutdown complete` `{ signal, exitCode, durationMs }` (info).
 - **Slow operations (warn).** `slow query` `{ durationMs, query }` for a statement that ran longer
   than `SLOW_QUERY_MS` (default 200): the SQL text with `$1` placeholders, never the parameters.
   Outside a transaction the time includes waiting for a free pool connection, so with the pool
   exhausted even `SELECT 1` shows up here. Only a statement that succeeded is reported: a failed or
-  cancelled one (a statement timeout) shows only as the request's error line, under the same
+  canceled one (a statement timeout) shows only as the request's error line, under the same
   `requestId`.
   `slow redis command` `{ command, durationMs }` for a Redis command longer than `SLOW_REDIS_MS`
   (default 50): the command name only, never the key or the arguments. The Redis hook subscribes to
@@ -338,8 +338,9 @@ Every service writes one JSON object per line to stdout (pino). Messages are sta
   `requestId`.
 - **Shared work logs under the first caller's id.** Work that several requests share runs once,
   inside the request that started it: a `/ready` check joined by concurrent `/ready` calls
-  (singleFlight), and a throttled warning written once a minute (`rate limit unavailable…`). Their
-  lines carry the `requestId` of that first request, not of the others.
+  (singleFlight; the slow-query and slow-command lines of its pings), and a throttled warning
+  written once a minute (`rate limit unavailable, serving without a limit`). Their lines carry the
+  `requestId` of that first request, not of the others.
 
 Tracing one request through both APIs and the worker:
 

@@ -9,7 +9,7 @@ export const SLOW_QUERY_MESSAGE = 'slow query';
  * The event is emitted in the caller's async context, so the line carries its requestId through the logger mixin.
  * Prisma times the adapter call: outside a transaction that includes waiting for a free pool connection, so with the
  * pool exhausted even `SELECT 1` can be reported slow.
- * Prisma emits the event only for a statement that succeeded: a statement that failed or was cancelled (a statement
+ * Prisma emits the event only for a statement that succeeded: a statement that failed or was canceled (a statement
  * timeout, say) never logs 'slow query'; it shows only as the error line of the request, under the same requestId.
  */
 export function slowQueryListener(slow: SlowOperationLogging): (event: Prisma.QueryEvent) => void {

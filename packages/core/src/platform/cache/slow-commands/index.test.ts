@@ -27,6 +27,9 @@ const EVERY_COMMAND_MS = MIN_SLOW_THRESHOLD_MS;
 /** BLPOP blocking past the client's command timeout: ioredis rejects it at REDIS_COMMAND_TIMEOUT_MS. */
 const PAST_COMMAND_TIMEOUT_SECONDS = (2 * REDIS_COMMAND_TIMEOUT_MS) / MS_PER_SECOND;
 
+/** ioredis starts its timeout timer just before the trace starts, and Node timers may fire up to 1 ms early. */
+const TIMER_TOLERANCE_MS = 1;
+
 const clients = redisTracker();
 const stops: (() => void)[] = [];
 
@@ -114,7 +117,7 @@ describe('observeSlowRedisCommands', () => {
     expect(error).toHaveProperty('message', 'Command timed out');
     const lines = sink.logLines().filter((line) => line['msg'] === SLOW_REDIS_COMMAND_MESSAGE);
     expect(lines.map((line) => line['command'])).toEqual(['blpop']);
-    expect(lines[0]?.['durationMs']).toBeGreaterThanOrEqual(REDIS_COMMAND_TIMEOUT_MS);
+    expect(lines[0]?.['durationMs']).toBeGreaterThanOrEqual(REDIS_COMMAND_TIMEOUT_MS - TIMER_TOLERANCE_MS);
   });
 
   it('a multi() transaction is reported one command at a time', async () => {

@@ -40,7 +40,7 @@ Node 26 (nvm, `.nvmrc`), TypeScript 7, pnpm 12, PostgreSQL 19 (Docker), Prisma 7
 
 - pino, one JSON object per line on stdout (`createLogger`, `platform/logger/create-logger`).
 - The message is a static string; the data goes in the object: `log.warn({ orderId, durationMs }, 'slow thing')`, never `${...}` in the message.
-- `requestId` and `eventId` come from the ambient log context (`runWithLogContext`, `platform/logger/log-context`), which the logger's mixin adds to every line. The HTTP request hook and the worker's per-event processing open it; code never passes the id by hand or adds it to a log call.
+- `requestId` and `eventId` come from the ambient log context (`runWithLogContext`, `platform/logger/log-context`), which the logger's mixin adds to every line. The HTTP request hook and the worker's per-event processing open it; `requestId` is never passed by hand or added to a log call. The worker's event lines also name `eventId` explicitly; pino merges it with the context's field, so it appears once.
 - A long service operation runs inside `timedOperation(deps.logger, { operation: '<area>.<verb>', ...ids }, run)` (`platform/logger/timed-operation`): `operation started` and `operation finished` with `outcome` and `durationMs`, at debug.
 - Never log SQL parameters, Redis keys or arguments, tokens, passwords or PII (emails, names). Slow-query and slow-command lines carry the SQL text and the command name only.
 
