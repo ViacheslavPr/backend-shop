@@ -30,6 +30,12 @@ export const TEST_IDLE_IN_TRANSACTION_TIMEOUT_MS = TEST_LOCK_HOLD_LIMIT_MS + TES
 /** Bound on an operation that must finish quickly (not blocked, or failing fast): it takes milliseconds when it does. */
 export const TEST_RACE_MS = 5_000;
 
+/**
+ * Rate-limit window of the tests that wait one out: long enough that requests sent back to back fall in one window,
+ * short enough to wait for its end.
+ */
+export const TEST_RATE_LIMIT_WINDOW_MS = 800;
+
 /** Interval of every test poll loop that queries in-process state or the database. */
 export const TEST_POLL_MS = 20;
 

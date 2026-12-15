@@ -7,6 +7,7 @@ import {
   minBytesSecretSchema,
   parseEnv,
   processEnvShape,
+  rateLimitMaxSchema,
 } from '../../../../http.ts';
 import { BASE_DEFAULT_PORT, FAKE_DATABASE_URL, baseErrorMessage, configErrorMessage, parseBase } from '../../../../testing/env/index.ts';
 import type { TestEnv } from '../../../../testing/types.ts';
@@ -22,6 +23,7 @@ describe('baseEnvShape defaults', () => {
       DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: undefined,
       SHUTDOWN_TIMEOUT_MS: HTTP_SHUTDOWN_TIMEOUT_MS,
+      TRUST_PROXY: [],
     });
   });
 
@@ -38,6 +40,7 @@ describe('baseEnvShape defaults', () => {
       DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: 'debug',
       SHUTDOWN_TIMEOUT_MS: '5000',
+      TRUST_PROXY: '10.0.0.0/8',
     });
 
     expect(env).toEqual({
@@ -46,6 +49,7 @@ describe('baseEnvShape defaults', () => {
       DATABASE_URL: FAKE_DATABASE_URL,
       LOG_LEVEL: 'debug',
       SHUTDOWN_TIMEOUT_MS: 5000,
+      TRUST_PROXY: ['10.0.0.0/8'],
     });
   });
 
@@ -115,6 +119,59 @@ describe('LOG_LEVEL', () => {
 
   it.each(['verbose', 'INFO', ' info'])('rejects %j naming LOG_LEVEL', (level) => {
     expect(baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: level })).toContain('LOG_LEVEL');
+  });
+});
+
+describe('TRUST_PROXY', () => {
+  it.each([
+    ['one address', '192.0.2.10', ['192.0.2.10']],
+    ['an IPv4 network', '10.0.0.0/8', ['10.0.0.0/8']],
+    ['an IPv6 address and network', '2001:db8::1, 2001:db8::/32', ['2001:db8::1', '2001:db8::/32']],
+    ['a named range of proxy-addr', 'loopback', ['loopback']],
+    ['a list with spaces around the commas', '10.0.0.0/8 , 192.0.2.10,uniquelocal', ['10.0.0.0/8', '192.0.2.10', 'uniquelocal']],
+    ['the widest prefixes', '0.0.0.0/32, ::/128', ['0.0.0.0/32', '::/128']],
+  ])('reads %s as the trusted proxies', (_case, value, expected) => {
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, TRUST_PROXY: value }).TRUST_PROXY).toEqual(expected);
+  });
+
+  it.each([undefined, ''])('trusts no proxy for %j: X-Forwarded-For is ignored by default', (value) => {
+    expect(parseBase({ DATABASE_URL: FAKE_DATABASE_URL, TRUST_PROXY: value }).TRUST_PROXY).toEqual([]);
+  });
+
+  it.each(['true', '1', 'yes', '300.1.1.1', '10.0.0.0/33', '2001:db8::/129', '10.0.0.0/', '10.0.0.1,', ',10.0.0.1', 'internet'])(
+    'rejects %j naming TRUST_PROXY only: trusting every hop would let a client pick its own IP',
+    (value) => {
+      const message = baseErrorMessage({ DATABASE_URL: FAKE_DATABASE_URL, TRUST_PROXY: value });
+
+      expect(message).toEqual([INVALID_ENV_HEADER, '  TRUST_PROXY: must list proxy addresses or networks (CIDR), or loopback, linklocal, uniquelocal'].join('\n'));
+    },
+  );
+});
+
+describe('rateLimitMaxSchema', () => {
+  const DEFAULT_MAX = 42;
+  const Schema = z.object({ SOME_LIMIT: rateLimitMaxSchema(DEFAULT_MAX) });
+
+  it('uses the default the service gives when the variable is unset', () => {
+    expect(parseEnv(Schema, {})).toEqual({ SOME_LIMIT: DEFAULT_MAX });
+  });
+
+  it.each([
+    ['1', 1],
+    ['100', 100],
+    ['1000000', 1_000_000],
+  ])('accepts %j (min, a usual value, max) as %d requests', (value, expected) => {
+    expect(parseEnv(Schema, { SOME_LIMIT: value })).toEqual({ SOME_LIMIT: expected });
+  });
+
+  it.each(['0', '1000001', '-1', '1.5', '', 'abc', ' 10', '1e3'])('rejects %j naming the variable', (value) => {
+    expect(configErrorMessage(() => parseEnv(Schema, { SOME_LIMIT: value }))).toContain('  SOME_LIMIT: ');
+  });
+
+  it.each([0, 1_000_001])('refuses a default outside 1..1000000 (%i) like an env value, not used silently', (badDefault) => {
+    const schema = z.object({ SOME_LIMIT: rateLimitMaxSchema(badDefault) });
+
+    expect(configErrorMessage(() => parseEnv(schema, {}))).toContain('  SOME_LIMIT: ');
   });
 });
 
@@ -273,13 +330,14 @@ describe('processEnvShape', () => {
     expect(parseProcess({ DATABASE_URL: FAKE_DATABASE_URL, LOG_LEVEL: '' }).LOG_LEVEL).toBeUndefined();
   });
 
-  it('baseEnvShape is processEnvShape plus PORT and HOST, keeping the 10 000 ms HTTP default', () => {
+  it('baseEnvShape is processEnvShape plus PORT, HOST and TRUST_PROXY, keeping the 10 000 ms HTTP default', () => {
     const base = baseEnvShape(BASE_DEFAULT_PORT);
     const process = processEnvShape(SERVICE_DEFAULT_MS);
 
-    expect(Object.keys(base).sort()).toEqual(['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'SHUTDOWN_TIMEOUT_MS']);
+    expect(Object.keys(base).sort()).toEqual(['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'SHUTDOWN_TIMEOUT_MS', 'TRUST_PROXY']);
     expect(parseEnv(z.object(base), { DATABASE_URL: FAKE_DATABASE_URL }).SHUTDOWN_TIMEOUT_MS).toBe(10_000);
     expect(process).not.toHaveProperty('PORT');
     expect(process).not.toHaveProperty('HOST');
+    expect(process).not.toHaveProperty('TRUST_PROXY');
   });
 });

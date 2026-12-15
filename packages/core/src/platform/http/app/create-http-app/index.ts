@@ -4,6 +4,7 @@ import { handleError, handleNotFound } from '../../errors/error-handler/index.ts
 import { REQUEST_ID_HEADER, resolveRequestId } from '../request-id/index.ts';
 import { healthRoutes } from '../health/index.ts';
 import { readinessRoutes } from '../readiness/index.ts';
+import { registerRateLimit } from '../rate-limit/index.ts';
 import type { HttpAppOptions } from '../../types.ts';
 
 /**
@@ -53,10 +54,15 @@ function requestTimeoutOf(options: HttpAppOptions): number {
   return requestTimeoutMs;
 }
 
+function trustedProxiesOf(options: HttpAppOptions): false | string[] {
+  const proxies = options.trustProxy ?? [];
+  return proxies.length === 0 ? false : [...proxies];
+}
+
 /**
  * A JSON-only Fastify app with request ids, problem+json errors, GET /health (static liveness) and GET /ready
- * (the given dependency checks); services add their routes. Throws on a
- * `requestTimeoutMs` that is not a positive integer.
+ * (the given dependency checks), and with `rateLimit` per-client-IP limits on every route the caller adds; services
+ * add their routes. Throws on a `requestTimeoutMs` that is not a positive integer and on invalid rate limits.
  */
 export function createHttpApp(options: HttpAppOptions): FastifyInstance {
   const requestTimeoutMs = requestTimeoutOf(options);
@@ -66,6 +72,8 @@ export function createHttpApp(options: HttpAppOptions): FastifyInstance {
     genReqId: resolveRequestId,
     frameworkErrors: handleFrameworkError,
     requestTimeout: requestTimeoutMs,
+    // Only the listed proxies: request.ip (the rate-limit key) must never come from an entry the client wrote.
+    trustProxy: trustedProxiesOf(options),
     // Also given to the constructor: on Node 26 the property Fastify sets after it is never checked (verified: the
     // stalled-body test hangs with the property alone). Equal values, so Fastify's assignment changes nothing.
     http: { requestTimeout: requestTimeoutMs, connectionsCheckingInterval },
@@ -83,6 +91,10 @@ export function createHttpApp(options: HttpAppOptions): FastifyInstance {
   app.setNotFoundHandler(handleNotFound);
   // JSON-only API: without Fastify's default text/plain parser such bodies get 415 instead of reaching parseRequest.
   app.removeContentTypeParser(TEXT_PLAIN);
+  // Before the routes: its hook must be on the root before any route scope is created.
+  if (options.rateLimit !== undefined) {
+    registerRateLimit(app, options.rateLimit);
+  }
 
   void app.register(healthRoutes);
   void app.register(readinessRoutes(options.readiness));

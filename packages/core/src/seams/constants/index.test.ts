@@ -155,6 +155,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'NOT_FOUND', value: 404, path: STATUS, unit: HTTP_STATUS },
   { name: 'CONFLICT', value: 409, path: STATUS, unit: HTTP_STATUS },
   { name: 'UNPROCESSABLE_ENTITY', value: 422, path: STATUS, unit: HTTP_STATUS },
+  { name: 'TOO_MANY_REQUESTS', value: 429, path: STATUS, unit: HTTP_STATUS },
   { name: 'INTERNAL_SERVER_ERROR', value: 500, path: STATUS, unit: HTTP_STATUS },
   { name: 'SERVICE_UNAVAILABLE', value: 503, path: STATUS, unit: HTTP_STATUS },
   { name: 'DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS', value: 1, path: `${CORE}platform/http/errors/classify-error/index.ts`, aliases: /RETRY_AFTER/ },
@@ -186,6 +187,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'HOURS_PER_DAY', value: 24, path: TIME },
   { name: 'ACCESS_TOKEN_TTL_SECONDS', value: 900, path: 'apps/public-api/src/auth/access-token/index.ts' },
   { name: 'TEST_POLL_MS', value: 20, path: TIMEOUTS },
+  { name: 'MAX_RATE_LIMIT_MAX', value: 1_000_000, path: `${CORE}platform/process/env/env-schemas/index.ts`, isDistinctive: true },
   { name: 'DEFAULT_PAGE_LIMIT', value: 20, path: `${CONTRACTS}shared/pagination/index.ts` },
   { name: 'TEST_RACE_MS', value: 5_000, path: TIMEOUTS },
   { name: 'TEST_PROCESS_WAIT_MS', value: 15_000, path: TIMEOUTS },
@@ -253,6 +255,10 @@ const TEXT_CONCEPTS: readonly TextDeclaration[] = [
   { name: 'JSON_CONTENT_TYPE', value: "'application/json'", path: `${CORE}platform/http/openapi/build-document/index.ts` },
   { name: 'DATABASE_UNAVAILABLE_DETAIL', value: "'Database unavailable'", path: CLASSIFY_ERROR },
   { name: 'SERVICE_UNAVAILABLE_CODE', value: "'SERVICE_UNAVAILABLE'", path: `${CORE}platform/http/errors/problem-code/index.ts` },
+  { name: 'RATE_LIMITED_DETAIL', value: "'Rate limit exceeded'", path: `${CORE}platform/http/errors/rate-limited-error/index.ts` },
+  { name: 'RATE_LIMIT_KEY_PREFIX', value: "'orders:rate-limit:'", path: `${CORE}platform/http/app/rate-limit-store/index.ts` },
+  { name: 'GLOBAL_BUCKET', value: "'global'", path: `${CORE}platform/http/app/rate-limit/index.ts` },
+  { name: 'RATE_LIMIT_UNAVAILABLE_MESSAGE', value: "'rate limit unavailable, serving without a limit'", path: `${CORE}platform/http/app/rate-limit/index.ts` },
   { name: 'TEST_PASSWORD', value: "'correct horse battery'", path: 'apps/public-api/src/testing/auth/index.ts' },
 ];
 

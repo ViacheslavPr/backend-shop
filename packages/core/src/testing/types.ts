@@ -1,10 +1,10 @@
 import type { ChildProcess } from 'node:child_process';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods, onRouteHookHandler } from 'fastify';
-import type { OpenApiDocument, OpenApiOperation, OpenApiParameter } from '../platform/http/types.ts';
+import type { OpenApiDocument, OpenApiOperation, OpenApiParameter, RateLimit } from '../platform/http/types.ts';
 import type { OrderStatus } from '@orders/contracts';
 import type { OrderItem, StatusHistoryEntry } from '../modules/orders/index.ts';
 import type { Product } from '../modules/catalog/index.ts';
-import type { CacheLog } from '../platform/cache/types.ts';
+import type { CacheLog, RedisClient } from '../platform/cache/types.ts';
 import type { CursorPosition } from '../shared/pagination/types.ts';
 
 export type LogLine = Record<string, unknown>;
@@ -428,4 +428,11 @@ export interface ReadmeSchemaComparison {
 export interface ReadmeRouteComparison {
   readonly undocumented: readonly string[];
   readonly stale: readonly string[];
+}
+
+export interface RateLimitTestAppOptions {
+  readonly redis: RedisClient;
+  readonly global: RateLimit;
+  readonly credentials: RateLimit;
+  readonly trustProxy?: readonly string[];
 }
