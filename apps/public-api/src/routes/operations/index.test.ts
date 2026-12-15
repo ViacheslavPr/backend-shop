@@ -1,9 +1,33 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CreateOrderRequest, IdempotencyKeyHeader, LoginRequest, LogoutRequest, OrderDto, RefreshRequest, RegisterRequest } from '@orders/contracts';
-import { DOCS_UI_PATH, JSON_BODY_PROBLEMS, LIVENESS_ROUTES, OPENAPI_JSON_PATH, PATH_PARAMETER_PROBLEMS, docsRouteKeys, StrictIdParam, StrictPageQuery } from '@orders/core/http';
+import {
+  CreateOrderRequest,
+  IdempotencyKeyHeader,
+  LoginRequest,
+  LogoutRequest,
+  OrderDto,
+  RefreshRequest,
+  RegisterRequest,
+} from '@orders/contracts';
+import {
+  DOCS_UI_PATH,
+  JSON_BODY_PROBLEMS,
+  LIVENESS_ROUTES,
+  OPENAPI_JSON_PATH,
+  PATH_PARAMETER_PROBLEMS,
+  docsRouteKeys,
+  StrictIdParam,
+  StrictPageQuery,
+} from '@orders/core/http';
 import type { OperationSpec } from '@orders/core/http';
-import { documentFileDrift, openApiExampleFailures, openApiProblems, openApiSchemaGaps, routeKey, toOpenApiPath } from '@orders/core/testing';
+import {
+  documentFileDrift,
+  openApiExampleFailures,
+  openApiProblems,
+  openApiSchemaGaps,
+  routeKey,
+  toOpenApiPath,
+} from '@orders/core/testing';
 import { BEARER_CHALLENGE } from '../../auth/authenticate/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { OPENAPI_FILE, PUBLIC_API_OPERATIONS, UNDOCUMENTED_ROUTES, publicApiDocument } from './index.ts';
@@ -25,16 +49,25 @@ function operation(operationId: string): OperationSpec | undefined {
 
 describe('PUBLIC_API_OPERATIONS covers the app (onRoute)', () => {
   it('describes exactly the routes the app registers, but the undocumented ones and the HEAD Fastify adds', () => {
-    const documented = registeredRoutes.filter((route) => route.method !== 'HEAD' && !UNDOCUMENTED_ROUTES.includes(routeKey(route)));
+    const documented = registeredRoutes.filter(
+      (route) => route.method !== 'HEAD' && !UNDOCUMENTED_ROUTES.includes(routeKey(route)),
+    );
 
-    expect(documented.map((route) => `${route.method} ${toOpenApiPath(route.url)}`).toSorted()).toEqual(PUBLIC_API_OPERATIONS.map((spec) => `${spec.method} ${spec.path}`).toSorted());
+    expect(documented.map((route) => `${route.method} ${toOpenApiPath(route.url)}`).toSorted()).toEqual(
+      PUBLIC_API_OPERATIONS.map((spec) => `${spec.method} ${spec.path}`).toSorted(),
+    );
   });
 
   it('sees HEAD only where Fastify adds it, beside each GET', () => {
     const api = registeredRoutes.filter((route) => !UNDOCUMENTED_ROUTES.includes(routeKey(route)));
     const heads = api.filter((route) => route.method === 'HEAD').map((route) => route.url);
 
-    expect(heads.toSorted()).toEqual(api.filter((route) => route.method === 'GET').map((route) => route.url).toSorted());
+    expect(heads.toSorted()).toEqual(
+      api
+        .filter((route) => route.method === 'GET')
+        .map((route) => route.url)
+        .toSorted(),
+    );
   });
 
   it('leaves out only the liveness probe and the docs routes', () => {
@@ -69,16 +102,21 @@ describe('PUBLIC_API_OPERATIONS uses the schema instances the handlers parse wit
     expect(operation(operationId)?.body).toBe(schema);
   });
 
-  it.each(['getProduct', 'getOrder', 'getOrderStatusHistory'])('%s documents its path with StrictIdParam', (operationId) => {
-    expect(operation(operationId)?.params).toBe(StrictIdParam);
-  });
+  it.each(['getProduct', 'getOrder', 'getOrderStatusHistory'])(
+    '%s documents its path with StrictIdParam',
+    (operationId) => {
+      expect(operation(operationId)?.params).toBe(StrictIdParam);
+    },
+  );
 
   it('listUserOrders documents its query with StrictPageQuery', () => {
     expect(operation('listUserOrders')?.query).toBe(StrictPageQuery);
   });
 
   it('createOrder documents the Idempotency-Key header with the field the handler parses', () => {
-    expect(operation('createOrder')?.headers?.shape['idempotency-key']).toBe(IdempotencyKeyHeader.shape['idempotency-key']);
+    expect(operation('createOrder')?.headers?.shape['idempotency-key']).toBe(
+      IdempotencyKeyHeader.shape['idempotency-key'],
+    );
   });
 });
 
@@ -98,11 +136,17 @@ describe('publicApiDocument', () => {
   });
 
   it('takes info.version from the package.json of the app', () => {
-    expect(document.info).toEqual({ title: 'Orders Lab public API', version: '0.0.0', description: expect.any(String) });
+    expect(document.info).toEqual({
+      title: 'Orders Lab public API',
+      version: '0.0.0',
+      description: expect.any(String),
+    });
   });
 
   it('asks for the bearer token on /orders* only', () => {
-    const security = Object.entries(document.paths).flatMap(([path, item]) => Object.values(item).map((spec) => [path, spec?.security]));
+    const security = Object.entries(document.paths).flatMap(([path, item]) =>
+      Object.values(item).map((spec) => [path, spec?.security]),
+    );
 
     expect(document.security).toEqual([{ bearerAuth: [] }]);
     expect(security).toEqual([
@@ -136,20 +180,31 @@ describe('publicApiDocument', () => {
 
   it('documents 500 on every operation and 503 with Retry-After on every operation but /ready', () => {
     expect(PUBLIC_API_OPERATIONS.filter((spec) => spec.responses[500] === undefined)).toEqual([]);
-    expect(PUBLIC_API_OPERATIONS.filter((spec) => spec.responses[503]?.headers?.['Retry-After'] === undefined).map((spec) => spec.operationId)).toEqual(['getReadiness']);
+    expect(
+      PUBLIC_API_OPERATIONS.filter((spec) => spec.responses[503]?.headers?.['Retry-After'] === undefined).map(
+        (spec) => spec.operationId,
+      ),
+    ).toEqual(['getReadiness']);
   });
 
   it.each([
     ['a body', (spec: OperationSpec) => spec.body !== undefined, JSON_BODY_PROBLEMS],
     ['path parameters', (spec: OperationSpec) => spec.params !== undefined, PATH_PARAMETER_PROBLEMS],
-  ] as const)('lists, on every operation with %s, every code the framework answers it with', (_case, applies, codesByStatus) => {
-    const specs = PUBLIC_API_OPERATIONS.filter(applies);
-    const missing = specs.flatMap((spec) =>
-      Object.entries(codesByStatus).flatMap(([status, codes]) => codes.filter((code) => spec.responses[Number(status)]?.examples?.[code] === undefined).map((code) => `${spec.operationId} ${status} ${code}`)),
-    );
+  ] as const)(
+    'lists, on every operation with %s, every code the framework answers it with',
+    (_case, applies, codesByStatus) => {
+      const specs = PUBLIC_API_OPERATIONS.filter(applies);
+      const missing = specs.flatMap((spec) =>
+        Object.entries(codesByStatus).flatMap(([status, codes]) =>
+          codes
+            .filter((code) => spec.responses[Number(status)]?.examples?.[code] === undefined)
+            .map((code) => `${spec.operationId} ${status} ${code}`),
+        ),
+      );
 
-    expect([specs.length > 0, missing]).toEqual([true, []]);
-  });
+      expect([specs.length > 0, missing]).toEqual([true, []]);
+    },
+  );
 
   it('answers a repeated POST /orders with 200 and a new one with 201, both an OrderDto', () => {
     const responses = operation('createOrder')?.responses;
@@ -175,6 +230,10 @@ describe('the committed openapi.json and the docs routes', () => {
     const page = await testApp.app.inject({ method: 'GET', url: DOCS_UI_PATH });
     const uiDocument = await testApp.app.inject({ method: 'GET', url: `${DOCS_UI_PATH}/json` });
 
-    expect([page.statusCode, page.headers['content-type'], uiDocument.json()]).toEqual([200, 'text/html; charset=utf-8', publicApiDocument()]);
+    expect([page.statusCode, page.headers['content-type'], uiDocument.json()]).toEqual([
+      200,
+      'text/html; charset=utf-8',
+      publicApiDocument(),
+    ]);
   });
 });

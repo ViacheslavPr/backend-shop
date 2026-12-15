@@ -54,7 +54,10 @@ export const refreshTokenRepository = {
 
   /** Marks a rotated token as revoked and points it at its replacement. */
   async markReplaced(tx: Tx, tokenId: string, replacement: { readonly id: string; readonly now: Date }): Promise<void> {
-    await tx.refreshToken.update({ where: { id: tokenId }, data: { revokedAt: replacement.now, replacedById: replacement.id } });
+    await tx.refreshToken.update({
+      where: { id: tokenId },
+      data: { revokedAt: replacement.now, replacedById: replacement.id },
+    });
   },
 
   /** Revokes the still-active tokens of a family; earlier revocation timestamps are kept. */

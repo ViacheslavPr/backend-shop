@@ -8,7 +8,10 @@ describe('pollFor / waitUntil', () => {
   it('pollFor returns the first value that is not undefined, polling until it appears', async () => {
     let calls = 0;
 
-    const value = await pollFor(() => (++calls < 3 ? undefined : `after ${String(calls)}`), { timeoutMs: 1_000, what: 'x' });
+    const value = await pollFor(() => (++calls < 3 ? undefined : `after ${String(calls)}`), {
+      timeoutMs: 1_000,
+      what: 'x',
+    });
 
     expect([value, calls]).toEqual(['after 3', 3]);
   });
@@ -23,11 +26,16 @@ describe('pollFor / waitUntil', () => {
     const custom = new Error('custom');
     const fromCheck = new Error('from check');
 
-    const timedOut = await rejectionOf(waitUntil(() => false, { timeoutMs: SHORT_TIMEOUT_MS, what: 'x', timeoutError: () => custom }));
+    const timedOut = await rejectionOf(
+      waitUntil(() => false, { timeoutMs: SHORT_TIMEOUT_MS, what: 'x', timeoutError: () => custom }),
+    );
     const thrown = await rejectionOf(
-      waitUntil(() => {
-        throw fromCheck;
-      }, { timeoutMs: SHORT_TIMEOUT_MS, what: 'x' }),
+      waitUntil(
+        () => {
+          throw fromCheck;
+        },
+        { timeoutMs: SHORT_TIMEOUT_MS, what: 'x' },
+      ),
     );
 
     expect([timedOut, thrown]).toEqual([custom, fromCheck]);

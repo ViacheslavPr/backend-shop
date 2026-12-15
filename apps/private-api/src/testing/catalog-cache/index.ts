@@ -9,7 +9,13 @@ import type { CachedCatalog } from '../types.ts';
 export const GENERATION_BEFORE_WRITE = 'generation-before-write';
 
 function toDto(row: Product): ProductDto {
-  return { id: row.id, name: row.name, priceMinor: row.priceMinor, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+  return {
+    id: row.id,
+    name: row.name,
+    priceMinor: row.priceMinor,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
 }
 
 /**

@@ -1,5 +1,8 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { DATABASE_UNAVAILABLE_DETAIL, DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '../../../platform/http/errors/classify-error/index.ts';
+import {
+  DATABASE_UNAVAILABLE_DETAIL,
+  DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS,
+} from '../../../platform/http/errors/classify-error/index.ts';
 import { SERVICE_UNAVAILABLE_CODE } from '../../../platform/http/errors/problem-code/index.ts';
 import { SERVICE_UNAVAILABLE } from '../../../platform/http/request/status/index.ts';
 import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute, RouteCollector } from '../../types.ts';

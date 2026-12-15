@@ -12,7 +12,12 @@ export {
   PASSWORD_NORMAL_FORM,
   TOKEN_TYPE_BEARER,
 } from './auth/index.ts';
-export { ProductDto, CreateProductRequest, UpdateProductPriceRequest, MAX_PRODUCT_NAME_LENGTH } from './catalog/index.ts';
+export {
+  ProductDto,
+  CreateProductRequest,
+  UpdateProductPriceRequest,
+  MAX_PRODUCT_NAME_LENGTH,
+} from './catalog/index.ts';
 export {
   CreateOrderRequest,
   OrderItemDto,

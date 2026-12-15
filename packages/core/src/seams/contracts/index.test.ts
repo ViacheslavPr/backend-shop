@@ -114,7 +114,9 @@ describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
 
     // Act
     const parsed = CreateOrderRequest.safeParse({ items: [{ productId, quantity: MAX_ORDER_QUANTITY }] });
-    await testPrisma.orderItem.create({ data: { orderId, productId, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 100 } });
+    await testPrisma.orderItem.create({
+      data: { orderId, productId, quantity: MAX_ORDER_QUANTITY, unitPriceMinor: 100 },
+    });
 
     // Assert
     expect(parsed.success).toBe(true);
@@ -128,7 +130,9 @@ describe('MAX_ORDER_QUANTITY <-> CHECK order_items_quantity_max_check', () => {
     // Act
     const parsed = CreateOrderRequest.safeParse({ items: [{ productId, quantity: MAX_ORDER_QUANTITY + 1 }] });
     const error = await rejectionOf(
-      testPrisma.orderItem.create({ data: { orderId, productId, quantity: MAX_ORDER_QUANTITY + 1, unitPriceMinor: 100 } }),
+      testPrisma.orderItem.create({
+        data: { orderId, productId, quantity: MAX_ORDER_QUANTITY + 1, unitPriceMinor: 100 },
+      }),
     );
 
     // Assert

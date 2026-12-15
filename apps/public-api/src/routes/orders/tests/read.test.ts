@@ -2,7 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
-import { DEFAULT_PAGE_LIMIT, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatusHistoryEntryDto, page } from '@orders/contracts';
+import {
+  DEFAULT_PAGE_LIMIT,
+  INT4_MAX,
+  MAX_PAGE_LIMIT,
+  OrderDto,
+  OrderStatusHistoryEntryDto,
+  page,
+} from '@orders/contracts';
 import type { ProblemDetails } from '@orders/contracts';
 import { ANNA, BORIS, JSON_CONTENT_TYPE, truncateAll, expectProblem } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
@@ -29,7 +36,11 @@ function withoutVolatile(problem: ProblemDetails): Omit<ProblemDetails, 'request
 }
 
 async function get(url: string, token: string | null = user.accessToken): Promise<LightMyRequestResponse> {
-  return app.inject({ method: 'GET', url, headers: token === null ? {} : { authorization: bearerAuthorization(token) } });
+  return app.inject({
+    method: 'GET',
+    url,
+    headers: token === null ? {} : { authorization: bearerAuthorization(token) },
+  });
 }
 
 // Creates an order through the API; created_at keeps the database's microsecond timestamp.
@@ -294,7 +305,9 @@ describe('GET /orders: cursor', () => {
     const mine = await placeOrder(user, 1000);
     const foreign = await placeOrder(other, 3000);
 
-    const result = await listPage(`?cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:04.000000Z', id: foreign + 1 })}`);
+    const result = await listPage(
+      `?cursor=${encodeCursor({ createdAt: '2026-01-01T00:00:04.000000Z', id: foreign + 1 })}`,
+    );
 
     expect(result.items.map((order) => order.id)).toEqual([mine]);
   });

@@ -1,6 +1,10 @@
 import { createRedisClient, createLogger } from '@orders/core';
 import { testRedisUrl, TEST_POLL_MS, TEST_WAIT_MS, testDatabaseUrl, createLogSink } from '@orders/core/testing';
-import { DEFAULT_BATCH_SIZE, DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS, DEFAULT_OUTBOX_RETENTION_HOURS } from '../../config/index.ts';
+import {
+  DEFAULT_BATCH_SIZE,
+  DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
+  DEFAULT_OUTBOX_RETENTION_HOURS,
+} from '../../config/index.ts';
 import type { WorkerSettings } from '../../types.ts';
 import { createWorkerPrismaClient } from '../../outbox/processing/database-client/index.ts';
 import type { TestWorker, TestWorkerOverrides } from '../types.ts';

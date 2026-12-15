@@ -80,9 +80,12 @@ describe('PATCH /products/:id/price: a statement cancelled at statement_timeout'
     const problem = expectProblem(refused, 503, SERVICE_UNAVAILABLE_CODE);
     expect(problem.detail).toBe(DATABASE_UNAVAILABLE_DETAIL);
     expect(refused.headers['retry-after']).toBe(String(DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS));
-    expect(testApp.logLines().filter((line) => line['level'] === LEVEL_ERROR).map((line) => line['dbFailure'])).toEqual([
-      DB_FAILURE_STATEMENT_TIMEOUT,
-    ]);
+    expect(
+      testApp
+        .logLines()
+        .filter((line) => line['level'] === LEVEL_ERROR)
+        .map((line) => line['dbFailure']),
+    ).toEqual([DB_FAILURE_STATEMENT_TIMEOUT]);
     expect(afterRefusal).toEqual({ products: [{ id: productId, priceMinor: PRICE_MINOR }], events: [] });
     expect(retried.statusCode).toBe(200);
     expect(await storedState()).toEqual({

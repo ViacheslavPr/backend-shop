@@ -7,12 +7,12 @@ listener.
 
 ## What it processes
 
-| Event type | Written by | What the worker does |
-|---|---|---|
-| `order.created` | public-api (`POST /orders`) | writes a notification log line about the order |
-| `order.status_changed` | private-api (`POST /orders/:id/status`) | writes a notification log line about the status change |
-| `product.price_changed` | private-api (`PATCH /products/:id/price`) | invalidates the product and the product list in the Redis cache |
-| `product.created` | private-api (`POST /products`) | invalidates the product list in the Redis cache (a safety net if private-api could not reach Redis after `POST /products`) |
+| Event type              | Written by                                | What the worker does                                                                                                       |
+| ----------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `order.created`         | public-api (`POST /orders`)               | writes a notification log line about the order                                                                             |
+| `order.status_changed`  | private-api (`POST /orders/:id/status`)   | writes a notification log line about the status change                                                                     |
+| `product.price_changed` | private-api (`PATCH /products/:id/price`) | invalidates the product and the product list in the Redis cache                                                            |
+| `product.created`       | private-api (`POST /products`)            | invalidates the product list in the Redis cache (a safety net if private-api could not reach Redis after `POST /products`) |
 
 - **Batches.** Events are claimed in batches with `FOR UPDATE SKIP LOCKED`, so several workers may run at once.
   Delivery is at least once: after a crash an event is processed again.
@@ -30,17 +30,17 @@ Read from the environment by `src/config/index.ts` (shared rules: `processEnvSha
 `packages/core/src/platform/process/env/env-schemas`). Integers are digits only. Every invalid variable is reported in
 one error on stderr, which never echoes the values, and the process exits 1 before anything is built.
 
-| Variable | Required | Default | Rule and use |
-|---|---|---|---|
-| `DATABASE_URL` | yes | - | non-empty string (the `orders` PostgreSQL database) |
-| `REDIS_URL` | yes | - | URL with scheme `redis` or `rediss` (the catalog cache it invalidates) |
-| `POLL_INTERVAL_MS` | no | `1000` | 10..60000; pause between ticks. After consecutive failed ticks it doubles up to 30 s (never below the pause itself) and resets after a successful one |
-| `BATCH_SIZE` | no | `50` | 1..100; events per transaction |
-| `MAX_ATTEMPTS` | no | `10` | 1..100; attempts before an event is dead |
-| `SHUTDOWN_TIMEOUT_MS` | no | `35000` | 1..600000; how long a graceful stop may take |
-| `OUTBOX_RETENTION_HOURS` | no | `168` | 1..8760; how many hours processed events are kept |
-| `OUTBOX_CLEANUP_INTERVAL_MS` | no | `3600000` | 60000..86400000; pause between cleanup runs |
-| `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset |
+| Variable                     | Required | Default   | Rule and use                                                                                                                                          |
+| ---------------------------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | yes      | -         | non-empty string (the `orders` PostgreSQL database)                                                                                                   |
+| `REDIS_URL`                  | yes      | -         | URL with scheme `redis` or `rediss` (the catalog cache it invalidates)                                                                                |
+| `POLL_INTERVAL_MS`           | no       | `1000`    | 10..60000; pause between ticks. After consecutive failed ticks it doubles up to 30 s (never below the pause itself) and resets after a successful one |
+| `BATCH_SIZE`                 | no       | `50`      | 1..100; events per transaction                                                                                                                        |
+| `MAX_ATTEMPTS`               | no       | `10`      | 1..100; attempts before an event is dead                                                                                                              |
+| `SHUTDOWN_TIMEOUT_MS`        | no       | `35000`   | 1..600000; how long a graceful stop may take                                                                                                          |
+| `OUTBOX_RETENTION_HOURS`     | no       | `168`     | 1..8760; how many hours processed events are kept                                                                                                     |
+| `OUTBOX_CLEANUP_INTERVAL_MS` | no       | `3600000` | 60000..86400000; pause between cleanup runs                                                                                                           |
+| `LOG_LEVEL`                  | no       | `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset                                                                       |
 
 ## Run locally
 

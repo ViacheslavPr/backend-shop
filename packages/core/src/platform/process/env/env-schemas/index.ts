@@ -66,7 +66,9 @@ function proxyEntriesOf(value: string): string[] {
 export const TrustProxySchema = z
   .string()
   .default('')
-  .refine((value) => proxyEntriesOf(value).every((entry) => PROXY_RANGE_NAMES.includes(entry) || isNetwork(entry)), { message: TRUST_PROXY_MESSAGE })
+  .refine((value) => proxyEntriesOf(value).every((entry) => PROXY_RANGE_NAMES.includes(entry) || isNetwork(entry)), {
+    message: TRUST_PROXY_MESSAGE,
+  })
   .transform(proxyEntriesOf);
 
 // An empty LOG_LEVEL means "unset", as in platform/logger.

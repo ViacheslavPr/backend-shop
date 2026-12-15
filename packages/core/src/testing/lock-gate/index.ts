@@ -71,9 +71,12 @@ function assertReachable(settlements: ContenderSettlements, contenderCount: numb
   if (contenderCount - settled.length >= count) {
     return;
   }
-  throw new Error(`${settled.length} of ${contenderCount} contenders settled before ${count} were blocked behind the gate`, {
-    cause: settled,
-  });
+  throw new Error(
+    `${settled.length} of ${contenderCount} contenders settled before ${count} were blocked behind the gate`,
+    {
+      cause: settled,
+    },
+  );
 }
 
 /** Throws past `deadline`, with a pg_stat_activity snapshot. */

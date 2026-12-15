@@ -1,6 +1,14 @@
 import { verify as argon2Verify } from '@node-rs/argon2';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { RAW_REFRESH_TOKEN, UUID_V4, expectedSha256Hex, rejectionOf, testPrisma, toDbErrorInfo, truncateAll } from '@orders/core/testing';
+import {
+  RAW_REFRESH_TOKEN,
+  UUID_V4,
+  expectedSha256Hex,
+  rejectionOf,
+  testPrisma,
+  toDbErrorInfo,
+  truncateAll,
+} from '@orders/core/testing';
 import {
   EmailTakenError,
   REFRESH_TOKEN_TTL_MS,
@@ -70,11 +78,21 @@ describe('registerUserWithSession: success', () => {
     const session = await registerUserWithSession(deps, ANNA, T0);
 
     // Assert: the result
-    expect(session).toEqual({ userId: expect.any(Number), refreshToken: expect.stringMatching(RAW_REFRESH_TOKEN), expiresAt: T0_EXPIRES_AT });
+    expect(session).toEqual({
+      userId: expect.any(Number),
+      refreshToken: expect.stringMatching(RAW_REFRESH_TOKEN),
+      expiresAt: T0_EXPIRES_AT,
+    });
     // Assert: the users row
     const users = await userRows();
     expect(users).toEqual([
-      { id: session.userId, email: ANNA.email, name: ANNA.name, passwordHash: expect.stringMatching(ARGON2ID_PHC), createdAt: expect.any(Date) },
+      {
+        id: session.userId,
+        email: ANNA.email,
+        name: ANNA.name,
+        passwordHash: expect.stringMatching(ARGON2ID_PHC),
+        createdAt: expect.any(Date),
+      },
     ]);
     expect(await argon2Verify(users[0]?.passwordHash ?? '', ANNA.password)).toBe(true);
     // Assert: the refresh_tokens row stores only the hash, belongs to the user, expires at now + 30 days
@@ -114,7 +132,11 @@ describe('registerUserWithSession: success', () => {
     const rotated = await rotateRefreshToken(deps, { refreshToken: session.refreshToken, now: later });
 
     // Assert
-    expect(rotated).toEqual({ userId: session.userId, refreshToken: expect.stringMatching(RAW_REFRESH_TOKEN), expiresAt: T0_EXPIRES_AT });
+    expect(rotated).toEqual({
+      userId: session.userId,
+      refreshToken: expect.stringMatching(RAW_REFRESH_TOKEN),
+      expiresAt: T0_EXPIRES_AT,
+    });
     const rows = await tokenRows();
     const replacement = rows.find((row) => row.tokenHash === expectedSha256Hex(rotated.refreshToken));
     expect(rows).toEqual([
@@ -212,7 +234,9 @@ describe('registerUserWithSession: email taken', () => {
 
     // Assert: a domain error, not a raw P2002; only the winner's row, no token
     expectEmailTaken(rejectionReason(result));
-    expect((await userRows()).map(({ email, name, passwordHash }) => ({ email, name, passwordHash }))).toEqual([winner]);
+    expect((await userRows()).map(({ email, name, passwordHash }) => ({ email, name, passwordHash }))).toEqual([
+      winner,
+    ]);
     expect(await tokenRows()).toEqual([]);
   });
 });

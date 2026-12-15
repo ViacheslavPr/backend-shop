@@ -1,5 +1,16 @@
 import { fileURLToPath } from 'node:url';
-import { hasExited, testRedisUrl, testDatabaseUrl, TEST_PROCESS_WAIT_MS, createTracker, killIfRunning, parseLogLines, startServiceProcess, waitUntil, withTimeout } from '@orders/core/testing';
+import {
+  hasExited,
+  testRedisUrl,
+  testDatabaseUrl,
+  TEST_PROCESS_WAIT_MS,
+  createTracker,
+  killIfRunning,
+  parseLogLines,
+  startServiceProcess,
+  waitUntil,
+  withTimeout,
+} from '@orders/core/testing';
 import type { LogLine, ServiceExit, ServiceProcess } from '@orders/core/testing';
 import { STARTED_MESSAGE } from '../../shared/service/index.ts';
 
@@ -63,7 +74,11 @@ export async function waitForReady(running: ServiceProcess): Promise<void> {
 
 /** Resolves the exit, or fails with the output if the process is still alive after `timeoutMs`. */
 export async function exitWithin(running: ServiceProcess, timeoutMs: number, what: string): Promise<ServiceExit> {
-  return withTimeout(running.exited, timeoutMs, () => new Error(`worker did not exit: ${what}; output:\n${running.output()}`));
+  return withTimeout(
+    running.exited,
+    timeoutMs,
+    () => new Error(`worker did not exit: ${what}; output:\n${running.output()}`),
+  );
 }
 
 async function exitedState(running: ServiceProcess): Promise<'exited'> {

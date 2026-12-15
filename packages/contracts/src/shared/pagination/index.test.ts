@@ -124,7 +124,9 @@ describe('page(itemSchema)', () => {
     const IntPage = page(z.int());
 
     expect(parseOk(IntPage, { items: [1, 2], nextCursor: null })).toEqual({ items: [1, 2], nextCursor: null });
-    expect(issuesOf(IntPage, { items: ['1'], nextCursor: null })).toEqual([{ code: 'invalid_type', path: ['items', 0] }]);
+    expect(issuesOf(IntPage, { items: ['1'], nextCursor: null })).toEqual([
+      { code: 'invalid_type', path: ['items', 0] },
+    ]);
   });
 
   it('infers items from the item schema', () => {

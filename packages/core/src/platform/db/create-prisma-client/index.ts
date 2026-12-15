@@ -43,7 +43,8 @@ export const DATABASE_STATEMENT_TIMEOUT_MS = 4_000;
 export const IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS = 5_000;
 
 /** The APIs' idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS past their transaction timeout. */
-export const DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS = DATABASE_TRANSACTION_TIMEOUT_MS + IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS;
+export const DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS =
+  DATABASE_TRANSACTION_TIMEOUT_MS + IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS;
 
 /**
  * How long a connection may be silent before the OS sends its first TCP keepalive probe (pg's
@@ -58,7 +59,9 @@ function connectTimeoutMs(transactionMaxWaitMs = 0): number {
 
 /** Statement timeout below the transaction timeout, idle-in-transaction timeout above it; throws otherwise. */
 function assertTimeoutOrder(
-  timeouts: Required<Pick<CreatePrismaClientOptions, 'statementTimeoutMs' | 'transactionTimeoutMs' | 'idleInTransactionTimeoutMs'>>,
+  timeouts: Required<
+    Pick<CreatePrismaClientOptions, 'statementTimeoutMs' | 'transactionTimeoutMs' | 'idleInTransactionTimeoutMs'>
+  >,
 ): void {
   const { statementTimeoutMs, transactionTimeoutMs, idleInTransactionTimeoutMs } = timeouts;
   if (statementTimeoutMs >= transactionTimeoutMs) {

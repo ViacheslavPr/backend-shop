@@ -3,7 +3,17 @@ import type { LightMyRequestResponse } from 'fastify';
 import { CATALOG_GENERATION_KEY, CATALOG_TTL_SECONDS, productKey, productListKey } from '@orders/core';
 import type { RedisClient } from '@orders/core';
 import type { ProductDto } from '@orders/contracts';
-import { TEST_TX_TIMEOUT_MS, bodyOf, deferred, keysExceptRateLimits, lockGateOf, openTestRedis, testPrisma, truncateAll, waitForLockWaiters } from '@orders/core/testing';
+import {
+  TEST_TX_TIMEOUT_MS,
+  bodyOf,
+  deferred,
+  keysExceptRateLimits,
+  lockGateOf,
+  openTestRedis,
+  testPrisma,
+  truncateAll,
+  waitForLockWaiters,
+} from '@orders/core/testing';
 import type { LockGate } from '@orders/core/testing';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
@@ -51,7 +61,12 @@ interface ReadCase {
 
 const READS: readonly ReadCase[] = [
   { route: 'GET /products', url: () => '/products', key: () => productListKey(), body: (product) => [product] },
-  { route: 'GET /products/:id', url: (product) => `/products/${product.id}`, key: (product) => productKey(product.id), body: (product) => product },
+  {
+    route: 'GET /products/:id',
+    url: (product) => `/products/${product.id}`,
+    key: (product) => productKey(product.id),
+    body: (product) => product,
+  },
 ];
 
 async function get(url: string): Promise<LightMyRequestResponse> {
@@ -106,69 +121,72 @@ afterAll(async () => {
   await testApp.close();
 });
 
-describe.each(READS)('$route reads the catalog cache through the keys and generation of @orders/core', ({ url, key, body }) => {
-  it('serves a stale entry found under the core key, not the database', async () => {
-    const product = await seedProduct();
-    await inspector.set(key(product), JSON.stringify(body(staleOf(product))), 'EX', CATALOG_TTL_SECONDS);
+describe.each(READS)(
+  '$route reads the catalog cache through the keys and generation of @orders/core',
+  ({ url, key, body }) => {
+    it('serves a stale entry found under the core key, not the database', async () => {
+      const product = await seedProduct();
+      await inspector.set(key(product), JSON.stringify(body(staleOf(product))), 'EX', CATALOG_TTL_SECONDS);
 
-    const response = await get(url(product));
+      const response = await get(url(product));
 
-    expect(response.statusCode).toBe(200);
-    expect(bodyOf(response)).toEqual(body(staleOf(product)));
-    expect(await keysExceptRateLimits(inspector)).toEqual([key(product)]);
-  });
+      expect(response.statusCode).toBe(200);
+      expect(bodyOf(response)).toEqual(body(staleOf(product)));
+      expect(await keysExceptRateLimits(inspector)).toEqual([key(product)]);
+    });
 
-  it('after a write state (key deleted, generation renewed) serves the database and caches it under the same key', async () => {
-    const product = await seedProduct();
-    await inspector.set(key(product), JSON.stringify(body(staleOf(product))), 'EX', CATALOG_TTL_SECONDS);
-    await get(url(product));
-    await applyWriteState(key(product), 'generation-after-write');
+    it('after a write state (key deleted, generation renewed) serves the database and caches it under the same key', async () => {
+      const product = await seedProduct();
+      await inspector.set(key(product), JSON.stringify(body(staleOf(product))), 'EX', CATALOG_TTL_SECONDS);
+      await get(url(product));
+      await applyWriteState(key(product), 'generation-after-write');
 
-    const response = await get(url(product));
+      const response = await get(url(product));
 
-    expect(response.statusCode).toBe(200);
-    expect(bodyOf(response)).toEqual(body(product));
-    expect(await stored(key(product))).toEqual(body(product));
-    // A read never renews the generation: only writers do.
-    expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('generation-after-write');
-  });
+      expect(response.statusCode).toBe(200);
+      expect(bodyOf(response)).toEqual(body(product));
+      expect(await stored(key(product))).toEqual(body(product));
+      // A read never renews the generation: only writers do.
+      expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('generation-after-write');
+    });
 
-  it('does not cache a value it loaded while the generation was renewed (a write during the read)', async () => {
-    const product = await seedProduct();
-    await setGeneration('generation-before-read');
-    const lock = await lockProducts();
-    const pending = get(url(product));
-    try {
-      await waitForLockWaiters(lock.gate, 1, [pending]);
-      await applyWriteState(key(product), 'generation-during-read');
-    } finally {
-      await lock.release();
-    }
+    it('does not cache a value it loaded while the generation was renewed (a write during the read)', async () => {
+      const product = await seedProduct();
+      await setGeneration('generation-before-read');
+      const lock = await lockProducts();
+      const pending = get(url(product));
+      try {
+        await waitForLockWaiters(lock.gate, 1, [pending]);
+        await applyWriteState(key(product), 'generation-during-read');
+      } finally {
+        await lock.release();
+      }
 
-    const response = await pending;
+      const response = await pending;
 
-    expect(response.statusCode).toBe(200);
-    expect(bodyOf(response)).toEqual(body(product));
-    expect(await stored(key(product))).toBeNull();
-    expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('generation-during-read');
-  });
+      expect(response.statusCode).toBe(200);
+      expect(bodyOf(response)).toEqual(body(product));
+      expect(await stored(key(product))).toBeNull();
+      expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('generation-during-read');
+    });
 
-  it('caches a value it loaded while the generation stayed the same (the counterpart of the case above)', async () => {
-    const product = await seedProduct();
-    await setGeneration('generation-before-read');
-    const lock = await lockProducts();
-    const pending = get(url(product));
-    try {
-      await waitForLockWaiters(lock.gate, 1, [pending]);
-    } finally {
-      await lock.release();
-    }
+    it('caches a value it loaded while the generation stayed the same (the counterpart of the case above)', async () => {
+      const product = await seedProduct();
+      await setGeneration('generation-before-read');
+      const lock = await lockProducts();
+      const pending = get(url(product));
+      try {
+        await waitForLockWaiters(lock.gate, 1, [pending]);
+      } finally {
+        await lock.release();
+      }
 
-    const response = await pending;
+      const response = await pending;
 
-    expect(response.statusCode).toBe(200);
-    expect(bodyOf(response)).toEqual(body(product));
-    expect(await stored(key(product))).toEqual(body(product));
-    expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('generation-before-read');
-  });
-});
+      expect(response.statusCode).toBe(200);
+      expect(bodyOf(response)).toEqual(body(product));
+      expect(await stored(key(product))).toEqual(body(product));
+      expect(await inspector.get(CATALOG_GENERATION_KEY)).toBe('generation-before-read');
+    });
+  },
+);

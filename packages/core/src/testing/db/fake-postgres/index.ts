@@ -6,7 +6,10 @@ import type { PostgresRefusal } from '../../types.ts';
 
 /** What a real Postgres answers past max_connections, and while it is still starting up. */
 export const TOO_MANY_CLIENTS: PostgresRefusal = { sqlState: '53300', message: 'sorry, too many clients already' };
-export const STARTING_UP: PostgresRefusal = { sqlState: CANNOT_CONNECT_NOW, message: 'the database system is starting up' };
+export const STARTING_UP: PostgresRefusal = {
+  sqlState: CANNOT_CONNECT_NOW,
+  message: 'the database system is starting up',
+};
 
 /** Backend message type of an ErrorResponse in the PostgreSQL wire protocol. */
 const ERROR_RESPONSE_TYPE = 'E';
@@ -46,7 +49,10 @@ function portOf(server: Server): number {
  * A loopback TCP server that stands in for a Postgres host and hands every accepted socket to `onConnection`, for as
  * long as `use` runs.
  */
-export async function withFakePostgres<T>(onConnection: (socket: Socket) => void, use: (port: number) => Promise<T>): Promise<T> {
+export async function withFakePostgres<T>(
+  onConnection: (socket: Socket) => void,
+  use: (port: number) => Promise<T>,
+): Promise<T> {
   const sockets = new Set<Socket>();
   const server = createServer((socket) => {
     sockets.add(socket);

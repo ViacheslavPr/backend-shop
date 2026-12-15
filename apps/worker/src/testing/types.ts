@@ -63,4 +63,3 @@ export interface RawEventInput {
   readonly occurredAt?: Date;
   readonly attempts?: number;
 }
-

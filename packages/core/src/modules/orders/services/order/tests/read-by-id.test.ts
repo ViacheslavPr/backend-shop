@@ -5,7 +5,12 @@ import type { getOrderStatusHistoryById, Order, StatusHistoryEntry } from '../..
 import { INT4_MAX } from '@orders/contracts';
 import { seedProducts } from '../../../../../testing/domain-helpers/index.ts';
 import { ANNA, BORIS, insertUser } from '../../../../../testing/users/index.ts';
-import { ORDER_CREATED_AT_ISO, expectOrderNotFound, insertOrder, seedSafeIntegerBoundaryItems } from '../../../../../testing/order-helpers/index.ts';
+import {
+  ORDER_CREATED_AT_ISO,
+  expectOrderNotFound,
+  insertOrder,
+  seedSafeIntegerBoundaryItems,
+} from '../../../../../testing/order-helpers/index.ts';
 
 const deps = { prisma: testPrisma };
 
@@ -29,7 +34,9 @@ afterAll(async () => {
 describe('getOrderById', () => {
   it('has the same result type as getOrder', () => {
     expectTypeOf<Awaited<ReturnType<typeof getOrderById>>>().toEqualTypeOf<Order>();
-    expectTypeOf<Awaited<ReturnType<typeof getOrderStatusHistoryById>>>().toEqualTypeOf<readonly StatusHistoryEntry[]>();
+    expectTypeOf<Awaited<ReturnType<typeof getOrderStatusHistoryById>>>().toEqualTypeOf<
+      readonly StatusHistoryEntry[]
+    >();
   });
 
   it("returns any user's order in full, with items sorted by productId and snapshot prices", async () => {
@@ -77,7 +84,12 @@ describe('getOrderById', () => {
   it('a total of exactly Number.MAX_SAFE_INTEGER is returned as a number', async () => {
     // Lines each within MAX_ORDER_QUANTITY, summing to Number.MAX_SAFE_INTEGER (see seedSafeIntegerBoundaryItems)
     const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 0);
-    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date(ORDER_CREATED_AT_ISO), items });
+    const orderId = await insertOrder({
+      userId: anna,
+      idempotencyKey: 'k',
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
+      items,
+    });
 
     const order = await getOrderById(deps, { orderId });
 
@@ -87,7 +99,12 @@ describe('getOrderById', () => {
 
   it('a total of Number.MAX_SAFE_INTEGER + 1 is a RangeError naming totalMinor, not a DomainError', async () => {
     const items = await seedSafeIntegerBoundaryItems(MOUSE.id + 1, 1);
-    const orderId = await insertOrder({ userId: anna, idempotencyKey: 'k', createdAt: new Date(ORDER_CREATED_AT_ISO), items });
+    const orderId = await insertOrder({
+      userId: anna,
+      idempotencyKey: 'k',
+      createdAt: new Date(ORDER_CREATED_AT_ISO),
+      items,
+    });
 
     const error = await rejectionOf(getOrderById(deps, { orderId }));
 

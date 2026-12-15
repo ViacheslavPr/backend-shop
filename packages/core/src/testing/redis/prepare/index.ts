@@ -30,9 +30,12 @@ async function connectOnce(url: string): Promise<Redis> {
     await redis.connect();
   } catch (error: unknown) {
     redis.disconnect();
-    throw new Error(`Test Redis at ${new URL(url).host} (TEST_REDIS_URL) is unreachable; start it with docker compose up -d`, {
-      cause: error,
-    });
+    throw new Error(
+      `Test Redis at ${new URL(url).host} (TEST_REDIS_URL) is unreachable; start it with docker compose up -d`,
+      {
+        cause: error,
+      },
+    );
   }
   return redis;
 }

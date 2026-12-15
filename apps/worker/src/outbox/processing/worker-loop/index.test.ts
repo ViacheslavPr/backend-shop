@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { testDatabaseUrl, testPrisma, truncateAll, waitUntil, LEVEL_ERROR, LEVEL_INFO, TEST_WAIT_MS, freePort } from '@orders/core/testing';
+import {
+  testDatabaseUrl,
+  testPrisma,
+  truncateAll,
+  waitUntil,
+  LEVEL_ERROR,
+  LEVEL_INFO,
+  TEST_WAIT_MS,
+  freePort,
+} from '@orders/core/testing';
 import { BATCH_FAILED_MESSAGE, MAX_FAILURE_BACKOFF_MS, createWorkerLoop } from './index.ts';
 import { MAX_POLL_INTERVAL_MS } from '../../../config/index.ts';
 import type { WorkerLoop } from '../../../types.ts';
@@ -176,7 +185,10 @@ describe('worker loop resilience', () => {
 
     // Act
     loop.start();
-    await waitUntil(() => Promise.resolve(failedTicks(worker).length >= 2), { timeoutMs: TEST_WAIT_MS, what: 'two failed ticks' });
+    await waitUntil(() => Promise.resolve(failedTicks(worker).length >= 2), {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'two failed ticks',
+    });
     await loop.stop();
 
     // Assert
@@ -191,7 +203,10 @@ describe('worker loop resilience', () => {
     // Arrange
     const worker = buildTestWorker({ databaseUrl: await unreachableDatabaseUrl() });
     const loop = startLoop(worker);
-    await waitUntil(() => Promise.resolve(failedTicks(worker).length >= 1), { timeoutMs: TEST_WAIT_MS, what: 'first failed tick' });
+    await waitUntil(() => Promise.resolve(failedTicks(worker).length >= 1), {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'first failed tick',
+    });
 
     // Act
     await loop.stop();
@@ -232,7 +247,11 @@ describe('worker loop failure backoff', () => {
     // Arrange
     const worker = buildTestWorker({ databaseUrl: await unreachableDatabaseUrl() });
     const clock = createManualScheduler();
-    const loop = createWorkerLoop(worker.deps, { ...worker.settings, pollIntervalMs: MAX_POLL_INTERVAL_MS }, clock.schedule);
+    const loop = createWorkerLoop(
+      worker.deps,
+      { ...worker.settings, pollIntervalMs: MAX_POLL_INTERVAL_MS },
+      clock.schedule,
+    );
     track(worker, loop);
 
     // Act
@@ -377,7 +396,10 @@ describe('worker loop outbox cleanup', () => {
 
     // Act
     startCleanupLoop(worker);
-    await waitUntil(async () => (await countOutbox()) === 0, { timeoutMs: TEST_WAIT_MS, what: 'expired event deleted' });
+    await waitUntil(async () => (await countOutbox()) === 0, {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'expired event deleted',
+    });
 
     // Assert
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(CLEANUP_INTERVAL_MS);
@@ -390,19 +412,27 @@ describe('worker loop outbox cleanup', () => {
     await insertProcessedEvents(1, EXPIRED_AGE_SECONDS);
     const worker = buildTestWorker();
     startCleanupLoop(worker);
-    await waitUntil(async () => (await countOutbox()) === 0, { timeoutMs: TEST_WAIT_MS, what: 'first expired event deleted' });
+    await waitUntil(async () => (await countOutbox()) === 0, {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'first expired event deleted',
+    });
 
     // Act
     await insertProcessedEvents(2, EXPIRED_AGE_SECONDS);
     // The log line comes after the DELETE commits, so wait for the line, not for the empty table.
-    await waitUntil(() => Promise.resolve(cleanupLines(worker, 'outbox cleanup finished').some((line) => line['deleted'] === 2)), {
-      timeoutMs: TEST_WAIT_MS,
-      what: 'later expired events deleted',
-    });
+    await waitUntil(
+      () => Promise.resolve(cleanupLines(worker, 'outbox cleanup finished').some((line) => line['deleted'] === 2)),
+      {
+        timeoutMs: TEST_WAIT_MS,
+        what: 'later expired events deleted',
+      },
+    );
 
     // Assert
     expect(await countOutbox()).toBe(0);
-    expect(cleanupLines(worker, 'outbox cleanup finished').map((line) => line['deleted'])).toEqual(expect.arrayContaining([1, 2]));
+    expect(cleanupLines(worker, 'outbox cleanup finished').map((line) => line['deleted'])).toEqual(
+      expect.arrayContaining([1, 2]),
+    );
   });
 
   it('never deletes an unprocessed event', async () => {
@@ -425,7 +455,9 @@ describe('worker loop outbox cleanup', () => {
   it('logs "outbox cleanup failed" while Postgres is unreachable and keeps scheduling runs', async () => {
     // Arrange
     const closedPort = await freePort();
-    const worker = buildTestWorker({ databaseUrl: `postgresql://orders:${SECRET_PASSWORD}@127.0.0.1:${closedPort}/orders` });
+    const worker = buildTestWorker({
+      databaseUrl: `postgresql://orders:${SECRET_PASSWORD}@127.0.0.1:${closedPort}/orders`,
+    });
 
     // Act
     const loop = startCleanupLoop(worker);
@@ -485,6 +517,8 @@ describe('worker loop outbox cleanup', () => {
     expect(resolvedWhileLocked).toBe(false);
     expect(blockedWhileStopping).toBe(1);
     expect(await countOutbox()).toBe(CLEANUP_BATCH_SIZE + 1);
-    expect(cleanupLines(worker, 'outbox cleanup finished').map((line) => line['deleted'])).toEqual([CLEANUP_BATCH_SIZE]);
+    expect(cleanupLines(worker, 'outbox cleanup finished').map((line) => line['deleted'])).toEqual([
+      CLEANUP_BATCH_SIZE,
+    ]);
   });
 });

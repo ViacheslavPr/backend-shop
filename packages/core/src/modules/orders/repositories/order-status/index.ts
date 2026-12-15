@@ -14,6 +14,8 @@ export const orderStatusRepository = {
   },
 
   async append(tx: Tx, entry: OrderStatusChange): Promise<void> {
-    await tx.orderStatusHistory.create({ data: { orderId: entry.orderId, fromStatus: entry.fromStatus, toStatus: entry.toStatus } });
+    await tx.orderStatusHistory.create({
+      data: { orderId: entry.orderId, fromStatus: entry.fromStatus, toStatus: entry.toStatus },
+    });
   },
 };

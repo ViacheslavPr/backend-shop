@@ -47,13 +47,16 @@ describe('@orders/core/process entry', () => {
     expect(processEntry.createShutdownHandler).toBe(full.createShutdownHandler);
   });
 
-  it.each(['platform/process/env/', 'platform/process/lifecycle/', 'platform/process/types.ts', 'process.ts'])('has no runtime fastify import in %s', (part) => {
-    const files = sourceFiles(SRC_DIR).filter((file) => file.startsWith(`${SRC_DIR}${part}`));
+  it.each(['platform/process/env/', 'platform/process/lifecycle/', 'platform/process/types.ts', 'process.ts'])(
+    'has no runtime fastify import in %s',
+    (part) => {
+      const files = sourceFiles(SRC_DIR).filter((file) => file.startsWith(`${SRC_DIR}${part}`));
 
-    expect(files.length).toBeGreaterThan(0);
-    const offenders = files.filter((file) => NON_TYPE_FASTIFY_IMPORT.test(readFileSync(file, 'utf8')));
-    expect(offenders).toEqual([]);
-  });
+      expect(files.length).toBeGreaterThan(0);
+      const offenders = files.filter((file) => NON_TYPE_FASTIFY_IMPORT.test(readFileSync(file, 'utf8')));
+      expect(offenders).toEqual([]);
+    },
+  );
 });
 
 // A static scan cannot see a Fastify import reached through another folder, so a child process loads each entry

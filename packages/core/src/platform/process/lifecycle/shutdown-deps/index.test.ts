@@ -118,7 +118,10 @@ describe('buildShutdownDeps with createShutdownHandler', () => {
 
   function shutdownWith(recorded: Recorded): { readonly run: () => Promise<void>; readonly exitCodes: number[] } {
     const exitCodes: number[] = [];
-    const deps = { ...buildShutdownDeps(recorded.app, recorded.clients, TIMEOUT_MS), exit: (code: number) => void exitCodes.push(code) };
+    const deps = {
+      ...buildShutdownDeps(recorded.app, recorded.clients, TIMEOUT_MS),
+      exit: (code: number) => void exitCodes.push(code),
+    };
     return { run: () => createShutdownHandler(deps)('SIGTERM'), exitCodes };
   }
 

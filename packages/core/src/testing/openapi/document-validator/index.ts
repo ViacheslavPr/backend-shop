@@ -16,7 +16,12 @@ function isJsonValue(value: unknown): value is JsonValue {
   if (isJsonObject(value)) {
     return Object.values(value).every(isJsonValue);
   }
-  return value === null || typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));
+  return (
+    value === null ||
+    typeof value === 'string' ||
+    typeof value === 'boolean' ||
+    (typeof value === 'number' && Number.isFinite(value))
+  );
 }
 
 function toJsonValue(value: unknown): JsonValue {
@@ -36,7 +41,9 @@ function toJsonObject(value: unknown): { [key: string]: JsonValue } {
 
 /** The URI fragment of a JSON pointer: each segment escaped (RFC 6901), then percent-encoded (RFC 3986). */
 export function pointerFragment(segments: readonly string[]): string {
-  return segments.map((segment) => `/${encodeURIComponent(segment.replaceAll('~', '~0').replaceAll('/', '~1'))}`).join('');
+  return segments
+    .map((segment) => `/${encodeURIComponent(segment.replaceAll('~', '~0').replaceAll('/', '~1'))}`)
+    .join('');
 }
 
 /**

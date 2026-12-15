@@ -205,7 +205,10 @@ describe('claimBatch row locking (SKIP LOCKED)', () => {
     const timeout = new Promise<'blocked'>((resolve) => {
       timer = setTimeout(() => resolve('blocked'), TEST_RACE_MS);
     });
-    const rowsB = await Promise.race([claim({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS }), timeout]).finally(() => {
+    const rowsB = await Promise.race([
+      claim({ batchSize: DEFAULT_BATCH_SIZE, maxAttempts: TEST_MAX_ATTEMPTS }),
+      timeout,
+    ]).finally(() => {
       clearTimeout(timer);
     });
     release();
@@ -283,8 +286,26 @@ describe('markFailed', () => {
     expect(afterFirst[0]).toMatchObject({ id: ID_1, attempts: 1, lastError: 'Error: boom', processedAt: null });
     expect(second).toBe(2);
     expect(afterSecond).toEqual([
-      { id: ID_1, type: 'order.created', version: EVENT_VERSION, payload: { n: 1 }, occurredAt: T1, processedAt: null, attempts: 2, lastError: 'TypeError: again' },
-      { id: ID_2, type: 'order.created', version: EVENT_VERSION, payload: { n: 2 }, occurredAt: T2, processedAt: null, attempts: 0, lastError: null },
+      {
+        id: ID_1,
+        type: 'order.created',
+        version: EVENT_VERSION,
+        payload: { n: 1 },
+        occurredAt: T1,
+        processedAt: null,
+        attempts: 2,
+        lastError: 'TypeError: again',
+      },
+      {
+        id: ID_2,
+        type: 'order.created',
+        version: EVENT_VERSION,
+        payload: { n: 2 },
+        occurredAt: T2,
+        processedAt: null,
+        attempts: 0,
+        lastError: null,
+      },
     ]);
   });
 
@@ -308,10 +329,12 @@ describe('markFailed', () => {
     const before = await readOutbox();
 
     // Act
-    const error = await testPrisma.$transaction((tx) => markFailed(tx, ID_2, 'Error: boom')).then(
-      () => undefined,
-      (caught: unknown) => caught,
-    );
+    const error = await testPrisma
+      .$transaction((tx) => markFailed(tx, ID_2, 'Error: boom'))
+      .then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
 
     // Assert
     expect(error).toBeInstanceOf(Error);

@@ -34,7 +34,8 @@ module.exports = {
     },
     {
       name: 'shared-imports-nothing-above-it',
-      comment: 'shared imports neither platform nor modules (nor Prisma, which only platform/db and repositories touch).',
+      comment:
+        'shared imports neither platform nor modules (nor Prisma, which only platform/db and repositories touch).',
       severity: 'error',
       from: { path: `${CORE}/shared/` },
       to: { path: [`${CORE}/platform/`, `${MOD}/`, ...PRISMA] },
@@ -74,21 +75,30 @@ module.exports = {
     },
     {
       name: 'entities-are-pure',
-      comment: 'Entities never import repositories, services, caches, mappers, platform or a driver (Prisma, pg, Redis, Fastify).',
+      comment:
+        'Entities never import repositories, services, caches, mappers, platform or a driver (Prisma, pg, Redis, Fastify).',
       severity: 'error',
       from: { path: `${MOD}/[^/]+/entities/` },
-      to: { path: [`${MOD}/[^/]+/(services|repositories|cache|mappers)/`, `${CORE}/platform/`, '^packages/core/generated/', DRIVERS] },
+      to: {
+        path: [
+          `${MOD}/[^/]+/(services|repositories|cache|mappers)/`,
+          `${CORE}/platform/`,
+          '^packages/core/generated/',
+          DRIVERS,
+        ],
+      },
     },
     {
       name: 'mappers-import-only-entities-and-contracts',
-      comment: 'A mapper turns its module\'s entities into contracts DTOs: nothing else, type-only imports included.',
+      comment: "A mapper turns its module's entities into contracts DTOs: nothing else, type-only imports included.",
       severity: 'error',
       from: { path: `${MOD}/([^/]+)/mappers/` },
       to: { pathNot: [`${MOD}/$1/entities/`, '^packages/contracts/src/'] },
     },
     {
       name: 'repositories-import-only-platform-db',
-      comment: 'Of platform, a repository needs the database only: no platform/http, platform/cache or platform/process.',
+      comment:
+        'Of platform, a repository needs the database only: no platform/http, platform/cache or platform/process.',
       severity: 'error',
       from: { path: `${MOD}/[^/]+/repositories/` },
       to: { path: `${CORE}/platform/`, pathNot: `${CORE}/platform/db/` },
@@ -107,7 +117,13 @@ module.exports = {
       severity: 'error',
       from: {
         path: `${CORE}/`,
-        pathNot: [`${MOD}/[^/]+/repositories/`, `${CORE}/platform/db/`, `${CORE}/index\\.ts$`, `${CORE}/testing/`, TEST_FILE],
+        pathNot: [
+          `${MOD}/[^/]+/repositories/`,
+          `${CORE}/platform/db/`,
+          `${CORE}/index\\.ts$`,
+          `${CORE}/testing/`,
+          TEST_FILE,
+        ],
       },
       to: { path: PRISMA, dependencyTypesNot: ['type-only'] },
     },
@@ -152,7 +168,8 @@ module.exports = {
     },
     {
       name: 'contracts-import-no-core',
-      comment: 'contracts sits below core: not even its tests import it (no package imports an app: core-imports-no-app).',
+      comment:
+        'contracts sits below core: not even its tests import it (no package imports an app: core-imports-no-app).',
       severity: 'error',
       from: { path: '^packages/contracts/src/' },
       to: { path: '^packages/core/' },

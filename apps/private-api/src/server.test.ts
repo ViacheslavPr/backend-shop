@@ -1,7 +1,20 @@
 import { API_KEY_HEADER } from '@orders/contracts';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { canBind, createTracker, killIfRunning, testRedisUrl, withTimeout, testDatabaseUrl, TEST_PROCESS_WAIT_MS, UUID_V4, freePort, parseLogLines, startServiceProcess, waitForHealth } from '@orders/core/testing';
+import {
+  canBind,
+  createTracker,
+  killIfRunning,
+  testRedisUrl,
+  withTimeout,
+  testDatabaseUrl,
+  TEST_PROCESS_WAIT_MS,
+  UUID_V4,
+  freePort,
+  parseLogLines,
+  startServiceProcess,
+  waitForHealth,
+} from '@orders/core/testing';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '@orders/core/process';
 import type { ServiceProcess } from '@orders/core/testing';
 import { TEST_API_KEY } from './testing/api-key/index.ts';
@@ -63,7 +76,9 @@ describe('server process', () => {
     const running = startServer(validEnv(port));
     await waitForHealth(running, port);
 
-    const answer = await fetch(`http://127.0.0.1:${port}/no/such/route`, { headers: { [API_KEY_HEADER]: TEST_API_KEY } });
+    const answer = await fetch(`http://127.0.0.1:${port}/no/such/route`, {
+      headers: { [API_KEY_HEADER]: TEST_API_KEY },
+    });
     running.child.kill('SIGTERM');
     await withTimeout(running.exited, TEST_PROCESS_WAIT_MS, 'exit after SIGTERM');
 

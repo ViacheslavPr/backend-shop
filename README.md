@@ -40,13 +40,13 @@ Every business write that produces an event appends a row to `outbox_events` in 
 transaction. The worker claims batches with `FOR UPDATE SKIP LOCKED` (several workers may run) and
 delivers at least once.
 
-| Path | What it is | Docs |
-|---|---|---|
-| `packages/contracts` (`@orders/contracts`) | Zod 4 schemas and inferred types for HTTP and events; depends only on `zod` | [README](packages/contracts/README.md) |
-| `packages/core` (`@orders/core`) | modules (catalog, auth, orders, outbox), platform, shared, Prisma schema, migrations, seed, test helpers | [README](packages/core/README.md), [system walkthrough](packages/core/docs/system-walkthrough.md) |
-| `apps/public-api` | customer API: `/auth/*`, `/products*`, `/orders*` | [README](apps/public-api/README.md), [how it works](apps/public-api/docs/how-it-works.md) |
-| `apps/private-api` | staff API behind `x-api-key`: products, all orders, status changes | [README](apps/private-api/README.md), [how it works](apps/private-api/docs/how-it-works.md) |
-| `apps/worker` | outbox worker: `order.created`, `order.status_changed`, `product.price_changed`, `product.created`; deletes old processed events | [README](apps/worker/README.md), [how it works](apps/worker/docs/how-it-works.md) |
+| Path                                       | What it is                                                                                                                       | Docs                                                                                              |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `packages/contracts` (`@orders/contracts`) | Zod 4 schemas and inferred types for HTTP and events; depends only on `zod`                                                      | [README](packages/contracts/README.md)                                                            |
+| `packages/core` (`@orders/core`)           | modules (catalog, auth, orders, outbox), platform, shared, Prisma schema, migrations, seed, test helpers                         | [README](packages/core/README.md), [system walkthrough](packages/core/docs/system-walkthrough.md) |
+| `apps/public-api`                          | customer API: `/auth/*`, `/products*`, `/orders*`                                                                                | [README](apps/public-api/README.md), [how it works](apps/public-api/docs/how-it-works.md)         |
+| `apps/private-api`                         | staff API behind `x-api-key`: products, all orders, status changes                                                               | [README](apps/private-api/README.md), [how it works](apps/private-api/docs/how-it-works.md)       |
+| `apps/worker`                              | outbox worker: `order.created`, `order.status_changed`, `product.price_changed`, `product.created`; deletes old processed events | [README](apps/worker/README.md), [how it works](apps/worker/docs/how-it-works.md)                 |
 
 ## Requirements
 
@@ -129,11 +129,11 @@ Details: `apps/public-api/README.md`, Rate limits.
 Each API describes itself as an OpenAPI 3.1 document built from the same Zod schemas its routes
 parse with (`apps/<api>/src/routes/operations`):
 
-| | public-api (`:3000`) | private-api (`:3001`) |
-|---|---|---|
-| Swagger UI | `GET /docs`, open | none (a browser would not send `x-api-key`) |
-| Document | `GET /openapi.json`, open | `GET /openapi.json`, needs `x-api-key` (401 without it) |
-| Committed copy | `apps/public-api/openapi.json` | `apps/private-api/openapi.json` |
+|                | public-api (`:3000`)           | private-api (`:3001`)                                   |
+| -------------- | ------------------------------ | ------------------------------------------------------- |
+| Swagger UI     | `GET /docs`, open              | none (a browser would not send `x-api-key`)             |
+| Document       | `GET /openapi.json`, open      | `GET /openapi.json`, needs `x-api-key` (401 without it) |
+| Committed copy | `apps/public-api/openapi.json` | `apps/private-api/openapi.json`                         |
 
 - The committed copies make every API change visible in a PR diff. After changing a route, a schema,
   its `.meta` or the app's version (`info.version` comes from its `package.json`), run `pnpm openapi:update` and commit the files; the operations test of each app

@@ -2,7 +2,19 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, ReadinessResponse } from '@orders/contracts';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS, docsRouteKeys } from '@orders/core/http';
-import { DATABASE_UNAVAILABLE_DETAIL, JSON_CONTENT, PROBLEM_JSON, SERVICE_UNAVAILABLE_CODE, UUID_V4, databaseAnswerOf, expectedDatabaseUnavailable, expectProblem, routeKey, unreachableDatabaseUrl, unreachableRedisUrl } from '@orders/core/testing';
+import {
+  DATABASE_UNAVAILABLE_DETAIL,
+  JSON_CONTENT,
+  PROBLEM_JSON,
+  SERVICE_UNAVAILABLE_CODE,
+  UUID_V4,
+  databaseAnswerOf,
+  expectedDatabaseUnavailable,
+  expectProblem,
+  routeKey,
+  unreachableDatabaseUrl,
+  unreachableRedisUrl,
+} from '@orders/core/testing';
 import type { DatabaseAnswer, DatabaseRouteRequest, RegisteredRoute, RouteAnswer } from '@orders/core/testing';
 import { BEARER_CHALLENGE } from './auth/authenticate/index.ts';
 import { signAccessToken } from './auth/access-token/index.ts';
@@ -31,7 +43,11 @@ async function answersWithoutToken(routes: readonly RegisteredRoute[]): Promise<
   const answers: RouteAnswer[] = [];
   for (const route of routes) {
     const response = await callWithoutToken(route);
-    answers.push({ route: routeKey(route), status: response.statusCode, challenge: response.headers['www-authenticate'] });
+    answers.push({
+      route: routeKey(route),
+      status: response.statusCode,
+      challenge: response.headers['www-authenticate'],
+    });
   }
   return answers;
 }
@@ -116,7 +132,9 @@ describe('every registered /orders* route requires the token (invariant)', () =>
 
     const answers = await answersWithoutToken(guarded);
 
-    expect(answers).toEqual(guarded.map((route) => ({ route: routeKey(route), status: 401, challenge: BEARER_CHALLENGE })));
+    expect(answers).toEqual(
+      guarded.map((route) => ({ route: routeKey(route), status: 401, challenge: BEARER_CHALLENGE })),
+    );
   });
 
   it('leaves every other route open: none answers 401 with the Bearer challenge without a token', async () => {
@@ -223,7 +241,13 @@ const DATABASE_REQUESTS: readonly PublicDatabaseRequest[] = [
     { method, route: '/orders/:id', url: '/orders/1', needsToken: true },
     { method, route: '/orders/:id/history', url: '/orders/1/history', needsToken: true },
   ]),
-  { method: 'POST', route: '/orders', url: '/orders', payload: { items: [{ productId: 1, quantity: 1 }] }, needsToken: true },
+  {
+    method: 'POST',
+    route: '/orders',
+    url: '/orders',
+    payload: { items: [{ productId: 1, quantity: 1 }] },
+    needsToken: true,
+  },
 ];
 
 async function headersFor(request: PublicDatabaseRequest, requestId: string): Promise<Record<string, string>> {
@@ -232,9 +256,18 @@ async function headersFor(request: PublicDatabaseRequest, requestId: string): Pr
   return request.needsToken === true ? { ...base, authorization: bearerAuthorization(token) } : base;
 }
 
-async function answerOf(target: PublicApiTestApp, request: PublicDatabaseRequest, requestId: string): Promise<DatabaseAnswer> {
+async function answerOf(
+  target: PublicApiTestApp,
+  request: PublicDatabaseRequest,
+  requestId: string,
+): Promise<DatabaseAnswer> {
   const headers = await headersFor(request, requestId);
-  const response = await target.app.inject({ method: request.method, url: request.url, headers, payload: request.payload });
+  const response = await target.app.inject({
+    method: request.method,
+    url: request.url,
+    headers,
+    payload: request.payload,
+  });
   return databaseAnswerOf(request, response);
 }
 
@@ -256,9 +289,14 @@ describe('every database-backed route answers 503 while PostgreSQL is down (inva
   it('covers every registered route but the probes, HEAD included (the invariant is not vacuous)', async () => {
     await withNoDatabase(undefined, async (_target, routes) => {
       // The docs routes serve a document built at startup and never reach the database.
-      const registered = routes.filter((route) => !PROBE_URLS.includes(route.url)).map(routeKey).filter((key) => !docsRouteKeys({ ui: true }).includes(key));
+      const registered = routes
+        .filter((route) => !PROBE_URLS.includes(route.url))
+        .map(routeKey)
+        .filter((key) => !docsRouteKeys({ ui: true }).includes(key));
 
-      expect(registered.toSorted()).toEqual(DATABASE_REQUESTS.map((request) => routeKey({ method: request.method, url: request.route })).toSorted());
+      expect(registered.toSorted()).toEqual(
+        DATABASE_REQUESTS.map((request) => routeKey({ method: request.method, url: request.route })).toSorted(),
+      );
     });
   });
 
@@ -269,10 +307,13 @@ describe('every database-backed route answers 503 while PostgreSQL is down (inva
 
       // Act
       const answers: DatabaseAnswer[] = [];
-      for (const [index, request] of DATABASE_REQUESTS.entries()) answers.push(await answerOf(target, request, `db-down-${String(index)}`));
+      for (const [index, request] of DATABASE_REQUESTS.entries())
+        answers.push(await answerOf(target, request, `db-down-${String(index)}`));
 
       // Assert
-      expect(answers).toEqual(DATABASE_REQUESTS.map((request, index) => expectedDatabaseUnavailable(request, `db-down-${String(index)}`)));
+      expect(answers).toEqual(
+        DATABASE_REQUESTS.map((request, index) => expectedDatabaseUnavailable(request, `db-down-${String(index)}`)),
+      );
       const logged = target.logLines().filter((line) => line['msg'] === 'Unhandled error');
       expect(logged).toHaveLength(DATABASE_REQUESTS.length);
       expect(JSON.stringify(logged)).toContain("Can't reach database server at 127.0.0.1");

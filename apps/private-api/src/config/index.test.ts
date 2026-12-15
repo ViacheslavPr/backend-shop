@@ -2,7 +2,14 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { FAKE_DATABASE_URL, FAKE_REDIS_URL, INVALID_ENV_HEADER, LOCAL_REDIS_URL, configErrorMessage as configErrorMessageOf, readEnvExample } from '@orders/core/testing';
+import {
+  FAKE_DATABASE_URL,
+  FAKE_REDIS_URL,
+  INVALID_ENV_HEADER,
+  LOCAL_REDIS_URL,
+  configErrorMessage as configErrorMessageOf,
+  readEnvExample,
+} from '@orders/core/testing';
 import type { TestEnv } from '@orders/core/testing';
 import { HTTP_SHUTDOWN_TIMEOUT_MS, RATE_LIMIT_WINDOW_MS } from '@orders/core/http';
 import { DEFAULT_RATE_LIMIT_MAX, loadConfig } from './index.ts';
@@ -31,7 +38,15 @@ describe('loadConfig defaults', () => {
 
   it('reads every variable when all are set', () => {
     expect(
-      loadConfig({ ...BASE, PORT: '8081', HOST: '127.0.0.1', LOG_LEVEL: 'debug', SHUTDOWN_TIMEOUT_MS: '5000', TRUST_PROXY: '192.0.2.0/24', RATE_LIMIT_MAX: '40' }),
+      loadConfig({
+        ...BASE,
+        PORT: '8081',
+        HOST: '127.0.0.1',
+        LOG_LEVEL: 'debug',
+        SHUTDOWN_TIMEOUT_MS: '5000',
+        TRUST_PROXY: '192.0.2.0/24',
+        RATE_LIMIT_MAX: '40',
+      }),
     ).toEqual({
       port: 8081,
       host: '127.0.0.1',
@@ -45,12 +60,15 @@ describe('loadConfig defaults', () => {
     });
   });
 
-  it.each([['PORT', '0'], ['SHUTDOWN_TIMEOUT_MS', '0'], ['LOG_LEVEL', 'loud'], ['HOST', ''], ['DATABASE_URL', '']])(
-    'rejects an invalid %s naming it (base shape is wired)',
-    (key, value) => {
-      expect(configErrorMessage({ ...BASE, [key]: value })).toContain(key);
-    },
-  );
+  it.each([
+    ['PORT', '0'],
+    ['SHUTDOWN_TIMEOUT_MS', '0'],
+    ['LOG_LEVEL', 'loud'],
+    ['HOST', ''],
+    ['DATABASE_URL', ''],
+  ])('rejects an invalid %s naming it (base shape is wired)', (key, value) => {
+    expect(configErrorMessage({ ...BASE, [key]: value })).toContain(key);
+  });
 });
 
 describe('RATE_LIMIT_MAX and TRUST_PROXY', () => {
@@ -80,7 +98,10 @@ describe('RATE_LIMIT_MAX and TRUST_PROXY', () => {
   });
 
   it('reads TRUST_PROXY into the list of trusted proxies, none when empty', () => {
-    expect([loadConfig({ ...BASE, TRUST_PROXY: 'loopback, 10.0.0.1' }).trustProxy, loadConfig({ ...BASE, TRUST_PROXY: '' }).trustProxy]).toEqual([['loopback', '10.0.0.1'], []]);
+    expect([
+      loadConfig({ ...BASE, TRUST_PROXY: 'loopback, 10.0.0.1' }).trustProxy,
+      loadConfig({ ...BASE, TRUST_PROXY: '' }).trustProxy,
+    ]).toEqual([['loopback', '10.0.0.1'], []]);
   });
 });
 
@@ -111,7 +132,9 @@ describe('PRIVATE_API_KEY', () => {
   });
 
   it('accepts every printable ASCII symbol from ! to ~', () => {
-    const symbols = Array.from({ length: 0x7e - 0x21 + 1 }, (_unused, index) => String.fromCharCode(0x21 + index)).join('');
+    const symbols = Array.from({ length: 0x7e - 0x21 + 1 }, (_unused, index) => String.fromCharCode(0x21 + index)).join(
+      '',
+    );
 
     expect(loadConfig({ ...BASE, PRIVATE_API_KEY: symbols }).apiKey).toBe(symbols);
   });
@@ -163,9 +186,12 @@ describe('REDIS_URL', () => {
     expect(message).not.toContain('PRIVATE_API_KEY');
   });
 
-  it.each(['http://x', 'localhost:6380', 'postgresql://u:p@127.0.0.1:5433/orders'])('rejects %j naming REDIS_URL', (value) => {
-    expect(configErrorMessage({ ...withoutRedis, REDIS_URL: value })).toContain('REDIS_URL');
-  });
+  it.each(['http://x', 'localhost:6380', 'postgresql://u:p@127.0.0.1:5433/orders'])(
+    'rejects %j naming REDIS_URL',
+    (value) => {
+      expect(configErrorMessage({ ...withoutRedis, REDIS_URL: value })).toContain('REDIS_URL');
+    },
+  );
 
   it.each([LOCAL_REDIS_URL, 'rediss://cache.internal:6379/2'])('accepts %s as redisUrl', (value) => {
     expect(loadConfig({ ...withoutRedis, REDIS_URL: value }).redisUrl).toBe(value);
@@ -178,13 +204,24 @@ describe('.env.example and scripts seam', () => {
   it('has .env.example that loadConfig accepts as a whole, with port 3001 and the dev Redis', async () => {
     const env = await readEnvExample(packageDir);
 
-    expect(Object.keys(env).toSorted()).toEqual(
-      ['DATABASE_URL', 'HOST', 'LOG_LEVEL', 'PORT', 'PRIVATE_API_KEY', 'RATE_LIMIT_MAX', 'REDIS_URL', 'SHUTDOWN_TIMEOUT_MS', 'TRUST_PROXY'],
-    );
+    expect(Object.keys(env).toSorted()).toEqual([
+      'DATABASE_URL',
+      'HOST',
+      'LOG_LEVEL',
+      'PORT',
+      'PRIVATE_API_KEY',
+      'RATE_LIMIT_MAX',
+      'REDIS_URL',
+      'SHUTDOWN_TIMEOUT_MS',
+      'TRUST_PROXY',
+    ]);
     expect(env['PORT']).toBe('3001');
     expect(env['REDIS_URL']).toBe(LOCAL_REDIS_URL);
     expect(() => loadConfig(env)).not.toThrow();
-    expect(loadConfig(env)).toMatchObject({ trustProxy: [], rateLimit: { max: DEFAULT_RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS } });
+    expect(loadConfig(env)).toMatchObject({
+      trustProxy: [],
+      rateLimit: { max: DEFAULT_RATE_LIMIT_MAX, windowMs: RATE_LIMIT_WINDOW_MS },
+    });
   });
 
   it('marks the example key as development-only', async () => {

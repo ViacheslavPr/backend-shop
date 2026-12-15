@@ -40,7 +40,7 @@ the same transaction as the business change. The worker polls those rows and act
 
 - **Writers.** Every event goes through `outboxRepository.append(tx, type, payload)` in
   `packages/core/src/modules/outbox/repositories/outbox`. It validates the payload with the
-  contract schema *before* the INSERT (a bad payload throws a `ZodError` and the caller's
+  contract schema _before_ the INSERT (a bad payload throws a `ZodError` and the caller's
   transaction fails) and always writes `version = EVENT_VERSION` (1, from `@orders/contracts`).
 - **The row.** `outbox_events` (`packages/core/prisma/schema.prisma`, migrations `..._core`,
   `..._db_clock_keyset` and `..._outbox_retry_and_cleanup`): `id` uuid, `type`, `version`,
@@ -70,15 +70,15 @@ the same transaction as the business change. The worker polls those rows and act
 
 ### Configuration (`config/index.ts`)
 
-| Variable | Range | Default | Used for |
-|---|---|---|---|
-| `POLL_INTERVAL_MS` | 10..60000 | 1000 | pause between the end of one tick and the start of the next (longer after failed ticks, see section 3) |
-| `BATCH_SIZE` | 1..100 | 50 | rows claimed per transaction |
-| `MAX_ATTEMPTS` | 1..100 | 10 | failures before an event is dead |
-| `SHUTDOWN_TIMEOUT_MS` | 1..600000 | 35000 | how long a graceful stop may take |
-| `OUTBOX_RETENTION_HOURS` | 1..8760 | 168 | how long a processed event is kept |
-| `OUTBOX_CLEANUP_INTERVAL_MS` | 60000..86400000 | 3600000 | pause between cleanup runs; the first run comes one interval after start |
-| `DATABASE_URL`, `REDIS_URL`, `LOG_LEVEL` | | | see the README |
+| Variable                                 | Range           | Default | Used for                                                                                               |
+| ---------------------------------------- | --------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `POLL_INTERVAL_MS`                       | 10..60000       | 1000    | pause between the end of one tick and the start of the next (longer after failed ticks, see section 3) |
+| `BATCH_SIZE`                             | 1..100          | 50      | rows claimed per transaction                                                                           |
+| `MAX_ATTEMPTS`                           | 1..100          | 10      | failures before an event is dead                                                                       |
+| `SHUTDOWN_TIMEOUT_MS`                    | 1..600000       | 35000   | how long a graceful stop may take                                                                      |
+| `OUTBOX_RETENTION_HOURS`                 | 1..8760         | 168     | how long a processed event is kept                                                                     |
+| `OUTBOX_CLEANUP_INTERVAL_MS`             | 60000..86400000 | 3600000 | pause between cleanup runs; the first run comes one interval after start                               |
+| `DATABASE_URL`, `REDIS_URL`, `LOG_LEVEL` |                 |         | see the README                                                                                         |
 
 - Integers must be digits only (`boundedIntegerSchema` in core): `1e3` or ` 50` are rejected.
 - `BATCH_SIZE` is capped at 100 because of the transaction timeout (see section 4).
@@ -117,11 +117,11 @@ after 3 s instead of queueing, so the batch fails and the loop backs off like on
 Three migrations of the fixes have a deploy order; the last two change what the worker reads or
 writes. Each must be applied (`prisma migrate deploy`) before the code that depends on it:
 
-| Migration | Fix | Order |
-|---|---|---|
-| `20261212190000_order_item_quantity_max`, `20261213120000_order_item_quantity_max_not_valid` | F1, `order_items.quantity <= MAX_ORDER_QUANTITY` | does not touch the worker. The CHECK is `NOT VALID`: new lines are checked, older lines above 10000 are kept, so it never fails on existing data; the second file converts a database that had applied the earlier, validating version of the first file |
-| `20261212200000_product_created_event`, `20261212200500_product_created_event_validate` | F10, `product.created` | migration → worker → private-api (section 5) |
-| `20261212210000_outbox_retry_and_cleanup` | F11, F13, `next_attempt_at` and the cleanup index | migration → worker and both APIs: the new claim and `markFailed` use `next_attempt_at`, and Prisma's `create` of an outbox row in the APIs returns it; without the column both fail with P2022 |
+| Migration                                                                                    | Fix                                               | Order                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261212190000_order_item_quantity_max`, `20261213120000_order_item_quantity_max_not_valid` | F1, `order_items.quantity <= MAX_ORDER_QUANTITY`  | does not touch the worker. The CHECK is `NOT VALID`: new lines are checked, older lines above 10000 are kept, so it never fails on existing data; the second file converts a database that had applied the earlier, validating version of the first file |
+| `20261212200000_product_created_event`, `20261212200500_product_created_event_validate`      | F10, `product.created`                            | migration → worker → private-api (section 5)                                                                                                                                                                                                             |
+| `20261212210000_outbox_retry_and_cleanup`                                                    | F11, F13, `next_attempt_at` and the cleanup index | migration → worker and both APIs: the new claim and `markFailed` use `next_attempt_at`, and Prisma's `create` of an outbox row in the APIs returns it; without the column both fail with P2022                                                           |
 
 ### How stop works
 
@@ -203,7 +203,7 @@ does not open a second chain.
 
 - the batch was full (`claimed === batchSize`), so there may be more;
 - the batch had no failed events (`failed === 0`);
-- no stop has been requested (checked *between* batches, never inside one).
+- no stop has been requested (checked _between_ batches, never inside one).
 
 A batch with a failed event ends the tick. That is deliberate: a bad event at the head of the
 queue must not spin the loop in a hot retry; it waits one poll interval.
@@ -215,7 +215,7 @@ queue must not spin the loop in a hot retry; it waits one poll interval.
 so it never overflows; with `POLL_INTERVAL_MS` above the cap (up to 60000) the wait is simply the
 poll interval, never shorter. One successful tick resets it to `POLL_INTERVAL_MS`. With the
 default poll of 1 s a Postgres outage is retried after 2, 4, 8, 16 s, then every 30 s. `stop()`
-during a backoff wait cancels the pending tick. A batch with a failed *event* is not a failed
+during a backoff wait cancels the pending tick. A batch with a failed _event_ is not a failed
 tick: it does not back off.
 
 ```
@@ -297,7 +297,7 @@ FOR UPDATE SKIP LOCKED
 ```
 
 - **Filters:** not processed yet, not dead, and its retry pause is over. "Dead" is not a column:
-  it is `attempts >= MAX_ATTEMPTS` with the *current* setting. Raising `MAX_ATTEMPTS` brings dead
+  it is `attempts >= MAX_ATTEMPTS` with the _current_ setting. Raising `MAX_ATTEMPTS` brings dead
   events back; lowering it silently retires events without a "dead" log line.
 - **Order:** oldest first, `id` as the tie-break, whatever `next_attempt_at` is. Matches the
   partial index.
@@ -309,7 +309,7 @@ FOR UPDATE SKIP LOCKED
 1. **Decode** (`events/decode-event`): the row is checked against `EventEnvelope` from
    `@orders/contracts` (uuid id, known type, integer version >= 1, ISO `occurredAt`, payload for
    that type). Then the version must be exactly `EVENT_VERSION` (1), the same constant from `@orders/contracts`
-  that the writer uses. Either failure
+   that the writer uses. Either failure
    throws `InvalidEventError`; the message has zod paths and messages only, never payload values.
 2. **Handle** (`events/handle-event`): dispatch by `type` to one handler (section 5).
 3. **Mark** (`outbox/store/mark-event`):
@@ -332,11 +332,11 @@ A failed event does not stop the batch: the following rows are still processed.
 
 ### What rolls the whole batch back
 
-| Rolls back the batch | Does not |
-|---|---|
-| any error from the claim, `markProcessed` or `markFailed` (a DB error) | a decode error |
-| exceeding the 30 s transaction timeout | a handler error (Redis down included) |
-| the process dying before COMMIT | |
+| Rolls back the batch                                                   | Does not                              |
+| ---------------------------------------------------------------------- | ------------------------------------- |
+| any error from the claim, `markProcessed` or `markFailed` (a DB error) | a decode error                        |
+| exceeding the 30 s transaction timeout                                 | a handler error (Redis down included) |
+| the process dying before COMMIT                                        |                                       |
 
 Only decode and handler errors are caught (`processEvent`). Anything else escapes, Prisma rolls
 back, and `drain` rethrows to the loop (section 3). After a rollback, no row shows any trace of
@@ -426,15 +426,15 @@ Each handler reads nothing from the DB and writes only to Redis or the log
 
 ## 6. Failure scenarios
 
-| Situation | What happens | How you would notice |
-|---|---|---|
-| Bad payload or version != 1 | `InvalidEventError`; `attempts + 1`, `last_error` set, `next_attempt_at` pushed back; the rest of the batch goes on; the tick ends after this batch. Retried after each pause until dead (about 17 minutes with the defaults): a bad payload never fixes itself. The DB CHECK already rejects unknown types, and writers validate the payload with Zod. So in practice this means a payload written by hand, or a version-2 row from a newer writer. An unknown type would need the CHECK changed first. | `warn` `outbox event failed`, later `error` `outbox event dead`; `last_error` like `InvalidEventError: unsupported event version 2 for order.created` |
-| Redis down | Order events still process. Each `product.created` / `product.price_changed` fails at once (no offline queue) or after 200 ms, `attempts + 1`, and is not claimed again until its pause ends: 2 s, then 4, 8, ... 512 s. With the defaults an event dies only after its tenth failure, about 17 minutes into the outage; a shorter outage is ridden out and the event is processed once Redis is back (`main.test.ts` checks that a 100 ms poll does not retry inside the first pause). Stale cache entries live until their 60 s TTL meanwhile, unless the API's own invalidation succeeded. | `warn` `redis connection error` from the client; `outbox event failed` / `dead` with an ioredis message in `last_error` |
-| DB down mid-batch | A failed query rolls the batch back, `attempts` unchanged. If COMMIT itself is lost, the batch either committed or rolled back; in both cases it is safe because delivery is at-least-once. Ticks keep retrying with backoff: the wait doubles from `2 × POLL_INTERVAL_MS` up to 30 s (never below the poll interval) and drops back to the poll interval after the first successful tick. Redis work and notification lines already done are repeated on the retry. | `error` `outbox batch failed` on every failed tick; ticks are spaced by the current backoff, at most max(POLL_INTERVAL_MS, 30 s) apart (password not logged, tested) |
-| Two workers running | `SKIP LOCKED`: each claims different rows, no waiting, no event handled by both in the same round (tested with two concurrent batches). Global order is no longer strict: worker B may process newer events while A holds older ones. | Nothing special; both log normally |
-| Crash after handling, before commit | Rows unlock, nothing was marked, `attempts` unchanged. The next claim handles them again: the invalidation runs twice and the notification line is logged twice. This is at-least-once delivery. A crash loop never counts as an attempt, so such events never go dead. | Duplicate `notification: ...` lines with the same `eventId` |
-| Event reaches max attempts | The last failure logs `error` `outbox event dead`; the claim filter skips it from then on. It stays unprocessed and stays in the partial index; the cleanup never deletes it. Replay: see the README (reset `attempts` and `next_attempt_at`). | `outbox event dead` line; `processed_at IS NULL AND attempts >= MAX_ATTEMPTS` in SQL |
-| Cleanup fails or is slow | A failed run (DB down) logs and the next run comes one interval later; nothing is half-deleted beyond whole batches. A DELETE never waits on rows another transaction holds. Processed rows just stay longer. | `error` `outbox cleanup failed`; `info` `outbox cleanup finished` with `deleted` otherwise |
+| Situation                           | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | How you would notice                                                                                                                                                 |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bad payload or version != 1         | `InvalidEventError`; `attempts + 1`, `last_error` set, `next_attempt_at` pushed back; the rest of the batch goes on; the tick ends after this batch. Retried after each pause until dead (about 17 minutes with the defaults): a bad payload never fixes itself. The DB CHECK already rejects unknown types, and writers validate the payload with Zod. So in practice this means a payload written by hand, or a version-2 row from a newer writer. An unknown type would need the CHECK changed first.                                                                                      | `warn` `outbox event failed`, later `error` `outbox event dead`; `last_error` like `InvalidEventError: unsupported event version 2 for order.created`                |
+| Redis down                          | Order events still process. Each `product.created` / `product.price_changed` fails at once (no offline queue) or after 200 ms, `attempts + 1`, and is not claimed again until its pause ends: 2 s, then 4, 8, ... 512 s. With the defaults an event dies only after its tenth failure, about 17 minutes into the outage; a shorter outage is ridden out and the event is processed once Redis is back (`main.test.ts` checks that a 100 ms poll does not retry inside the first pause). Stale cache entries live until their 60 s TTL meanwhile, unless the API's own invalidation succeeded. | `warn` `redis connection error` from the client; `outbox event failed` / `dead` with an ioredis message in `last_error`                                              |
+| DB down mid-batch                   | A failed query rolls the batch back, `attempts` unchanged. If COMMIT itself is lost, the batch either committed or rolled back; in both cases it is safe because delivery is at-least-once. Ticks keep retrying with backoff: the wait doubles from `2 × POLL_INTERVAL_MS` up to 30 s (never below the poll interval) and drops back to the poll interval after the first successful tick. Redis work and notification lines already done are repeated on the retry.                                                                                                                          | `error` `outbox batch failed` on every failed tick; ticks are spaced by the current backoff, at most max(POLL_INTERVAL_MS, 30 s) apart (password not logged, tested) |
+| Two workers running                 | `SKIP LOCKED`: each claims different rows, no waiting, no event handled by both in the same round (tested with two concurrent batches). Global order is no longer strict: worker B may process newer events while A holds older ones.                                                                                                                                                                                                                                                                                                                                                         | Nothing special; both log normally                                                                                                                                   |
+| Crash after handling, before commit | Rows unlock, nothing was marked, `attempts` unchanged. The next claim handles them again: the invalidation runs twice and the notification line is logged twice. This is at-least-once delivery. A crash loop never counts as an attempt, so such events never go dead.                                                                                                                                                                                                                                                                                                                       | Duplicate `notification: ...` lines with the same `eventId`                                                                                                          |
+| Event reaches max attempts          | The last failure logs `error` `outbox event dead`; the claim filter skips it from then on. It stays unprocessed and stays in the partial index; the cleanup never deletes it. Replay: see the README (reset `attempts` and `next_attempt_at`).                                                                                                                                                                                                                                                                                                                                                | `outbox event dead` line; `processed_at IS NULL AND attempts >= MAX_ATTEMPTS` in SQL                                                                                 |
+| Cleanup fails or is slow            | A failed run (DB down) logs and the next run comes one interval later; nothing is half-deleted beyond whole batches. A DELETE never waits on rows another transaction holds. Processed rows just stay longer.                                                                                                                                                                                                                                                                                                                                                                                 | `error` `outbox cleanup failed`; `info` `outbox cleanup finished` with `deleted` otherwise                                                                           |
 
 Ordering: a failed event stays in the queue while later events are processed, so events are not
 delivered in strict order. For example, if an order's `order.created` fails once, its later
@@ -444,32 +444,32 @@ delivered in strict order. For example, if an order's `order.created` fails once
 
 ## 7. Where to look in the code
 
-| What | Where |
-|---|---|
-| Process entry, wiring, signals | `main.ts` |
-| Env schema and limits | `config/index.ts` |
-| Shared types (`OutboxRow`, `PendingLogs`, `Handlers`) | `types.ts` |
-| setTimeout chain, start/stop, failure backoff | `outbox/processing/worker-loop` |
-| Cleanup schedule, batch loop, DELETE SQL | `outbox/processing/cleanup-schedule`, `outbox/processing/cleanup`, `outbox/store/delete-processed` |
-| Repeat batches until empty | `outbox/processing/drain` |
-| One batch, 30 s transaction, log queue | `outbox/processing/process-batch` |
-| Claim SQL | `outbox/store/claim-batch` |
-| `markProcessed`, `markFailed`, retry pause | `outbox/store/mark-event` |
-| Row mapping (snake_case → camelCase) | `outbox/store/outbox-row` |
-| Envelope check, supported version | `events/decode-event` |
-| The four handlers | `events/handle-event` |
-| `last_error` text | `shared/describe-failure` |
-| Real timer behind the loop and the cleanup schedule (tests inject a manual one) | `shared/system-scheduler` |
-| Writing events | `packages/core/src/modules/outbox/repositories/outbox` |
-| Event payload schemas | `packages/contracts/src/events/index.ts` |
-| Cache invalidation | `packages/core/src/modules/catalog/cache/{catalog,invalidate}` |
-| Redis client settings | `packages/core/src/platform/cache/redis-client` |
-| Shutdown handler | `packages/core/src/platform/process/lifecycle/{shutdown,shutdown-deps}` |
-| Table, indexes, CHECKs | `packages/core/prisma/schema.prisma`, `packages/core/prisma/migrations/{*_core,*_product_created_event,*_product_created_event_validate,*_outbox_retry_and_cleanup}` |
-| End-to-end process tests (signals, timeouts, DB/Redis down) | `main.test.ts` |
-| Batch, retry, rollback, concurrency, drain tests | `outbox/processing/process-batch/index.test.ts` |
-| Claim SQL, `markProcessed`/`markFailed` tests | `outbox/store/claim-batch/index.test.ts` |
-| Retry pause boundaries (attempts 1, 2, 9, 10, 100, 2001) | `outbox/store/mark-event/index.test.ts` |
-| Cleanup SQL, batches, abort | `outbox/store/delete-processed/index.test.ts`, `outbox/processing/cleanup/index.test.ts` |
-| Cleanup schedule: start once, cancel, stop waits for a run (manual scheduler) | `outbox/processing/cleanup-schedule/index.test.ts` |
-| Loop start/stop, Postgres-down ticks, failure backoff, cleanup scheduling | `outbox/processing/worker-loop/index.test.ts` |
+| What                                                                            | Where                                                                                                                                                                |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Process entry, wiring, signals                                                  | `main.ts`                                                                                                                                                            |
+| Env schema and limits                                                           | `config/index.ts`                                                                                                                                                    |
+| Shared types (`OutboxRow`, `PendingLogs`, `Handlers`)                           | `types.ts`                                                                                                                                                           |
+| setTimeout chain, start/stop, failure backoff                                   | `outbox/processing/worker-loop`                                                                                                                                      |
+| Cleanup schedule, batch loop, DELETE SQL                                        | `outbox/processing/cleanup-schedule`, `outbox/processing/cleanup`, `outbox/store/delete-processed`                                                                   |
+| Repeat batches until empty                                                      | `outbox/processing/drain`                                                                                                                                            |
+| One batch, 30 s transaction, log queue                                          | `outbox/processing/process-batch`                                                                                                                                    |
+| Claim SQL                                                                       | `outbox/store/claim-batch`                                                                                                                                           |
+| `markProcessed`, `markFailed`, retry pause                                      | `outbox/store/mark-event`                                                                                                                                            |
+| Row mapping (snake_case → camelCase)                                            | `outbox/store/outbox-row`                                                                                                                                            |
+| Envelope check, supported version                                               | `events/decode-event`                                                                                                                                                |
+| The four handlers                                                               | `events/handle-event`                                                                                                                                                |
+| `last_error` text                                                               | `shared/describe-failure`                                                                                                                                            |
+| Real timer behind the loop and the cleanup schedule (tests inject a manual one) | `shared/system-scheduler`                                                                                                                                            |
+| Writing events                                                                  | `packages/core/src/modules/outbox/repositories/outbox`                                                                                                               |
+| Event payload schemas                                                           | `packages/contracts/src/events/index.ts`                                                                                                                             |
+| Cache invalidation                                                              | `packages/core/src/modules/catalog/cache/{catalog,invalidate}`                                                                                                       |
+| Redis client settings                                                           | `packages/core/src/platform/cache/redis-client`                                                                                                                      |
+| Shutdown handler                                                                | `packages/core/src/platform/process/lifecycle/{shutdown,shutdown-deps}`                                                                                              |
+| Table, indexes, CHECKs                                                          | `packages/core/prisma/schema.prisma`, `packages/core/prisma/migrations/{*_core,*_product_created_event,*_product_created_event_validate,*_outbox_retry_and_cleanup}` |
+| End-to-end process tests (signals, timeouts, DB/Redis down)                     | `main.test.ts`                                                                                                                                                       |
+| Batch, retry, rollback, concurrency, drain tests                                | `outbox/processing/process-batch/index.test.ts`                                                                                                                      |
+| Claim SQL, `markProcessed`/`markFailed` tests                                   | `outbox/store/claim-batch/index.test.ts`                                                                                                                             |
+| Retry pause boundaries (attempts 1, 2, 9, 10, 100, 2001)                        | `outbox/store/mark-event/index.test.ts`                                                                                                                              |
+| Cleanup SQL, batches, abort                                                     | `outbox/store/delete-processed/index.test.ts`, `outbox/processing/cleanup/index.test.ts`                                                                             |
+| Cleanup schedule: start once, cancel, stop waits for a run (manual scheduler)   | `outbox/processing/cleanup-schedule/index.test.ts`                                                                                                                   |
+| Loop start/stop, Postgres-down ticks, failure backoff, cleanup scheduling       | `outbox/processing/worker-loop/index.test.ts`                                                                                                                        |

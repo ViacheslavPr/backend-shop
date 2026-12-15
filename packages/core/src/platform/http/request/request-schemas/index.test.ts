@@ -112,9 +112,12 @@ describe('StrictPageQuery cursor', () => {
 });
 
 describe('StrictPageQuery and the contracts PageQuery (seam)', () => {
-  it.each([['1'], [String(DEFAULT_PAGE_LIMIT)], [String(MAX_PAGE_LIMIT)]])('gives the same result as PageQuery for limit %s', (limit) => {
-    expect(StrictPageQuery.parse({ limit })).toEqual(PageQuery.parse({ limit }));
-  });
+  it.each([['1'], [String(DEFAULT_PAGE_LIMIT)], [String(MAX_PAGE_LIMIT)]])(
+    'gives the same result as PageQuery for limit %s',
+    (limit) => {
+      expect(StrictPageQuery.parse({ limit })).toEqual(PageQuery.parse({ limit }));
+    },
+  );
 
   it('gives the same default as PageQuery', () => {
     expect(StrictPageQuery.parse({})).toEqual(PageQuery.parse({}));
@@ -126,10 +129,13 @@ describe('StrictPageQuery and the contracts PageQuery (seam)', () => {
     expect(asContract).toEqual({ limit: 7, cursor: 'abc' });
   });
 
-  it.each([[String(MAX_PAGE_LIMIT + 1)], ['0'], ['1000']])('both reject limit %j (limit constants must not drift)', (limit) => {
-    expect(PageQuery.safeParse({ limit }).success).toBe(false);
-    expect(StrictPageQuery.safeParse({ limit }).success).toBe(false);
-  });
+  it.each([[String(MAX_PAGE_LIMIT + 1)], ['0'], ['1000']])(
+    'both reject limit %j (limit constants must not drift)',
+    (limit) => {
+      expect(PageQuery.safeParse({ limit }).success).toBe(false);
+      expect(StrictPageQuery.safeParse({ limit }).success).toBe(false);
+    },
+  );
 
   it.each([['1'], [String(MAX_PAGE_LIMIT)]])('both accept the boundary limit %j', (limit) => {
     expect(PageQuery.safeParse({ limit }).success).toBe(true);

@@ -3,8 +3,25 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
 import { changeOrderStatus, encodeCursor, updateProductPrice } from '@orders/core';
-import { API_KEY_HEADER, INT4_MAX, MAX_PAGE_LIMIT, OrderDto, OrderStatus, OrderStatusHistoryEntryDto, page } from '@orders/contracts';
-import { ANNA, BORIS, insertOrder, insertUser, issuePaths, truncateAll, bodyOf, expectProblem } from '@orders/core/testing';
+import {
+  API_KEY_HEADER,
+  INT4_MAX,
+  MAX_PAGE_LIMIT,
+  OrderDto,
+  OrderStatus,
+  OrderStatusHistoryEntryDto,
+  page,
+} from '@orders/contracts';
+import {
+  ANNA,
+  BORIS,
+  insertOrder,
+  insertUser,
+  issuePaths,
+  truncateAll,
+  bodyOf,
+  expectProblem,
+} from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
 
@@ -20,11 +37,19 @@ let anna = 0;
 let boris = 0;
 let ticket = 0;
 
-async function get(url: string, headers: Record<string, string> = { [API_KEY_HEADER]: TEST_API_KEY }): Promise<LightMyRequestResponse> {
+async function get(
+  url: string,
+  headers: Record<string, string> = { [API_KEY_HEADER]: TEST_API_KEY },
+): Promise<LightMyRequestResponse> {
   return app.inject({ method: 'GET', url, headers });
 }
 
-async function seedOrder(userId: number, status: OrderStatus, createdAtOffsetMs: number, unitPriceMinor = 1000): Promise<number> {
+async function seedOrder(
+  userId: number,
+  status: OrderStatus,
+  createdAtOffsetMs: number,
+  unitPriceMinor = 1000,
+): Promise<number> {
   return insertOrder({
     userId,
     idempotencyKey: randomUUID(),
@@ -124,7 +149,9 @@ describe('GET /orders?status=', () => {
 
     for (const status of OrderStatus.options) {
       const listed = await listPage(`?status=${status}`);
-      expect(listed.items.map((order) => ({ id: order.id, status: order.status }))).toEqual([{ id: seeded.get(status), status }]);
+      expect(listed.items.map((order) => ({ id: order.id, status: order.status }))).toEqual([
+        { id: seeded.get(status), status },
+      ]);
     }
   });
 });

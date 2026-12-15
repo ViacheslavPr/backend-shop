@@ -105,7 +105,10 @@ function cyrillicRuns(text: string): string[] {
   return (text.match(CYRILLIC_RUN) ?? []).toSorted();
 }
 
-function contentViolation({ path, text }: RepositoryFile, allowed: Readonly<Record<string, AllowedCyrillic>>): string[] {
+function contentViolation(
+  { path, text }: RepositoryFile,
+  allowed: Readonly<Record<string, AllowedCyrillic>>,
+): string[] {
   const found = cyrillicRuns(text);
   const expected = (allowed[path]?.runs ?? []).toSorted();
   const isExpected = JSON.stringify(found) === JSON.stringify(expected);
@@ -113,7 +116,10 @@ function contentViolation({ path, text }: RepositoryFile, allowed: Readonly<Reco
 }
 
 /** One message per path with Cyrillic, per file whose Cyrillic differs from its entry, and per stale entry. */
-function findViolations(files: readonly RepositoryFile[], allowed: Readonly<Record<string, AllowedCyrillic>>): string[] {
+function findViolations(
+  files: readonly RepositoryFile[],
+  allowed: Readonly<Record<string, AllowedCyrillic>>,
+): string[] {
   const paths = new Set(files.map(({ path }) => path));
   const inPaths = files.filter(({ path }) => CYRILLIC.test(path)).map(({ path }) => `${path}: Cyrillic in the path`);
   const inContent = files.flatMap((file) => contentViolation(file, allowed));
@@ -128,7 +134,9 @@ const RUSSIAN_WORD = '\u043f\u0440\u0438\u0432\u0435\u0442';
 const OTHER_RUSSIAN_WORD = '\u0437\u0430\u043a\u0430\u0437';
 const DOC_PATH = 'packages/core/docs/plan.md';
 const TEST_PATH = 'packages/contracts/src/auth/index.test.ts';
-const ONE_WORD: Readonly<Record<string, AllowedCyrillic>> = { [TEST_PATH]: { reason: 'a test input', runs: [RUSSIAN_WORD] } };
+const ONE_WORD: Readonly<Record<string, AllowedCyrillic>> = {
+  [TEST_PATH]: { reason: 'a test input', runs: [RUSSIAN_WORD] },
+};
 const BOTH_WORDS = `["${OTHER_RUSSIAN_WORD}","${RUSSIAN_WORD}"]`;
 
 describe('english-only guard: findViolations', () => {
@@ -153,13 +161,17 @@ describe('english-only guard: findViolations', () => {
   it('reports a Russian comment added to an allow-listed file', () => {
     const files = [{ path: TEST_PATH, text: `// ${OTHER_RUSSIAN_WORD}\nconst name = '${RUSSIAN_WORD}';\n` }];
 
-    expect(findViolations(files, ONE_WORD)).toEqual([`${TEST_PATH}: Cyrillic ${BOTH_WORDS}, allowed ["${RUSSIAN_WORD}"]`]);
+    expect(findViolations(files, ONE_WORD)).toEqual([
+      `${TEST_PATH}: Cyrillic ${BOTH_WORDS}, allowed ["${RUSSIAN_WORD}"]`,
+    ]);
   });
 
   it('reports an extra Russian word on an allowed line (same number of lines)', () => {
     const files = [{ path: TEST_PATH, text: `const name = '${RUSSIAN_WORD} ${OTHER_RUSSIAN_WORD}';\n` }];
 
-    expect(findViolations(files, ONE_WORD)).toEqual([`${TEST_PATH}: Cyrillic ${BOTH_WORDS}, allowed ["${RUSSIAN_WORD}"]`]);
+    expect(findViolations(files, ONE_WORD)).toEqual([
+      `${TEST_PATH}: Cyrillic ${BOTH_WORDS}, allowed ["${RUSSIAN_WORD}"]`,
+    ]);
   });
 
   it('reports an allowed word replaced by another Russian word', () => {
@@ -198,7 +210,11 @@ describe('english-only guard: listing files', () => {
       writeFileSync(join(root, 'ignored.md'), 'ignored\n');
       execFileSync('git', ['add', '.gitignore', 'tracked.md'], { cwd: root });
 
-      expect(readRepositoryFiles(root).map(({ path }) => path).toSorted()).toEqual(['.gitignore', 'tracked.md', 'untracked.md']);
+      expect(
+        readRepositoryFiles(root)
+          .map(({ path }) => path)
+          .toSorted(),
+      ).toEqual(['.gitignore', 'tracked.md', 'untracked.md']);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

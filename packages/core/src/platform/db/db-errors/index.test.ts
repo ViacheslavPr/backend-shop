@@ -33,7 +33,9 @@ function foreignKeyError(constraint: string, code = 'P2003'): Prisma.PrismaClien
   return new Prisma.PrismaClientKnownRequestError('failure', {
     code,
     clientVersion: 'test',
-    meta: { driverAdapterError: { cause: { kind: 'ForeignKeyConstraintViolation', constraint: { index: constraint } } } },
+    meta: {
+      driverAdapterError: { cause: { kind: 'ForeignKeyConstraintViolation', constraint: { index: constraint } } },
+    },
   });
 }
 

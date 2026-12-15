@@ -27,7 +27,11 @@ function caught(row: OutboxRow): unknown {
   throw new Error('decodeEvent did not throw');
 }
 
-async function insertAndClaim(input: { type: string; version?: number; payload: Prisma.InputJsonValue }): Promise<OutboxRow> {
+async function insertAndClaim(input: {
+  type: string;
+  version?: number;
+  payload: Prisma.InputJsonValue;
+}): Promise<OutboxRow> {
   await insertRawEvent({ id: EVENT_ID, occurredAt: OCCURRED_AT, ...input });
   const [row] = await claimAll();
   if (row === undefined) {
@@ -37,7 +41,15 @@ async function insertAndClaim(input: { type: string; version?: number; payload: 
 }
 
 function inMemoryRow(overrides: Partial<OutboxRow>): OutboxRow {
-  return { id: EVENT_ID, type: 'order.created', version: EVENT_VERSION, payload: VALID_CREATED, occurredAt: OCCURRED_AT, attempts: 0, ...overrides };
+  return {
+    id: EVENT_ID,
+    type: 'order.created',
+    version: EVENT_VERSION,
+    payload: VALID_CREATED,
+    occurredAt: OCCURRED_AT,
+    attempts: 0,
+    ...overrides,
+  };
 }
 
 beforeEach(async () => {
@@ -120,7 +132,10 @@ describe('decodeEvent rejections', () => {
 
     // Assert
     expect(error).toBeInstanceOf(InvalidEventError);
-    expect(error).toMatchObject({ name: 'InvalidEventError', message: `unsupported event version ${String(EVENT_VERSION + 1)} for order.created` });
+    expect(error).toMatchObject({
+      name: 'InvalidEventError',
+      message: `unsupported event version ${String(EVENT_VERSION + 1)} for order.created`,
+    });
   });
 
   it('accepts version 1 of the same payload (last valid version)', async () => {
@@ -180,7 +195,10 @@ describe('decodeEvent rejections', () => {
 
     // Assert
     expect(error).toBeInstanceOf(InvalidEventError);
-    expect(error).toMatchObject({ name: 'InvalidEventError', message: expect.stringMatching(/^invalid event envelope: /) });
+    expect(error).toMatchObject({
+      name: 'InvalidEventError',
+      message: expect.stringMatching(/^invalid event envelope: /),
+    });
     for (const path of paths) {
       expect(error).toHaveProperty('message', expect.stringContaining(`${path}: `));
     }

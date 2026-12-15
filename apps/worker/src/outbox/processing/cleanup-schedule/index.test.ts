@@ -22,7 +22,11 @@ let lock: OutboxLock | undefined;
 function buildSchedule(): ScheduleUnderTest {
   const worker = buildTestWorker();
   const scheduler = createManualScheduler();
-  const schedule = createCleanupSchedule(worker.deps, { ...worker.settings, outboxRetentionHours: TEST_RETENTION_HOURS }, scheduler.schedule);
+  const schedule = createCleanupSchedule(
+    worker.deps,
+    { ...worker.settings, outboxRetentionHours: TEST_RETENTION_HOURS },
+    scheduler.schedule,
+  );
   cleanups.push(async () => {
     await schedule.stop();
     await worker.close();

@@ -38,9 +38,10 @@ export const EnvSchema = z.object({
   OUTBOX_RETENTION_HOURS: boundedIntegerSchema(MIN_OUTBOX_RETENTION_HOURS, MAX_OUTBOX_RETENTION_HOURS).default(
     DEFAULT_OUTBOX_RETENTION_HOURS,
   ),
-  OUTBOX_CLEANUP_INTERVAL_MS: boundedIntegerSchema(MIN_OUTBOX_CLEANUP_INTERVAL_MS, MAX_OUTBOX_CLEANUP_INTERVAL_MS).default(
-    DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS,
-  ),
+  OUTBOX_CLEANUP_INTERVAL_MS: boundedIntegerSchema(
+    MIN_OUTBOX_CLEANUP_INTERVAL_MS,
+    MAX_OUTBOX_CLEANUP_INTERVAL_MS,
+  ).default(DEFAULT_OUTBOX_CLEANUP_INTERVAL_MS),
 });
 
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): WorkerConfig {

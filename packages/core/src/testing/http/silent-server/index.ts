@@ -29,7 +29,9 @@ export async function startSilentServer(): Promise<SilentServer> {
     acceptedConnections: () => accepted,
     close: async () => {
       for (const socket of sockets) socket.destroy();
-      await new Promise<void>((resolve, reject) => server.close((error) => (error === undefined ? resolve() : reject(error))));
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error === undefined ? resolve() : reject(error))),
+      );
     },
   };
 }

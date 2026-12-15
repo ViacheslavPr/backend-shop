@@ -1,6 +1,24 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice, CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { ANNA, rejectionOf, stableLogLine, waitForRedisReady, testPrisma, truncateAll, freePort, LEVEL_INFO } from '@orders/core/testing';
+import {
+  changeOrderStatus,
+  createOrder,
+  createProduct,
+  registerUser,
+  updateProductPrice,
+  CATALOG_GENERATION_KEY,
+  productKey,
+  productListKey,
+} from '@orders/core';
+import {
+  ANNA,
+  rejectionOf,
+  stableLogLine,
+  waitForRedisReady,
+  testPrisma,
+  truncateAll,
+  freePort,
+  LEVEL_INFO,
+} from '@orders/core/testing';
 import type { EventEnvelope } from '@orders/contracts';
 import { decodeEvent } from '../decode-event/index.ts';
 import { handleEvent, NOTIFICATION_MESSAGE } from './index.ts';
@@ -28,7 +46,13 @@ function priceChanged(productId: number): EventEnvelope {
 }
 
 function productCreated(productId: number): EventEnvelope {
-  return { id: EVENT_ID, type: 'product.created', version: EVENT_VERSION, occurredAt: OCCURRED_AT, payload: { productId } };
+  return {
+    id: EVENT_ID,
+    type: 'product.created',
+    version: EVENT_VERSION,
+    occurredAt: OCCURRED_AT,
+    payload: { productId },
+  };
 }
 
 beforeAll(async () => {

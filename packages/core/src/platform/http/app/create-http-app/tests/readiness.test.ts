@@ -15,7 +15,12 @@ import type { PrismaClient } from '../../../../../index.ts';
 import { databaseUrlOnPort, testPrisma, unreachableDatabaseUrl } from '../../../../../testing/db/index.ts';
 import { JSON_CONTENT, UUID_V4, expectProblem, startSilentServer } from '../../../../../testing/http/index.ts';
 import { buildTestApp } from '../../../../../testing/http/test-app/index.ts';
-import { redisUrlOnPort, testRedisUrl, unreachableRedisUrl, waitForRedisReady } from '../../../../../testing/redis/index.ts';
+import {
+  redisUrlOnPort,
+  testRedisUrl,
+  unreachableRedisUrl,
+  waitForRedisReady,
+} from '../../../../../testing/redis/index.ts';
 import { plainClient, recordingLog } from '../../../../../testing/redis/redis/index.ts';
 import { deferred } from '../../../../../testing/deferred/index.ts';
 import { timed } from '../../../../../testing/timed/index.ts';
@@ -122,7 +127,9 @@ function gatedChecks(): GatedChecks {
 }
 
 /** A test app over the given checks that counts requests to /ready which reached their handler's doorstep. */
-async function countingAppOver(checks: ReadinessChecks): Promise<{ readonly testApp: TestApp; readonly arrivals: () => number }> {
+async function countingAppOver(
+  checks: ReadinessChecks,
+): Promise<{ readonly testApp: TestApp; readonly arrivals: () => number }> {
   const testApp = buildTestApp(checks);
   apps.push(testApp);
   let arrived = 0;

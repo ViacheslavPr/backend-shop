@@ -12,9 +12,7 @@ import { TEST_TX_TIMEOUT_MS } from '../timeouts/index.ts';
 export const SEEDED_AT = new Date('2026-01-15T10:00:00.000Z');
 
 /** Inserts products with explicit ids and created_at = updated_at = SEEDED_AT. */
-export async function seedProducts(
-  products: readonly SeededProductRow[],
-): Promise<void> {
+export async function seedProducts(products: readonly SeededProductRow[]): Promise<void> {
   await testPrisma.product.createMany({
     data: products.map((product) => ({ ...product, createdAt: SEEDED_AT, updatedAt: SEEDED_AT })),
   });
@@ -101,7 +99,6 @@ export const PRICE_INT4_OVERFLOW = {
   pgMessage: `value "${INT4_MAX + 1}" is out of range for type integer`,
 } as const;
 
-
 /** Advisory lock key the outbox-blocking trigger waits on (a test constant, unrelated to any business key). */
 const OUTBOX_BLOCK_LOCK_KEY = 7_031_977;
 const OUTBOX_BLOCK_NAME = 'business_logic_test_block_outbox_insert';
@@ -113,10 +110,7 @@ const OUTBOX_BLOCK_NAME = 'business_logic_test_block_outbox_insert';
  * its function are always dropped afterwards.
  * Other event types are not affected.
  */
-export async function withOutboxEventTypeBlocked<T>(
-  type: EventType,
-  body: (gate: LockGate) => Promise<T>,
-): Promise<T> {
+export async function withOutboxEventTypeBlocked<T>(type: EventType, body: (gate: LockGate) => Promise<T>): Promise<T> {
   await testPrisma.$executeRawUnsafe(
     `CREATE FUNCTION ${OUTBOX_BLOCK_NAME}() RETURNS trigger LANGUAGE plpgsql AS $$
      BEGIN

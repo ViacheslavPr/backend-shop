@@ -20,7 +20,9 @@ function assertPathMatchesParams(operation: OperationSpec): void {
   if (isDeepStrictEqual(named, declared)) {
     return;
   }
-  throw new Error(`Operation "${operation.operationId}": path "${operation.path}" names parameters [${named.join(', ')}] but params has [${declared.join(', ')}]`);
+  throw new Error(
+    `Operation "${operation.operationId}": path "${operation.path}" names parameters [${named.join(', ')}] but params has [${declared.join(', ')}]`,
+  );
 }
 
 // A parameter object with `.meta({ id })` converts to a bare `$ref` with no properties, so its fields would vanish.
@@ -30,7 +32,9 @@ function assertEmitsDeclaredKeys(label: string, emitted: readonly string[], decl
   if (isDeepStrictEqual(emittedNames, declaredNames)) {
     return;
   }
-  throw new Error(`${label} schema emits [${emittedNames.join(', ')}] but declares [${declaredNames.join(', ')}]; a parameter object must not carry .meta({ id })`);
+  throw new Error(
+    `${label} schema emits [${emittedNames.join(', ')}] but declares [${declaredNames.join(', ')}]; a parameter object must not carry .meta({ id })`,
+  );
 }
 
 function propertySchema(name: string, property: unknown): JsonSchema {
@@ -41,14 +45,22 @@ function propertySchema(name: string, property: unknown): JsonSchema {
 }
 
 // Parameters are what the client sends, so they use the input JSON: a field with a default is optional on the wire.
-function objectParameters(operation: OperationSpec, source: ParameterSource, components: ComponentSchemas): readonly OpenApiParameter[] {
+function objectParameters(
+  operation: OperationSpec,
+  source: ParameterSource,
+  components: ComponentSchemas,
+): readonly OpenApiParameter[] {
   const schema = operation[source.part];
   if (schema === undefined) {
     return [];
   }
   const json = components.toJson(schema, 'input');
   const properties = isJsonObject(json.properties) ? json.properties : NO_PROPERTIES;
-  assertEmitsDeclaredKeys(`Operation "${operation.operationId}": ${source.part}`, Object.keys(properties), Object.keys(schema.shape));
+  assertEmitsDeclaredKeys(
+    `Operation "${operation.operationId}": ${source.part}`,
+    Object.keys(properties),
+    Object.keys(schema.shape),
+  );
   const required: readonly unknown[] = Array.isArray(json.required) ? json.required : [];
   return Object.entries(properties).map(([name, property]) => ({
     name,
@@ -59,7 +71,10 @@ function objectParameters(operation: OperationSpec, source: ParameterSource, com
 }
 
 /** Path, query and header parameters in that order, each in the key order of its object schema. */
-export function operationParameters(operation: OperationSpec, components: ComponentSchemas): readonly OpenApiParameter[] {
+export function operationParameters(
+  operation: OperationSpec,
+  components: ComponentSchemas,
+): readonly OpenApiParameter[] {
   assertPathMatchesParams(operation);
   return PARAMETER_SOURCES.flatMap((source) => objectParameters(operation, source, components));
 }

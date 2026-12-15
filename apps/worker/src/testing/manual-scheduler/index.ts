@@ -19,7 +19,10 @@ export function createManualScheduler(): ManualScheduler {
     if (latest === undefined) throw new Error('no tick is scheduled');
     const before = scheduled.length;
     latest.run();
-    await waitUntil(() => Promise.resolve(scheduled.length > before), { timeoutMs: TEST_WAIT_MS, what: 'the next tick to be scheduled' });
+    await waitUntil(() => Promise.resolve(scheduled.length > before), {
+      timeoutMs: TEST_WAIT_MS,
+      what: 'the next tick to be scheduled',
+    });
     const next = scheduled[before];
     if (next === undefined) throw new Error('the next tick was not scheduled');
     return next.delayMs;

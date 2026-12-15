@@ -34,7 +34,11 @@ const PRODUCT_CREATED = { productId: 1 };
 
 describe('appendOutboxEvent: valid events', () => {
   it.each([
-    { type: 'order.created', payload: ORDER_CREATED, append: (tx: Tx) => appendOutboxEvent(tx, 'order.created', ORDER_CREATED) },
+    {
+      type: 'order.created',
+      payload: ORDER_CREATED,
+      append: (tx: Tx) => appendOutboxEvent(tx, 'order.created', ORDER_CREATED),
+    },
     {
       type: 'order.status_changed',
       payload: STATUS_CHANGED,
@@ -50,14 +54,17 @@ describe('appendOutboxEvent: valid events', () => {
       payload: PRODUCT_CREATED,
       append: (tx: Tx) => appendOutboxEvent(tx, 'product.created', PRODUCT_CREATED),
     },
-  ])('writes one pending $type row: version 1, the payload, processed_at null, attempts 0', async ({ type, payload, append }) => {
-    // Act
-    const result = await testPrisma.$transaction(async (tx) => append(tx));
+  ])(
+    'writes one pending $type row: version 1, the payload, processed_at null, attempts 0',
+    async ({ type, payload, append }) => {
+      // Act
+      const result = await testPrisma.$transaction(async (tx) => append(tx));
 
-    // Assert
-    expect(result).toBeUndefined();
-    expect(await outboxRows()).toEqual([pendingEvent(type, payload)]);
-  });
+      // Assert
+      expect(result).toBeUndefined();
+      expect(await outboxRows()).toEqual([pendingEvent(type, payload)]);
+    },
+  );
 
   it('the row gets a generated uuid and occurred_at = wall-clock time of the INSERT, not the transaction start', async () => {
     // Act: time passes inside the transaction before the append, so now() and the insert time differ

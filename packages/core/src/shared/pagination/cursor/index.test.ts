@@ -54,18 +54,18 @@ describe('cursor round trip', () => {
     { label: 'id 1 (smallest serial id)', position: { createdAt: AT, id: 1 } },
     { label: 'id int4 max (largest serial id)', position: { createdAt: AT, id: INT4_MAX } },
     { label: 'the Unix epoch', position: { createdAt: '1970-01-01T00:00:00.000000Z', id: 7 } },
-    { label: 'year 0001 (first year PostgreSQL timestamptz accepts in AD)', position: { createdAt: '0001-01-01T00:00:00.000000Z', id: 1 } },
-    { label: 'the last microsecond of a year', position: { createdAt: '2026-12-31T23:59:59.999999Z', id: 9 } },
-  ] satisfies readonly LabelledCursorPosition[])(
-    'decodeCursor(encodeCursor(p)) equals p — $label',
-    ({ position }) => {
-      // Act
-      const decoded = decodeCursor(encodeCursor(position));
-
-      // Assert
-      expect(decoded).toEqual(position);
+    {
+      label: 'year 0001 (first year PostgreSQL timestamptz accepts in AD)',
+      position: { createdAt: '0001-01-01T00:00:00.000000Z', id: 1 },
     },
-  );
+    { label: 'the last microsecond of a year', position: { createdAt: '2026-12-31T23:59:59.999999Z', id: 9 } },
+  ] satisfies readonly LabelledCursorPosition[])('decodeCursor(encodeCursor(p)) equals p — $label', ({ position }) => {
+    // Act
+    const decoded = decodeCursor(encodeCursor(position));
+
+    // Assert
+    expect(decoded).toEqual(position);
+  });
 
   it('two positions differing only in microseconds (same millisecond) round-trip distinctly', () => {
     // Arrange
@@ -96,12 +96,18 @@ describe('a position outside the CursorPosition rules never yields a usable curs
   it.each([
     { label: 'createdAt with 3 fractional digits', position: { createdAt: '2026-12-01T10:00:00.123Z', id: 5 } },
     { label: 'createdAt without Z', position: { createdAt: '2026-12-01T10:00:00.123456', id: 5 } },
-    { label: 'createdAt with a +00:00 offset instead of Z', position: { createdAt: '2026-12-01T10:00:00.123456+00:00', id: 5 } },
+    {
+      label: 'createdAt with a +00:00 offset instead of Z',
+      position: { createdAt: '2026-12-01T10:00:00.123456+00:00', id: 5 },
+    },
     { label: 'createdAt with 7 fractional digits', position: { createdAt: '2026-12-01T10:00:00.1234567Z', id: 5 } },
     { label: 'createdAt without fraction', position: { createdAt: '2026-12-01T10:00:00Z', id: 5 } },
     { label: 'createdAt impossible date', position: { createdAt: '2026-13-45T10:00:00.123456Z', id: 5 } },
     { label: 'createdAt empty', position: { createdAt: '', id: 5 } },
-    { label: 'createdAt year 0000 (JS Date accepts it, PostgreSQL rejects it)', position: { createdAt: '0000-01-01T00:00:00.000000Z', id: 5 } },
+    {
+      label: 'createdAt year 0000 (JS Date accepts it, PostgreSQL rejects it)',
+      position: { createdAt: '0000-01-01T00:00:00.000000Z', id: 5 },
+    },
     { label: 'id 0 (first invalid below 1)', position: { createdAt: AT, id: 0 } },
     { label: 'id -1', position: { createdAt: AT, id: -1 } },
     { label: 'id int4 max + 1 (2147483648)', position: { createdAt: AT, id: INT4_MAX + 1 } },

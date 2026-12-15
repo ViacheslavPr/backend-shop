@@ -29,7 +29,10 @@ async function raceBehindDeletion<T>(
 }
 
 /** {@link raceBehindDeletion} of users row `userId`: the contender's INSERT referencing the user sees it deleted. */
-export async function raceBehindUserDeletion<T>(userId: number, contender: () => Promise<T>): Promise<PromiseSettledResult<T>[]> {
+export async function raceBehindUserDeletion<T>(
+  userId: number,
+  contender: () => Promise<T>,
+): Promise<PromiseSettledResult<T>[]> {
   return raceBehindDeletion(
     {
       lock: async (tx) => tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`,

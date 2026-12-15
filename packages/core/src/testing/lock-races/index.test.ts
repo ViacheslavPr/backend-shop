@@ -35,7 +35,9 @@ describe('raceBehindRowLock', () => {
 
     // Assert
     expect(values).toEqual([RAISED]);
-    expect(await productRows()).toEqual([{ ...PRODUCT, priceMinor: RAISED.priceMinor, createdAt: SEEDED_AT, updatedAt: expect.any(Date) }]);
+    expect(await productRows()).toEqual([
+      { ...PRODUCT, priceMinor: RAISED.priceMinor, createdAt: SEEDED_AT, updatedAt: expect.any(Date) },
+    ]);
   });
 
   it('fails with the rejection as its cause when a contender rejects after waiting behind the gate', async () => {
@@ -53,7 +55,9 @@ describe('raceBehindRowLock', () => {
     // Assert
     await expect(raced).rejects.toThrow(new Error('A raced contender was rejected'));
     await expect(raced).rejects.toMatchObject({ cause: reason });
-    expect(await productRows()).toEqual([{ ...PRODUCT, priceMinor: RAISED.priceMinor, createdAt: SEEDED_AT, updatedAt: expect.any(Date) }]);
+    expect(await productRows()).toEqual([
+      { ...PRODUCT, priceMinor: RAISED.priceMinor, createdAt: SEEDED_AT, updatedAt: expect.any(Date) },
+    ]);
   });
 
   it('fails without waiting for the gate when a contender settles before it is blocked', async () => {

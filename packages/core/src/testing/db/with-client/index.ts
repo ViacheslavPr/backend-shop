@@ -3,7 +3,11 @@ import { createPrismaClient } from '../../../platform/db/create-prisma-client/in
 import type { CreatePrismaClientOptions } from '../../../platform/db/types.ts';
 
 /** Runs `use` with a client of its own on `url` and always disconnects it, also when `use` throws. */
-export async function withClient<T>(url: string, use: (prisma: PrismaClient) => Promise<T>, options?: CreatePrismaClientOptions): Promise<T> {
+export async function withClient<T>(
+  url: string,
+  use: (prisma: PrismaClient) => Promise<T>,
+  options?: CreatePrismaClientOptions,
+): Promise<T> {
   const prisma = createPrismaClient(url, options);
   try {
     return await use(prisma);

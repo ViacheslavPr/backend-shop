@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { MS_PER_SECOND } from '@orders/core';
 import { DATABASE_UNAVAILABLE_RETRY_AFTER_SECONDS } from '@orders/core/http';
-import { DATABASE_UNAVAILABLE_DETAIL, JSON_CONTENT_TYPE, SERVICE_UNAVAILABLE_CODE, expectProblem, expectUnauthorizedProblem, unreachableDatabaseUrl } from '@orders/core/testing';
+import {
+  DATABASE_UNAVAILABLE_DETAIL,
+  JSON_CONTENT_TYPE,
+  SERVICE_UNAVAILABLE_CODE,
+  expectProblem,
+  expectUnauthorizedProblem,
+  unreachableDatabaseUrl,
+} from '@orders/core/testing';
 import { BEARER_CHALLENGE } from '../../../auth/authenticate/index.ts';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../../auth/access-token/index.ts';
 import { buildTestApp, OTHER_SECRET, TEST_JWT_SECRET, TEST_NOW } from '../../../testing/build-test-app/index.ts';
@@ -21,12 +28,18 @@ const BAD_CREDENTIALS: readonly AuthorizationCase[] = [
   { name: 'a malformed token', authorization: async () => bearerAuthorization('not-a-jwt') },
   {
     name: 'a token signed with another secret',
-    authorization: async () => bearerAuthorization(await signAccessToken(OTHER_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW })),
+    authorization: async () =>
+      bearerAuthorization(await signAccessToken(OTHER_SECRET, { userId: SIGNED_USER_ID, now: TEST_NOW })),
   },
   {
     name: 'an expired token',
     authorization: async () =>
-      bearerAuthorization(await signAccessToken(TEST_JWT_SECRET, { userId: SIGNED_USER_ID, now: new Date(TEST_NOW.getTime() - ACCESS_TOKEN_TTL_SECONDS * MS_PER_SECOND) })),
+      bearerAuthorization(
+        await signAccessToken(TEST_JWT_SECRET, {
+          userId: SIGNED_USER_ID,
+          now: new Date(TEST_NOW.getTime() - ACCESS_TOKEN_TTL_SECONDS * MS_PER_SECOND),
+        }),
+      ),
   },
 ];
 
@@ -89,11 +102,17 @@ describe('a bad token is refused without a database query (Postgres unreachable)
     expectBearer401(response, url);
   });
 
-  it.each(BAD_CREDENTIALS)('answers 401 (not 415) to POST /orders with a text/plain body and $name', async ({ authorization }) => {
-    const response = await send('POST', '/orders', await authorization(), { contentType: 'text/plain', payload: 'x' });
+  it.each(BAD_CREDENTIALS)(
+    'answers 401 (not 415) to POST /orders with a text/plain body and $name',
+    async ({ authorization }) => {
+      const response = await send('POST', '/orders', await authorization(), {
+        contentType: 'text/plain',
+        payload: 'x',
+      });
 
-    expectBearer401(response, '/orders');
-  });
+      expectBearer401(response, '/orders');
+    },
+  );
 
   it.each(BAD_CREDENTIALS)('answers 401 to HEAD /orders with $name', async ({ authorization }) => {
     const response = await send('HEAD', '/orders', await authorization());

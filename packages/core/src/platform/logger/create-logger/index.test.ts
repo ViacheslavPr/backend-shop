@@ -81,9 +81,7 @@ describe('log line format', () => {
     logger.info('hello');
 
     expect(sink.raw().endsWith('\n')).toBe(true);
-    expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: NOW_ISO, service: 'public-api', msg: 'hello' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: LEVEL_INFO, time: NOW_ISO, service: 'public-api', msg: 'hello' }]);
   });
 
   it('merges object fields next to the standard ones', () => {
@@ -92,9 +90,7 @@ describe('log line format', () => {
 
     logger.warn({ orderId: 42 }, 'stuck');
 
-    expect(sink.lines()).toEqual([
-      { level: LEVEL_WARN, time: NOW_ISO, service: 'worker', orderId: 42, msg: 'stuck' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: LEVEL_WARN, time: NOW_ISO, service: 'worker', orderId: 42, msg: 'stuck' }]);
   });
 
   it('child() adds its bindings to every line and leaves the parent untouched', () => {
@@ -229,7 +225,10 @@ describe('redaction', () => {
     const sink = createSink();
     const logger = createLogger({ service: 's', destination: sink.stream });
 
-    logger.info({ tokens: { accessToken: 'acc-secret', refreshToken: 'ref-secret', tokenType: TOKEN_TYPE_BEARER } }, 'm');
+    logger.info(
+      { tokens: { accessToken: 'acc-secret', refreshToken: 'ref-secret', tokenType: TOKEN_TYPE_BEARER } },
+      'm',
+    );
 
     expect(sink.lines()).toEqual([
       {
@@ -274,9 +273,7 @@ describe('redaction', () => {
 
     expect(() => logger.info(payload, 'm')).not.toThrow();
 
-    expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: NOW_ISO, service: 's', ...payload, msg: 'm' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: LEVEL_INFO, time: NOW_ISO, service: 's', ...payload, msg: 'm' }]);
   });
 });
 
@@ -288,9 +285,7 @@ describe('level selection', () => {
     logger.debug('hidden');
     logger.info('shown');
 
-    expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'shown' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'shown' }]);
   });
 
   it('takes the level from LOG_LEVEL when no option is given', () => {
@@ -301,9 +296,7 @@ describe('level selection', () => {
     logger.trace('hidden');
     logger.debug('shown');
 
-    expect(sink.lines()).toEqual([
-      { level: 20, time: NOW_ISO, service: 's', msg: 'shown' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: 20, time: NOW_ISO, service: 's', msg: 'shown' }]);
   });
 
   it('option level wins over LOG_LEVEL (stricter option)', () => {
@@ -314,9 +307,7 @@ describe('level selection', () => {
     logger.warn('hidden');
     logger.error('shown');
 
-    expect(sink.lines()).toEqual([
-      { level: LEVEL_ERROR, time: NOW_ISO, service: 's', msg: 'shown' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: LEVEL_ERROR, time: NOW_ISO, service: 's', msg: 'shown' }]);
   });
 
   it('option level wins over LOG_LEVEL (looser option)', () => {
@@ -326,9 +317,7 @@ describe('level selection', () => {
 
     logger.trace('shown');
 
-    expect(sink.lines()).toEqual([
-      { level: 10, time: NOW_ISO, service: 's', msg: 'shown' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: 10, time: NOW_ISO, service: 's', msg: 'shown' }]);
   });
 
   it.each([
@@ -379,9 +368,7 @@ describe('level selection', () => {
     logger.debug('hidden');
     logger.info('shown');
 
-    expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'shown' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'shown' }]);
   });
 
   it("LOG_LEVEL=' ' (whitespace only) is still rejected as invalid", () => {
@@ -425,9 +412,7 @@ describe('invalid level', () => {
     const logger = createLogger({ service: 's', level: 'info', destination: sink.stream });
     logger.info('ok');
 
-    expect(sink.lines()).toEqual([
-      { level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'ok' },
-    ]);
+    expect(sink.lines()).toEqual([{ level: LEVEL_INFO, time: NOW_ISO, service: 's', msg: 'ok' }]);
   });
 });
 

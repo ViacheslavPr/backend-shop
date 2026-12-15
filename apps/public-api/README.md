@@ -10,22 +10,22 @@ DTO.
 
 Port `3000` by default. Errors are `application/problem+json`. Each `GET` also answers `HEAD`.
 
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| `POST` | `/auth/register` | none | create a user and start a session (access and refresh token) |
-| `POST` | `/auth/login` | none | log in with email and password, get an access and a refresh token |
-| `POST` | `/auth/refresh` | refresh token in the body | rotate the refresh token, get a new access token |
-| `POST` | `/auth/logout` | refresh token in the body | end the session: revoke every still-active refresh token of that token's family; `204` even for an unknown token |
-| `GET` | `/products` | none | list products (read-through Redis cache) |
-| `GET` | `/products/:id` | none | read one product (read-through Redis cache) |
-| `POST` | `/orders` | `Authorization: Bearer <JWT>` | create an order; needs an `Idempotency-Key` header |
-| `GET` | `/orders` | `Authorization: Bearer <JWT>` | the caller's orders, cursor-paginated |
-| `GET` | `/orders/:id` | `Authorization: Bearer <JWT>` | one of the caller's orders |
-| `GET` | `/orders/:id/history` | `Authorization: Bearer <JWT>` | status history of one of the caller's orders |
-| `GET` | `/health` | none | liveness: always `200 {"status":"ok"}`, touches neither Postgres nor Redis |
-| `GET` | `/ready` | none | readiness: pings Postgres and Redis (see Operations) |
-| `GET` | `/docs` | none | Swagger UI over this API's OpenAPI 3.1 document (see API documentation) |
-| `GET` | `/openapi.json` | none | the OpenAPI 3.1 document of this API as JSON |
+| Method | Path                  | Auth                          | Purpose                                                                                                          |
+| ------ | --------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/auth/register`      | none                          | create a user and start a session (access and refresh token)                                                     |
+| `POST` | `/auth/login`         | none                          | log in with email and password, get an access and a refresh token                                                |
+| `POST` | `/auth/refresh`       | refresh token in the body     | rotate the refresh token, get a new access token                                                                 |
+| `POST` | `/auth/logout`        | refresh token in the body     | end the session: revoke every still-active refresh token of that token's family; `204` even for an unknown token |
+| `GET`  | `/products`           | none                          | list products (read-through Redis cache)                                                                         |
+| `GET`  | `/products/:id`       | none                          | read one product (read-through Redis cache)                                                                      |
+| `POST` | `/orders`             | `Authorization: Bearer <JWT>` | create an order; needs an `Idempotency-Key` header                                                               |
+| `GET`  | `/orders`             | `Authorization: Bearer <JWT>` | the caller's orders, cursor-paginated                                                                            |
+| `GET`  | `/orders/:id`         | `Authorization: Bearer <JWT>` | one of the caller's orders                                                                                       |
+| `GET`  | `/orders/:id/history` | `Authorization: Bearer <JWT>` | status history of one of the caller's orders                                                                     |
+| `GET`  | `/health`             | none                          | liveness: always `200 {"status":"ok"}`, touches neither Postgres nor Redis                                       |
+| `GET`  | `/ready`              | none                          | readiness: pings Postgres and Redis (see Operations)                                                             |
+| `GET`  | `/docs`               | none                          | Swagger UI over this API's OpenAPI 3.1 document (see API documentation)                                          |
+| `GET`  | `/openapi.json`       | none                          | the OpenAPI 3.1 document of this API as JSON                                                                     |
 
 The token check on `/orders*` runs before the body is parsed, so a request without a valid token gets `401` before any
 `415`, `400` or `413`. Request and response shapes are the Zod schemas in `@orders/contracts`
@@ -45,30 +45,30 @@ Read from the environment by `src/config/index.ts` (shared rules: `baseEnvShape`
 `packages/core/src/platform/process/env/env-schemas`). Every invalid variable is reported in one error on stderr, which
 names the variable but never echoes its value, and the process exits 1 before anything is built.
 
-| Variable | Required | Default | Rule |
-|---|---|---|---|
-| `PORT` | no | `3000` | digits only, 1..65535 |
-| `HOST` | no | `0.0.0.0` | non-empty |
-| `DATABASE_URL` | yes | - | non-empty string (the `orders` PostgreSQL database) |
-| `REDIS_URL` | yes | - | URL with scheme `redis` or `rediss` (the product cache) |
-| `JWT_SECRET` | yes | - | at least 32 bytes (UTF-8), counted after trimming; used as given to sign access tokens (HS256) |
-| `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset |
-| `SHUTDOWN_TIMEOUT_MS` | no | `10000` | digits only, 1..600000 |
-| `TRUST_PROXY` | no | empty | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits) |
-| `RATE_LIMIT_MAX` | no | `100` | digits only, 1..1000000; requests per minute per client IP, every limited route |
-| `RATE_LIMIT_CREDENTIALS_MAX` | no | `10` | digits only, 1..1000000; per minute per IP, `POST /auth/login` and `/auth/register` together |
-| `RATE_LIMIT_SESSION_MAX` | no | `30` | digits only, 1..1000000; per minute per IP, `POST /auth/refresh` and `/auth/logout` together |
+| Variable                     | Required | Default   | Rule                                                                                                                          |
+| ---------------------------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                       | no       | `3000`    | digits only, 1..65535                                                                                                         |
+| `HOST`                       | no       | `0.0.0.0` | non-empty                                                                                                                     |
+| `DATABASE_URL`               | yes      | -         | non-empty string (the `orders` PostgreSQL database)                                                                           |
+| `REDIS_URL`                  | yes      | -         | URL with scheme `redis` or `rediss` (the product cache)                                                                       |
+| `JWT_SECRET`                 | yes      | -         | at least 32 bytes (UTF-8), counted after trimming; used as given to sign access tokens (HS256)                                |
+| `LOG_LEVEL`                  | no       | `info`    | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset                                               |
+| `SHUTDOWN_TIMEOUT_MS`        | no       | `10000`   | digits only, 1..600000                                                                                                        |
+| `TRUST_PROXY`                | no       | empty     | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits) |
+| `RATE_LIMIT_MAX`             | no       | `100`     | digits only, 1..1000000; requests per minute per client IP, every limited route                                               |
+| `RATE_LIMIT_CREDENTIALS_MAX` | no       | `10`      | digits only, 1..1000000; per minute per IP, `POST /auth/login` and `/auth/register` together                                  |
+| `RATE_LIMIT_SESSION_MAX`     | no       | `30`      | digits only, 1..1000000; per minute per IP, `POST /auth/refresh` and `/auth/logout` together                                  |
 
 ## Rate limits
 
 Counted per client IP in Redis (`orders:rate-limit:<bucket>:<ip>`, fixed one-minute window), so every replica shares
 one count. `GET /health`, `/ready`, `/docs*` and `/openapi.json` are never limited. Each route counts in one bucket:
 
-| Bucket | Routes | Default per minute |
-|---|---|---|
-| `credentials` | `POST /auth/login`, `POST /auth/register` | `RATE_LIMIT_CREDENTIALS_MAX` (10) |
-| `session` | `POST /auth/refresh`, `POST /auth/logout` | `RATE_LIMIT_SESSION_MAX` (30) |
-| `global` | every other route, a `HEAD` in the bucket of its `GET` | `RATE_LIMIT_MAX` (100) |
+| Bucket        | Routes                                                 | Default per minute                |
+| ------------- | ------------------------------------------------------ | --------------------------------- |
+| `credentials` | `POST /auth/login`, `POST /auth/register`              | `RATE_LIMIT_CREDENTIALS_MAX` (10) |
+| `session`     | `POST /auth/refresh`, `POST /auth/logout`              | `RATE_LIMIT_SESSION_MAX` (30)     |
+| `global`      | every other route, a `HEAD` in the bucket of its `GET` | `RATE_LIMIT_MAX` (100)            |
 
 Every counted response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds); over the
 limit the answer is `429 RATE_LIMITED` (problem+json) with `Retry-After`. The count runs before the token check, so

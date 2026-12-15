@@ -16,7 +16,17 @@ import {
 
 describe('named statuses', () => {
   it('each is the code whose reason phrase in node:http STATUS_CODES matches its name', () => {
-    const named = { OK, CREATED, NO_CONTENT, BAD_REQUEST, UNAUTHORIZED, NOT_FOUND, CONFLICT, UNPROCESSABLE_ENTITY, INTERNAL_SERVER_ERROR };
+    const named = {
+      OK,
+      CREATED,
+      NO_CONTENT,
+      BAD_REQUEST,
+      UNAUTHORIZED,
+      NOT_FOUND,
+      CONFLICT,
+      UNPROCESSABLE_ENTITY,
+      INTERNAL_SERVER_ERROR,
+    };
 
     expect(Object.fromEntries(Object.entries(named).map(([name, status]) => [name, STATUS_CODES[status]]))).toEqual({
       OK: 'OK',

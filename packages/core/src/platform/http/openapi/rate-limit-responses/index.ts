@@ -43,9 +43,17 @@ export function withRateLimit(operation: OperationSpec): OperationSpec {
   if (TOO_MANY_REQUESTS in operation.responses) {
     throw new Error(`${operation.operationId} already documents response ${String(TOO_MANY_REQUESTS)}`);
   }
-  const responses = Object.fromEntries(Object.entries(operation.responses).map(([status, response]) => [status, withLimitHeaders(response)]));
+  const responses = Object.fromEntries(
+    Object.entries(operation.responses).map(([status, response]) => [status, withLimitHeaders(response)]),
+  );
   return {
     ...operation,
-    responses: { ...responses, ...problemResponses({ [TOO_MANY_REQUESTS]: [PROBLEM_CODE.rateLimited] }, { [TOO_MANY_REQUESTS]: RATE_LIMITED_RESPONSE_HEADERS }) },
+    responses: {
+      ...responses,
+      ...problemResponses(
+        { [TOO_MANY_REQUESTS]: [PROBLEM_CODE.rateLimited] },
+        { [TOO_MANY_REQUESTS]: RATE_LIMITED_RESPONSE_HEADERS },
+      ),
+    },
   };
 }

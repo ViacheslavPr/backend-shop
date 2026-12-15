@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createShutdownHandler } from '../../../../http.ts';
 import type { ShutdownDeps } from '../../../../http.ts';
-import { CACHE_DISCONNECT_FAILED_MESSAGE, CLOSE_FAILED_MESSAGE, DATABASE_DISCONNECT_FAILED_MESSAGE, disconnectSafely } from './index.ts';
+import {
+  CACHE_DISCONNECT_FAILED_MESSAGE,
+  CLOSE_FAILED_MESSAGE,
+  DATABASE_DISCONNECT_FAILED_MESSAGE,
+  disconnectSafely,
+} from './index.ts';
 import { EXIT_FAILURE, EXIT_SUCCESS } from '../exit-codes/index.ts';
 import { HTTP_SHUTDOWN_TIMEOUT_MS } from '../../env/env-schemas/index.ts';
 
@@ -113,7 +118,9 @@ function errorOf(call: unknown[]): unknown {
 }
 
 function logText(calls: unknown[][]): string {
-  return calls.map((call) => call.map((part) => (typeof part === 'string' ? part : JSON.stringify(part))).join(' ')).join('\n');
+  return calls
+    .map((call) => call.map((part) => (typeof part === 'string' ? part : JSON.stringify(part))).join(' '))
+    .join('\n');
 }
 
 beforeEach(() => {
@@ -195,7 +202,10 @@ describe('failures during shutdown', () => {
   });
 
   it('logs both disconnect failures with distinct messages and exits 1 exactly once', async () => {
-    const h = createHarness({ disconnectCache: rejectsWith('cache boom'), disconnectDatabase: rejectsWith('database boom') });
+    const h = createHarness({
+      disconnectCache: rejectsWith('cache boom'),
+      disconnectDatabase: rejectsWith('database boom'),
+    });
 
     await h.handler('SIGTERM');
 
@@ -234,9 +244,17 @@ describe('failures during shutdown', () => {
 });
 
 describe('disconnectSafely', () => {
-  function logOnly(): { readonly events: Event[]; readonly errorCalls: unknown[][]; readonly deps: (behavior: Partial<Behavior>) => ShutdownDeps } {
+  function logOnly(): {
+    readonly events: Event[];
+    readonly errorCalls: unknown[][];
+    readonly deps: (behavior: Partial<Behavior>) => ShutdownDeps;
+  } {
     const recorder = newRecorder();
-    return { events: recorder.events, errorCalls: recorder.errorCalls, deps: (behavior) => createDeps({ ...OK, ...behavior }, recorder) };
+    return {
+      events: recorder.events,
+      errorCalls: recorder.errorCalls,
+      deps: (behavior) => createDeps({ ...OK, ...behavior }, recorder),
+    };
   }
 
   it('disconnects the cache, then the database, and reports success', async () => {
@@ -339,7 +357,11 @@ describe('shutdown timeout', () => {
 
   it.each([
     ['the cache step hangs', { disconnectCache: never }, ['closeApp', 'disconnectCache', 'exit:1']],
-    ['the database step hangs', { disconnectDatabase: never }, ['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1']],
+    [
+      'the database step hangs',
+      { disconnectDatabase: never },
+      ['closeApp', 'disconnectCache', 'disconnectDatabase', 'exit:1'],
+    ],
   ] as const)('exits 1 on timeout when %s after closeApp succeeded', async (_name, behavior, expected) => {
     const h = createHarness(behavior);
     void h.handler('SIGTERM');

@@ -1,7 +1,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { OrderDto } from '@orders/contracts';
-import { ANNA, BORIS, JSON_CONTENT_TYPE, expectUnauthorizedProblem, fulfilledValue, raceBehindUserDeletion, truncateAll } from '@orders/core/testing';
+import {
+  ANNA,
+  BORIS,
+  JSON_CONTENT_TYPE,
+  expectUnauthorizedProblem,
+  fulfilledValue,
+  raceBehindUserDeletion,
+  truncateAll,
+} from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser, OrderWriteCounts } from '../../../testing/types.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';

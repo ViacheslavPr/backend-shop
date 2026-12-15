@@ -17,11 +17,7 @@ export { RedisUrl } from './platform/cache/redis-url/index.ts';
 export { REDIS_COMMAND_TIMEOUT_MS, createRedisClient } from './platform/cache/redis-client/index.ts';
 export { NON_ERROR_NAME } from './platform/cache/loggable-error/index.ts';
 export { CACHE_PING_TIMEOUT_MS, pingCache } from './platform/cache/ping-cache/index.ts';
-export type {
-  CacheDeps,
-  CacheLog,
-  RedisClient,
-} from './platform/cache/types.ts';
+export type { CacheDeps, CacheLog, RedisClient } from './platform/cache/types.ts';
 export { readThrough } from './modules/catalog/cache/read-through/index.ts';
 export { invalidate } from './modules/catalog/cache/invalidate/index.ts';
 export {
@@ -85,19 +81,9 @@ export type {
   Product,
 } from './modules/catalog/index.ts';
 export type { EventPayload } from './modules/outbox/index.ts';
-export type {
-  CreatePrismaClientOptions,
-  Deps,
-  Tx,
-} from './platform/db/types.ts';
-export type {
-  Page,
-  CursorPosition,
-} from './shared/pagination/types.ts';
-export type {
-  DomainErrorCode,
-  NotFoundEntity,
-} from './shared/errors/types.ts';
+export type { CreatePrismaClientOptions, Deps, Tx } from './platform/db/types.ts';
+export type { Page, CursorPosition } from './shared/pagination/types.ts';
+export type { DomainErrorCode, NotFoundEntity } from './shared/errors/types.ts';
 export { listProducts, getProduct, createProduct, updateProductPrice } from './modules/catalog/index.ts';
 export {
   registerUser,

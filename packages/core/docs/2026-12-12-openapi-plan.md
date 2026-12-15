@@ -3,11 +3,13 @@
 Status: revision 3. The review of the first revision gave the verdict PLAN OK WITH CHANGES, and the changes have been made. The user's decisions are accepted and collected at the end of the document.
 
 ## Goal
+
 - Each API gets its own OpenAPI 3.1 document and an interactive UI.
 - Schemas in the document come from **the same Zod instances** that the routes pass to `parseRequest`. The document only describes the API and validates nothing.
 - Tests fail if the document drifts from the real behavior: a new route appears, or a status, body or header changes.
 
 ## Facts (checked in the code and by review scripts)
+
 - Validation. Routes do not set a Fastify `schema`; each handler calls `parseRequest(Schema, request.*)` itself.
 - Sources of request schemas:
   - **from core**: `StrictIdParam`, `StrictPageQuery` (`platform/http/request/request-schemas/`; regex → `transform(Number)` → pipe);
@@ -15,6 +17,7 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
   - **from contracts**: `CreateOrderRequest`, auth requests, response DTOs, and `IdempotencyKeyHeader` (`shared/headers`, moved from public-api: `POST /orders` requires it, private-api's `POST /products` takes it optional; its `.meta` restates the length and pattern for both).
 
   The routes do not use the contract schemas `IdParam`/`PageQuery` with `z.coerce`, so they do not end up in the document.
+
 - Authentication:
   - public-api: Bearer, only on `/orders*`; `/auth/*` and `/products*` are open. The 401 response contains `WWW-Authenticate: Bearer`.
   - private-api: the `x-api-key` header, an `onRequest` hook on the whole scope; the 401 response carries `WWW-Authenticate: ApiKey header="x-api-key"`.
@@ -27,12 +30,14 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
 ## Decision: option B, the document is built from the schemas, validation does not change
 
 **Option A**: `fastify-type-provider-zod` and Fastify `schema`. Rejected for two reasons:
+
 1. Fastify checks `schema` in preValidation, before the handler calls `authenticate`. A request without a token and with a bad body would start getting 400 instead of 401.
 2. fast-json-stringify would be switched on for responses.
 
 **Option B.** `z.toJSONSchema()` is built into Zod 4 and generates JSON Schema 2020-12, which is the OpenAPI 3.1 dialect. But it is a **lossy conversion**; phase O1 (below) takes care of that.
 
 ## What is known about `z.toJSONSchema` (checked by the review on Zod 4.6.7)
+
 - In `io: 'input'` mode, constraints after `pipe`/`transform` are lost:
   - `Email`: only `string` remains;
   - `IdempotencyKeyHeader`: `max 200` and the pattern are lost;
@@ -40,6 +45,7 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
   - `id`: the int4 bound is lost.
 
   Solution: an explicit `.meta({ format, maximum, default, description })` on these schemas (O2 used `x-minimum` / `x-maximum` / `x-default` instead, since Zod drops `default` from the input JSON of a transform), plus a test that pins the **exact** JSON of each request schema.
+
 - When generating through the registry, each component gets `$schema` and `$id: "#/components/schemas/X"`. This is invalid, and the generator strips them.
 - The same `meta.id` on two different schemas does not raise an error. The generator fails on its own if one id maps to two different JSON shapes. If a schema's input and output differ, they are two different schemas: `X` and `XInput`.
 - Path, query and header objects are expanded into separate `parameters`.
@@ -48,6 +54,7 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
 ## Diagrams
 
 ### 1. One source: the same Zod schemas validate the request and describe the document
+
 ```
               @orders/contracts            core request-schemas         apps request-schemas
               CreateOrderRequest, DTO,     StrictIdParam, PageQuery     StatusPageQuery,
@@ -67,6 +74,7 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
 ```
 
 ### 2. How the document is built (O1, `platform/http/openapi/build-document`)
+
 ```
  OperationSpec ─┬─ params / query / headers ── z.toJSONSchema(io:'input') ── split into parameters[]
                 ├─ body ───────────────────── z.toJSONSchema(io:'input') ── requestBody
@@ -79,6 +87,7 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
 ```
 
 ### 3. What the client sees
+
 ```
   public-api                                   private-api
   ┌────────────────────────────┐               ┌──────────────────────────────────┐
@@ -90,6 +99,7 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
 ```
 
 ### 4. Why the document cannot lie: checks in tests
+
 ```
                       ┌─────────────── existing ~490 route tests ───────────────┐
   app.inject(...)  ──►│ route ── onSend guard ──► status is in the document?     │
@@ -106,6 +116,7 @@ Status: revision 3. The review of the first revision gave the verdict PLAN OK WI
 ```
 
 ### 5. Where things live
+
 ```
 packages/core/src/platform/http/
 ├── types.ts                         OperationSpec, ResponseSpec, ApiDocumentInfo
@@ -123,15 +134,17 @@ apps/<api>/openapi.json              the committed document
 ```
 
 ## Dependencies (versions checked with `npm view`, installed only with consent)
-| Package | Version | Module type | Purpose |
-|---|---|---|---|
-| `@fastify/swagger` | 9.10.0 | CJS | `static` mode: serves our ready-made document, does not touch the routes |
-| `@fastify/swagger-ui` | 6.1.5 | CJS | Swagger UI (the user's choice) |
-| `@hyperjump/json-schema` (dev) | 1.18.1 | ESM, `openapi-3-1` dialect | the response guard checks the body against the JSON Schema from the document |
-| `@readme/openapi-parser` (dev) | 12.0.0 | ESM | structural validity of the document |
-| `@redocly/cli` (dev, optional) | 2.91.0 | ESM | best-practice lint; not added |
+
+| Package                        | Version | Module type                | Purpose                                                                      |
+| ------------------------------ | ------- | -------------------------- | ---------------------------------------------------------------------------- |
+| `@fastify/swagger`             | 9.10.0  | CJS                        | `static` mode: serves our ready-made document, does not touch the routes     |
+| `@fastify/swagger-ui`          | 6.1.5   | CJS                        | Swagger UI (the user's choice)                                               |
+| `@hyperjump/json-schema` (dev) | 1.18.1  | ESM, `openapi-3-1` dialect | the response guard checks the body against the JSON Schema from the document |
+| `@readme/openapi-parser` (dev) | 12.0.0  | ESM                        | structural validity of the document                                          |
+| `@redocly/cli` (dev, optional) | 2.91.0  | ESM                        | best-practice lint; not added                                                |
 
 ## Architecture (per `code-structure`: each unit is a folder with `index.ts` and `index.test.ts`)
+
 ```
 packages/core/src/platform/http/
   openapi/build-document/       operations → OpenAPI 3.1: toJSONSchema, $defs → components, stripping $schema/$id, parameters, id conflict check
@@ -146,10 +159,12 @@ apps/<api>/src/routes/
 apps/<api>/src/testing/
   openapi-guard/                attachOpenApiGuard(app, document) for tests
 ```
+
 - `platform` does not import modules. Everything is exported only from `@orders/core/http`; `index.ts` and `process.ts` still do not pull in Fastify.
 - `code-structure` is updated in the same phase in which the folders appear.
 
 ## Guarantees that the document does not lie
+
 1. **Coverage.** An `onRoute` hook collects the app's routes, and they must match `operations` one to one. Exceptions: `HEAD`, which Fastify generates itself, `/health` (if it is not documented) and the UI prefix.
 2. **Validity.** The document passes `@readme/openapi-parser`, and optionally Redocly lint as well.
 3. **Responses.** A guard in every test app checks all responses of the existing route tests:
@@ -160,6 +175,7 @@ apps/<api>/src/testing/
    - for 404 and framework errors, where `routeOptions.url` is not set, only `ProblemDetails` is checked.
 
    Violations are collected in a module-level list in `testing/`, and a shared `afterEach` from `setupFiles` checks that it is empty. Throwing directly in `onSend` is not allowed: Fastify would replace the response with a 500 and the test would fail with a confusing error.
+
 4. **Requests.** If the response is 2xx, the request itself must pass the documented parameters and body. This catches a route that accepts undocumented input.
 5. **Tests that bypass `build-test-app`.**
    - `auth/require-api-key` attaches the guard through `attachOpenApiGuard`.
@@ -169,6 +185,7 @@ apps/<api>/src/testing/
    Decision: the file `apps/<api>/openapi.json` is committed (the user approved an exception to the `real-tests` rule for this file). `pnpm openapi:update` regenerates it, and a test compares the file with the generated document and with the served `/openapi.json`; on a mismatch the test suggests running the script.
 
 ## The professional part of the document
+
 - `info.version`, `servers: [{url:'/'}]`, tags `auth` / `products` / `orders`.
 - A unique `operationId` in verb+entity form: `createOrder`, `listUserOrders`, `getOrderStatusHistory`.
 - Security at the operation level:
@@ -181,17 +198,19 @@ apps/<api>/src/testing/
 - Not doing, as it is unnecessary: rate limits and deprecation (they are not in the code), client generation (the front end uses the contracts), AsyncAPI (a separate plan if needed).
 
 ## Phases (each: tests → code → `code-reviewer` → fixes → commit)
-| # | What | Status |
-|---|---|---|
-| O0 | User decisions and installing dependencies | ✅ Done (`1e39fe7`) |
-| O1 | `platform/http/openapi/build-document` and `problem-responses`, types. Exact JSON snapshots in tests (inline `toEqual`), id conflict check, parameters, validity | ✅ Done (`c0cbd6f`): generator, problem-responses, guards (id on a parameters object, duplicate method+path, recursion without an id, `$id`/`$defs` fields, date-time without regex). Review APPROVE. |
-| O2 | `.meta` on the schemas actually in use: core request-schemas, app request-schemas, request and response contracts. Test: every schema in the document has an id and a description, examples are valid | ✅ Done (`e80a905`): `.meta` (id, description, examples) on the contract schemas the routes use; `OrderPageDto`; `limit`/`id` with `x-minimum`/`x-maximum`/`x-default` (Zod drops `default` and `examples` from the input JSON of a transform); `openApiSchemaGaps`, `openApiExampleFailures`. |
-| O3 | public-api: `routes/operations` + coverage test + response and request guard + `code-structure` | ✅ Done (`13ae081`), see the notes. |
-| O4 | private-api: the same | ✅ Done (`dcf89bf`, `c88a66f`): private-api `routes/operations` (`/ready` open, the rest under `apiKeyAuth`, 401 with `WWW-Authenticate: ApiKey header="x-api-key"`), coverage, the guard in `buildTestApp` and in `auth/require-api-key`. Follow-ups: typed problem codes (`7628751`), review fixes (`c15083e`). |
-| O5 | `docs-routes`: in public-api, Swagger UI on `/docs` and JSON on `/openapi.json`; in private-api, only `/openapi.json` behind `x-api-key` | ✅ Done (`e5a35b2`, `268b364`): `platform/http/openapi/docs-routes` (`/openapi.json` always, Swagger UI on `/docs` with `ui`, a CSP with same-origin scripts and connections only) and `openapi/document-file`. `apps/<api>/openapi.json` committed, `pnpm openapi:update`, a test keeps it equal to the generated and the served document. Images built and run read-only; `/docs` renders in a browser with no console errors. |
-| O6 | README and the rule "new route = new operation" in `code-structure` | ✅ Done (`1913f6d`, `268b364`): README section "API documentation (OpenAPI)", where the docs are served in both apps' docs and READMEs, the rule in `code-structure`. |
+
+| #   | What                                                                                                                                                                                                  | Status                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O0  | User decisions and installing dependencies                                                                                                                                                            | ✅ Done (`1e39fe7`)                                                                                                                                                                                                                                                                                                                                                                                                              |
+| O1  | `platform/http/openapi/build-document` and `problem-responses`, types. Exact JSON snapshots in tests (inline `toEqual`), id conflict check, parameters, validity                                      | ✅ Done (`c0cbd6f`): generator, problem-responses, guards (id on a parameters object, duplicate method+path, recursion without an id, `$id`/`$defs` fields, date-time without regex). Review APPROVE.                                                                                                                                                                                                                            |
+| O2  | `.meta` on the schemas actually in use: core request-schemas, app request-schemas, request and response contracts. Test: every schema in the document has an id and a description, examples are valid | ✅ Done (`e80a905`): `.meta` (id, description, examples) on the contract schemas the routes use; `OrderPageDto`; `limit`/`id` with `x-minimum`/`x-maximum`/`x-default` (Zod drops `default` and `examples` from the input JSON of a transform); `openApiSchemaGaps`, `openApiExampleFailures`.                                                                                                                                   |
+| O3  | public-api: `routes/operations` + coverage test + response and request guard + `code-structure`                                                                                                       | ✅ Done (`13ae081`), see the notes.                                                                                                                                                                                                                                                                                                                                                                                              |
+| O4  | private-api: the same                                                                                                                                                                                 | ✅ Done (`dcf89bf`, `c88a66f`): private-api `routes/operations` (`/ready` open, the rest under `apiKeyAuth`, 401 with `WWW-Authenticate: ApiKey header="x-api-key"`), coverage, the guard in `buildTestApp` and in `auth/require-api-key`. Follow-ups: typed problem codes (`7628751`), review fixes (`c15083e`).                                                                                                                |
+| O5  | `docs-routes`: in public-api, Swagger UI on `/docs` and JSON on `/openapi.json`; in private-api, only `/openapi.json` behind `x-api-key`                                                              | ✅ Done (`e5a35b2`, `268b364`): `platform/http/openapi/docs-routes` (`/openapi.json` always, Swagger UI on `/docs` with `ui`, a CSP with same-origin scripts and connections only) and `openapi/document-file`. `apps/<api>/openapi.json` committed, `pnpm openapi:update`, a test keeps it equal to the generated and the served document. Images built and run read-only; `/docs` renders in a browser with no console errors. |
+| O6  | README and the rule "new route = new operation" in `code-structure`                                                                                                                                   | ✅ Done (`1913f6d`, `268b364`): README section "API documentation (OpenAPI)", where the docs are served in both apps' docs and READMEs, the rule in `code-structure`.                                                                                                                                                                                                                                                            |
 
 ## User decisions (2026-12-12)
+
 1. Option B: the document is built from the schemas, validation does not change. The user did not object; the choice follows the recommendation.
 2. UI: **Swagger UI** (`@fastify/swagger` in `static` mode + `@fastify/swagger-ui`).
 3. Access:
@@ -205,6 +224,7 @@ apps/<api>/src/testing/
    - Redocly lint is not added; `@readme/openapi-parser` and our guard tests are enough.
 
 ## Notes along the way
+
 - O2: `format: date-time` no longer has a regex, and with it the "Z only" constraint is gone. So `IsoDateTime` gets the description "UTC, ends in Z". The response guard in O3 cannot rely on `format` to catch a time with an offset.
 - O3, decisions:
   - `/ready` is documented (200/503 `ReadinessResponse`, `security: []`): it is a probe with a contract. `/health` is not documented; it is excluded from coverage and from the guard (`LIVENESS_ROUTES`).

@@ -4,7 +4,13 @@ import type { OpenAPIDocument } from '@readme/openapi-parser';
 const NOT_OPENAPI = 'not an OpenAPI 3.x document: `openapi` is not a 3.x version string';
 
 function isOpenApi3(value: unknown): value is OpenAPIDocument {
-  return typeof value === 'object' && value !== null && 'openapi' in value && typeof value.openapi === 'string' && value.openapi.startsWith('3.');
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'openapi' in value &&
+    typeof value.openapi === 'string' &&
+    value.openapi.startsWith('3.')
+  );
 }
 
 /**

@@ -15,6 +15,8 @@ describe('buildTestApp attaches the OpenAPI guard', () => {
 
     await testApp.app.inject({ method: 'GET', url: '/__undocumented' });
 
-    expect(takeOpenApiViolations()).toEqual(['GET /__undocumented -> 200: route GET /__undocumented is not in the document']);
+    expect(takeOpenApiViolations()).toEqual([
+      'GET /__undocumented -> 200: route GET /__undocumented is not in the document',
+    ]);
   });
 });

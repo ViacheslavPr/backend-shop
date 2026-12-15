@@ -19,7 +19,11 @@ async function runCleanup(deps: WorkerDeps, settings: CleanupSettings, signal: A
  * so runs never overlap); a failed run is logged and the next one is still scheduled. stop() cancels a pending run,
  * aborts a running cleanup between batches and waits for it.
  */
-export function createCleanupSchedule(deps: WorkerDeps, settings: CleanupSettings, schedule: TickScheduler = systemScheduler): Schedule {
+export function createCleanupSchedule(
+  deps: WorkerDeps,
+  settings: CleanupSettings,
+  schedule: TickScheduler = systemScheduler,
+): Schedule {
   const runs = createTimerChain(schedule, async (signal) => {
     await runCleanup(deps, settings, signal);
     return settings.outboxCleanupIntervalMs;

@@ -53,7 +53,9 @@ const REJECTED_CASES: readonly AuthorizationCase[] = [
   {
     name: 'expired token',
     authorization: async () =>
-      bearerAuthorization(await signAccessToken(TEST_JWT_SECRET, { userId: USER_ID, now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS) })),
+      bearerAuthorization(
+        await signAccessToken(TEST_JWT_SECRET, { userId: USER_ID, now: secondsBeforeNow(ACCESS_TOKEN_TTL_SECONDS) }),
+      ),
   },
   {
     name: 'token signed with another secret',
@@ -63,7 +65,9 @@ const REJECTED_CASES: readonly AuthorizationCase[] = [
 ];
 
 beforeAll(async () => {
-  app.get('/__test/me', async (request) => ({ userId: await authenticate(request, { jwtSecret: TEST_JWT_SECRET, now: () => TEST_NOW }) }));
+  app.get('/__test/me', async (request) => ({
+    userId: await authenticate(request, { jwtSecret: TEST_JWT_SECRET, now: () => TEST_NOW }),
+  }));
   app.get('/__test/invalid-credentials', () => {
     throw new InvalidCredentialsError();
   });

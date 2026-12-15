@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MS_PER_SECOND } from '@orders/core';
 import { fixedUuid, testPrisma, truncateAll } from '@orders/core/testing';
 import { MAX_RETRY_DELAY_SECONDS, RETRY_BASE_DELAY_SECONDS, markFailed, markProcessed } from './index.ts';
-import { databaseNow, insertRawEvent, readNextAttemptAt, readOutbox, setNextAttemptIn } from '../../../testing/outbox-rows/index.ts';
+import {
+  databaseNow,
+  insertRawEvent,
+  readNextAttemptAt,
+  readOutbox,
+  setNextAttemptIn,
+} from '../../../testing/outbox-rows/index.ts';
 
 const ID_1 = fixedUuid(1);
 const ID_2 = fixedUuid(2);

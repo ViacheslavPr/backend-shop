@@ -18,7 +18,10 @@ async function post(payload: unknown, key?: string): Promise<LightMyRequestRespo
   return app.inject({ method: 'POST', url: '/products', headers, payload: JSON.stringify(payload) });
 }
 
-async function snapshot(): Promise<{ products: { id: number; name: string; priceMinor: number; idempotencyKey: string | null }[]; events: string[] }> {
+async function snapshot(): Promise<{
+  products: { id: number; name: string; priceMinor: number; idempotencyKey: string | null }[];
+  events: string[];
+}> {
   const products = await prisma.product.findMany({
     select: { id: true, name: true, priceMinor: true, idempotencyKey: true },
     orderBy: { id: 'asc' },
@@ -128,6 +131,9 @@ describe('POST /products with Idempotency-Key', () => {
 
     // Assert
     expect(response.statusCode).toBe(201);
-    expect(await snapshot()).toEqual({ products: [{ id: 1, ...KEYBOARD, idempotencyKey: key }], events: ['product.created'] });
+    expect(await snapshot()).toEqual({
+      products: [{ id: 1, ...KEYBOARD, idempotencyKey: key }],
+      events: ['product.created'],
+    });
   });
 });

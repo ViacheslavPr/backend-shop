@@ -6,11 +6,13 @@ description: Orders Lab testing rules — real (non-superficial) Vitest tests ag
 # Real tests
 
 ## TDD
+
 1. Write the test from the spec/plan.
 2. Run it and confirm it fails **for the right reason** (missing function/table/constraint — not a typo or broken setup). Record the reason.
 3. Only then is code written.
 
 ## What makes a test real
+
 - **Real dependencies.** Services and repositories run against the real PostgreSQL (test database) and Redis DB 15 from `compose.yaml`. No mocks of the DB, Prisma, Redis or the code under test. Mock only what you cannot control (e.g. time), only through injection.
 - **Pure code is tested directly.** Entities, mappers and contracts have no I/O: call them with explicit inputs, no DB setup.
 - **Where.** The test lives in the unit folder of the code it tests: `services/order/index.ts` → `services/order/index.test.ts`, extra flows in `services/order/tests/<flow>.test.ts`; tests of a joint between modules in `src/seams/<name>/index.test.ts`; shared helpers come from `src/testing/` (see `code-structure`).
@@ -27,6 +29,7 @@ description: Orders Lab testing rules — real (non-superficial) Vitest tests ag
 - **Would it catch a bug?** If the implementation were removed or broken, the test must fail.
 
 ## Structure and style
+
 - Vitest. `describe` per behavior area; `it` names state the behavior (`rejects the same product twice in one order`).
 - Arrange–Act–Assert, visibly separated. One behavior per test.
 - Each test sets up its own data (`truncateAll()` in `beforeEach`); no order dependence.
@@ -36,6 +39,7 @@ description: Orders Lab testing rules — real (non-superficial) Vitest tests ag
 - Clean up anything created outside truncate (triggers, temp tables) in `finally`/`afterEach`.
 
 ## Red flags (reviewers reject these)
+
 - bare `rejects` / `toThrow()`;
 - no DB re-read after a rejected operation;
 - failing case without its passing boundary;

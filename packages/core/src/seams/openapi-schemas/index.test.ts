@@ -47,7 +47,15 @@ function nameOf(schema: z.ZodType): string {
 
 function bodyOperation(body: z.ZodType): OperationSpec {
   const name = nameOf(body);
-  return { method: 'PUT', path: `/in/${name}`, operationId: `put${name}`, tags: ['schemas'], summary: name, body, responses: { 204: { description: 'Accepted' } } };
+  return {
+    method: 'PUT',
+    path: `/in/${name}`,
+    operationId: `put${name}`,
+    tags: ['schemas'],
+    summary: name,
+    body,
+    responses: { 204: { description: 'Accepted' } },
+  };
 }
 
 function responseOperation(schema: z.ZodType): OperationSpec {
@@ -60,12 +68,18 @@ function responseOperation(schema: z.ZodType): OperationSpec {
     summary: name,
     params: StrictIdParam,
     query: StrictPageQuery,
-    responses: { 200: { description: name, schema }, ...problemResponses({ 400: ['VALIDATION_FAILED'], 500: ['INTERNAL'] }) },
+    responses: {
+      200: { description: name, schema },
+      ...problemResponses({ 400: ['VALIDATION_FAILED'], 500: ['INTERNAL'] }),
+    },
   };
 }
 
 function routeSchemasDocument(): OpenApiDocument {
-  return buildOpenApiDocument({ title: 'Route schemas', version: '0.0.0' }, [...REQUEST_BODIES.map(bodyOperation), ...RESPONSE_BODIES.map(responseOperation)]);
+  return buildOpenApiDocument({ title: 'Route schemas', version: '0.0.0' }, [
+    ...REQUEST_BODIES.map(bodyOperation),
+    ...RESPONSE_BODIES.map(responseOperation),
+  ]);
 }
 
 describe('the schemas the routes use, as one OpenAPI document', () => {

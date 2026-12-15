@@ -45,11 +45,18 @@ function undocumentedHeaderViolations(exchange: GuardedExchange, allowed: readon
 
 // A response without content has no media type to announce: content-type is allowed only beside a documented body.
 export function allowedHeaders(response: OpenApiResponse): readonly string[] {
-  const transport = response.content === undefined ? TRANSPORT_HEADERS.filter((name) => name !== CONTENT_TYPE_HEADER) : TRANSPORT_HEADERS;
+  const transport =
+    response.content === undefined
+      ? TRANSPORT_HEADERS.filter((name) => name !== CONTENT_TYPE_HEADER)
+      : TRANSPORT_HEADERS;
   return [...transport, ...Object.keys(response.headers ?? {})];
 }
 
-async function headerViolations(exchange: GuardedExchange, responsePointer: readonly string[], response: OpenApiResponse): Promise<readonly string[]> {
+async function headerViolations(
+  exchange: GuardedExchange,
+  responsePointer: readonly string[],
+  response: OpenApiResponse,
+): Promise<readonly string[]> {
   const checks = Object.entries(response.headers ?? {}).map(async ([name, header]) => {
     const value = exchange.reply.getHeader(name.toLowerCase());
     if (value === undefined) {
@@ -62,7 +69,11 @@ async function headerViolations(exchange: GuardedExchange, responsePointer: read
 }
 
 // Problem examples are keyed by code: a code without an example is a code the document does not list.
-export function codeViolations(label: string, examples: Readonly<Record<string, unknown>> | undefined, body: unknown): readonly string[] {
+export function codeViolations(
+  label: string,
+  examples: Readonly<Record<string, unknown>> | undefined,
+  body: unknown,
+): readonly string[] {
   const code = isJsonObject(body) ? body.code : undefined;
   if (examples === undefined || Object.keys(examples).length === 0) {
     return [];
@@ -76,18 +87,27 @@ export function codeViolations(label: string, examples: Readonly<Record<string, 
   return [`${label}: code ${code} is not documented for this status`];
 }
 
-async function contentViolations(exchange: GuardedExchange, mediaPointer: readonly string[], examples: Readonly<Record<string, unknown>> | undefined): Promise<readonly string[]> {
+async function contentViolations(
+  exchange: GuardedExchange,
+  mediaPointer: readonly string[],
+  examples: Readonly<Record<string, unknown>> | undefined,
+): Promise<readonly string[]> {
   const parsed = parseJson(exchange.body);
   if (!parsed.isJson) {
     return [`${exchange.label}: body is not JSON`];
   }
   const isValid = await exchange.validator.isValid([...mediaPointer, 'schema'], parsed.value);
   // Only problem examples are keyed by code; a success response may name its examples freely.
-  const codes = mediaTypeOf(exchange.reply) === PROBLEM_CONTENT_TYPE ? codeViolations(exchange.label, examples, parsed.value) : [];
+  const codes =
+    mediaTypeOf(exchange.reply) === PROBLEM_CONTENT_TYPE ? codeViolations(exchange.label, examples, parsed.value) : [];
   return [...(isValid ? [] : [`${exchange.label}: body does not match the document`]), ...codes];
 }
 
-async function bodyViolations(exchange: GuardedExchange, responsePointer: readonly string[], response: OpenApiResponse): Promise<readonly string[]> {
+async function bodyViolations(
+  exchange: GuardedExchange,
+  responsePointer: readonly string[],
+  response: OpenApiResponse,
+): Promise<readonly string[]> {
   const { content } = response;
   if (content === undefined) {
     return exchange.body === '' ? [] : [`${exchange.label}: body where the document has none`];
@@ -98,14 +118,21 @@ async function bodyViolations(exchange: GuardedExchange, responsePointer: readon
     return [`${exchange.label}: content-type ${mediaType} is not documented (${Object.keys(content).join(', ')})`];
   }
   // A HEAD answer carries the headers of GET and no body.
-  return exchange.request.method === 'HEAD' ? [] : contentViolations(exchange, [...responsePointer, 'content', mediaType], media.examples);
+  return exchange.request.method === 'HEAD'
+    ? []
+    : contentViolations(exchange, [...responsePointer, 'content', mediaType], media.examples);
 }
 
-export async function operationViolations(exchange: GuardedExchange, target: GuardedOperation): Promise<readonly string[]> {
+export async function operationViolations(
+  exchange: GuardedExchange,
+  target: GuardedOperation,
+): Promise<readonly string[]> {
   const status = String(exchange.reply.statusCode);
   const response = target.operation.responses[status];
   if (response === undefined) {
-    return [`${exchange.label}: status ${status} is not documented for ${exchange.request.method === 'HEAD' ? 'GET' : exchange.request.method} ${target.pointer[1] ?? ''}`];
+    return [
+      `${exchange.label}: status ${status} is not documented for ${exchange.request.method === 'HEAD' ? 'GET' : exchange.request.method} ${target.pointer[1] ?? ''}`,
+    ];
   }
   const responsePointer = [...target.pointer, 'responses', status];
   const isSuccess = Math.floor(exchange.reply.statusCode / STATUS_CLASS_SIZE) === SUCCESS_CLASS;
@@ -119,7 +146,10 @@ export async function operationViolations(exchange: GuardedExchange, target: Gua
 // No route matched (404, framework errors): whatever was sent must be a ProblemDetails.
 export async function unroutedViolations(exchange: GuardedExchange): Promise<readonly string[]> {
   const mediaType = mediaTypeOf(exchange.reply);
-  const mediaViolations = mediaType === PROBLEM_CONTENT_TYPE ? [] : [`${exchange.label}: content-type ${mediaType} is not documented (${PROBLEM_CONTENT_TYPE})`];
+  const mediaViolations =
+    mediaType === PROBLEM_CONTENT_TYPE
+      ? []
+      : [`${exchange.label}: content-type ${mediaType} is not documented (${PROBLEM_CONTENT_TYPE})`];
   const parsed = parseJson(exchange.body);
   const isValid = parsed.isJson && (await exchange.validator.isValid(PROBLEM_DETAILS_POINTER, parsed.value));
   return [

@@ -32,7 +32,9 @@ describe('singleFlight', () => {
     operation.gates[0]?.resolve('first');
 
     // Assert
-    expect(await results).toEqual(Array.from({ length: CONCURRENT_CALLERS }, () => ({ status: 'fulfilled', value: 'first' })));
+    expect(await results).toEqual(
+      Array.from({ length: CONCURRENT_CALLERS }, () => ({ status: 'fulfilled', value: 'first' })),
+    );
     expect(operation.gates).toHaveLength(1);
   });
 
@@ -71,7 +73,9 @@ describe('singleFlight', () => {
     operation.gates[1]?.resolve('recovered');
 
     // Assert
-    expect(settled).toEqual(Array.from({ length: CONCURRENT_CALLERS }, () => ({ status: 'rejected', reason: failure })));
+    expect(settled).toEqual(
+      Array.from({ length: CONCURRENT_CALLERS }, () => ({ status: 'rejected', reason: failure })),
+    );
     for (const result of settled) {
       expect(result.status === 'rejected' ? result.reason : result).toBe(failure);
     }

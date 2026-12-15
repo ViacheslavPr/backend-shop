@@ -2,8 +2,24 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
 import type { Product, RedisClient } from '@orders/core';
-import { API_KEY_HEADER, EVENT_VERSION, INT4_MAX, MAX_PRODUCT_NAME_LENGTH, ProductDto, ProductPriceChangedPayload } from '@orders/contracts';
-import { JSON_CONTENT_TYPE, issuePaths, openTestRedis, truncateAll, LEVEL_WARN, bodyOf, expectProblem, freePort } from '@orders/core/testing';
+import {
+  API_KEY_HEADER,
+  EVENT_VERSION,
+  INT4_MAX,
+  MAX_PRODUCT_NAME_LENGTH,
+  ProductDto,
+  ProductPriceChangedPayload,
+} from '@orders/contracts';
+import {
+  JSON_CONTENT_TYPE,
+  issuePaths,
+  openTestRedis,
+  truncateAll,
+  LEVEL_WARN,
+  bodyOf,
+  expectProblem,
+  freePort,
+} from '@orders/core/testing';
 import { TEST_API_KEY } from '../../testing/api-key/index.ts';
 import { buildTestApp } from '../../testing/build-test-app/index.ts';
 import { GENERATION_BEFORE_WRITE, cacheTwoProducts, redisState } from '../../testing/catalog-cache/index.ts';
@@ -18,7 +34,10 @@ let inspector: RedisClient;
 const KEY_HEADERS = { [API_KEY_HEADER]: TEST_API_KEY };
 
 async function post(payload: unknown): Promise<LightMyRequestResponse> {
-  return app.inject({ method: 'POST', url: '/products', headers: { ...KEY_HEADERS, 'content-type': JSON_CONTENT_TYPE },
+  return app.inject({
+    method: 'POST',
+    url: '/products',
+    headers: { ...KEY_HEADERS, 'content-type': JSON_CONTENT_TYPE },
     payload: JSON.stringify(payload),
   });
 }
@@ -49,7 +68,12 @@ function toDto(row: Product): ProductDto {
 
 async function outbox(): Promise<{ type: string; version: number; payload: unknown; processedAt: Date | null }[]> {
   const rows = await prisma.outboxEvent.findMany({ orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] });
-  return rows.map((row) => ({ type: row.type, version: row.version, payload: row.payload, processedAt: row.processedAt }));
+  return rows.map((row) => ({
+    type: row.type,
+    version: row.version,
+    payload: row.payload,
+    processedAt: row.processedAt,
+  }));
 }
 
 async function dbProducts(): Promise<ProductDto[]> {
@@ -99,7 +123,11 @@ describe('POST /products', () => {
   });
 
   it.each([
-    { name: 'a 201-character name', body: { name: 'n'.repeat(MAX_PRODUCT_NAME_LENGTH + 1), priceMinor: 100 }, path: ['name'] },
+    {
+      name: 'a 201-character name',
+      body: { name: 'n'.repeat(MAX_PRODUCT_NAME_LENGTH + 1), priceMinor: 100 },
+      path: ['name'],
+    },
     { name: 'an empty name', body: { name: '', priceMinor: 100 }, path: ['name'] },
     // U+0000 made PostgreSQL refuse the INSERT (SQLSTATE 22021, a 500); a lone surrogate is not well-formed UTF-16.
     { name: 'a name with U+0000', body: { name: 'A\u0000B', priceMinor: 100 }, path: ['name'] },
@@ -205,16 +233,19 @@ describe('PATCH /products/:id/price', () => {
     expect(await outbox()).toEqual([]);
   });
 
-  it.each(['0', '01', String(INT4_MAX + 1), 'abc', '-1'])('rejects id %s with 400 at path ["id"] and changes nothing', async (id) => {
-    const seeded = await seedProduct('Ticket', 100);
+  it.each(['0', '01', String(INT4_MAX + 1), 'abc', '-1'])(
+    'rejects id %s with 400 at path ["id"] and changes nothing',
+    async (id) => {
+      const seeded = await seedProduct('Ticket', 100);
 
-    const response = await patch(id, { priceMinor: 5 });
+      const response = await patch(id, { priceMinor: 5 });
 
-    expectProblem(response, 400, 'VALIDATION_FAILED');
-    expect(issuePaths(response)).toEqual([['id']]);
-    expect(await dbProducts()).toEqual([seeded]);
-    expect(await outbox()).toEqual([]);
-  });
+      expectProblem(response, 400, 'VALIDATION_FAILED');
+      expect(issuePaths(response)).toEqual([['id']]);
+      expect(await dbProducts()).toEqual([seeded]);
+      expect(await outbox()).toEqual([]);
+    },
+  );
 
   it.each([
     { name: 'price -1', body: { priceMinor: -1 } },
@@ -250,7 +281,10 @@ describe('PATCH /products/:id/price', () => {
   it('serializes concurrent changes: two events chained old -> new, DB holds the last event price', async () => {
     const seeded = await seedProduct('Ticket', 50);
 
-    const [first, second] = await Promise.all([patch(seeded.id, { priceMinor: 100 }), patch(seeded.id, { priceMinor: 200 })]);
+    const [first, second] = await Promise.all([
+      patch(seeded.id, { priceMinor: 100 }),
+      patch(seeded.id, { priceMinor: 200 }),
+    ]);
 
     expect([first.statusCode, second.statusCode]).toEqual([200, 200]);
     const events = (await outbox()).map((event) => ProductPriceChangedPayload.parse(event.payload));
@@ -279,10 +313,30 @@ describe('cache invalidation after a committed write', () => {
 
   type Failure = (primed: CachedCatalog) => Promise<LightMyRequestResponse>;
   it.each<{ name: string; status: number; code: string; run: Failure }>([
-    { name: 'PATCH with an invalid price (400)', status: 400, code: 'VALIDATION_FAILED', run: async (p) => patch(p.a.id, { priceMinor: -1 }) },
-    { name: 'PATCH with an invalid id (400)', status: 400, code: 'VALIDATION_FAILED', run: async () => patch('0', { priceMinor: 5 }) },
-    { name: 'PATCH of a missing product (404)', status: 404, code: 'NOT_FOUND', run: async () => patch(INT4_MAX, { priceMinor: 5 }) },
-    { name: 'POST with an invalid body (400)', status: 400, code: 'VALIDATION_FAILED', run: async () => post({ name: '', priceMinor: 1 }) },
+    {
+      name: 'PATCH with an invalid price (400)',
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      run: async (p) => patch(p.a.id, { priceMinor: -1 }),
+    },
+    {
+      name: 'PATCH with an invalid id (400)',
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      run: async () => patch('0', { priceMinor: 5 }),
+    },
+    {
+      name: 'PATCH of a missing product (404)',
+      status: 404,
+      code: 'NOT_FOUND',
+      run: async () => patch(INT4_MAX, { priceMinor: 5 }),
+    },
+    {
+      name: 'POST with an invalid body (400)',
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      run: async () => post({ name: '', priceMinor: 1 }),
+    },
     {
       name: 'PATCH without a key (401)',
       status: 401,
@@ -313,7 +367,10 @@ describe('with an unavailable Redis', () => {
     await (await closedApp).close();
   });
 
-  function invalidateWarnings(lines: readonly Record<string, unknown>[], requestId: unknown): Record<string, unknown>[] {
+  function invalidateWarnings(
+    lines: readonly Record<string, unknown>[],
+    requestId: unknown,
+  ): Record<string, unknown>[] {
     return lines.filter((line) => line['op'] === 'invalidate' && line['reqId'] === requestId);
   }
 
@@ -321,7 +378,12 @@ describe('with an unavailable Redis', () => {
     const { app: down, logLines, rawLines } = await closedApp;
     rawLines.length = 0;
 
-    const response = await down.inject({ method: 'POST', url: '/products', headers: KEY_HEADERS, payload: { name: 'N', priceMinor: 7 } });
+    const response = await down.inject({
+      method: 'POST',
+      url: '/products',
+      headers: KEY_HEADERS,
+      payload: { name: 'N', priceMinor: 7 },
+    });
 
     expect(response.statusCode).toBe(201);
     const dto = ProductDto.parse(bodyOf(response));

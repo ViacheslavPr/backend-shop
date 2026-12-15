@@ -1,5 +1,10 @@
 import { createRedisClient, createLogger } from '@orders/core';
-import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, loadConfigOrExit } from '@orders/core/process';
+import {
+  buildShutdownDeps,
+  createShutdownHandler,
+  handleShutdownSignals,
+  loadConfigOrExit,
+} from '@orders/core/process';
 import { loadConfig } from './config/index.ts';
 import { createWorkerPrismaClient } from './outbox/processing/database-client/index.ts';
 import { createWorkerLoop } from './outbox/processing/worker-loop/index.ts';
@@ -20,7 +25,9 @@ const settings = {
 const loop = createWorkerLoop(deps, settings);
 
 handleShutdownSignals(
-  createShutdownHandler(buildShutdownDeps({ close: () => loop.stop(), log: logger }, { redis, prisma }, config.shutdownTimeoutMs)),
+  createShutdownHandler(
+    buildShutdownDeps({ close: () => loop.stop(), log: logger }, { redis, prisma }, config.shutdownTimeoutMs),
+  ),
 );
 loop.start();
 logger.info(settings, STARTED_MESSAGE);

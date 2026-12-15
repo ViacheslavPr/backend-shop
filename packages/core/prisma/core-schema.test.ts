@@ -3,10 +3,32 @@ import { EVENT_TYPES, EVENT_VERSION, INT4_MAX, MAX_ORDER_QUANTITY } from '@order
 import { CLOCK_SLACK_MS } from '../src/testing/timeouts/index.ts';
 import { OrderStatus } from '../src/index.ts';
 import { UnsafeTestDatabaseError } from '../src/testing/db/db-guard/index.ts';
-import { prepareTestDatabase, testDatabaseUrl, testPrisma, toDbErrorInfo, truncateAll } from '../src/testing/db/index.ts';
+import {
+  prepareTestDatabase,
+  testDatabaseUrl,
+  testPrisma,
+  toDbErrorInfo,
+  truncateAll,
+} from '../src/testing/db/index.ts';
 import type { DbErrorInfo } from '../src/testing/db/index.ts';
-import { captureDbError, checkViolation, foreignKeyViolation, restrictViolation, runNode, runPrismaCli, runTsx, runTsxAsConsumer, uniqueViolation } from '../src/testing/db/schema-helpers/index.ts';
-import type { ColumnRow, ConstraintColumnsRow, ForeignKeyRow, DefinitionRow, IndexNameDefinitionRow } from '../src/testing/types.ts';
+import {
+  captureDbError,
+  checkViolation,
+  foreignKeyViolation,
+  restrictViolation,
+  runNode,
+  runPrismaCli,
+  runTsx,
+  runTsxAsConsumer,
+  uniqueViolation,
+} from '../src/testing/db/schema-helpers/index.ts';
+import type {
+  ColumnRow,
+  ConstraintColumnsRow,
+  ForeignKeyRow,
+  DefinitionRow,
+  IndexNameDefinitionRow,
+} from '../src/testing/types.ts';
 import { rejectionOf } from '../src/testing/rejection-of/index.ts';
 import { UUID_V4 } from '../src/testing/http/index.ts';
 import { ANNA, BORIS, insertUser } from '../src/testing/users/index.ts';
@@ -92,7 +114,16 @@ async function readTokens(): Promise<SchemaTokenRow[]> {
 }
 
 function token(id: string, userId: number, tokenHash: string, overrides: Partial<SchemaTokenRow> = {}): SchemaTokenRow {
-  return { id, userId, familyId: FAMILY_A, tokenHash, expiresAt: EXPIRES_AT, revokedAt: null, replacedById: null, ...overrides };
+  return {
+    id,
+    userId,
+    familyId: FAMILY_A,
+    tokenHash,
+    expiresAt: EXPIRES_AT,
+    revokedAt: null,
+    replacedById: null,
+    ...overrides,
+  };
 }
 
 interface EventRow {
@@ -107,7 +138,15 @@ interface EventRow {
 
 async function readEvents(): Promise<EventRow[]> {
   return testPrisma.outboxEvent.findMany({
-    select: { type: true, version: true, payload: true, occurredAt: true, processedAt: true, attempts: true, lastError: true },
+    select: {
+      type: true,
+      version: true,
+      payload: true,
+      occurredAt: true,
+      processedAt: true,
+      attempts: true,
+      lastError: true,
+    },
     orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
   });
 }
@@ -169,7 +208,13 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
       { table: 'outbox_events', column: 'attempts', ...int4, nullable: 'NO', columnDefault: '0' },
       { table: 'outbox_events', column: 'id', ...uuid, nullable: 'NO', columnDefault: 'gen_random_uuid()' },
       { table: 'outbox_events', column: 'last_error', ...text, nullable: 'YES', columnDefault: null },
-      { table: 'outbox_events', column: 'next_attempt_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
+      {
+        table: 'outbox_events',
+        column: 'next_attempt_at',
+        ...tstz,
+        nullable: 'NO',
+        columnDefault: 'clock_timestamp()',
+      },
       { table: 'outbox_events', column: 'occurred_at', ...tstz, nullable: 'NO', columnDefault: 'clock_timestamp()' },
       { table: 'outbox_events', column: 'payload', ...jsonb, nullable: 'NO', columnDefault: null },
       { table: 'outbox_events', column: 'processed_at', ...tstz, nullable: 'YES', columnDefault: null },
@@ -233,7 +278,13 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
         references: 'refresh_tokens(id)',
         onDelete: 'n',
       },
-      { name: 'refresh_tokens_user_id_fkey', table: 'refresh_tokens', columns: 'user_id', references: 'users(id)', onDelete: 'c' },
+      {
+        name: 'refresh_tokens_user_id_fkey',
+        table: 'refresh_tokens',
+        columns: 'user_id',
+        references: 'users(id)',
+        onDelete: 'c',
+      },
     ]);
   });
 
@@ -282,7 +333,10 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
 
     // Assert
     expect(rows).toEqual([
-      { name: 'outbox_events_pkey', definition: 'CREATE UNIQUE INDEX outbox_events_pkey ON public.outbox_events USING btree (id)' },
+      {
+        name: 'outbox_events_pkey',
+        definition: 'CREATE UNIQUE INDEX outbox_events_pkey ON public.outbox_events USING btree (id)',
+      },
       {
         name: 'outbox_events_processed_at_idx',
         definition:
@@ -297,10 +351,14 @@ describe('migration №2: physical schema of outbox_events and refresh_tokens (p
         name: 'refresh_tokens_family_id_idx',
         definition: 'CREATE INDEX refresh_tokens_family_id_idx ON public.refresh_tokens USING btree (family_id)',
       },
-      { name: 'refresh_tokens_pkey', definition: 'CREATE UNIQUE INDEX refresh_tokens_pkey ON public.refresh_tokens USING btree (id)' },
+      {
+        name: 'refresh_tokens_pkey',
+        definition: 'CREATE UNIQUE INDEX refresh_tokens_pkey ON public.refresh_tokens USING btree (id)',
+      },
       {
         name: 'refresh_tokens_token_hash_key',
-        definition: 'CREATE UNIQUE INDEX refresh_tokens_token_hash_key ON public.refresh_tokens USING btree (token_hash)',
+        definition:
+          'CREATE UNIQUE INDEX refresh_tokens_token_hash_key ON public.refresh_tokens USING btree (token_hash)',
       },
       {
         name: 'refresh_tokens_user_id_idx',
@@ -394,21 +452,28 @@ describe('outbox_events: CHECK constraints', () => {
     expect(await readEvents()).toEqual([event({ type })]);
   });
 
-  it.each(['order.cancelled', 'ORDER.CREATED', 'order.created ', 'order_created', 'product.deleted', 'product.created ', ''])(
-    'rejects type %j with outbox_events_type_check; table stays empty',
-    async (type) => {
-      // Act
-      const error = await captureDbError(testPrisma.outboxEvent.create({ data: { type, payload: { orderId: 1 } } }));
+  it.each([
+    'order.cancelled',
+    'ORDER.CREATED',
+    'order.created ',
+    'order_created',
+    'product.deleted',
+    'product.created ',
+    '',
+  ])('rejects type %j with outbox_events_type_check; table stays empty', async (type) => {
+    // Act
+    const error = await captureDbError(testPrisma.outboxEvent.create({ data: { type, payload: { orderId: 1 } } }));
 
-      // Assert
-      expect(error).toEqual(checkViolation('outbox_events', 'outbox_events_type_check'));
-      expect(await readEvents()).toEqual([]);
-    },
-  );
+    // Assert
+    expect(error).toEqual(checkViolation('outbox_events', 'outbox_events_type_check'));
+    expect(await readEvents()).toEqual([]);
+  });
 
   it.each([1, 2, INT4_MAX])('accepts boundary version %i', async (version) => {
     // Act
-    await testPrisma.outboxEvent.create({ data: { type: 'order.created', version, payload: { orderId: 1 }, occurredAt: OCCURRED_AT } });
+    await testPrisma.outboxEvent.create({
+      data: { type: 'order.created', version, payload: { orderId: 1 }, occurredAt: OCCURRED_AT },
+    });
 
     // Assert
     expect(await readEvents()).toEqual([event({ version })]);
@@ -427,7 +492,9 @@ describe('outbox_events: CHECK constraints', () => {
 
   it.each([0, 1, INT4_MAX])('accepts boundary attempts %i', async (attempts) => {
     // Act
-    await testPrisma.outboxEvent.create({ data: { type: 'order.created', attempts, payload: { orderId: 1 }, occurredAt: OCCURRED_AT } });
+    await testPrisma.outboxEvent.create({
+      data: { type: 'order.created', attempts, payload: { orderId: 1 }, occurredAt: OCCURRED_AT },
+    });
 
     // Assert
     expect(await readEvents()).toEqual([event({ attempts })]);
@@ -481,14 +548,19 @@ describe('outbox_events: CHECK constraints', () => {
 
   it.each([
     { column: 'type', insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (payload) VALUES ('{}'::jsonb)` },
-    { column: 'payload', insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (type) VALUES ('order.created')` },
+    {
+      column: 'payload',
+      insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (type) VALUES ('order.created')`,
+    },
     {
       column: 'version',
-      insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (type, payload, version) VALUES ('order.created', '{}'::jsonb, NULL)`,
+      insert: () =>
+        testPrisma.$executeRaw`INSERT INTO outbox_events (type, payload, version) VALUES ('order.created', '{}'::jsonb, NULL)`,
     },
     {
       column: 'attempts',
-      insert: () => testPrisma.$executeRaw`INSERT INTO outbox_events (type, payload, attempts) VALUES ('order.created', '{}'::jsonb, NULL)`,
+      insert: () =>
+        testPrisma.$executeRaw`INSERT INTO outbox_events (type, payload, attempts) VALUES ('order.created', '{}'::jsonb, NULL)`,
     },
     {
       column: 'occurred_at',
@@ -605,7 +677,15 @@ describe('refresh_tokens: defaults, uniqueness and foreign keys', () => {
 
     // Act
     await testPrisma.refreshToken.create({
-      data: { id: TOKEN_A, userId: anna, familyId: FAMILY_A, tokenHash: HASH_A, expiresAt: EXPIRES_AT, revokedAt, replacedById: TOKEN_B },
+      data: {
+        id: TOKEN_A,
+        userId: anna,
+        familyId: FAMILY_A,
+        tokenHash: HASH_A,
+        expiresAt: EXPIRES_AT,
+        revokedAt,
+        replacedById: TOKEN_B,
+      },
     });
 
     // Assert
@@ -703,7 +783,9 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
   it('rejects the same key twice for one user (whatever the request hash) with orders_user_id_idempotency_key_key', async () => {
     // Arrange
     const anna = await insertUser(ANNA.email, ANNA.email);
-    const original = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' } });
+    const original = await testPrisma.order.create({
+      data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' },
+    });
 
     // Act
     const error = await captureDbError(
@@ -712,17 +794,23 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
 
     // Assert
     expect(error).toEqual(uniqueViolation('orders_user_id_idempotency_key_key'));
-    expect(await readOrderKeys()).toEqual([{ id: original.id, userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' }]);
+    expect(await readOrderKeys()).toEqual([
+      { id: original.id, userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' },
+    ]);
   });
 
   it('accepts the same key for another user', async () => {
     // Arrange
     const anna = await insertUser(ANNA.email, ANNA.email);
     const boris = await insertUser(BORIS.email, BORIS.email);
-    const first = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' } });
+    const first = await testPrisma.order.create({
+      data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' },
+    });
 
     // Act
-    const second = await testPrisma.order.create({ data: { userId: boris, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' } });
+    const second = await testPrisma.order.create({
+      data: { userId: boris, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'hash-1' },
+    });
 
     // Assert
     expect(await readOrderKeys()).toEqual([
@@ -736,7 +824,9 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
     const anna = await insertUser(ANNA.email, ANNA.email);
 
     // Act
-    const lower = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'h' } });
+    const lower = await testPrisma.order.create({
+      data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'h' },
+    });
     const upper = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'KEY-1', requestHash: 'h' } });
     const other = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-2', requestHash: 'h' } });
 
@@ -751,11 +841,17 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
   it('rejects an update that makes two orders of one user share a key; both orders keep their keys', async () => {
     // Arrange
     const anna = await insertUser(ANNA.email, ANNA.email);
-    const first = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'h1' } });
-    const second = await testPrisma.order.create({ data: { userId: anna, idempotencyKey: 'key-2', requestHash: 'h2' } });
+    const first = await testPrisma.order.create({
+      data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'h1' },
+    });
+    const second = await testPrisma.order.create({
+      data: { userId: anna, idempotencyKey: 'key-2', requestHash: 'h2' },
+    });
 
     // Act
-    const error = await captureDbError(testPrisma.order.update({ where: { id: second.id }, data: { idempotencyKey: IDEMPOTENCY_KEY } }));
+    const error = await captureDbError(
+      testPrisma.order.update({ where: { id: second.id }, data: { idempotencyKey: IDEMPOTENCY_KEY } }),
+    );
 
     // Assert
     expect(error).toEqual(uniqueViolation('orders_user_id_idempotency_key_key'));
@@ -769,8 +865,12 @@ describe('orders: idempotency key UNIQUE (user_id, idempotency_key)', () => {
     // Arrange
     const anna = await insertUser(ANNA.email, ANNA.email);
     const boris = await insertUser(BORIS.email, BORIS.email);
-    await testPrisma.order.create({ data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'anna-hash' } });
-    const borisOrder = await testPrisma.order.create({ data: { userId: boris, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'boris-hash' } });
+    await testPrisma.order.create({
+      data: { userId: anna, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'anna-hash' },
+    });
+    const borisOrder = await testPrisma.order.create({
+      data: { userId: boris, idempotencyKey: IDEMPOTENCY_KEY, requestHash: 'boris-hash' },
+    });
 
     // Act
     const found = await testPrisma.order.findUnique({

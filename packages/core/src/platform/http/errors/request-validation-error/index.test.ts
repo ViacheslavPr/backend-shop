@@ -8,6 +8,10 @@ describe('RequestValidationError', () => {
     const error = new RequestValidationError(issues);
 
     expect(VALIDATION_FAILED_DETAIL).toBe('Request validation failed');
-    expect([error.name, error.message, error.issues]).toEqual(['RequestValidationError', VALIDATION_FAILED_DETAIL, issues]);
+    expect([error.name, error.message, error.issues]).toEqual([
+      'RequestValidationError',
+      VALIDATION_FAILED_DETAIL,
+      issues,
+    ]);
   });
 });

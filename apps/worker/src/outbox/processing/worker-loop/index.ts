@@ -38,7 +38,11 @@ function nextTickDelayMs(isSuccess: boolean, previousDelayMs: number, pollInterv
  * interval; a successful tick resets it to the poll interval. The outbox cleanup runs on its own schedule and stops
  * with the loop.
  */
-export function createWorkerLoop(deps: WorkerDeps, settings: WorkerSettings, schedule: TickScheduler = systemScheduler): WorkerLoop {
+export function createWorkerLoop(
+  deps: WorkerDeps,
+  settings: WorkerSettings,
+  schedule: TickScheduler = systemScheduler,
+): WorkerLoop {
   const cleanup = createCleanupSchedule(deps, settings);
   let delayMs = settings.pollIntervalMs;
   const ticks = createTimerChain(schedule, async (signal) => {

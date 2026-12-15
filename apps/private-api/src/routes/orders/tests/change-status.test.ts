@@ -2,9 +2,27 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { z } from 'zod';
-import { API_KEY_HEADER, INT4_MAX, OrderDto, OrderStatus, OrderStatusChangedPayload, OrderStatusHistoryEntryDto, ProblemDetails } from '@orders/contracts';
+import {
+  API_KEY_HEADER,
+  INT4_MAX,
+  OrderDto,
+  OrderStatus,
+  OrderStatusChangedPayload,
+  OrderStatusHistoryEntryDto,
+  ProblemDetails,
+} from '@orders/contracts';
 import { MS_PER_SECOND } from '@orders/core';
-import { ANNA, BORIS, JSON_CONTENT_TYPE, insertOrder, insertUser, issuePaths, truncateAll, bodyOf, expectProblem } from '@orders/core/testing';
+import {
+  ANNA,
+  BORIS,
+  JSON_CONTENT_TYPE,
+  insertOrder,
+  insertUser,
+  issuePaths,
+  truncateAll,
+  bodyOf,
+  expectProblem,
+} from '@orders/core/testing';
 import type { HistoryRowWithoutId } from '@orders/core/testing';
 import { TEST_API_KEY } from '../../../testing/api-key/index.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -47,7 +65,10 @@ async function seedOrder(userId: number, status: OrderStatus): Promise<number> {
     status,
     createdAt: CREATED_AT,
     items: [{ productId: ticket, quantity: 2, unitPriceMinor: 1500 }],
-    history: PRIOR_STEPS[status].map((step, index) => ({ ...step, changedAt: new Date(CREATED_AT.getTime() + index * MS_PER_SECOND) })),
+    history: PRIOR_STEPS[status].map((step, index) => ({
+      ...step,
+      changedAt: new Date(CREATED_AT.getTime() + index * MS_PER_SECOND),
+    })),
   });
 }
 
@@ -70,7 +91,10 @@ async function dbState(): Promise<{
   outbox: { type: string; payload: unknown; processedAt: Date | null }[];
 }> {
   return {
-    orders: await prisma.order.findMany({ orderBy: { id: 'asc' }, select: { id: true, status: true, updatedAt: true } }),
+    orders: await prisma.order.findMany({
+      orderBy: { id: 'asc' },
+      select: { id: true, status: true, updatedAt: true },
+    }),
     history: await prisma.orderStatusHistory.findMany({
       orderBy: [{ orderId: 'asc' }, { changedAt: 'asc' }, { id: 'asc' }],
       select: { orderId: true, fromStatus: true, toStatus: true, changedAt: true },
@@ -239,7 +263,11 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
     const id = await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
-    const response = await app.inject({ method: 'POST', url: `/orders/${id}/status`, headers: { [API_KEY_HEADER]: TEST_API_KEY } });
+    const response = await app.inject({
+      method: 'POST',
+      url: `/orders/${id}/status`,
+      headers: { [API_KEY_HEADER]: TEST_API_KEY },
+    });
 
     expectProblem(response, 400, 'VALIDATION_FAILED');
     expect(issuePaths(response)).toEqual([[]]);
@@ -271,7 +299,11 @@ describe('POST /orders/:id/status: missing order and invalid input', () => {
     const id = await seedOrder(anna, 'CREATED');
     const before = await dbState();
 
-    const response = await app.inject({ method: 'POST', url: `/orders/${id}/status`, payload: { toStatus: 'CONFIRMED' } });
+    const response = await app.inject({
+      method: 'POST',
+      url: `/orders/${id}/status`,
+      payload: { toStatus: 'CONFIRMED' },
+    });
 
     expectProblem(response, 401, 'UNAUTHORIZED');
     expect(await dbState()).toEqual(before);
@@ -317,7 +349,12 @@ describe('POST /orders/:id/status: seam with the reads', () => {
       { fromStatus: null, toStatus: 'CREATED' },
       { fromStatus: 'CREATED', toStatus: 'CONFIRMED' },
     ]);
-    expect(z.object({ items: z.array(OrderDto) }).parse(bodyOf(confirmed)).items.map((order) => order.id)).toEqual([id]);
+    expect(
+      z
+        .object({ items: z.array(OrderDto) })
+        .parse(bodyOf(confirmed))
+        .items.map((order) => order.id),
+    ).toEqual([id]);
     expect(z.object({ items: z.array(OrderDto) }).parse(bodyOf(created)).items).toEqual([]);
   });
 });

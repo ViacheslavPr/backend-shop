@@ -64,11 +64,17 @@ afterAll(async () => {
 });
 
 function limitHeadersOf(response: LightMyRequestResponse): Record<string, unknown> {
-  return Object.fromEntries(LIMIT_HEADER_NAMES.filter((name) => name in response.headers).map((name) => [name, response.headers[name]]));
+  return Object.fromEntries(
+    LIMIT_HEADER_NAMES.filter((name) => name in response.headers).map((name) => [name, response.headers[name]]),
+  );
 }
 
 function counting(limit: number, remaining: number): Record<string, string> {
-  return { 'x-ratelimit-limit': String(limit), 'x-ratelimit-remaining': String(remaining), 'x-ratelimit-reset': WINDOW_SECONDS };
+  return {
+    'x-ratelimit-limit': String(limit),
+    'x-ratelimit-remaining': String(remaining),
+    'x-ratelimit-reset': WINDOW_SECONDS,
+  };
 }
 
 function exceeded(limit: number): Record<string, string> {
@@ -79,7 +85,11 @@ async function send(app: TestApp['app'], method: 'GET' | 'POST', url: string): P
   return app.inject({ method, url });
 }
 
-async function sendTimes(times: number, request: { readonly method: 'GET' | 'POST' | 'HEAD'; readonly url: string }, app: TestApp['app'] = testApp.app): Promise<LightMyRequestResponse[]> {
+async function sendTimes(
+  times: number,
+  request: { readonly method: 'GET' | 'POST' | 'HEAD'; readonly url: string },
+  app: TestApp['app'] = testApp.app,
+): Promise<LightMyRequestResponse[]> {
   const responses: LightMyRequestResponse[] = [];
   for (let sent = 0; sent < times; sent += 1) responses.push(await app.inject(request));
   return responses;
@@ -103,7 +113,11 @@ describe('registerRateLimit: the global bucket', () => {
   it('answers request N+1 with 429 RATE_LIMITED problem+json, Retry-After and x-ratelimit-*', async () => {
     await sendTimes(GLOBAL.max, { method: 'GET', url: LIMITED_URL });
 
-    const response = await testApp.app.inject({ method: 'GET', url: `${LIMITED_URL}?page=2`, headers: { 'x-request-id': 'over-the-limit' } });
+    const response = await testApp.app.inject({
+      method: 'GET',
+      url: `${LIMITED_URL}?page=2`,
+      headers: { 'x-request-id': 'over-the-limit' },
+    });
 
     expect(response.statusCode).toBe(429);
     expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
@@ -125,7 +139,9 @@ describe('registerRateLimit: the global bucket', () => {
 
     const logged = testApp.logLines().filter((line) => line['code'] === 'RATE_LIMITED');
 
-    expect(logged.map((line) => ({ level: line['level'], msg: line['msg'], status: line['status'] }))).toEqual([{ level: LEVEL_INFO, msg: RATE_LIMITED_DETAIL, status: 429 }]);
+    expect(logged.map((line) => ({ level: line['level'], msg: line['msg'], status: line['status'] }))).toEqual([
+      { level: LEVEL_INFO, msg: RATE_LIMITED_DETAIL, status: 429 },
+    ]);
   });
 
   it('keeps one counter per client in Redis with the window as its TTL, and nothing else', async () => {
@@ -246,15 +262,18 @@ describe('registerRateLimit: URL variants of a bucket route (keyed on the matche
 });
 
 describe('registerRateLimit: routes never limited', () => {
-  it.each([HEALTH_PATH, READY_PATH, EXEMPT_PATH, UNDER_EXEMPT_URL])('serves GET %s past the global limit, without x-ratelimit-* and without a counter', async (url) => {
-    await sendTimes(GLOBAL.max + 1, { method: 'GET', url: LIMITED_URL });
+  it.each([HEALTH_PATH, READY_PATH, EXEMPT_PATH, UNDER_EXEMPT_URL])(
+    'serves GET %s past the global limit, without x-ratelimit-* and without a counter',
+    async (url) => {
+      await sendTimes(GLOBAL.max + 1, { method: 'GET', url: LIMITED_URL });
 
-    const responses = await sendTimes(GLOBAL.max + 1, { method: 'GET', url });
+      const responses = await sendTimes(GLOBAL.max + 1, { method: 'GET', url });
 
-    expect(responses.map(summary)).toEqual(responses.map(() => ({ status: 200, headers: {} })));
-    expect(await redis.keys('*')).toEqual([GLOBAL_KEY]);
-    expect(await redis.get(GLOBAL_KEY)).toBe(String(GLOBAL.max + 1));
-  });
+      expect(responses.map(summary)).toEqual(responses.map(() => ({ status: 200, headers: {} })));
+      expect(await redis.keys('*')).toEqual([GLOBAL_KEY]);
+      expect(await redis.get(GLOBAL_KEY)).toBe(String(GLOBAL.max + 1));
+    },
+  );
 
   it('limits a path that only starts like an exempt one', async () => {
     await sendTimes(GLOBAL.max, { method: 'GET', url: LIMITED_URL });
@@ -274,11 +293,18 @@ describe('registerRateLimit: routes never limited', () => {
 
 describe('registerRateLimit: the window', () => {
   it('serves the client again once the window has passed, with a fresh count', async () => {
-    const shortApp = buildRateLimitTestApp({ redis, global: { max: 1, windowMs: TEST_RATE_LIMIT_WINDOW_MS }, credentials: CREDENTIALS });
+    const shortApp = buildRateLimitTestApp({
+      redis,
+      global: { max: 1, windowMs: TEST_RATE_LIMIT_WINDOW_MS },
+      credentials: CREDENTIALS,
+    });
     try {
       await shortApp.app.ready();
       const [first, over] = await sendTimes(2, { method: 'GET', url: LIMITED_URL }, shortApp.app);
-      await waitUntil(async () => (await redis.exists(GLOBAL_KEY)) === 0, { timeoutMs: TEST_WAIT_MS, what: 'the window to pass' });
+      await waitUntil(async () => (await redis.exists(GLOBAL_KEY)) === 0, {
+        timeoutMs: TEST_WAIT_MS,
+        what: 'the window to pass',
+      });
 
       const after = await send(shortApp.app, 'GET', LIMITED_URL);
 
@@ -299,7 +325,11 @@ describe('registerRateLimit: several instances of the app', () => {
     try {
       await other.app.ready();
 
-      const answers = await Promise.all(Array.from({ length: burst }, (_, index) => (index % 2 === 0 ? testApp.app : other.app).inject({ method: 'GET', url: LIMITED_URL })));
+      const answers = await Promise.all(
+        Array.from({ length: burst }, (_, index) =>
+          (index % 2 === 0 ? testApp.app : other.app).inject({ method: 'GET', url: LIMITED_URL }),
+        ),
+      );
 
       const statuses = answers.map((response) => response.statusCode);
       expect(statuses.filter((status) => status === 200)).toHaveLength(GLOBAL.max);

@@ -65,7 +65,10 @@ describe('compareReadmeWithRoutes', () => {
   });
 
   it('requires a row for a route served on HEAD alone: only a HEAD beside its GET goes without one', () => {
-    expect(compareReadmeWithRoutes(README, [...SERVED, 'HEAD /head-only'])).toEqual({ undocumented: ['HEAD /head-only'], stale: [] });
+    expect(compareReadmeWithRoutes(README, [...SERVED, 'HEAD /head-only'])).toEqual({
+      undocumented: ['HEAD /head-only'],
+      stale: [],
+    });
   });
 
   it('reports a row listed twice as stale', () => {

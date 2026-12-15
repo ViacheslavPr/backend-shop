@@ -1,7 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
 import { INT4_MAX, OrderDto, ProblemDetails } from '@orders/contracts';
-import { ANNA, BODY_LIMIT_BYTES, BORIS, JSON_CONTENT_TYPE, UNAUTHORIZED_PROBLEM, expectProblem, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
+import {
+  ANNA,
+  BODY_LIMIT_BYTES,
+  BORIS,
+  JSON_CONTENT_TYPE,
+  UNAUTHORIZED_PROBLEM,
+  expectProblem,
+  expectUnauthorizedProblem,
+  truncateAll,
+} from '@orders/core/testing';
 import { signAccessToken } from '../../../auth/access-token/index.ts';
 import { NEVER_EXISTED_USER_ID, bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser, OrderAndUserWriteCounts } from '../../../testing/types.ts';
@@ -117,7 +126,13 @@ const FRAMEWORK_CASES: readonly FrameworkCase[] = [
   { name: 'a text/plain body', contentType: 'text/plain', payload: 'x', status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' },
   { name: 'broken JSON', contentType: JSON_CONTENT_TYPE, payload: '{"items":', status: 400, code: 'BAD_REQUEST' },
   { name: 'an empty JSON body', contentType: JSON_CONTENT_TYPE, payload: '', status: 400, code: 'BAD_REQUEST' },
-  { name: 'a JSON body of 1 MiB + 1 byte', contentType: JSON_CONTENT_TYPE, payload: OVERSIZED_JSON, status: 413, code: 'PAYLOAD_TOO_LARGE' },
+  {
+    name: 'a JSON body of 1 MiB + 1 byte',
+    contentType: JSON_CONTENT_TYPE,
+    payload: OVERSIZED_JSON,
+    status: 413,
+    code: 'PAYLOAD_TOO_LARGE',
+  },
 ];
 
 describe('POST /orders: authentication runs before body parsing (F4)', () => {
@@ -125,61 +140,73 @@ describe('POST /orders: authentication runs before body parsing (F4)', () => {
     expect(Buffer.byteLength(OVERSIZED_JSON)).toBe(BODY_LIMIT_BYTES + 1);
   });
 
-  it.each(FRAMEWORK_CASES)('answers 401 (not $status) to $name without a token and writes nothing', async ({ contentType, payload }) => {
-    const before = await writeSnapshot();
+  it.each(FRAMEWORK_CASES)(
+    'answers 401 (not $status) to $name without a token and writes nothing',
+    async ({ contentType, payload }) => {
+      const before = await writeSnapshot();
 
-    const response = await send({ method: 'POST', url: '/orders', contentType, payload, idempotencyKey: nextKey() });
+      const response = await send({ method: 'POST', url: '/orders', contentType, payload, idempotencyKey: nextKey() });
 
-    expectBearer401(response, '/orders');
-    expect(await writeSnapshot()).toEqual(before);
-  });
+      expectBearer401(response, '/orders');
+      expect(await writeSnapshot()).toEqual(before);
+    },
+  );
 
-  it.each(FRAMEWORK_CASES)('answers 401 (not $status) to $name with a malformed token', async ({ contentType, payload }) => {
-    const response = await send({
-      method: 'POST',
-      url: '/orders',
-      authorization: bearerAuthorization('not-a-jwt'),
-      contentType,
-      payload,
-      idempotencyKey: nextKey(),
-    });
+  it.each(FRAMEWORK_CASES)(
+    'answers 401 (not $status) to $name with a malformed token',
+    async ({ contentType, payload }) => {
+      const response = await send({
+        method: 'POST',
+        url: '/orders',
+        authorization: bearerAuthorization('not-a-jwt'),
+        contentType,
+        payload,
+        idempotencyKey: nextKey(),
+      });
 
-    expectBearer401(response, '/orders');
-  });
+      expectBearer401(response, '/orders');
+    },
+  );
 
-  it.each(FRAMEWORK_CASES)('answers 401 (not $status) to $name with the valid token of a deleted user', async ({ contentType, payload }) => {
-    await deleteUser(anna);
-    const before = await writeSnapshot();
+  it.each(FRAMEWORK_CASES)(
+    'answers 401 (not $status) to $name with the valid token of a deleted user',
+    async ({ contentType, payload }) => {
+      await deleteUser(anna);
+      const before = await writeSnapshot();
 
-    const response = await send({
-      method: 'POST',
-      url: '/orders',
-      authorization: bearerAuthorization(anna.accessToken),
-      contentType,
-      payload,
-      idempotencyKey: nextKey(),
-    });
+      const response = await send({
+        method: 'POST',
+        url: '/orders',
+        authorization: bearerAuthorization(anna.accessToken),
+        contentType,
+        payload,
+        idempotencyKey: nextKey(),
+      });
 
-    expectBearer401(response, '/orders');
-    expect(await writeSnapshot()).toEqual(before);
-  });
+      expectBearer401(response, '/orders');
+      expect(await writeSnapshot()).toEqual(before);
+    },
+  );
 
-  it.each(FRAMEWORK_CASES)('still answers $status $code to $name with a valid token (counterpart)', async ({ contentType, payload, status, code }) => {
-    const before = await writeSnapshot();
+  it.each(FRAMEWORK_CASES)(
+    'still answers $status $code to $name with a valid token (counterpart)',
+    async ({ contentType, payload, status, code }) => {
+      const before = await writeSnapshot();
 
-    const response = await send({
-      method: 'POST',
-      url: '/orders',
-      authorization: bearerAuthorization(anna.accessToken),
-      contentType,
-      payload,
-      idempotencyKey: nextKey(),
-    });
+      const response = await send({
+        method: 'POST',
+        url: '/orders',
+        authorization: bearerAuthorization(anna.accessToken),
+        contentType,
+        payload,
+        idempotencyKey: nextKey(),
+      });
 
-    expectProblem(response, status, code);
-    expect(response.headers['www-authenticate']).toBeUndefined();
-    expect(await writeSnapshot()).toEqual(before);
-  });
+      expectProblem(response, status, code);
+      expect(response.headers['www-authenticate']).toBeUndefined();
+      expect(await writeSnapshot()).toEqual(before);
+    },
+  );
 });
 
 describe('HEAD on the read routes requires the token (F4)', () => {
@@ -224,7 +251,12 @@ describe('HEAD on the read routes requires the token (F4)', () => {
 });
 
 describe('a deleted user is refused on every /orders route (F5)', () => {
-  const readUrls = (): readonly string[] => ['/orders', `/orders/${borisOrder}`, `/orders/${borisOrder}/history`, '/orders/1'];
+  const readUrls = (): readonly string[] => [
+    '/orders',
+    `/orders/${borisOrder}`,
+    `/orders/${borisOrder}/history`,
+    '/orders/1',
+  ];
 
   it.each([
     { route: 'GET /orders', template: '/orders' },
@@ -274,7 +306,11 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
   it('answers 401 (not 400) to GET /orders?limit=0 and GET /orders/0 of a deleted user', async () => {
     await deleteUser(anna);
 
-    const list = await send({ method: 'GET', url: '/orders?limit=0', authorization: bearerAuthorization(anna.accessToken) });
+    const list = await send({
+      method: 'GET',
+      url: '/orders?limit=0',
+      authorization: bearerAuthorization(anna.accessToken),
+    });
     const byId = await send({ method: 'GET', url: '/orders/0', authorization: bearerAuthorization(anna.accessToken) });
 
     expectBearer401(list, '/orders?limit=0');
@@ -283,16 +319,25 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
 
   it('gives a deleted user the same body (apart from requestId) as a malformed token, on every route', async () => {
     await deleteUser(anna);
-    const strip = (response: LightMyRequestResponse): unknown => ({ ...ProblemDetails.parse(response.json()), requestId: undefined });
+    const strip = (response: LightMyRequestResponse): unknown => ({
+      ...ProblemDetails.parse(response.json()),
+      requestId: undefined,
+    });
 
     const pairs: { readonly deleted: unknown; readonly malformed: unknown; readonly deletedChallenge: unknown }[] = [];
     for (const url of readUrls()) {
       const deleted = await send({ method: 'GET', url, authorization: bearerAuthorization(anna.accessToken) });
       const malformed = await send({ method: 'GET', url, authorization: bearerAuthorization('not-a-jwt') });
-      pairs.push({ deleted: strip(deleted), malformed: strip(malformed), deletedChallenge: deleted.headers['www-authenticate'] });
+      pairs.push({
+        deleted: strip(deleted),
+        malformed: strip(malformed),
+        deletedChallenge: deleted.headers['www-authenticate'],
+      });
     }
 
-    expect(pairs).toEqual(pairs.map(({ malformed }) => ({ deleted: malformed, malformed, deletedChallenge: BEARER_CHALLENGE })));
+    expect(pairs).toEqual(
+      pairs.map(({ malformed }) => ({ deleted: malformed, malformed, deletedChallenge: BEARER_CHALLENGE })),
+    );
     expect(pairs.map(({ malformed }) => malformed)).toEqual(
       readUrls().map((url) => ({
         ...UNAUTHORIZED_PROBLEM,
@@ -303,10 +348,18 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
   });
 
   it('turns 200 into 401 for the same token once the user is deleted mid-session', async () => {
-    const whileAlive = await send({ method: 'GET', url: '/orders', authorization: bearerAuthorization(anna.accessToken) });
+    const whileAlive = await send({
+      method: 'GET',
+      url: '/orders',
+      authorization: bearerAuthorization(anna.accessToken),
+    });
     await deleteUser(anna);
 
-    const afterDelete = await send({ method: 'GET', url: '/orders', authorization: bearerAuthorization(anna.accessToken) });
+    const afterDelete = await send({
+      method: 'GET',
+      url: '/orders',
+      authorization: bearerAuthorization(anna.accessToken),
+    });
 
     expect(whileAlive.statusCode).toBe(200);
     expect(whileAlive.json()).toEqual({ items: [], nextCursor: null });
@@ -316,7 +369,11 @@ describe('a deleted user is refused on every /orders route (F5)', () => {
   it('keeps serving other users: deleting anna leaves boris with 200 on his order', async () => {
     await deleteUser(anna);
 
-    const response = await send({ method: 'GET', url: `/orders/${borisOrder}`, authorization: bearerAuthorization(boris.accessToken) });
+    const response = await send({
+      method: 'GET',
+      url: `/orders/${borisOrder}`,
+      authorization: bearerAuthorization(boris.accessToken),
+    });
 
     expect(response.statusCode).toBe(200);
     expect(OrderDto.parse(response.json())).toMatchObject({ id: borisOrder, userId: boris.id });

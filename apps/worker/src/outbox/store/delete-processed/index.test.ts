@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { SECONDS_PER_HOUR, TEST_RACE_MS, fixedUuid, testPrisma, truncateAll } from '@orders/core/testing';
 import { CLEANUP_BATCH_SIZE, deleteProcessedBatch } from './index.ts';
 import { MAX_OUTBOX_RETENTION_HOURS } from '../../../config/index.ts';
-import { countOutbox, insertProcessedEvents, insertRawEvent, readOutbox, setProcessedAgo } from '../../../testing/outbox-rows/index.ts';
+import {
+  countOutbox,
+  insertProcessedEvents,
+  insertRawEvent,
+  readOutbox,
+  setProcessedAgo,
+} from '../../../testing/outbox-rows/index.ts';
 import { EXPIRED_AGE_SECONDS, KEPT_AGE_SECONDS, TEST_RETENTION_HOURS } from '../../../testing/retention/index.ts';
 
 // As old as the longest retention the config allows: no setting would keep a processed row this old.
@@ -11,7 +17,13 @@ const MAX_RETENTION_SECONDS = MAX_OUTBOX_RETENTION_HOURS * SECONDS_PER_HOUR;
 const T1 = new Date('2025-01-01T10:00:00.000Z');
 
 async function seed(n: number, attempts = 0): Promise<string> {
-  const row = await insertRawEvent({ id: fixedUuid(n), type: 'order.created', payload: { n }, occurredAt: T1, attempts });
+  const row = await insertRawEvent({
+    id: fixedUuid(n),
+    type: 'order.created',
+    payload: { n },
+    occurredAt: T1,
+    attempts,
+  });
   return row.id;
 }
 

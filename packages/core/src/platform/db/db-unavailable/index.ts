@@ -48,7 +48,12 @@ const UNAVAILABLE_DRIVER_MESSAGES: ReadonlySet<string> = new Set([
 ]);
 
 function isPrismaKnownError(error: unknown): error is PrismaKnownErrorLike {
-  return error instanceof Error && error.name === PRISMA_KNOWN_ERROR_NAME && 'code' in error && typeof error.code === 'string';
+  return (
+    error instanceof Error &&
+    error.name === PRISMA_KNOWN_ERROR_NAME &&
+    'code' in error &&
+    typeof error.code === 'string'
+  );
 }
 
 function driverCauseOf(error: PrismaKnownErrorLike): unknown {

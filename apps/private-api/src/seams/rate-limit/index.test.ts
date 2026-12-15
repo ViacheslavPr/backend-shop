@@ -66,19 +66,29 @@ afterAll(async () => {
   redis.disconnect();
 });
 
-async function sendTimes(testApp: PrivateApiTestApp, times: number, request: { readonly url: string; readonly headers?: Record<string, string> }): Promise<LightMyRequestResponse[]> {
+async function sendTimes(
+  testApp: PrivateApiTestApp,
+  times: number,
+  request: { readonly url: string; readonly headers?: Record<string, string> },
+): Promise<LightMyRequestResponse[]> {
   const responses: LightMyRequestResponse[] = [];
   for (let sent = 0; sent < times; sent += 1) responses.push(await testApp.app.inject({ method: 'GET', ...request }));
   return responses;
 }
 
 function summary(response: LightMyRequestResponse): { status: number; headers: Record<string, unknown> } {
-  const headers = Object.fromEntries(LIMIT_HEADERS.filter((name) => name in response.headers).map((name) => [name, response.headers[name]]));
+  const headers = Object.fromEntries(
+    LIMIT_HEADERS.filter((name) => name in response.headers).map((name) => [name, response.headers[name]]),
+  );
   return { status: response.statusCode, headers };
 }
 
 function counting(remaining: number): Record<string, string> {
-  return { 'x-ratelimit-limit': String(LIMIT.max), 'x-ratelimit-remaining': String(remaining), 'x-ratelimit-reset': WINDOW_SECONDS };
+  return {
+    'x-ratelimit-limit': String(LIMIT.max),
+    'x-ratelimit-remaining': String(remaining),
+    'x-ratelimit-reset': WINDOW_SECONDS,
+  };
 }
 
 const EXCEEDED = { ...counting(0), 'retry-after': WINDOW_SECONDS };
@@ -88,7 +98,11 @@ describe('private API: one limit per client IP', () => {
     const testApp = await readyApp();
 
     const served = await sendTimes(testApp, LIMIT.max, { url: '/orders?status=CREATED', headers: KEYED });
-    const over = await testApp.app.inject({ method: 'GET', url: '/orders?status=CREATED', headers: { ...KEYED, 'x-request-id': 'too-many' } });
+    const over = await testApp.app.inject({
+      method: 'GET',
+      url: '/orders?status=CREATED',
+      headers: { ...KEYED, 'x-request-id': 'too-many' },
+    });
 
     expect(served.map(summary)).toEqual([
       { status: 200, headers: counting(2) },
@@ -113,8 +127,15 @@ describe('private API: one limit per client IP', () => {
   it('counts a wrong key before the key check, so guessing keys is limited too: request N+1 is 429, not 401', async () => {
     const testApp = await readyApp();
 
-    const refused = await sendTimes(testApp, LIMIT.max, { url: '/orders?status=CREATED', headers: { [API_KEY_HEADER]: 'wrong' } });
-    const over = await testApp.app.inject({ method: 'GET', url: '/orders?status=CREATED', headers: { [API_KEY_HEADER]: 'wrong' } });
+    const refused = await sendTimes(testApp, LIMIT.max, {
+      url: '/orders?status=CREATED',
+      headers: { [API_KEY_HEADER]: 'wrong' },
+    });
+    const over = await testApp.app.inject({
+      method: 'GET',
+      url: '/orders?status=CREATED',
+      headers: { [API_KEY_HEADER]: 'wrong' },
+    });
 
     expect(refused.map(summary)).toEqual([
       { status: 401, headers: counting(2) },
@@ -156,7 +177,12 @@ describe('private API: one limit per client IP', () => {
 
     const statuses: number[] = [];
     for (const client of clients) {
-      const response = await trusting.app.inject({ method: 'GET', url: '/orders?status=CREATED', remoteAddress: PROXY_IP, headers: { ...KEYED, 'x-forwarded-for': client } });
+      const response = await trusting.app.inject({
+        method: 'GET',
+        url: '/orders?status=CREATED',
+        remoteAddress: PROXY_IP,
+        headers: { ...KEYED, 'x-forwarded-for': client },
+      });
       statuses.push(response.statusCode);
     }
 

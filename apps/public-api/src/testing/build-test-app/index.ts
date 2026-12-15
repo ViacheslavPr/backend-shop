@@ -1,5 +1,15 @@
 import { createRedisClient, createPrismaClient, createLogger } from '@orders/core';
-import { TEST_NOW, TEST_UNTHROTTLED_RATE_LIMIT, flushTestRedis, testRedisUrl, waitForRedisReady, TEST_WAIT_MS, testDatabaseUrl, createLogSink, routeCollector } from '@orders/core/testing';
+import {
+  TEST_NOW,
+  TEST_UNTHROTTLED_RATE_LIMIT,
+  flushTestRedis,
+  testRedisUrl,
+  waitForRedisReady,
+  TEST_WAIT_MS,
+  testDatabaseUrl,
+  createLogSink,
+  routeCollector,
+} from '@orders/core/testing';
 import { buildApp } from '../../app.ts';
 import { attachDocumentGuard } from '../openapi-guard/index.ts';
 import type { PublicRateLimits } from '../../types.ts';

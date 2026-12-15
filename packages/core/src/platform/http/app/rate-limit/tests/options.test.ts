@@ -30,7 +30,9 @@ describe('RATE_LIMIT_WINDOW_MS', () => {
 
 describe('registerRateLimit options', () => {
   it('accepts the smallest limit: 1 request per 1 ms', async () => {
-    const testApp = buildTestApp(undefined, { rateLimit: { redis, global: VALID, buckets: [{ name: 'auth', limit: VALID, routes: ['POST /login'] }] } });
+    const testApp = buildTestApp(undefined, {
+      rateLimit: { redis, global: VALID, buckets: [{ name: 'auth', limit: VALID, routes: ['POST /login'] }] },
+    });
     testApp.app.post('/login', async () => ({}));
 
     await expect(testApp.app.ready()).resolves.toBe(testApp.app);
@@ -49,9 +51,12 @@ describe('registerRateLimit options', () => {
   });
 
   it('refuses an invalid limit of a bucket, naming the bucket', () => {
-    expect(build({ global: VALID, buckets: [{ name: 'auth', limit: { max: 0, windowMs: MS_PER_MINUTE }, routes: ['POST /login'] }] })).toThrow(
-      new Error('Rate limit "auth": max must be a positive integer, got 0'),
-    );
+    expect(
+      build({
+        global: VALID,
+        buckets: [{ name: 'auth', limit: { max: 0, windowMs: MS_PER_MINUTE }, routes: ['POST /login'] }],
+      }),
+    ).toThrow(new Error('Rate limit "auth": max must be a positive integer, got 0'));
   });
 
   it('refuses a bucket named like the global one, whose counters it would share', () => {
@@ -61,10 +66,14 @@ describe('registerRateLimit options', () => {
   });
 
   it('refuses, when the app gets ready, a bucket route the app never registered: it would fall back to the global limit', async () => {
-    const testApp = buildTestApp(undefined, { rateLimit: { redis, global: VALID, buckets: [{ name: 'auth', limit: VALID, routes: ['POST /auth/logn'] }] } });
+    const testApp = buildTestApp(undefined, {
+      rateLimit: { redis, global: VALID, buckets: [{ name: 'auth', limit: VALID, routes: ['POST /auth/logn'] }] },
+    });
     testApp.app.post('/auth/login', async () => ({}));
 
-    await expect(testApp.app.ready()).rejects.toThrow(new Error('Rate limit bucket "auth" names POST /auth/logn, which is no route of the app'));
+    await expect(testApp.app.ready()).rejects.toThrow(
+      new Error('Rate limit bucket "auth" names POST /auth/logn, which is no route of the app'),
+    );
     await testApp.close();
   });
 

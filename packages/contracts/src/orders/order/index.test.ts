@@ -101,13 +101,24 @@ describe('CreateOrderRequest', () => {
   });
 
   it('reports the index of the invalid item among valid ones', () => {
-    const input = { items: [{ productId: 1, quantity: 1 }, { productId: 2, quantity: 1 }, { productId: 3, quantity: 0 }] };
+    const input = {
+      items: [
+        { productId: 1, quantity: 1 },
+        { productId: 2, quantity: 1 },
+        { productId: 3, quantity: 0 },
+      ],
+    };
 
     expect(issuesOf(CreateOrderRequest, input)).toEqual([{ code: 'too_small', path: ['items', 2, 'quantity'] }]);
   });
 
   it('accepts duplicate productIds (business-logic merges them)', () => {
-    const input = { items: [{ productId: 5, quantity: 2 }, { productId: 5, quantity: 3 }] };
+    const input = {
+      items: [
+        { productId: 5, quantity: 2 },
+        { productId: 5, quantity: 3 },
+      ],
+    };
 
     expect(parseOk(CreateOrderRequest, input)).toEqual(input);
   });
@@ -129,20 +140,46 @@ describe('CreateOrderRequest: summed quantity per productId', () => {
   }
 
   it('limits the sum with the exported MAX_ORDER_QUANTITY: MAX accepted, MAX + 1 rejected at ["items"]', () => {
-    const atMax = { items: [{ productId: 1, quantity: MAX_ORDER_QUANTITY - 1 }, { productId: 1, quantity: 1 }] };
-    const overMax = { items: [{ productId: 1, quantity: MAX_ORDER_QUANTITY }, { productId: 1, quantity: 1 }] };
+    const atMax = {
+      items: [
+        { productId: 1, quantity: MAX_ORDER_QUANTITY - 1 },
+        { productId: 1, quantity: 1 },
+      ],
+    };
+    const overMax = {
+      items: [
+        { productId: 1, quantity: MAX_ORDER_QUANTITY },
+        { productId: 1, quantity: 1 },
+      ],
+    };
 
     expect(parseOk(CreateOrderRequest, atMax)).toEqual(atMax);
     expect(issuesOf(CreateOrderRequest, overMax)).toEqual([{ code: 'custom', path: ['items'] }]);
   });
 
   it.each([
-    ['5000 + 5000 of one product (sum 10000, max)', [{ productId: 1, quantity: 5000 }, { productId: 1, quantity: 5000 }]],
+    [
+      '5000 + 5000 of one product (sum 10000, max)',
+      [
+        { productId: 1, quantity: 5000 },
+        { productId: 1, quantity: 5000 },
+      ],
+    ],
     ['50 lines x 200 of one product (sum 10000, max)', sameProduct(50, 200)],
-    ['10000 + 10000 of two different products', [{ productId: 1, quantity: MAX_ORDER_QUANTITY }, { productId: 2, quantity: MAX_ORDER_QUANTITY }]],
+    [
+      '10000 + 10000 of two different products',
+      [
+        { productId: 1, quantity: MAX_ORDER_QUANTITY },
+        { productId: 2, quantity: MAX_ORDER_QUANTITY },
+      ],
+    ],
     [
       '10000 of product 1 next to 4999 + 5001 of product 2, lines interleaved',
-      [{ productId: 2, quantity: 4999 }, { productId: 1, quantity: MAX_ORDER_QUANTITY }, { productId: 2, quantity: 5001 }],
+      [
+        { productId: 2, quantity: 4999 },
+        { productId: 1, quantity: MAX_ORDER_QUANTITY },
+        { productId: 2, quantity: 5001 },
+      ],
     ],
   ])('accepts %s unchanged (merging is business logic)', (_case, lines) => {
     const input = { items: lines };
@@ -151,16 +188,29 @@ describe('CreateOrderRequest: summed quantity per productId', () => {
   });
 
   it.each([
-    ['5000 + 5001 of one product (sum 10001)', [{ productId: 1, quantity: 5000 }, { productId: 1, quantity: 5001 }]],
+    [
+      '5000 + 5001 of one product (sum 10001)',
+      [
+        { productId: 1, quantity: 5000 },
+        { productId: 1, quantity: 5001 },
+      ],
+    ],
     ['50 lines x 201 of one product (sum 10050)', sameProduct(50, 201)],
     ['50 lines x 10000 of one product (sum 500000)', sameProduct(50, MAX_ORDER_QUANTITY)],
     [
       'product 2 at 5000 + 5001 while product 1 at 10000 is fine',
-      [{ productId: 1, quantity: MAX_ORDER_QUANTITY }, { productId: 2, quantity: 5000 }, { productId: 2, quantity: 5001 }],
+      [
+        { productId: 1, quantity: MAX_ORDER_QUANTITY },
+        { productId: 2, quantity: 5000 },
+        { productId: 2, quantity: 5001 },
+      ],
     ],
     [
       'product int4 max at 1 + 10000',
-      [{ productId: INT4_MAX, quantity: 1 }, { productId: INT4_MAX, quantity: MAX_ORDER_QUANTITY }],
+      [
+        { productId: INT4_MAX, quantity: 1 },
+        { productId: INT4_MAX, quantity: MAX_ORDER_QUANTITY },
+      ],
     ],
   ])('rejects %s with one custom issue at ["items"]', (_case, lines) => {
     expect(issuesOf(CreateOrderRequest, { items: lines })).toEqual([{ code: 'custom', path: ['items'] }]);
@@ -169,7 +219,10 @@ describe('CreateOrderRequest: summed quantity per productId', () => {
   it.each([
     [
       'a line of 10001 next to 5000 of the same product',
-      [{ productId: 1, quantity: MAX_ORDER_QUANTITY + 1 }, { productId: 1, quantity: 5000 }],
+      [
+        { productId: 1, quantity: MAX_ORDER_QUANTITY + 1 },
+        { productId: 1, quantity: 5000 },
+      ],
       [{ code: 'too_big', path: ['items', 0, 'quantity'] }],
     ],
     [
@@ -179,12 +232,20 @@ describe('CreateOrderRequest: summed quantity per productId', () => {
     ],
     [
       'an invalid productId 0 next to 6000 + 6000 of product 1',
-      [{ productId: 1, quantity: 6000 }, { productId: 1, quantity: 6000 }, { productId: 0, quantity: 1 }],
+      [
+        { productId: 1, quantity: 6000 },
+        { productId: 1, quantity: 6000 },
+        { productId: 0, quantity: 1 },
+      ],
       [{ code: 'too_small', path: ['items', 2, 'productId'] }],
     ],
     [
       'a float quantity next to 6000 + 6000 of product 1',
-      [{ productId: 1, quantity: 6000 }, { productId: 1, quantity: 6000 }, { productId: 1, quantity: 1.5 }],
+      [
+        { productId: 1, quantity: 6000 },
+        { productId: 1, quantity: 6000 },
+        { productId: 1, quantity: 1.5 },
+      ],
       [{ code: 'invalid_type', path: ['items', 2, 'quantity'] }],
     ],
     ['51 lines x 200 of one product (sum 10200)', sameProduct(51, 200), [{ code: 'too_big', path: ['items'] }]],
@@ -282,7 +343,13 @@ describe('ChangeOrderStatusRequest', () => {
 describe('OrderStatusHistoryDto', () => {
   it.each([
     ['an empty history', []],
-    ['two entries, oldest first', [{ fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP }, { fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: '2026-12-09T10:05:00.000Z' }]],
+    [
+      'two entries, oldest first',
+      [
+        { fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP },
+        { fromStatus: 'CREATED', toStatus: 'CONFIRMED', changedAt: '2026-12-09T10:05:00.000Z' },
+      ],
+    ],
   ])('accepts %s unchanged', (_case, history) => {
     expect(parseOk(OrderStatusHistoryDto, history)).toEqual(history);
   });
@@ -294,12 +361,17 @@ describe('OrderStatusHistoryDto', () => {
   });
 
   it('rejects an invalid entry, naming its index', () => {
-    expect(issuesOf(OrderStatusHistoryDto, [{ fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP }, { fromStatus: 'CREATED', toStatus: null, changedAt: ISO_TIMESTAMP }])).toEqual([
-      { code: 'invalid_value', path: [1, 'toStatus'] },
-    ]);
+    expect(
+      issuesOf(OrderStatusHistoryDto, [
+        { fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP },
+        { fromStatus: 'CREATED', toStatus: null, changedAt: ISO_TIMESTAMP },
+      ]),
+    ).toEqual([{ code: 'invalid_value', path: [1, 'toStatus'] }]);
   });
 
   it('rejects a single entry that is not in an array', () => {
-    expect(issuesOf(OrderStatusHistoryDto, { fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP })).toEqual([{ code: 'invalid_type', path: [] }]);
+    expect(
+      issuesOf(OrderStatusHistoryDto, { fromStatus: null, toStatus: 'CREATED', changedAt: ISO_TIMESTAMP }),
+    ).toEqual([{ code: 'invalid_type', path: [] }]);
   });
 });

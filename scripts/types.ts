@@ -12,4 +12,3 @@ export interface ScriptRun {
   readonly status: number | null;
   readonly stdout: string;
 }
-

@@ -1,6 +1,28 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { MS_PER_SECOND, changeOrderStatus, createOrder, createProduct, registerUser, updateProductPrice, CATALOG_GENERATION_KEY, productKey, productListKey } from '@orders/core';
-import { ANNA, fixedUuid, rejectionOf, stableLogLine, waitForRedisReady, testPrisma, truncateAll, freePort, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN } from '@orders/core/testing';
+import {
+  MS_PER_SECOND,
+  changeOrderStatus,
+  createOrder,
+  createProduct,
+  registerUser,
+  updateProductPrice,
+  CATALOG_GENERATION_KEY,
+  productKey,
+  productListKey,
+} from '@orders/core';
+import {
+  ANNA,
+  fixedUuid,
+  rejectionOf,
+  stableLogLine,
+  waitForRedisReady,
+  testPrisma,
+  truncateAll,
+  freePort,
+  LEVEL_ERROR,
+  LEVEL_INFO,
+  LEVEL_WARN,
+} from '@orders/core/testing';
 import type { LogLine } from '@orders/core/testing';
 import { drain } from '../drain/index.ts';
 import { EVENT_DEAD_MESSAGE, EVENT_FAILED_MESSAGE, processBatch } from './index.ts';
@@ -70,7 +92,10 @@ function linesWithMessage(source: TestWorker, msg: string): LogLine[] {
 }
 
 function notificationEventIds(source: TestWorker): unknown[] {
-  return source.logLines().filter((line) => 'notification' in line).map((line) => line.eventId);
+  return source
+    .logLines()
+    .filter((line) => 'notification' in line)
+    .map((line) => line.eventId);
 }
 
 async function installFailingUpdateTrigger(id: string): Promise<void> {
@@ -110,7 +135,11 @@ beforeEach(async () => {
 describe('processBatch success', () => {
   it('processes product.created, order.created, order.status_changed and product.price_changed from real business operations in one batch', async () => {
     // Arrange
-    const user = await registerUser(businessDeps, { email: 'buyer@example.com', name: 'Buyer', password: ANNA.password });
+    const user = await registerUser(businessDeps, {
+      email: 'buyer@example.com',
+      name: 'Buyer',
+      password: ANNA.password,
+    });
     const { product } = await createProduct(businessDeps, { name: 'Keyboard', priceMinor: 1000 });
     const { order } = await createOrder(businessDeps, {
       userId: user.id,
@@ -130,7 +159,12 @@ describe('processBatch success', () => {
 
     // Assert
     expect(result).toEqual({ claimed: 4, failed: 0 });
-    expect(before.map((row) => row.type)).toEqual(['product.created', 'order.created', 'order.status_changed', 'product.price_changed']);
+    expect(before.map((row) => row.type)).toEqual([
+      'product.created',
+      'order.created',
+      'order.status_changed',
+      'product.price_changed',
+    ]);
     expect(await readOutbox()).toEqual(before.map((row) => ({ ...row, processedAt: expect.any(Date) })));
     const [, created, changed] = before;
     expect(worker.logLines().map(stableLogLine)).toEqual([
@@ -218,11 +252,17 @@ describe('processBatch mixed batch and retry', () => {
 
     // Assert
     expect(result).toEqual({ claimed: 3, failed: 1 });
-    expect(await readOutbox()).toEqual([processed(first), failedOnce(bad, 1, UNSUPPORTED_VERSION_ERROR), processed(last)]);
-    expect(worker.logLines().filter((line) => 'notification' in line).map((line) => line.eventId)).toEqual([
-      first.id,
-      last.id,
+    expect(await readOutbox()).toEqual([
+      processed(first),
+      failedOnce(bad, 1, UNSUPPORTED_VERSION_ERROR),
+      processed(last),
     ]);
+    expect(
+      worker
+        .logLines()
+        .filter((line) => 'notification' in line)
+        .map((line) => line.eventId),
+    ).toEqual([first.id, last.id]);
     const warnings = linesWithMessage(worker, EVENT_FAILED_MESSAGE);
     expect(warnings).toEqual([expect.objectContaining({ level: LEVEL_WARN, eventId: bad.id, attempts: 1 })]);
     expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([]);
@@ -242,7 +282,11 @@ describe('processBatch mixed batch and retry', () => {
 
     // Assert
     expect(result).toEqual({ claimed: 1, failed: 1 });
-    expect(await readOutbox()).toEqual([processed(first), failedOnce(bad, 2, UNSUPPORTED_VERSION_ERROR), processed(last)]);
+    expect(await readOutbox()).toEqual([
+      processed(first),
+      failedOnce(bad, 2, UNSUPPORTED_VERSION_ERROR),
+      processed(last),
+    ]);
     expect(notificationEventIds(worker)).toEqual([]);
     expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([
       expect.objectContaining({ level: LEVEL_WARN, eventId: bad.id, attempts: 2 }),
@@ -332,7 +376,13 @@ describe('processBatch attempts cap', () => {
     expect(await readOutbox()).toEqual([failedOnce(bad, 1, UNSUPPORTED_VERSION_ERROR)]);
     expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([]);
     expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([
-      expect.objectContaining({ level: LEVEL_ERROR, eventId: bad.id, type: 'order.created', attempts: 1, lastError: UNSUPPORTED_VERSION_ERROR }),
+      expect.objectContaining({
+        level: LEVEL_ERROR,
+        eventId: bad.id,
+        type: 'order.created',
+        attempts: 1,
+        lastError: UNSUPPORTED_VERSION_ERROR,
+      }),
     ]);
   });
 
@@ -493,7 +543,13 @@ describe('processBatch failure logs and rollback', () => {
     expect(result).toEqual({ claimed: 2, failed: 1 });
     expect(await readOutbox()).toEqual([failedOnce(dying, 2, UNSUPPORTED_VERSION_ERROR), processed(later)]);
     expect(linesWithMessage(worker, EVENT_DEAD_MESSAGE)).toEqual([
-      expect.objectContaining({ level: LEVEL_ERROR, eventId: dying.id, type: 'order.created', attempts: 2, lastError: UNSUPPORTED_VERSION_ERROR }),
+      expect.objectContaining({
+        level: LEVEL_ERROR,
+        eventId: dying.id,
+        type: 'order.created',
+        attempts: 2,
+        lastError: UNSUPPORTED_VERSION_ERROR,
+      }),
     ]);
     expect(linesWithMessage(worker, EVENT_FAILED_MESSAGE)).toEqual([]);
   });
@@ -502,13 +558,23 @@ describe('processBatch failure logs and rollback', () => {
 describe('processBatch concurrency', () => {
   it('two concurrent batches over 6 events process every event exactly once', async () => {
     // Arrange
-    const rows = [await seedValid(1), await seedValid(2), await seedValid(3), await seedValid(4), await seedValid(5), await seedValid(6)];
+    const rows = [
+      await seedValid(1),
+      await seedValid(2),
+      await seedValid(3),
+      await seedValid(4),
+      await seedValid(5),
+      await seedValid(6),
+    ];
     const second = buildTestWorker({ settings: { batchSize: 3 } });
     const settings = { ...worker.settings, batchSize: 3 };
 
     try {
       // Act
-      const [a, b] = await Promise.all([processBatch(worker.deps, settings), processBatch(second.deps, second.settings)]);
+      const [a, b] = await Promise.all([
+        processBatch(worker.deps, settings),
+        processBatch(second.deps, second.settings),
+      ]);
 
       // Assert
       expect(a.claimed + b.claimed).toBe(6);
@@ -564,7 +630,13 @@ describe('drain', () => {
 
   it('with an already aborted signal finishes the first batch and starts no further one', async () => {
     // Arrange
-    const [one, two, three, four, five] = [await seedValid(1), await seedValid(2), await seedValid(3), await seedValid(4), await seedValid(5)];
+    const [one, two, three, four, five] = [
+      await seedValid(1),
+      await seedValid(2),
+      await seedValid(3),
+      await seedValid(4),
+      await seedValid(5),
+    ];
     const controller = new AbortController();
     controller.abort();
 

@@ -44,15 +44,15 @@ export function resolveTestDatabaseName(testDatabaseUrl: string, devDatabaseUrl:
 
 function assertDiffersFromDev(testName: string, devName: string): void {
   if (devName === testName) {
-    throw new UnsafeTestDatabaseError(`TEST_DATABASE_URL and DATABASE_URL point at the same database name "${testName}"`);
+    throw new UnsafeTestDatabaseError(
+      `TEST_DATABASE_URL and DATABASE_URL point at the same database name "${testName}"`,
+    );
   }
 }
 
 /** Throws unless the live connection really is the expected test database. */
 export function assertConnectedTo(expectedName: string, actualName: string): void {
   if (actualName !== expectedName) {
-    throw new UnsafeTestDatabaseError(
-      `Test connection is on database "${actualName}", expected "${expectedName}"`,
-    );
+    throw new UnsafeTestDatabaseError(`Test connection is on database "${actualName}", expected "${expectedName}"`);
   }
 }

@@ -25,7 +25,9 @@ export function expectProblem(response: LightMyRequestResponse, status: number, 
 }
 
 /** `details` of a 400 VALIDATION_FAILED problem: one issue per invalid field, each with its path. */
-export const ProblemIssues = z.object({ issues: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])) })) });
+export const ProblemIssues = z.object({
+  issues: z.array(z.object({ path: z.array(z.union([z.string(), z.number()])) })),
+});
 
 /** The paths of the validation issues in a problem's details. */
 export function issuePathsOf(problem: ProblemDetails): (string | number)[][] {

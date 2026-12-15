@@ -73,7 +73,11 @@ describe('@orders/contracts public API', () => {
 
   // The wire strings below are pinned here once, as literals from the specs; every other file imports them.
   it('the wire strings: Bearer token type (RFC 6750), NFC password form, x-api-key header', () => {
-    expect([contracts.TOKEN_TYPE_BEARER, contracts.PASSWORD_NORMAL_FORM, contracts.API_KEY_HEADER]).toEqual(['Bearer', 'NFC', 'x-api-key']);
+    expect([contracts.TOKEN_TYPE_BEARER, contracts.PASSWORD_NORMAL_FORM, contracts.API_KEY_HEADER]).toEqual([
+      'Bearer',
+      'NFC',
+      'x-api-key',
+    ]);
   });
 
   it('package.json exposes only ./src/index.ts and depends at runtime on zod alone, at the exact catalog version', async () => {
@@ -109,7 +113,9 @@ const NOT_COMPONENTS: Readonly<Record<string, string>> = {
 };
 
 function exportedSchemas(): readonly (readonly [string, z.ZodType])[] {
-  return Object.entries(contracts).flatMap(([name, value]) => (value instanceof z.ZodType ? [[name, value] as const] : []));
+  return Object.entries(contracts).flatMap(([name, value]) =>
+    value instanceof z.ZodType ? [[name, value] as const] : [],
+  );
 }
 
 function componentSchemas(): readonly (readonly [string, z.ZodType])[] {
@@ -123,7 +129,11 @@ function examplesOf(schema: z.ZodType): readonly unknown[] {
 
 describe('OpenAPI metadata of the HTTP schemas', () => {
   it('names exactly these schemas as components', () => {
-    expect(componentSchemas().map(([name]) => name).toSorted()).toEqual([
+    expect(
+      componentSchemas()
+        .map(([name]) => name)
+        .toSorted(),
+    ).toEqual([
       'ChangeOrderStatusRequest',
       'CreateOrderRequest',
       'CreateProductRequest',
@@ -146,16 +156,21 @@ describe('OpenAPI metadata of the HTTP schemas', () => {
   });
 
   it('lists only real exported schemas as exceptions', () => {
-    expect(Object.keys(NOT_COMPONENTS).filter((name) => !exportedSchemas().some(([exported]) => exported === name))).toEqual([]);
+    expect(
+      Object.keys(NOT_COMPONENTS).filter((name) => !exportedSchemas().some(([exported]) => exported === name)),
+    ).toEqual([]);
   });
 
-  it.each(componentSchemas())('%s has its export name as meta id, a description and at least one example', (name, schema) => {
-    const meta = schema.meta();
+  it.each(componentSchemas())(
+    '%s has its export name as meta id, a description and at least one example',
+    (name, schema) => {
+      const meta = schema.meta();
 
-    expect(meta?.id).toBe(name);
-    expect(meta?.description).toMatch(/\S/);
-    expect(examplesOf(schema).length).toBeGreaterThan(0);
-  });
+      expect(meta?.id).toBe(name);
+      expect(meta?.description).toMatch(/\S/);
+      expect(examplesOf(schema).length).toBeGreaterThan(0);
+    },
+  );
 
   it.each(Object.keys(NOT_COMPONENTS))('%s carries no meta id, so it never becomes a component by accident', (name) => {
     const schema = exportedSchemas().find(([exported]) => exported === name)?.[1];
@@ -163,11 +178,14 @@ describe('OpenAPI metadata of the HTTP schemas', () => {
     expect(schema?.meta()?.id).toBeUndefined();
   });
 
-  it.each([...componentSchemas(), ['Email', contracts.Email] as const, ['NewEmail', contracts.NewEmail] as const])('every example of %s parses to itself', (_name, schema) => {
-    const examples = examplesOf(schema);
+  it.each([...componentSchemas(), ['Email', contracts.Email] as const, ['NewEmail', contracts.NewEmail] as const])(
+    'every example of %s parses to itself',
+    (_name, schema) => {
+      const examples = examplesOf(schema);
 
-    expect(examples.map((example) => schema.safeParse(example).data)).toEqual(examples);
-  });
+      expect(examples.map((example) => schema.safeParse(example).data)).toEqual(examples);
+    },
+  );
 
   it('Email is described as an e-mail on the wire, where its pipe hides the format from the input JSON schema', () => {
     expect(z.toJSONSchema(contracts.Email, { io: 'input' })).toEqual({

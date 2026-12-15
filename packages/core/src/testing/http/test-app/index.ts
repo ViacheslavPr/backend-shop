@@ -11,7 +11,10 @@ const ALWAYS_UP: ReadinessChecks = {
 };
 
 // createHttpApp with a log sink; the test registers its own routes before app.ready().
-export function buildTestApp(readiness: ReadinessChecks = ALWAYS_UP, options: Pick<HttpAppOptions, 'rateLimit' | 'trustProxy'> = {}): TestApp {
+export function buildTestApp(
+  readiness: ReadinessChecks = ALWAYS_UP,
+  options: Pick<HttpAppOptions, 'rateLimit' | 'trustProxy'> = {},
+): TestApp {
   const sink = createLogSink();
   const logger = createLogger({ service: 'http-kit-test', level: 'info', destination: sink.destination });
   const app = createHttpApp({ logger, readiness, ...options });

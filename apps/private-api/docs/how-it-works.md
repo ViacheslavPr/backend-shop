@@ -44,13 +44,13 @@ orders through their statuses. It has no users, no JWT and no product reads.
 
 How it differs from public-api:
 
-| | public-api | private-api |
-|---|---|---|
-| Caller | shop users | internal tools |
-| Auth | Bearer JWT per user | one shared key in `x-api-key`, on every business route |
-| Orders | only the caller's own | every user's |
-| Products | reads, through the Redis cache | writes only; it never reads the cache, it only invalidates it |
-| Order status | read only | the only place that changes it |
+|              | public-api                     | private-api                                                   |
+| ------------ | ------------------------------ | ------------------------------------------------------------- |
+| Caller       | shop users                     | internal tools                                                |
+| Auth         | Bearer JWT per user            | one shared key in `x-api-key`, on every business route        |
+| Orders       | only the caller's own          | every user's                                                  |
+| Products     | reads, through the Redis cache | writes only; it never reads the cache, it only invalidates it |
+| Order status | read only                      | the only place that changes it                                |
 
 There is **no `GET /products` or `GET /products/:id` in this app.** Those routes live in
 `apps/public-api/src/routes/products/index.ts`. Here they answer `404 ROUTE_NOT_FOUND`, with or
@@ -67,17 +67,17 @@ key.
 local `.env` is loaded when present. `loadConfig` validates `process.env` with Zod
 (`baseEnvShape(3001)` from core plus three app variables):
 
-| Variable | Rule | Default |
-|---|---|---|
-| `PORT` | digits only, 1 to 65535 | `3001` |
-| `HOST` | non-empty | `0.0.0.0` |
-| `DATABASE_URL` | non-empty | required |
-| `REDIS_URL` | a URL with protocol `redis` or `rediss` | required |
-| `PRIVATE_API_KEY` | at least 32 characters, printable ASCII `!`..`~` only (no spaces) | required |
-| `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset | `info` (set in the logger) |
-| `SHUTDOWN_TIMEOUT_MS` | digits only, 1 to 600000 | `10000` |
-| `TRUST_PROXY` | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated | empty (none trusted) |
-| `RATE_LIMIT_MAX` | digits only, 1 to 1000000; requests per minute per client IP | `300` |
+| Variable              | Rule                                                                                    | Default                    |
+| --------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
+| `PORT`                | digits only, 1 to 65535                                                                 | `3001`                     |
+| `HOST`                | non-empty                                                                               | `0.0.0.0`                  |
+| `DATABASE_URL`        | non-empty                                                                               | required                   |
+| `REDIS_URL`           | a URL with protocol `redis` or `rediss`                                                 | required                   |
+| `PRIVATE_API_KEY`     | at least 32 characters, printable ASCII `!`..`~` only (no spaces)                       | required                   |
+| `LOG_LEVEL`           | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset             | `info` (set in the logger) |
+| `SHUTDOWN_TIMEOUT_MS` | digits only, 1 to 600000                                                                | `10000`                    |
+| `TRUST_PROXY`         | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated | empty (none trusted)       |
+| `RATE_LIMIT_MAX`      | digits only, 1 to 1000000; requests per minute per client IP                            | `300`                      |
 
 **The API key.** Because every character must be in `\x21-\x7E`, one character is one byte, so
 "32 characters" really means 32 bytes, and padding with spaces cannot fake length. The error
@@ -129,8 +129,7 @@ answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"
 `DATABASE_TRANSACTION_TIMEOUT_MS` (5 s), the interactive-transaction timeout `createPrismaClient` gives every
 `$transaction` that sets none, and `createPrismaClient` refuses a pair that is not. The order matters because Prisma
 7.10 does not abort a query in flight when its transaction expires: were the statement timeout the longer one, a lock
-released between the two would let the statement through on an expired transaction, whose commit fails with P2028, a
-500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s).
+released between the two would let the statement through on an expired transaction, whose commit fails with P2028, a 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s).
 
 The ratio is tested end to end at a scaled-down pair
 (`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
@@ -248,15 +247,15 @@ completion exits (`createExitGuard`).
 
 `classifyError` tries, in order:
 
-| Thrown | Response |
-|---|---|
-| `DomainError` | status from `DOMAIN_ERROR_STATUS`, `code` = the error's code, `details` from the error |
-| `RequestValidationError` (from `parseRequest`) | 400 `VALIDATION_FAILED`, `details.issues: [{ path, message }]` |
-| `UnauthorizedError` | 401 `UNAUTHORIZED`, `www-authenticate` set to the error's challenge (`ApiKey header="x-api-key"` here) |
-| `RateLimitedError` (the rate limiter) | 429 `RATE_LIMITED`, no `details` (`detail` "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
-| Fastify's own `FST_*` 4xx error | that status, `code` derived from the phrase (`UNSUPPORTED_MEDIA_TYPE`, `BAD_REQUEST`, …) |
+| Thrown                                                                              | Response                                                                                                                  |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `DomainError`                                                                       | status from `DOMAIN_ERROR_STATUS`, `code` = the error's code, `details` from the error                                    |
+| `RequestValidationError` (from `parseRequest`)                                      | 400 `VALIDATION_FAILED`, `details.issues: [{ path, message }]`                                                            |
+| `UnauthorizedError`                                                                 | 401 `UNAUTHORIZED`, `www-authenticate` set to the error's challenge (`ApiKey header="x-api-key"` here)                    |
+| `RateLimitedError` (the rate limiter)                                               | 429 `RATE_LIMITED`, no `details` (`detail` "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter   |
+| Fastify's own `FST_*` 4xx error                                                     | that status, `code` derived from the phrase (`UNSUPPORTED_MEDIA_TYPE`, `BAD_REQUEST`, …)                                  |
 | the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 `SERVICE_UNAVAILABLE`, `detail` "Database unavailable", header `Retry-After: 1`; the original error logged at `error` |
-| anything else | 500 `INTERNAL`, logged at `error`, never described to the client |
+| anything else                                                                       | 500 `INTERNAL`, logged at `error`, never described to the client                                                          |
 
 Every error body is `ProblemDetails` (`packages/contracts/src/shared/problem`):
 `{ type, title, status, code, detail?, instance (path without query), requestId, details? }`.
@@ -339,10 +338,10 @@ in public-api.
 `POST /orders`. It is optional so that back-office clients that never sent it keep the old behavior: without it every
 request creates a product. Body `CreateProductRequest`:
 
-| Field | Rule |
-|---|---|
-| `name` | string, 1 to `MAX_PRODUCT_NAME_LENGTH` (200) UTF-16 code units (not trimmed), no C0 control character, DEL or lone surrogate (PostgreSQL `text` cannot store U+0000) |
-| `priceMinor` | integer, 0 to `INT4_MAX` (2147483647) (price in minor units; 0 is allowed) |
+| Field        | Rule                                                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | string, 1 to `MAX_PRODUCT_NAME_LENGTH` (200) UTF-16 code units (not trimmed), no C0 control character, DEL or lone surrogate (PostgreSQL `text` cannot store U+0000) |
+| `priceMinor` | integer, 0 to `INT4_MAX` (2147483647) (price in minor units; 0 is allowed)                                                                                           |
 
 **Flow.**
 
@@ -377,17 +376,17 @@ request creates a product. Body `CreateProductRequest`:
 
 **Responses.**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | | replay: the same `Idempotency-Key` and the same body again; the product as it is now |
-| 201 | | created |
-| 400 | `VALIDATION_FAILED` | no body and no `content-type`; name empty / over 200 / missing / holding a control character or lone surrogate; price negative / over int4 / fractional / a string / missing; `Idempotency-Key` empty, over 200, or not printable ASCII (path `["idempotency-key"]`) |
-| 400 | `BAD_REQUEST` | malformed JSON, or an empty body with `content-type: application/json` |
-| 401 | `UNAUTHORIZED` | key missing or wrong (checked before the body) |
-| 409 | `IDEMPOTENCY_CONFLICT` | the `Idempotency-Key` was already used with another name or price |
-| 413 | `PAYLOAD_TOO_LARGE` | body over Fastify's body limit |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | `content-type: text/plain` |
-| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else, e.g. the outbox INSERT failed |
+| Status    | `code`                             | When                                                                                                                                                                                                                                                                 |
+| --------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200       |                                    | replay: the same `Idempotency-Key` and the same body again; the product as it is now                                                                                                                                                                                 |
+| 201       |                                    | created                                                                                                                                                                                                                                                              |
+| 400       | `VALIDATION_FAILED`                | no body and no `content-type`; name empty / over 200 / missing / holding a control character or lone surrogate; price negative / over int4 / fractional / a string / missing; `Idempotency-Key` empty, over 200, or not printable ASCII (path `["idempotency-key"]`) |
+| 400       | `BAD_REQUEST`                      | malformed JSON, or an empty body with `content-type: application/json`                                                                                                                                                                                               |
+| 401       | `UNAUTHORIZED`                     | key missing or wrong (checked before the body)                                                                                                                                                                                                                       |
+| 409       | `IDEMPOTENCY_CONFLICT`             | the `Idempotency-Key` was already used with another name or price                                                                                                                                                                                                    |
+| 413       | `PAYLOAD_TOO_LARGE`                | body over Fastify's body limit                                                                                                                                                                                                                                       |
+| 415       | `UNSUPPORTED_MEDIA_TYPE`           | `content-type: text/plain`                                                                                                                                                                                                                                           |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else, e.g. the outbox INSERT failed                                                                                                                                                                               |
 
 **Idempotency.** `request_hash` is SHA-256 of JSON `{name, priceMinor}` (`computeProductRequestHash`,
 `modules/catalog/entities/product-request-hash`). The key is unique across all products (`products_idempotency_key_key`):
@@ -447,17 +446,17 @@ type) → private-api (writes it).
 
 **Responses.**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | | price changed, or the price was already that value |
-| 400 | `VALIDATION_FAILED` | bad `id` (path `["id"]`); bad / missing `priceMinor` (path `["priceMinor"]`); no body and no `content-type` |
-| 400 | `BAD_REQUEST` | malformed JSON, or an empty body with `content-type: application/json` |
-| 401 | `UNAUTHORIZED` | key missing or wrong |
-| 404 | `NOT_FOUND`, `details: { entity: "product" }` | no product with that id; nothing is invalidated |
-| 414 | `URI_TOO_LONG` | `id` over Fastify's `maxParamLength` (before the key check) |
-| 413 | `PAYLOAD_TOO_LARGE` | body over Fastify's body limit |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | `content-type: text/plain` |
-| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else |
+| Status    | `code`                                        | When                                                                                                        |
+| --------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 200       |                                               | price changed, or the price was already that value                                                          |
+| 400       | `VALIDATION_FAILED`                           | bad `id` (path `["id"]`); bad / missing `priceMinor` (path `["priceMinor"]`); no body and no `content-type` |
+| 400       | `BAD_REQUEST`                                 | malformed JSON, or an empty body with `content-type: application/json`                                      |
+| 401       | `UNAUTHORIZED`                                | key missing or wrong                                                                                        |
+| 404       | `NOT_FOUND`, `details: { entity: "product" }` | no product with that id; nothing is invalidated                                                             |
+| 414       | `URI_TOO_LONG`                                | `id` over Fastify's `maxParamLength` (before the key check)                                                 |
+| 413       | `PAYLOAD_TOO_LARGE`                           | body over Fastify's body limit                                                                              |
+| 415       | `UNSUPPORTED_MEDIA_TYPE`                      | `content-type: text/plain`                                                                                  |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL`            | database unavailable (`Retry-After: 1`) / anything else                                                     |
 
 **Writes.** On a real change: `products.price_minor` and `updated_at`, one `outbox_events` row
 `product.price_changed` (version 1, `processed_at` null). On the same price: nothing in Postgres.
@@ -490,11 +489,11 @@ Redis in both 200 cases: new generation token, `orders:v1:products:<id>` and
 
 **Input.** Header `x-api-key`. Query `StatusPageQuery`:
 
-| Param | Rule |
-|---|---|
-| `status` | required; exactly `CREATED`, `CONFIRMED` or `SHIPPED` (case-sensitive, not repeated) |
-| `limit` | canonical integer 1 to `MAX_PAGE_LIMIT` (100) (`05`, `1e1`, `0`, `101` rejected); default `DEFAULT_PAGE_LIMIT` (20) |
-| `cursor` | optional string, 1 to `MAX_CURSOR_LENGTH` (500) characters; the `nextCursor` of a previous page |
+| Param    | Rule                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `status` | required; exactly `CREATED`, `CONFIRMED` or `SHIPPED` (case-sensitive, not repeated)                                |
+| `limit`  | canonical integer 1 to `MAX_PAGE_LIMIT` (100) (`05`, `1e1`, `0`, `101` rejected); default `DEFAULT_PAGE_LIMIT` (20) |
+| `cursor` | optional string, 1 to `MAX_CURSOR_LENGTH` (500) characters; the `nextCursor` of a previous page                     |
 
 **Flow.**
 
@@ -619,17 +618,17 @@ entry always has `fromStatus: null`: it is written with the order itself.
 
 **Responses.**
 
-| Status | `code` | When |
-|---|---|---|
-| 200 | | the move is allowed and won |
-| 400 | `VALIDATION_FAILED` | bad id (path `["id"]`); `toStatus` missing, null, lowercase, unknown or not a string (path `["toStatus"]`); no body and no `content-type`, or an array body (path `[]`) |
-| 400 | `BAD_REQUEST` | malformed JSON, or an empty body with `content-type: application/json` |
-| 401 | `UNAUTHORIZED` | key missing or wrong (before any validation) |
-| 404 | `NOT_FOUND` `{ entity: "order" }` | no such order |
-| 409 | `INVALID_STATUS_TRANSITION` `{ from, to }` | any move not in `ALLOWED_TRANSITIONS`, including to the same status and anything from `SHIPPED` |
-| 409 | `CONCURRENT_MODIFICATION` | another request changed the status between this request's read and its UPDATE |
-| 414 | `URI_TOO_LONG` | `id` over Fastify's `maxParamLength` (before the key check) |
-| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL` | database unavailable (`Retry-After: 1`) / anything else |
+| Status    | `code`                                     | When                                                                                                                                                                    |
+| --------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200       |                                            | the move is allowed and won                                                                                                                                             |
+| 400       | `VALIDATION_FAILED`                        | bad id (path `["id"]`); `toStatus` missing, null, lowercase, unknown or not a string (path `["toStatus"]`); no body and no `content-type`, or an array body (path `[]`) |
+| 400       | `BAD_REQUEST`                              | malformed JSON, or an empty body with `content-type: application/json`                                                                                                  |
+| 401       | `UNAUTHORIZED`                             | key missing or wrong (before any validation)                                                                                                                            |
+| 404       | `NOT_FOUND` `{ entity: "order" }`          | no such order                                                                                                                                                           |
+| 409       | `INVALID_STATUS_TRANSITION` `{ from, to }` | any move not in `ALLOWED_TRANSITIONS`, including to the same status and anything from `SHIPPED`                                                                         |
+| 409       | `CONCURRENT_MODIFICATION`                  | another request changed the status between this request's read and its UPDATE                                                                                           |
+| 414       | `URI_TOO_LONG`                             | `id` over Fastify's `maxParamLength` (before the key check)                                                                                                             |
+| 503 / 500 | `SERVICE_UNAVAILABLE` / `INTERNAL`         | database unavailable (`Retry-After: 1`) / anything else                                                                                                                 |
 
 **Writes.** On 200: `orders.status` and `updated_at`, one `order_status_history` row, one
 `outbox_events` row `order.status_changed` (the worker only logs a notification for it). On any
@@ -661,12 +660,12 @@ private-api never reads the cache. It only invalidates catalog entries that publ
 
 **Keys** (`packages/core/src/modules/catalog/cache/catalog-keys`):
 
-| Key | Holds | Dropped by |
-|---|---|---|
-| `orders:v1:products:list` | public `GET /products` body | POST /products, PATCH price; worker on `product.created` and `product.price_changed` |
-| `orders:v1:products:<id>` | public `GET /products/:id` body | PATCH price of that id; worker on `product.price_changed` |
-| `orders:v1:products:generation` | a random UUID | replaced on every invalidation |
-| `orders:rate-limit:<bucket>:<ip>` | a request count of this app's rate limit, not a cache entry | expires 60 s after the window's first request |
+| Key                               | Holds                                                       | Dropped by                                                                           |
+| --------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `orders:v1:products:list`         | public `GET /products` body                                 | POST /products, PATCH price; worker on `product.created` and `product.price_changed` |
+| `orders:v1:products:<id>`         | public `GET /products/:id` body                             | PATCH price of that id; worker on `product.price_changed`                            |
+| `orders:v1:products:generation`   | a random UUID                                               | replaced on every invalidation                                                       |
+| `orders:rate-limit:<bucket>:<ip>` | a request count of this app's rate limit, not a cache entry | expires 60 s after the window's first request                                        |
 
 Entries are written by public-api with a 60-second TTL. `v1` is bumped when `ProductDto` changes.
 
@@ -717,29 +716,29 @@ loaded across a generation change is not stored.
 In the first table, route files and tests are relative to `apps/private-api/src/`, and services
 to `packages/core/src/modules/`. Each GET also answers HEAD (Fastify default), behind the same key.
 
-| Endpoint | Route file | Core service | Tests |
-|---|---|---|---|
-| `POST /products` | `routes/products/index.ts` (`create`) | `catalog/services/catalog` `createProduct` | `routes/products/index.test.ts`, `app.test.ts`, `routes/products/tests/cache-contract.test.ts` (Redis state after the write) |
-| `PATCH /products/:id/price` | `routes/products/index.ts` (`changePrice`) | `catalog/services/catalog` `updateProductPrice` | `routes/products/index.test.ts`, `app.test.ts`, `routes/products/tests/cache-contract.test.ts` (Redis state after the write) |
-| `GET /orders?status=` | `routes/orders/index.ts` (`list`), query in `routes/request-schemas/index.ts` | `orders/services/order` `listOrdersByStatus` | `routes/orders/tests/read.test.ts` |
-| `GET /orders/:id` | `routes/orders/index.ts` (`getById`) | `orders/services/order` `getOrderById` | `routes/orders/tests/read.test.ts` |
-| `GET /orders/:id/history` | `routes/orders/index.ts` (`getHistory`) | `orders/services/order-status` `getOrderStatusHistoryById` | `routes/orders/tests/read.test.ts` |
-| `POST /orders/:id/status` | `routes/orders/index.ts` (`changeStatus`) | `orders/services/order-status` `changeOrderStatus` | `routes/orders/tests/change-status.test.ts` |
-| `GET /products`, `GET /products/:id` | not in this app (public-api) | | |
-| `GET /health`, `GET /ready` (no key) | `createHttpApp`, `packages/core/src/platform/http/app/{health,readiness}` | `pingDatabase`, `pingCache` (for `/ready`) | `app.test.ts`, `server.test.ts`, `packages/core/src/platform/http/app/create-http-app/tests/readiness.test.ts` |
+| Endpoint                             | Route file                                                                    | Core service                                               | Tests                                                                                                                        |
+| ------------------------------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `POST /products`                     | `routes/products/index.ts` (`create`)                                         | `catalog/services/catalog` `createProduct`                 | `routes/products/index.test.ts`, `app.test.ts`, `routes/products/tests/cache-contract.test.ts` (Redis state after the write) |
+| `PATCH /products/:id/price`          | `routes/products/index.ts` (`changePrice`)                                    | `catalog/services/catalog` `updateProductPrice`            | `routes/products/index.test.ts`, `app.test.ts`, `routes/products/tests/cache-contract.test.ts` (Redis state after the write) |
+| `GET /orders?status=`                | `routes/orders/index.ts` (`list`), query in `routes/request-schemas/index.ts` | `orders/services/order` `listOrdersByStatus`               | `routes/orders/tests/read.test.ts`                                                                                           |
+| `GET /orders/:id`                    | `routes/orders/index.ts` (`getById`)                                          | `orders/services/order` `getOrderById`                     | `routes/orders/tests/read.test.ts`                                                                                           |
+| `GET /orders/:id/history`            | `routes/orders/index.ts` (`getHistory`)                                       | `orders/services/order-status` `getOrderStatusHistoryById` | `routes/orders/tests/read.test.ts`                                                                                           |
+| `POST /orders/:id/status`            | `routes/orders/index.ts` (`changeStatus`)                                     | `orders/services/order-status` `changeOrderStatus`         | `routes/orders/tests/change-status.test.ts`                                                                                  |
+| `GET /products`, `GET /products/:id` | not in this app (public-api)                                                  |                                                            |                                                                                                                              |
+| `GET /health`, `GET /ready` (no key) | `createHttpApp`, `packages/core/src/platform/http/app/{health,readiness}`     | `pingDatabase`, `pingCache` (for `/ready`)                 | `app.test.ts`, `server.test.ts`, `packages/core/src/platform/http/app/create-http-app/tests/readiness.test.ts`               |
 
 Around the routes:
 
-| Concern | File (from the repo root) |
-|---|---|
-| Wiring, guarded scope | `apps/private-api/src/app.ts` |
-| Process start | `apps/private-api/src/server.ts` (tests: `apps/private-api/src/server.test.ts`) |
-| Env | `apps/private-api/src/config/index.ts` (tests: `apps/private-api/src/config/index.test.ts`) |
-| Key digest and compare | `apps/private-api/src/auth/api-key/index.ts` |
-| `onRequest` guard | `apps/private-api/src/auth/require-api-key/index.ts` |
-| HTTP app, request id, errors | `packages/core/src/platform/http/` |
-| Cache keys, invalidate | `packages/core/src/modules/catalog/cache/` |
-| Shutdown | `packages/core/src/platform/process/lifecycle/` |
+| Concern                      | File (from the repo root)                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| Wiring, guarded scope        | `apps/private-api/src/app.ts`                                                               |
+| Process start                | `apps/private-api/src/server.ts` (tests: `apps/private-api/src/server.test.ts`)             |
+| Env                          | `apps/private-api/src/config/index.ts` (tests: `apps/private-api/src/config/index.test.ts`) |
+| Key digest and compare       | `apps/private-api/src/auth/api-key/index.ts`                                                |
+| `onRequest` guard            | `apps/private-api/src/auth/require-api-key/index.ts`                                        |
+| HTTP app, request id, errors | `packages/core/src/platform/http/`                                                          |
+| Cache keys, invalidate       | `packages/core/src/modules/catalog/cache/`                                                  |
+| Shutdown                     | `packages/core/src/platform/process/lifecycle/`                                             |
 
 ---
 

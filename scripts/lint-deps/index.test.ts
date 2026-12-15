@@ -11,7 +11,9 @@ const VIOLATING = `${RULES}platform-never-imports-modules/`;
 const REPOSITORY = fileURLToPath(new URL('../../', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('index.ts', import.meta.url));
 /** The rules file itself, so a rule added without a fixture fails the completeness test below. */
-const CONFIG: { forbidden: readonly { name: string }[] } = createRequire(import.meta.url)('../../.dependency-cruiser.cjs');
+const CONFIG: { forbidden: readonly { name: string }[] } = createRequire(import.meta.url)(
+  '../../.dependency-cruiser.cjs',
+);
 
 const CORE = 'packages/core/src';
 /** The fake npm packages of fixtures/node_modules, as seen from a rule tree (two folders below it). */
@@ -29,7 +31,10 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
   // a type-only import of the generated client counts too; allowed: shared -> shared
   [
     'shared-imports-nothing-above-it',
-    [`${CORE}/shared/ids/index.ts → packages/core/generated/prisma/client.ts`, `${CORE}/shared/money/index.ts → ${CORE}/platform/db/index.ts`],
+    [
+      `${CORE}/shared/ids/index.ts → packages/core/generated/prisma/client.ts`,
+      `${CORE}/shared/money/index.ts → ${CORE}/platform/db/index.ts`,
+    ],
   ],
   // allowed: another module's index.ts, and the module's own internals
   [
@@ -112,7 +117,10 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
   // tests included, a seams/ test too; allowed: a test importing its own app
   [
     'apps-import-no-other-app',
-    ['apps/alpha/src/main.ts → apps/beta/src/main.ts', 'apps/alpha/src/seams/beta/index.test.ts → apps/beta/src/main.ts'],
+    [
+      'apps/alpha/src/main.ts → apps/beta/src/main.ts',
+      'apps/alpha/src/seams/beta/index.test.ts → apps/beta/src/main.ts',
+    ],
   ],
   // anchored on the package segment: `zodiac` is not zod, and the tree's own node_modules/ (a path with no leading
   // slash) counts as well as a parent one; allowed: zod, and any npm package from a test
@@ -120,7 +128,10 @@ const RULE_CASES: readonly (readonly [rule: string, found: readonly string[]])[]
   // tests included; allowed: contracts' own files
   [
     'contracts-import-no-core',
-    [`packages/contracts/src/orders/index.test.ts → ${CORE}/index.ts`, `packages/contracts/src/orders/index.ts → ${CORE}/index.ts`],
+    [
+      `packages/contracts/src/orders/index.test.ts → ${CORE}/index.ts`,
+      `packages/contracts/src/orders/index.ts → ${CORE}/index.ts`,
+    ],
   ],
   // allowed: a builtin in a test
   ['contracts-use-no-node-builtins', ['packages/contracts/src/orders/index.ts → crypto']],
@@ -161,15 +172,18 @@ describe('lintDeps', () => {
     expect({ found: report.found, missed: report.missed }).toEqual({ found: [], missed: [] });
   });
 
-  it.each(RULE_CASES)('%s: reports exactly the violating imports of its tree and passes the allowed ones', async (rule, found) => {
-    // Act
-    const report = await lintDeps(`${RULES}${rule}/`);
+  it.each(RULE_CASES)(
+    '%s: reports exactly the violating imports of its tree and passes the allowed ones',
+    async (rule, found) => {
+      // Act
+      const report = await lintDeps(`${RULES}${rule}/`);
 
-    // Assert
-    expect(report.found).toEqual(found.map((line) => `${rule}: ${line}`));
-    expect(report.violations).toBe(found.length);
-    expect(report.missed).toEqual([]);
-  });
+      // Assert
+      expect(report.found).toEqual(found.map((line) => `${rule}: ${line}`));
+      expect(report.violations).toBe(found.length);
+      expect(report.missed).toEqual([]);
+    },
+  );
 
   it('has a fixture tree for every rule of .dependency-cruiser.cjs', () => {
     // Act + Assert
@@ -212,10 +226,15 @@ describe('lint-deps script', () => {
 });
 
 /** The repository's own fixture folders (installed packages under node_modules/ carry fixtures of their own). */
-const FIXTURE_PATHSPECS = ['scripts', 'packages/*/src', 'packages/*/prisma', 'apps/*/src'].map((root) => `:(glob)${root}/**/fixtures/**`);
+const FIXTURE_PATHSPECS = ['scripts', 'packages/*/src', 'packages/*/prisma', 'apps/*/src'].map(
+  (root) => `:(glob)${root}/**/fixtures/**`,
+);
 
 function gitFiles(args: readonly string[]): readonly string[] {
-  const result = spawnSync('git', ['ls-files', ...args, '--', ...FIXTURE_PATHSPECS], { cwd: REPOSITORY, encoding: 'utf8' });
+  const result = spawnSync('git', ['ls-files', ...args, '--', ...FIXTURE_PATHSPECS], {
+    cwd: REPOSITORY,
+    encoding: 'utf8',
+  });
   if (result.status !== 0) {
     throw new Error(`git ls-files failed: ${result.stderr}`);
   }
@@ -235,7 +254,13 @@ describe('fixture trees', () => {
 
   it('cover the lint-deps fixtures, the files of which git tracks', () => {
     // Act + Assert
-    expect(gitFiles([]).filter((file) => file.startsWith('scripts/lint-deps/fixtures/rules/prisma-only-in-repositories-and-platform-db/packages/core/generated/'))).toEqual([
+    expect(
+      gitFiles([]).filter((file) =>
+        file.startsWith(
+          'scripts/lint-deps/fixtures/rules/prisma-only-in-repositories-and-platform-db/packages/core/generated/',
+        ),
+      ),
+    ).toEqual([
       'scripts/lint-deps/fixtures/rules/prisma-only-in-repositories-and-platform-db/packages/core/generated/prisma/client.ts',
     ]);
   });

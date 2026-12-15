@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { StrictIdParam, StrictPageQuery, buildOpenApiDocument } from '../../../../http.ts';
 import type { ApiDocumentInfo, OperationSpec } from '../../../../http.ts';
-import { PAGE_CURSOR_JSON, PAGE_LIMIT_JSON, PROBLEM_DETAILS_JSON, PROBLEM_DETAILS_REF, STRICT_ID_JSON, jsonKeyPaths, openApiProblems } from '../../../../testing/openapi/index.ts';
+import {
+  PAGE_CURSOR_JSON,
+  PAGE_LIMIT_JSON,
+  PROBLEM_DETAILS_JSON,
+  PROBLEM_DETAILS_REF,
+  STRICT_ID_JSON,
+  jsonKeyPaths,
+  openApiProblems,
+} from '../../../../testing/openapi/index.ts';
 import { JSON_CONTENT_TYPE } from './index.ts';
 import { PROBLEM_CONTENT_TYPE } from '../../errors/problem/index.ts';
 
@@ -41,7 +49,10 @@ describe('buildOpenApiDocument: document level', () => {
       servers: [{ url: '/' }],
       tags: [{ name: 'orders', description: 'Order lifecycle' }],
       paths: {},
-      components: { schemas: {}, securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
+      components: {
+        schemas: {},
+        securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+      },
       security: [{ bearerAuth: [] }],
     });
   });
@@ -60,7 +71,9 @@ describe('buildOpenApiDocument: document level', () => {
   it('describes an api-key scheme in a header', () => {
     const info: ApiDocumentInfo = {
       ...MINIMAL_INFO,
-      securitySchemes: { apiKeyAuth: { type: 'apiKey', in: 'header', name: API_KEY_HEADER, description: 'Service key' } },
+      securitySchemes: {
+        apiKeyAuth: { type: 'apiKey', in: 'header', name: API_KEY_HEADER, description: 'Service key' },
+      },
       security: [{ apiKeyAuth: [] }],
     };
 
@@ -70,7 +83,12 @@ describe('buildOpenApiDocument: document level', () => {
       openapi: '3.1.1',
       info: { title: 'Shop API', version: '1.2.3' },
       paths: {},
-      components: { schemas: {}, securitySchemes: { apiKeyAuth: { type: 'apiKey', in: 'header', name: API_KEY_HEADER, description: 'Service key' } } },
+      components: {
+        schemas: {},
+        securitySchemes: {
+          apiKeyAuth: { type: 'apiKey', in: 'header', name: API_KEY_HEADER, description: 'Service key' },
+        },
+      },
       security: [{ apiKeyAuth: [] }],
     });
   });
@@ -80,16 +98,39 @@ describe('buildOpenApiDocument: operations and paths', () => {
   it('puts each operation under its path and lower-case method with id, tags, summary and description', () => {
     const operations: readonly OperationSpec[] = [
       thingOperation({ description: 'Newest first' }),
-      thingOperation({ method: 'POST', operationId: 'createThing', summary: 'Create a thing', responses: { 201: { description: 'Created' } } }),
-      thingOperation({ method: 'DELETE', path: '/things/{id}', operationId: 'deleteThing', summary: 'Delete a thing', params: StrictIdParam, responses: { 204: { description: 'Deleted' } } }),
+      thingOperation({
+        method: 'POST',
+        operationId: 'createThing',
+        summary: 'Create a thing',
+        responses: { 201: { description: 'Created' } },
+      }),
+      thingOperation({
+        method: 'DELETE',
+        path: '/things/{id}',
+        operationId: 'deleteThing',
+        summary: 'Delete a thing',
+        params: StrictIdParam,
+        responses: { 204: { description: 'Deleted' } },
+      }),
     ];
 
     const document = buildOpenApiDocument(MINIMAL_INFO, operations);
 
     expect(document.paths).toStrictEqual({
       '/things': {
-        get: { operationId: 'listThings', tags: ['things'], summary: 'List things', description: 'Newest first', responses: { '200': { description: 'The things' } } },
-        post: { operationId: 'createThing', tags: ['things'], summary: 'Create a thing', responses: { '201': { description: 'Created' } } },
+        get: {
+          operationId: 'listThings',
+          tags: ['things'],
+          summary: 'List things',
+          description: 'Newest first',
+          responses: { '200': { description: 'The things' } },
+        },
+        post: {
+          operationId: 'createThing',
+          tags: ['things'],
+          summary: 'Create a thing',
+          responses: { '201': { description: 'Created' } },
+        },
       },
       '/things/{id}': {
         delete: {
@@ -122,9 +163,32 @@ describe('buildOpenApiDocument: operations and paths', () => {
     const document = buildOpenApiDocument(MINIMAL_INFO, operations);
 
     expect(document.paths).toStrictEqual({
-      '/public': { get: { operationId: 'publicThing', tags: ['things'], summary: 'List things', security: [], responses: { '200': { description: 'The things' } } } },
-      '/keyed': { get: { operationId: 'keyedThing', tags: ['things'], summary: 'List things', security: [{ apiKeyAuth: [] }], responses: { '200': { description: 'The things' } } } },
-      '/inherited': { get: { operationId: 'inheritedThing', tags: ['things'], summary: 'List things', responses: { '200': { description: 'The things' } } } },
+      '/public': {
+        get: {
+          operationId: 'publicThing',
+          tags: ['things'],
+          summary: 'List things',
+          security: [],
+          responses: { '200': { description: 'The things' } },
+        },
+      },
+      '/keyed': {
+        get: {
+          operationId: 'keyedThing',
+          tags: ['things'],
+          summary: 'List things',
+          security: [{ apiKeyAuth: [] }],
+          responses: { '200': { description: 'The things' } },
+        },
+      },
+      '/inherited': {
+        get: {
+          operationId: 'inheritedThing',
+          tags: ['things'],
+          summary: 'List things',
+          responses: { '200': { description: 'The things' } },
+        },
+      },
     });
   });
 });
@@ -185,7 +249,12 @@ describe('buildOpenApiDocument: parameters (io input)', () => {
           { name: 'id', in: 'path', required: true, schema: { type: 'string', minLength: 1 } },
           { name: 'q', in: 'query', required: true, schema: { type: 'string', minLength: 1 } },
           { name: 'page', in: 'query', required: false, schema: { type: 'string' } },
-          { name: 'idempotency-key', in: 'header', required: true, schema: { type: 'string', minLength: 1, maxLength: 200 } },
+          {
+            name: 'idempotency-key',
+            in: 'header',
+            required: true,
+            schema: { type: 'string', minLength: 1, maxLength: 200 },
+          },
           { name: 'x-trace', in: 'header', required: false, schema: { type: 'string' } },
         ],
         responses: { '200': { description: 'The things' } },
@@ -216,7 +285,13 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
   const Settings = z.object({ pageSize: z.int().min(1).max(50).default(20) });
 
   it('describes the same schema as input in requestBody and as output in a response', () => {
-    const operation = thingOperation({ method: 'PUT', operationId: 'putSettings', path: '/settings', body: Settings, responses: { 200: { description: 'Saved settings', schema: Settings } } });
+    const operation = thingOperation({
+      method: 'PUT',
+      operationId: 'putSettings',
+      path: '/settings',
+      body: Settings,
+      responses: { 200: { description: 'Saved settings', schema: Settings } },
+    });
 
     const document = buildOpenApiDocument(MINIMAL_INFO, [operation]);
 
@@ -227,14 +302,26 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
         summary: 'List things',
         requestBody: {
           required: true,
-          content: { [JSON_CONTENT_TYPE]: { schema: { type: 'object', properties: { pageSize: { default: 20, type: 'integer', minimum: 1, maximum: 50 } } } } },
+          content: {
+            [JSON_CONTENT_TYPE]: {
+              schema: {
+                type: 'object',
+                properties: { pageSize: { default: 20, type: 'integer', minimum: 1, maximum: 50 } },
+              },
+            },
+          },
         },
         responses: {
           '200': {
             description: 'Saved settings',
             content: {
               [JSON_CONTENT_TYPE]: {
-                schema: { type: 'object', properties: { pageSize: { default: 20, type: 'integer', minimum: 1, maximum: 50 } }, required: ['pageSize'], additionalProperties: false },
+                schema: {
+                  type: 'object',
+                  properties: { pageSize: { default: 20, type: 'integer', minimum: 1, maximum: 50 } },
+                  required: ['pageSize'],
+                  additionalProperties: false,
+                },
               },
             },
           },
@@ -251,7 +338,17 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
           contentType: PROBLEM_CONTENT_TYPE,
           schema: ProblemDetails,
           headers: { 'WWW-Authenticate': { description: 'the auth challenge', schema: z.literal(TOKEN_TYPE_BEARER) } },
-          examples: { MISSING_TOKEN: { value: { type: 'about:blank', title: 'Unauthorized', status: 401, code: 'UNAUTHORIZED', requestId: 'req-1' } } },
+          examples: {
+            MISSING_TOKEN: {
+              value: {
+                type: 'about:blank',
+                title: 'Unauthorized',
+                status: 401,
+                code: 'UNAUTHORIZED',
+                requestId: 'req-1',
+              },
+            },
+          },
         },
       },
     });
@@ -266,11 +363,26 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
         responses: {
           '401': {
             description: 'Unauthorized',
-            headers: { 'WWW-Authenticate': { description: 'the auth challenge', schema: { type: 'string', const: TOKEN_TYPE_BEARER } } },
+            headers: {
+              'WWW-Authenticate': {
+                description: 'the auth challenge',
+                schema: { type: 'string', const: TOKEN_TYPE_BEARER },
+              },
+            },
             content: {
               [PROBLEM_CONTENT_TYPE]: {
                 schema: PROBLEM_DETAILS_REF,
-                examples: { MISSING_TOKEN: { value: { type: 'about:blank', title: 'Unauthorized', status: 401, code: 'UNAUTHORIZED', requestId: 'req-1' } } },
+                examples: {
+                  MISSING_TOKEN: {
+                    value: {
+                      type: 'about:blank',
+                      title: 'Unauthorized',
+                      status: 401,
+                      code: 'UNAUTHORIZED',
+                      requestId: 'req-1',
+                    },
+                  },
+                },
               },
             },
           },
@@ -285,7 +397,10 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
       responses: {
         200: {
           description: 'The things',
-          headers: { 'Retry-After': { description: 'always sent', required: true, schema: z.literal('1') }, 'x-trace': { description: 'sometimes sent', schema: z.string() } },
+          headers: {
+            'Retry-After': { description: 'always sent', required: true, schema: z.literal('1') },
+            'x-trace': { description: 'sometimes sent', schema: z.string() },
+          },
         },
       },
     });
@@ -302,7 +417,13 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
   });
 
   it('gives a response without a schema no content, so a 204 has no body', () => {
-    const operation = thingOperation({ method: 'DELETE', responses: { 204: { description: 'Deleted' }, 404: { description: 'Missing', schema: z.object({ id: z.string() }) } } });
+    const operation = thingOperation({
+      method: 'DELETE',
+      responses: {
+        204: { description: 'Deleted' },
+        404: { description: 'Missing', schema: z.object({ id: z.string() }) },
+      },
+    });
 
     const document = buildOpenApiDocument(MINIMAL_INFO, [operation]);
 
@@ -315,7 +436,16 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
           '204': { description: 'Deleted' },
           '404': {
             description: 'Missing',
-            content: { [JSON_CONTENT_TYPE]: { schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } } },
+            content: {
+              [JSON_CONTENT_TYPE]: {
+                schema: {
+                  type: 'object',
+                  properties: { id: { type: 'string' } },
+                  required: ['id'],
+                  additionalProperties: false,
+                },
+              },
+            },
           },
         },
       },
@@ -326,16 +456,29 @@ describe('buildOpenApiDocument: request body (io input) and responses (io output
 describe('buildOpenApiDocument: the result is plain, valid JSON', () => {
   const Thing = z.object({ id: z.int().min(1).max(1000), name: z.string() });
   const operations: readonly OperationSpec[] = [
-    thingOperation({ query: StrictPageQuery, responses: { 200: { description: 'The things', schema: z.array(Thing) } } }),
+    thingOperation({
+      query: StrictPageQuery,
+      responses: { 200: { description: 'The things', schema: z.array(Thing) } },
+    }),
     thingOperation({
       method: 'POST',
       operationId: 'createThing',
       headers: z.object({ 'idempotency-key': z.string().min(1) }),
       body: z.object({ name: z.string().min(1) }),
       security: [{ bearerAuth: [] }],
-      responses: { 201: { description: 'Created', schema: Thing }, 401: { description: 'Unauthorized', contentType: PROBLEM_CONTENT_TYPE, schema: ProblemDetails } },
+      responses: {
+        201: { description: 'Created', schema: Thing },
+        401: { description: 'Unauthorized', contentType: PROBLEM_CONTENT_TYPE, schema: ProblemDetails },
+      },
     }),
-    thingOperation({ method: 'DELETE', path: '/things/{id}', operationId: 'deleteThing', params: StrictIdParam, security: [], responses: { 204: { description: 'Deleted' } } }),
+    thingOperation({
+      method: 'DELETE',
+      path: '/things/{id}',
+      operationId: 'deleteThing',
+      params: StrictIdParam,
+      security: [],
+      responses: { 204: { description: 'Deleted' } },
+    }),
   ];
   const info: ApiDocumentInfo = {
     ...MINIMAL_INFO,

@@ -74,9 +74,12 @@ describe('Email', () => {
   it.each([
     ['255 characters', emailOf(MAX_EMAIL_LENGTH + 1)],
     ['8000 characters', emailOf(8000)],
-  ])('accepts an address of %s: a login only looks it up, so accounts from before the limit still match', (_case, email) => {
-    expect(parseOk(Email, email)).toBe(email);
-  });
+  ])(
+    'accepts an address of %s: a login only looks it up, so accounts from before the limit still match',
+    (_case, email) => {
+      expect(parseOk(Email, email)).toBe(email);
+    },
+  );
 
   it('infers a string type', () => {
     expectTypeOf<Email>().toEqualTypeOf<string>();
@@ -112,7 +115,6 @@ describe('NewEmail (registration)', () => {
   it.each(NOT_PLAIN_TEXT)('rejects an address containing %s with one custom issue', (_case, inner) => {
     expect(issuesOf(NewEmail, `an${inner}na@example.com`)).toEqual([{ code: 'custom', path: [] }]);
   });
-
 });
 
 describe('RegisterRequest', () => {
@@ -157,7 +159,9 @@ describe('RegisterRequest', () => {
   });
 
   it.each(NOT_PLAIN_TEXT)('rejects a name containing %s with one custom issue', (_case, inner) => {
-    expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, name: `An${inner}na` })).toEqual([{ code: 'custom', path: ['name'] }]);
+    expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, name: `An${inner}na` })).toEqual([
+      { code: 'custom', path: ['name'] },
+    ]);
   });
 
   it.each(NOT_PLAIN_TEXT)('rejects a password containing %s with one custom issue', (_case, inner) => {
@@ -234,7 +238,9 @@ describe('LoginRequest', () => {
   });
 
   it('rejects an invalid email at path email', () => {
-    expect(issuesOf(LoginRequest, { ...VALID_LOGIN, email: '' })).toEqual([{ code: 'invalid_format', path: ['email'] }]);
+    expect(issuesOf(LoginRequest, { ...VALID_LOGIN, email: '' })).toEqual([
+      { code: 'invalid_format', path: ['email'] },
+    ]);
   });
 
   // Registration accepted these before the plain-text and length rules; such accounts must still be able to log in.
@@ -244,11 +250,14 @@ describe('LoginRequest', () => {
     expect(parseOk(LoginRequest, { ...VALID_LOGIN, email })).toEqual({ ...VALID_LOGIN, email });
   });
 
-  it.each(NOT_PLAIN_TEXT)('accepts a password containing %s unchanged: it is only verified, never stored', (_case, inner) => {
-    const password = `pass${inner}word`;
+  it.each(NOT_PLAIN_TEXT)(
+    'accepts a password containing %s unchanged: it is only verified, never stored',
+    (_case, inner) => {
+      const password = `pass${inner}word`;
 
-    expect(parseOk(LoginRequest, { ...VALID_LOGIN, password })).toEqual({ ...VALID_LOGIN, password });
-  });
+      expect(parseOk(LoginRequest, { ...VALID_LOGIN, password })).toEqual({ ...VALID_LOGIN, password });
+    },
+  );
 });
 
 /**
@@ -420,15 +429,18 @@ describe('password bounds in the input JSON schema', () => {
   it.each([
     ['RegisterRequest', RegisterRequest, MIN_NEW_PASSWORD_LENGTH],
     ['LoginRequest', LoginRequest, MIN_LOGIN_PASSWORD_LENGTH],
-  ] as const)('%s.password is a string whose NFC bounds are x- fields, never a maxLength the server does not apply', (_name, schema, minLength) => {
-    const password = z.toJSONSchema(schema.shape.password, { io: 'input' });
+  ] as const)(
+    '%s.password is a string whose NFC bounds are x- fields, never a maxLength the server does not apply',
+    (_name, schema, minLength) => {
+      const password = z.toJSONSchema(schema.shape.password, { io: 'input' });
 
-    expect(password).toEqual({
-      $schema: 'https://json-schema.org/draft/2020-12/schema',
-      type: 'string',
-      description: schema.shape.password.meta()?.description,
-      'x-minLength': minLength,
-      'x-maxLength': MAX_PASSWORD_LENGTH,
-    });
-  });
+      expect(password).toEqual({
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        type: 'string',
+        description: schema.shape.password.meta()?.description,
+        'x-minLength': minLength,
+        'x-maxLength': MAX_PASSWORD_LENGTH,
+      });
+    },
+  );
 });

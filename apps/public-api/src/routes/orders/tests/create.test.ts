@@ -1,7 +1,24 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
-import { INT4_MAX, MAX_IDEMPOTENCY_KEY_LENGTH, MAX_ORDER_ITEMS, MAX_ORDER_QUANTITY, OrderCreatedPayload, OrderDto } from '@orders/contracts';
-import { ANNA, BORIS, JSON_CONTENT, JSON_CONTENT_TYPE, expectUnauthorizedProblem, issuePathsOf, truncateAll, bodyOf, expectProblem } from '@orders/core/testing';
+import {
+  INT4_MAX,
+  MAX_IDEMPOTENCY_KEY_LENGTH,
+  MAX_ORDER_ITEMS,
+  MAX_ORDER_QUANTITY,
+  OrderCreatedPayload,
+  OrderDto,
+} from '@orders/contracts';
+import {
+  ANNA,
+  BORIS,
+  JSON_CONTENT,
+  JSON_CONTENT_TYPE,
+  expectUnauthorizedProblem,
+  issuePathsOf,
+  truncateAll,
+  bodyOf,
+  expectProblem,
+} from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser, OrderWriteCounts } from '../../../testing/types.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -32,7 +49,10 @@ interface PostOptions {
   readonly payload?: string;
 }
 
-async function postOrder(items: readonly OrderItemRequest[], options: PostOptions = {}): Promise<LightMyRequestResponse> {
+async function postOrder(
+  items: readonly OrderItemRequest[],
+  options: PostOptions = {},
+): Promise<LightMyRequestResponse> {
   return postRaw({ ...options, payload: options.payload ?? JSON.stringify({ items }) });
 }
 
@@ -249,7 +269,11 @@ describe('POST /orders: idempotency', () => {
       userId: user.id,
       status: 'CREATED',
       createdAt: stored.createdAt.toISOString(),
-      items: stored.items.map((i) => ({ productId: i.productId, quantity: i.quantity, unitPriceMinor: i.unitPriceMinor })),
+      items: stored.items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        unitPriceMinor: i.unitPriceMinor,
+      })),
       totalMinor: 300000,
     });
   });
@@ -270,7 +294,11 @@ describe('POST /orders: idempotency', () => {
       userId: user.id,
       status: 'CREATED',
       createdAt: stored.createdAt.toISOString(),
-      items: stored.items.map((i) => ({ productId: i.productId, quantity: i.quantity, unitPriceMinor: i.unitPriceMinor })),
+      items: stored.items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        unitPriceMinor: i.unitPriceMinor,
+      })),
       totalMinor: stored.items.reduce((sum, i) => sum + i.quantity * i.unitPriceMinor, 0),
     });
   });
@@ -349,7 +377,11 @@ describe('POST /orders: body validation', () => {
     { name: 'quantity 0', items: [item(0)], path: ['items', 0, 'quantity'] },
     { name: 'quantity 10001', items: [item(MAX_ORDER_QUANTITY + 1)], path: ['items', 0, 'quantity'] },
     { name: 'productId 0', items: [{ productId: 0, quantity: 1 }], path: ['items', 0, 'productId'] },
-    { name: 'productId 2147483648', items: [{ productId: INT4_MAX + 1, quantity: 1 }], path: ['items', 0, 'productId'] },
+    {
+      name: 'productId 2147483648',
+      items: [{ productId: INT4_MAX + 1, quantity: 1 }],
+      path: ['items', 0, 'productId'],
+    },
     { name: 'quantity 1.5', items: [{ productId: 1, quantity: 1.5 }], path: ['items', 0, 'quantity'] },
     { name: 'quantity -1', items: [item(-1)], path: ['items', 0, 'quantity'] },
   ])('rejects $name with 400 VALIDATION_FAILED and writes nothing', async ({ items, path }) => {
@@ -386,8 +418,14 @@ describe('POST /orders: body validation', () => {
   });
 
   it.each([
-    { name: '5000 + 5001 of one product (sum 10001)', items: [{ quantity: HALF_MAX_QUANTITY }, { quantity: HALF_MAX_QUANTITY + 1 }] },
-    { name: '50 lines x 10000 of one product (sum 500000)', items: Array.from({ length: MAX_ORDER_ITEMS }, () => ({ quantity: MAX_ORDER_QUANTITY })) },
+    {
+      name: '5000 + 5001 of one product (sum 10001)',
+      items: [{ quantity: HALF_MAX_QUANTITY }, { quantity: HALF_MAX_QUANTITY + 1 }],
+    },
+    {
+      name: '50 lines x 10000 of one product (sum 500000)',
+      items: Array.from({ length: MAX_ORDER_ITEMS }, () => ({ quantity: MAX_ORDER_QUANTITY })),
+    },
   ])('rejects $name with 400 VALIDATION_FAILED at ["items"] and writes nothing', async ({ items }) => {
     const response = await postOrder(items.map(({ quantity }) => ({ productId: ticketA, quantity })));
 

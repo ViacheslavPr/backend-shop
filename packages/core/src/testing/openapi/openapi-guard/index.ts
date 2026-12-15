@@ -6,7 +6,14 @@ import { operationViolations, unroutedViolations } from '../guard-response-check
 
 const FASTIFY_PARAMETER = /:([A-Za-z0-9_]+)/g;
 // Fastify answers HEAD with the GET route, so HEAD is checked against the GET operation.
-const METHOD_KEYS: Readonly<Record<string, OpenApiMethodKey>> = { GET: 'get', HEAD: 'get', POST: 'post', PUT: 'put', PATCH: 'patch', DELETE: 'delete' };
+const METHOD_KEYS: Readonly<Record<string, OpenApiMethodKey>> = {
+  GET: 'get',
+  HEAD: 'get',
+  POST: 'post',
+  PUT: 'put',
+  PATCH: 'patch',
+  DELETE: 'delete',
+};
 
 const violations: string[] = [];
 
@@ -40,11 +47,17 @@ function bodyText(payload: unknown): string {
   return Buffer.isBuffer(payload) ? payload.toString('utf8') : '';
 }
 
-function documentedOperation(options: OpenApiGuardOptions, method: string, routeUrl: string): GuardedOperation | undefined {
+function documentedOperation(
+  options: OpenApiGuardOptions,
+  method: string,
+  routeUrl: string,
+): GuardedOperation | undefined {
   const path = toOpenApiPath(routeUrl);
   const methodKey = METHOD_KEYS[method];
   const operation = methodKey === undefined ? undefined : options.document.paths[path]?.[methodKey];
-  return operation === undefined || methodKey === undefined ? undefined : { operation, pointer: ['paths', path, methodKey] };
+  return operation === undefined || methodKey === undefined
+    ? undefined
+    : { operation, pointer: ['paths', path, methodKey] };
 }
 
 async function exchangeViolations(exchange: GuardedExchange, options: OpenApiGuardOptions): Promise<readonly string[]> {
@@ -58,7 +71,9 @@ async function exchangeViolations(exchange: GuardedExchange, options: OpenApiGua
     return [];
   }
   const target = documentedOperation(options, method, routeUrl);
-  return target === undefined ? [`${exchange.label}: route ${method} ${routeUrl} is not in the document`] : operationViolations(exchange, target);
+  return target === undefined
+    ? [`${exchange.label}: route ${method} ${routeUrl} is not in the document`]
+    : operationViolations(exchange, target);
 }
 
 function splitRouteKey(route: string): readonly [string, string] {
@@ -85,7 +100,11 @@ function assertTestRoute(options: OpenApiGuardOptions, route: string): void {
   }
 }
 
-function exchangeOf(validator: DocumentValidator, request: FastifyRequest, reply: FastifyReply): Omit<GuardedExchange, 'body'> {
+function exchangeOf(
+  validator: DocumentValidator,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Omit<GuardedExchange, 'body'> {
   return { validator, request, reply, label: `${request.method} ${request.url} -> ${String(reply.statusCode)}` };
 }
 

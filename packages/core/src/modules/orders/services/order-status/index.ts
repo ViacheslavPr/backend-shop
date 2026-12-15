@@ -7,7 +7,12 @@ import { orderStatusRepository } from '../../repositories/order-status/index.ts'
 import { orderReadRepository } from '../../repositories/order-read/index.ts';
 import { orderRepository } from '../../repositories/order/index.ts';
 import type { StatusHistoryEntry } from '../../entities/order-status/index.ts';
-import type { ChangeOrderStatusInput, CurrentOrderStatus, GetOrderStatusHistoryByIdInput, GetOrderStatusHistoryInput } from '../../types.ts';
+import type {
+  ChangeOrderStatusInput,
+  CurrentOrderStatus,
+  GetOrderStatusHistoryByIdInput,
+  GetOrderStatusHistoryInput,
+} from '../../types.ts';
 import type { Order } from '../../entities/order/index.ts';
 import type { Deps, Tx } from '../../../../platform/db/types.ts';
 
@@ -45,7 +50,11 @@ async function readCurrentStatus(tx: Tx, orderId: number): Promise<CurrentOrderS
 }
 
 async function updateStatusIfUnchanged(tx: Tx, input: ChangeOrderStatusInput, fromStatus: OrderStatus): Promise<void> {
-  const count = await orderRepository.updateStatusIfUnchanged(tx, { orderId: input.orderId, fromStatus, toStatus: input.toStatus });
+  const count = await orderRepository.updateStatusIfUnchanged(tx, {
+    orderId: input.orderId,
+    fromStatus,
+    toStatus: input.toStatus,
+  });
   if (count === 0) {
     throw await explainLostUpdate(tx, input.orderId);
   }

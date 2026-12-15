@@ -44,7 +44,10 @@ async function lockWaitPastTimeoutFailure(): Promise<CapturedFailure> {
     await Promise.race([locked.promise, holder]);
     return await withClient(
       testDatabaseUrl,
-      async (prisma) => ({ name: 'statement timeout, model query waiting on a lock', error: await rejectionOf(prisma.user.findMany()) }),
+      async (prisma) => ({
+        name: 'statement timeout, model query waiting on a lock',
+        error: await rejectionOf(prisma.user.findMany()),
+      }),
       { statementTimeoutMs: TEST_STATEMENT_TIMEOUT_MS },
     );
   } finally {
@@ -83,12 +86,9 @@ async function sleepingBackend(): Promise<number> {
  * default statement timeout could end the sleep.
  */
 export async function captureUserCancelFailure(): Promise<CapturedFailure> {
-  return withClient(
-    testDatabaseUrl,
-    async (prisma) => {
-      const sleeping = rejectionOf(prisma.$executeRaw`SELECT pg_sleep(${SLEEP_SECONDS})`);
-      await testPrisma.$queryRaw`SELECT pg_cancel_backend(${await sleepingBackend()}::int)`;
-      return { name: 'statement cancelled on a user request, raw query', error: await sleeping };
-    },
-  );
+  return withClient(testDatabaseUrl, async (prisma) => {
+    const sleeping = rejectionOf(prisma.$executeRaw`SELECT pg_sleep(${SLEEP_SECONDS})`);
+    await testPrisma.$queryRaw`SELECT pg_cancel_backend(${await sleepingBackend()}::int)`;
+    return { name: 'statement cancelled on a user request, raw query', error: await sleeping };
+  });
 }

@@ -96,8 +96,6 @@ describe('ProblemDetails (RFC 9457)', () => {
     ['null', null],
     ['a number', 1],
   ])('rejects details that is %s', (_case, details) => {
-    expect(issuesOf(ProblemDetails, { ...MINIMAL, details })).toEqual([
-      { code: 'invalid_type', path: ['details'] },
-    ]);
+    expect(issuesOf(ProblemDetails, { ...MINIMAL, details })).toEqual([{ code: 'invalid_type', path: ['details'] }]);
   });
 });
