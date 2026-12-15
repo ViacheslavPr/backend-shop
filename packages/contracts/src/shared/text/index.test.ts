@@ -8,8 +8,8 @@ const PlainString = z.string().check(plainText);
 describe('plainText', () => {
   it.each([
     ['ASCII letters and inner spaces', 'Ada Buyer'],
-    ['Cyrillic', 'Анна'],
-    ['an emoji (a well-formed surrogate pair)', 'Анна 🌸'],
+    ['Latin letters with diacritics', 'Zo\u00EB Br\u00FCck'],
+    ['an emoji (a well-formed surrogate pair)', 'Ada 🌸'],
     ['the last code point before DEL (U+007E)', 'a~b'],
     ['the first code point after DEL (U+0080)', 'a\u0080b'],
     ['the first code point after the C0 block (U+0020)', 'a b'],
