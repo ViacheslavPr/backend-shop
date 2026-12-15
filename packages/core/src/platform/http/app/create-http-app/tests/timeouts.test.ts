@@ -107,7 +107,7 @@ describe('createHttpApp request timeout', () => {
     );
   });
 
-  it('accepts requestTimeoutMs 1 (the smallest), checking connections every 1 ms rather than every 0', () => {
+  it('accepts requestTimeoutMs 1, the smallest valid value', () => {
     // Arrange
     const logger = createLogger({ service: 'http-timeout-test', level: 'info', destination: createLogSink().destination });
 
