@@ -11,7 +11,7 @@ const PARAMETER_SOURCES: readonly ParameterSource[] = [
 ];
 
 function sortedNames(names: readonly string[]): readonly string[] {
-  return [...names].sort();
+  return [...names].toSorted();
 }
 
 function assertPathMatchesParams(operation: OperationSpec): void {

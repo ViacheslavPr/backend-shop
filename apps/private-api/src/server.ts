@@ -1,7 +1,5 @@
-import { createRedisClient } from '@orders/core';
-import { createPrismaClient } from '@orders/core';
+import { createRedisClient, createPrismaClient, createLogger } from '@orders/core';
 import { buildShutdownDeps, createShutdownHandler, handleShutdownSignals, listenOrExit, loadConfigOrExit } from '@orders/core/http';
-import { createLogger } from '@orders/core';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config/index.ts';
 import type { PrivateAppConfig } from './types.ts';

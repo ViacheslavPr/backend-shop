@@ -15,7 +15,9 @@ export const PageQuery = z.object({
 });
 export type PageQuery = z.infer<typeof PageQuery>;
 
-export const page = <Item extends z.ZodType>(itemSchema: Item) =>
+export const page = <Item extends z.ZodType>(
+  itemSchema: Item,
+): z.ZodObject<{ items: z.ZodArray<Item>; nextCursor: z.ZodNullable<z.ZodString> }> =>
   z.object({
     items: z.array(itemSchema),
     nextCursor: z.string().nullable(),

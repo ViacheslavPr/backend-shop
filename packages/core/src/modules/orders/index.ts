@@ -5,8 +5,9 @@ export { createOrder, getOrder, getOrderById, listOrdersByStatus, listUserOrders
 export { changeOrderStatus, getOrderStatusHistory, getOrderStatusHistoryById } from './services/order-status/index.ts';
 export { ALLOWED_TRANSITIONS } from './entities/order-status/index.ts';
 export { computeOrderRequestHash } from './entities/order-request-hash/index.ts';
-/** Kept for the public `@orders/core` API; the same function as `orderRepository.getTotalMinor`. */
-export const getOrderTotalMinor = orderRepository.getTotalMinor;
+/** Kept for the public `@orders/core` API; delegates to `orderRepository.getTotalMinor`. */
+export const getOrderTotalMinor: typeof orderRepository.getTotalMinor = (db, orderId) =>
+  orderRepository.getTotalMinor(db, orderId);
 export type { StatusHistoryEntry } from './entities/order-status/index.ts';
 export type { Order, OrderItem, OrderItemRequest } from './entities/order/index.ts';
 export type {
