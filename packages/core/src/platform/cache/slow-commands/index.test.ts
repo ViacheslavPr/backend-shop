@@ -16,10 +16,16 @@ import { SLOW_REDIS_COMMAND_MESSAGE, observeSlowRedisCommands } from './index.ts
 // per command that took longer than the threshold: the command name and durationMs, never its key or arguments, under
 // the caller's request id.
 
-const THRESHOLD_MS = 50;
-/** BLPOP on an empty list blocks for its timeout: twice the threshold, still under REDIS_COMMAND_TIMEOUT_MS. */
+/** Low, so BLPOP blocking for twice this leaves REDIS_COMMAND_TIMEOUT_MS ample room on a loaded machine. */
+const THRESHOLD_MS = 25;
+/** BLPOP on an empty list blocks for its timeout: twice the threshold, well under REDIS_COMMAND_TIMEOUT_MS. */
 const BLOCK_SECONDS = (2 * THRESHOLD_MS) / MS_PER_SECOND;
 const KEY_MARKER = 'slow-commands:key-never-logged';
+/**
+ * The multi() test's own key, never KEY_MARKER: a string left there would make the BLPOP tests fail with WRONGTYPE on
+ * the next run against the same Redis. A string left under this key is harmless: the next SET overwrites it.
+ */
+const MULTI_KEY = 'slow-commands:multi';
 /** The highest threshold the env allows: no command in a test takes that long, so nothing can be logged. */
 const NEVER_SLOW_MS = MAX_SLOW_THRESHOLD_MS;
 /** The lowest threshold the env allows: every command that took any time at all is slow. */
@@ -126,7 +132,7 @@ describe('observeSlowRedisCommands', () => {
     const redis = await observedClient(sink, EVERY_COMMAND_MS);
 
     // Act
-    await redis.multi().set(KEY_MARKER, 'v').get(KEY_MARKER).exec();
+    await redis.multi().set(MULTI_KEY, 'v').get(MULTI_KEY).exec();
 
     // Assert
     const commands = sink.logLines().map((line) => line['command']);
@@ -142,7 +148,9 @@ describe('observeSlowRedisCommands threshold boundary', () => {
     const sink = createLogSink();
     const log = createLogger({ service: 'redis-test', level: 'info', destination: sink.destination });
     stops.push(observeSlowRedisCommands({ log, thresholdMs }));
-    const startMs = performance.now();
+    // A whole-millisecond start: with a fractional one, (start + 25) - start can come out a hair over 25 in floating
+    // point (1000.84 does), and the boundary test would fail about once in a thousand runs.
+    const startMs = Math.round(performance.now());
     const now = vi.spyOn(performance, 'now').mockReturnValue(startMs);
     const command: CommandTraceContext = {
       command: 'get',
