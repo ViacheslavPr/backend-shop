@@ -300,7 +300,6 @@ Classifiers run in this order; the first match wins:
 | `RequestValidationError` (from `parseRequest`) | 400 | `VALIDATION_FAILED` | `{ issues: [{ path, message }] }` |
 | `UnauthorizedError` | 401 | `UNAUTHORIZED` | none (`detail` is "Authentication required"); `www-authenticate` if a challenge is set |
 | `RateLimitedError` (the rate limiter) | 429 | `RATE_LIMITED` | none (`detail` is "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
-| `RateLimitedError` (the rate limiter) | 429 | `RATE_LIMITED` | none (`detail` is "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
 | Fastify's own `FST_*` error with a 4xx status | that status | from the status phrase (`BAD_REQUEST`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`) | none (`detail` is Fastify's message) |
 | the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 | `SERVICE_UNAVAILABLE` | none; `detail` is "Database unavailable", header `Retry-After: 1` |
 | anything else (including a raw `ZodError`) | 500 | `INTERNAL` | none, and no `detail` either; message and stack are only logged |

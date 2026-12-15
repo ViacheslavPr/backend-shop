@@ -4,7 +4,8 @@ A shop backend in a pnpm monorepo. `public-api` is the HTTP API for shop users: 
 refresh tokens, browse products, place and read their own orders. `private-api` is the back-office
 API for staff: write products, read all orders, change order status. `worker` processes the
 transactional outbox: it delivers order notifications (log lines for now) and invalidates the
-product cache. All three share one PostgreSQL database; Redis is only a cache.
+product cache. All three share one PostgreSQL database; Redis holds the product cache and the
+APIs' rate-limit counters, and neither is required.
 
 ## Architecture
 
@@ -117,8 +118,10 @@ exempt everywhere, and so are public-api's docs routes (private-api's `/openapi.
 Over the limit: `429 RATE_LIMITED` with `Retry-After` and `X-RateLimit-*`. The client IP is the TCP peer unless
 `TRUST_PROXY` lists the load balancers in front. While Redis is down the limits fail open (served, one warning a
 minute): no brute-force protection until it is back. A Redis that is down answers at once; one that is connected but
-stalled adds its 200 ms command timeout to every request. The counters share Redis with the catalog cache, so run it
-with a `volatile-*` or `noeviction` policy: under `allkeys-*` memory pressure would evict counters and reset limits.
+stalled adds its 200 ms command timeout to every request. The counters share Redis with the catalog cache and every
+one of them carries a TTL, so any eviction policy, `volatile-*` included, can evict them under memory pressure and reset
+a client's limit. Run Redis with `noeviction` (or without `maxmemory`): a full Redis then refuses the count, and the
+limits fail open as above.
 Details: `apps/public-api/README.md`, Rate limits.
 
 ## API documentation (OpenAPI)

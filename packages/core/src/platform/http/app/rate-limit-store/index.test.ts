@@ -81,7 +81,7 @@ describe('redisRateLimitStore: one fixed-window counter per key in Redis', () =>
   });
 
   // A counter can lose its expiry outside this code (PERSIST, a restore without TTLs, a stray SET): without repair the
-  // client would be refused for ever with Retry-After 0.
+  // client would be refused forever with Retry-After 0.
   it('gives a counter that has no TTL the window again, and keeps counting it', async () => {
     await redis.set(STORED_KEY, '7');
 

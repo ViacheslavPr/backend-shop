@@ -254,7 +254,6 @@ completion exits (`createExitGuard`).
 | `RequestValidationError` (from `parseRequest`) | 400 `VALIDATION_FAILED`, `details.issues: [{ path, message }]` |
 | `UnauthorizedError` | 401 `UNAUTHORIZED`, `www-authenticate` set to the error's challenge (`ApiKey header="x-api-key"` here) |
 | `RateLimitedError` (the rate limiter) | 429 `RATE_LIMITED`, no `details` (`detail` "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
-| `RateLimitedError` (the rate limiter) | 429 `RATE_LIMITED`, no `details` (`detail` "Rate limit exceeded"); `Retry-After` and `X-RateLimit-*` set by the limiter |
 | Fastify's own `FST_*` 4xx error | that status, `code` derived from the phrase (`UNSUPPORTED_MEDIA_TYPE`, `BAD_REQUEST`, …) |
 | the database is unavailable (`isDatabaseUnavailable`, `platform/db/db-unavailable`) | 503 `SERVICE_UNAVAILABLE`, `detail` "Database unavailable", header `Retry-After: 1`; the original error logged at `error` |
 | anything else | 500 `INTERNAL`, logged at `error`, never described to the client |
