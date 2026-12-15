@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   Email,
   LoginRequest,
+  NewEmail,
   PASSWORD_NORMAL_FORM,
   LogoutRequest,
   RefreshRequest,
@@ -10,12 +11,18 @@ import {
   TokenResponse,
 } from '../index.ts';
 import { z } from 'zod';
-import { MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH } from './index.ts';
+import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, MIN_LOGIN_PASSWORD_LENGTH, MIN_NEW_PASSWORD_LENGTH } from './index.ts';
 import { INT4_MAX } from '../shared/limits/index.ts';
 import { issuesOf, parseOk, str } from '../testing/issues/index.ts';
+import { NOT_PLAIN_TEXT } from '../testing/not-plain-text/index.ts';
 
 const VALID_REGISTER = { email: 'anna@example.com', name: 'Anna', password: 'correct-horse-1' } as const;
 const VALID_LOGIN = { email: 'anna@example.com', password: 'x' } as const;
+const EMAIL_DOMAIN = '@example.com';
+/** A valid address of exactly `length` characters. */
+function emailOf(length: number): string {
+  return `${str(length - EMAIL_DOMAIN.length)}${EMAIL_DOMAIN}`;
+}
 const VALID_TOKENS = {
   accessToken: 'header.payload.signature',
   tokenType: TOKEN_TYPE_BEARER,
@@ -64,9 +71,48 @@ describe('Email', () => {
     expect(issuesOf(Email, input)).toEqual([{ code: 'invalid_type', path: [] }]);
   });
 
+  it.each([
+    ['255 characters', emailOf(MAX_EMAIL_LENGTH + 1)],
+    ['8000 characters', emailOf(8000)],
+  ])('accepts an address of %s: a login only looks it up, so accounts from before the limit still match', (_case, email) => {
+    expect(parseOk(Email, email)).toBe(email);
+  });
+
   it('infers a string type', () => {
     expectTypeOf<Email>().toEqualTypeOf<string>();
   });
+});
+
+describe('NewEmail (registration)', () => {
+  it('normalizes like Email: trim, then lowercase', () => {
+    expect(parseOk(NewEmail, '  Anna@Example.COM ')).toBe('anna@example.com');
+  });
+
+  it('rejects an invalid format like Email', () => {
+    expect(issuesOf(NewEmail, 'anna@')).toEqual([{ code: 'invalid_format', path: [] }]);
+  });
+
+  it('accepts an address of 254 characters (RFC 5321 maximum)', () => {
+    const email = emailOf(MAX_EMAIL_LENGTH);
+
+    expect(parseOk(NewEmail, email)).toBe(email);
+  });
+
+  it('accepts 254 characters after trimming padding', () => {
+    expect(parseOk(NewEmail, `  ${emailOf(MAX_EMAIL_LENGTH)}  `)).toBe(emailOf(MAX_EMAIL_LENGTH));
+  });
+
+  it.each([
+    ['255 characters', emailOf(MAX_EMAIL_LENGTH + 1)],
+    ['8000 characters (its index row would exceed the btree limit)', emailOf(8000)],
+  ])('rejects an address of %s with too_big', (_case, email) => {
+    expect(issuesOf(NewEmail, email)).toEqual([{ code: 'too_big', path: [] }]);
+  });
+
+  it.each(NOT_PLAIN_TEXT)('rejects an address containing %s with one custom issue', (_case, inner) => {
+    expect(issuesOf(NewEmail, `an${inner}na@example.com`)).toEqual([{ code: 'custom', path: [] }]);
+  });
+
 });
 
 describe('RegisterRequest', () => {
@@ -110,6 +156,16 @@ describe('RegisterRequest', () => {
     expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, name })).toEqual([{ code, path: ['name'] }]);
   });
 
+  it.each(NOT_PLAIN_TEXT)('rejects a name containing %s with one custom issue', (_case, inner) => {
+    expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, name: `An${inner}na` })).toEqual([{ code: 'custom', path: ['name'] }]);
+  });
+
+  it.each(NOT_PLAIN_TEXT)('rejects a password containing %s with one custom issue', (_case, inner) => {
+    expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, password: `correct${inner}horse` })).toEqual([
+      { code: 'custom', path: ['password'] },
+    ]);
+  });
+
   it.each([
     ['12 chars (min)', str(12)],
     ['128 chars (max)', str(128)],
@@ -124,6 +180,12 @@ describe('RegisterRequest', () => {
     ['129 chars', str(129), 'too_big'],
   ])('rejects password of %s', (_case, password, code) => {
     expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, password })).toEqual([{ code, path: ['password'] }]);
+  });
+
+  it('rejects an email of 255 characters at path email (NewEmail)', () => {
+    expect(issuesOf(RegisterRequest, { ...VALID_REGISTER, email: emailOf(MAX_EMAIL_LENGTH + 1) })).toEqual([
+      { code: 'too_big', path: ['email'] },
+    ]);
   });
 
   it('rejects an invalid email at path email', () => {
@@ -173,6 +235,19 @@ describe('LoginRequest', () => {
 
   it('rejects an invalid email at path email', () => {
     expect(issuesOf(LoginRequest, { ...VALID_LOGIN, email: '' })).toEqual([{ code: 'invalid_format', path: ['email'] }]);
+  });
+
+  // Registration accepted these before the plain-text and length rules; such accounts must still be able to log in.
+  it('accepts an email of 255 characters: login only looks it up', () => {
+    const email = emailOf(MAX_EMAIL_LENGTH + 1);
+
+    expect(parseOk(LoginRequest, { ...VALID_LOGIN, email })).toEqual({ ...VALID_LOGIN, email });
+  });
+
+  it.each(NOT_PLAIN_TEXT)('accepts a password containing %s unchanged: it is only verified, never stored', (_case, inner) => {
+    const password = `pass${inner}word`;
+
+    expect(parseOk(LoginRequest, { ...VALID_LOGIN, password })).toEqual({ ...VALID_LOGIN, password });
   });
 });
 

@@ -64,6 +64,7 @@ export {
 export type { DatabaseAnswer, DatabaseRouteRequest, LogLine, RegisteredRoute, ServiceProcess } from './http/index.ts';
 export {
   TEST_CLI_TIMEOUT_MS,
+  TEST_LOCK_HOLD_LIMIT_MS,
   TEST_LOCK_HELD_PAST_TRANSACTION_MS,
   TEST_POLL_MS,
   TEST_PROCESS_WAIT_MS,
@@ -101,6 +102,8 @@ export { INVALID_ENV_HEADER } from '../platform/process/env/parse-env/index.ts';
 export { FORCED_EXIT_MESSAGE, SHUTTING_DOWN_MESSAGE } from '../platform/process/lifecycle/shutdown/index.ts';
 export { insertOrder } from './order-helpers/index.ts';
 export { withProductRowLocked } from './product-row-lock/index.ts';
+export { raceBehindUserDeletion } from './deletion-race/index.ts';
+export { fulfilledValue } from './settlements/index.ts';
 // seed() TRUNCATEs every table: only tests call it, so it is not on the runtime entry (prisma/seed.ts stays the CLI).
 export { seed } from '../../prisma/seed.ts';
 export type { SeedResult } from '../../prisma/types.ts';

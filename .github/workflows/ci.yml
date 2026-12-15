@@ -1,7 +1,8 @@
 # The whole CI in one workflow (GitHub runs workflows only from .github/workflows/):
 # - repo: repository-wide checks, the shared packages and the migration image;
 # - service (<app>): one job per folder of apps/, found automatically; tsc, Vitest and the image of that app, skipped
-#   when the change does not affect it (pnpm's dependency graph, .github/actions/affected);
+#   on a pull request when the change does not affect it (pnpm's dependency graph, .github/actions/affected); a push to
+#   main runs every service;
 # - smoke: the whole compose stack.
 name: ci
 
@@ -15,7 +16,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # A newer push cancels a pull request run; runs on main always finish.
+  # A newer push cancels a running pull request run. On main nothing is cancelled in progress, but GitHub still drops a
+  # pending run when a newer one queues behind it; that is safe because every main run tests every service.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

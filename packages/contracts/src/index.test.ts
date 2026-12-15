@@ -29,8 +29,10 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'MAX_ORDER_QUANTITY',
   'MAX_PAGE_LIMIT',
   'MAX_PRODUCT_NAME_LENGTH',
+  'MAX_EMAIL_LENGTH',
   'MAX_USER_NAME_LENGTH',
   'MIN_ERROR_STATUS',
+  'NewEmail',
   'OrderCreatedPayload',
   'OrderDto',
   'OrderItemDto',
@@ -93,7 +95,8 @@ describe('@orders/contracts public API', () => {
 
 /** Exported schemas that are no OpenAPI component of their own, each with the reason. */
 const NOT_COMPONENTS: Readonly<Record<string, string>> = {
-  Email: 'a field of RegisterRequest and LoginRequest, described inline',
+  Email: 'a field of LoginRequest, described inline',
+  NewEmail: 'a field of RegisterRequest, described inline',
   IdempotencyKey: 'the value of the Idempotency-Key header, described as a header parameter by the app',
   IdempotencyKeyHeader: 'request headers: OpenAPI describes them as parameters, never as a schema component',
   IdParam: 'z.coerce variant no route parses with; routes use StrictIdParam from core',
@@ -160,7 +163,7 @@ describe('OpenAPI metadata of the HTTP schemas', () => {
     expect(schema?.meta()?.id).toBeUndefined();
   });
 
-  it.each([...componentSchemas(), ['Email', contracts.Email] as const])('every example of %s parses to itself', (_name, schema) => {
+  it.each([...componentSchemas(), ['Email', contracts.Email] as const, ['NewEmail', contracts.NewEmail] as const])('every example of %s parses to itself', (_name, schema) => {
     const examples = examplesOf(schema);
 
     expect(examples.map((example) => schema.safeParse(example).data)).toEqual(examples);
@@ -173,6 +176,17 @@ describe('OpenAPI metadata of the HTTP schemas', () => {
       format: 'email',
       description: contracts.Email.meta()?.description,
       examples: contracts.Email.meta()?.examples,
+    });
+  });
+
+  it('NewEmail is described as an e-mail whose bound after trimming is an x- field, never a maxLength', () => {
+    expect(z.toJSONSchema(contracts.NewEmail, { io: 'input' })).toEqual({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'string',
+      format: 'email',
+      'x-maxLength': contracts.MAX_EMAIL_LENGTH,
+      description: contracts.NewEmail.meta()?.description,
+      examples: contracts.NewEmail.meta()?.examples,
     });
   });
 });

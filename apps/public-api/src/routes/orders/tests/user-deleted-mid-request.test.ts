@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { LightMyRequestResponse } from 'fastify';
 import { OrderDto } from '@orders/contracts';
-import { ANNA, BORIS, JSON_CONTENT_TYPE, expectUnauthorizedProblem, truncateAll } from '@orders/core/testing';
+import { ANNA, BORIS, JSON_CONTENT_TYPE, expectUnauthorizedProblem, fulfilledValue, raceBehindUserDeletion, truncateAll } from '@orders/core/testing';
 import { bearerAuthorization, registerUser } from '../../../testing/auth/index.ts';
 import type { AuthedUser, OrderWriteCounts } from '../../../testing/types.ts';
 import { buildTestApp } from '../../../testing/build-test-app/index.ts';
@@ -70,6 +70,21 @@ describe('POST /orders: a user deleted between the auth hook and the insert', ()
 
     expectUnauthorizedProblem(response, { url: '/orders', challenge: BEARER_CHALLENGE });
     expect(before).toEqual({ orders: 1, items: 1, history: 1, events: 1 });
+    expect(await writeSnapshot()).toEqual(before);
+    expect(await prisma.user.findUnique({ where: { id: anna.id } })).toBeNull();
+  });
+
+  it('answers 401 (not 500) when the user is deleted after the existence check, while the INSERT checks its foreign key', async () => {
+    // Arrange
+    const before = await writeSnapshot();
+
+    // Act: a gate holds anna's users row; the request passes the hook and createOrder's existence check (plain
+    // reads), blocks in the orders INSERT's foreign-key check, and the gate deletes anna and commits.
+    const [outcome] = await raceBehindUserDeletion(anna.id, async () => postOrder(anna, 'anna-key', false));
+
+    // Assert
+    const response = fulfilledValue(outcome);
+    expectUnauthorizedProblem(response, { url: '/orders', challenge: BEARER_CHALLENGE });
     expect(await writeSnapshot()).toEqual(before);
     expect(await prisma.user.findUnique({ where: { id: anna.id } })).toBeNull();
   });

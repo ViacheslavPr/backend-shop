@@ -33,8 +33,44 @@ export const DATABASE_TRANSACTION_TIMEOUT_MS = 5_000;
  */
 export const DATABASE_STATEMENT_TIMEOUT_MS = 4_000;
 
+/**
+ * How far the server-side idle_in_transaction_session_timeout stays past the client's transaction timeout. A live
+ * interactive transaction never idles longer than its whole lifetime (Prisma expires it at the transaction timeout),
+ * so the setting only ends a session whose transaction the client has already given up but left open: PostgreSQL then
+ * terminates it (25P03) and releases its locks. A per-call `$transaction(fn, { timeout })` longer than the client-wide
+ * one is not covered by this margin; only tests pass one.
+ */
+export const IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS = 5_000;
+
+/** The APIs' idle_in_transaction_session_timeout: IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS past their transaction timeout. */
+export const DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS = DATABASE_TRANSACTION_TIMEOUT_MS + IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS;
+
+/**
+ * How long a connection may be silent before the OS sends its first TCP keepalive probe (pg's
+ * keepAliveInitialDelayMillis; 0 would leave the OS default, about 2 h on Linux). A peer that vanished without a FIN
+ * is then noticed within this delay plus the OS's probe interval and count, not hours later.
+ */
+export const DATABASE_KEEPALIVE_INITIAL_DELAY_MS = 10_000;
+
 function connectTimeoutMs(transactionMaxWaitMs = 0): number {
   return Math.max(DATABASE_CONNECT_TIMEOUT_MS, transactionMaxWaitMs + CONNECT_TIMEOUT_PAST_MAX_WAIT_MS);
+}
+
+/** Statement timeout below the transaction timeout, idle-in-transaction timeout above it; throws otherwise. */
+function assertTimeoutOrder(
+  timeouts: Required<Pick<CreatePrismaClientOptions, 'statementTimeoutMs' | 'transactionTimeoutMs' | 'idleInTransactionTimeoutMs'>>,
+): void {
+  const { statementTimeoutMs, transactionTimeoutMs, idleInTransactionTimeoutMs } = timeouts;
+  if (statementTimeoutMs >= transactionTimeoutMs) {
+    throw new Error(
+      `statementTimeoutMs (${String(statementTimeoutMs)}) must be below transactionTimeoutMs (${String(transactionTimeoutMs)})`,
+    );
+  }
+  if (idleInTransactionTimeoutMs <= transactionTimeoutMs) {
+    throw new Error(
+      `idleInTransactionTimeoutMs (${String(idleInTransactionTimeoutMs)}) must be above transactionTimeoutMs (${String(transactionTimeoutMs)})`,
+    );
+  }
 }
 
 /**
@@ -44,6 +80,9 @@ function connectTimeoutMs(transactionMaxWaitMs = 0): number {
  * (DATABASE_TRANSACTION_TIMEOUT_MS by default). `statementTimeoutMs` is the statement_timeout every connection starts
  * with (DATABASE_STATEMENT_TIMEOUT_MS by default) and must be below `transactionTimeoutMs`;
  * `set_config('statement_timeout', …, true)` inside a transaction still overrides it for that transaction only.
+ * `idleInTransactionTimeoutMs` is the idle_in_transaction_session_timeout of every connection (IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS
+ * past `transactionTimeoutMs` by default) and must be above `transactionTimeoutMs`. Every connection has TCP keepalive
+ * on, first probe after DATABASE_KEEPALIVE_INITIAL_DELAY_MS.
  * The invariant (statement_timeout below the transaction timeout) holds for client-wide values only: a per-call
  * `$transaction(fn, { timeout })` below `statementTimeoutMs` would bypass it, and no code passes one.
  */
@@ -58,17 +97,19 @@ export function createPrismaClient(
     transactionMaxWaitMs,
     transactionTimeoutMs = DATABASE_TRANSACTION_TIMEOUT_MS,
     statementTimeoutMs = DATABASE_STATEMENT_TIMEOUT_MS,
+    idleInTransactionTimeoutMs = transactionTimeoutMs + IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS,
   } = options;
-  if (statementTimeoutMs >= transactionTimeoutMs) {
-    throw new Error(
-      `statementTimeoutMs (${String(statementTimeoutMs)}) must be below transactionTimeoutMs (${String(transactionTimeoutMs)})`,
-    );
-  }
+  assertTimeoutOrder({ statementTimeoutMs, transactionTimeoutMs, idleInTransactionTimeoutMs });
   const adapter = new PrismaPg({
     connectionString,
     connectionTimeoutMillis: connectTimeoutMs(transactionMaxWaitMs),
-    // Sent in the startup packet: the session has it before its first statement, no extra round trip.
+    // Both sent in the startup packet: the session has them before its first statement, no extra round trip.
     statement_timeout: statementTimeoutMs,
+    idle_in_transaction_session_timeout: idleInTransactionTimeoutMs,
+    // TCP keepalive: a connection whose peer vanished without a FIN is noticed and dropped, instead of staying in the
+    // pool until a query hangs on it. The first probe follows DATABASE_KEEPALIVE_INITIAL_DELAY_MS of silence.
+    keepAlive: true,
+    keepAliveInitialDelayMillis: DATABASE_KEEPALIVE_INITIAL_DELAY_MS,
   });
   const maxWait = transactionMaxWaitMs === undefined ? {} : { maxWait: transactionMaxWaitMs };
   return new PrismaClient({ adapter, transactionOptions: { timeout: transactionTimeoutMs, ...maxWait } });

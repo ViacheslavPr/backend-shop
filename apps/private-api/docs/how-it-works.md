@@ -179,6 +179,8 @@ completion exits (`createExitGuard`).
 ## 3. Request pipeline
 
 ```
+ bytes arrive ── headers + body not complete within HTTP_REQUEST_TIMEOUT_MS (30 s) ──►
+                 408 Request Timeout from Node: no body, no x-request-id, connection closed
  request
    │ request-id     valid x-request-id ([A-Za-z0-9._-]{1,128}) kept, else a new UUID;
    │                echoed in the response header and on every log line (reqId)
@@ -288,7 +290,10 @@ an undefined body: 400 `VALIDATION_FAILED`. Malformed JSON, or an empty body sen
 `content-type: application/json`, is refused by Fastify's parser: 400 `BAD_REQUEST`.
 
 **Common errors.** Every business route can also answer 503 `SERVICE_UNAVAILABLE` (database unavailable, with
-`Retry-After: 1`) and 500 `INTERNAL`. The tables in section 4 list them once per route as "503 / 500".
+`Retry-After: 1`) and 500 `INTERNAL`. The tables in section 4 list them once per route as "503 / 500". Any route,
+`/health` and `/ready` included, answers `408 Request Timeout` when the headers and body do not arrive within
+`HTTP_REQUEST_TIMEOUT_MS` (30 s): Node sends it before routing, with no body, and closes the connection. It is not in
+`openapi.json`, as it carries no problem+json body.
 
 ---
 
@@ -324,7 +329,7 @@ request creates a product. Body `CreateProductRequest`:
 
 | Field | Rule |
 |---|---|
-| `name` | string, 1 to `MAX_PRODUCT_NAME_LENGTH` (200) UTF-16 code units (not trimmed) |
+| `name` | string, 1 to `MAX_PRODUCT_NAME_LENGTH` (200) UTF-16 code units (not trimmed), no C0 control character, DEL or lone surrogate (PostgreSQL `text` cannot store U+0000) |
 | `priceMinor` | integer, 0 to `INT4_MAX` (2147483647) (price in minor units; 0 is allowed) |
 
 **Flow.**
@@ -364,7 +369,7 @@ request creates a product. Body `CreateProductRequest`:
 |---|---|---|
 | 200 | | replay: the same `Idempotency-Key` and the same body again; the product as it is now |
 | 201 | | created |
-| 400 | `VALIDATION_FAILED` | no body and no `content-type`; name empty / over 200 / missing; price negative / over int4 / fractional / a string / missing; `Idempotency-Key` empty, over 200, or not printable ASCII (path `["idempotency-key"]`) |
+| 400 | `VALIDATION_FAILED` | no body and no `content-type`; name empty / over 200 / missing / holding a control character or lone surrogate; price negative / over int4 / fractional / a string / missing; `Idempotency-Key` empty, over 200, or not printable ASCII (path `["idempotency-key"]`) |
 | 400 | `BAD_REQUEST` | malformed JSON, or an empty body with `content-type: application/json` |
 | 401 | `UNAUTHORIZED` | key missing or wrong (checked before the body) |
 | 409 | `IDEMPOTENCY_CONFLICT` | the `Idempotency-Key` was already used with another name or price |

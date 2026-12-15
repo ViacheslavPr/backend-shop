@@ -102,6 +102,9 @@ describe('POST /products', () => {
   it.each([
     { name: 'a 201-character name', body: { name: 'n'.repeat(MAX_PRODUCT_NAME_LENGTH + 1), priceMinor: 100 }, path: ['name'] },
     { name: 'an empty name', body: { name: '', priceMinor: 100 }, path: ['name'] },
+    // U+0000 made PostgreSQL refuse the INSERT (SQLSTATE 22021, a 500); a lone surrogate is not well-formed UTF-16.
+    { name: 'a name with U+0000', body: { name: 'A\u0000B', priceMinor: 100 }, path: ['name'] },
+    { name: 'a name with a lone surrogate', body: { name: 'A\uD800B', priceMinor: 100 }, path: ['name'] },
     { name: 'a missing name', body: { priceMinor: 100 }, path: ['name'] },
     { name: 'price -1', body: { name: 'x', priceMinor: -1 }, path: ['priceMinor'] },
     { name: 'price int4 max + 1', body: { name: 'x', priceMinor: INT4_MAX + 1 }, path: ['priceMinor'] },

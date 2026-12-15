@@ -8,6 +8,14 @@ export function rejectionReason<T>(result: PromiseSettledResult<T> | undefined):
   return result.reason;
 }
 
+/** The value of a settled contender; a rejected (or missing) result fails the test with its reason. */
+export function fulfilledValue<T>(result: PromiseSettledResult<T> | undefined): T {
+  if (result?.status !== 'fulfilled') {
+    throw new Error(`Expected a fulfilled contender, got ${result?.status ?? 'nothing'}`, { cause: result });
+  }
+  return result.value;
+}
+
 /** The fulfilled values among settled contenders, in order. */
 export function fulfilled<T>(results: readonly PromiseSettledResult<T>[]): T[] {
   return results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));

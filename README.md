@@ -97,7 +97,14 @@ neither Postgres nor Redis. Readiness: `GET /ready` on both APIs (no auth, outsi
 key check) pings Postgres and Redis; concurrent probes share one check, and each ping has its own timeout (the
 Postgres one also server-side, as a `statement_timeout`). Every other query is bounded server-side too: connections
 start with `statement_timeout` 4 s in the APIs (transactions 5 s) and 25 s in the worker (batch transaction 30 s), always
-below the transaction timeout, and a statement canceled by it answers 503. `/ready` answers `200` with
+below the transaction timeout, and a statement canceled by it answers 503. A session left idle inside a transaction
+is ended by PostgreSQL 5 s past the client's transaction timeout (`idle_in_transaction_session_timeout`: 10 s in the
+APIs, 35 s in the worker). With the production clients no transaction outlives its timeout, so this only ends sessions
+the client gave up; a `$transaction(fn, { timeout })` longer than the client's would need a longer idle timeout too
+(the test client sets one for its lock gates). Every connection has TCP keepalive on, with the first probe after 10 s of silence
+(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`; the OS default is about 2 h on Linux). The HTTP server itself gives a client
+30 s (`HTTP_REQUEST_TIMEOUT_MS`) to send a whole request and answers `408` and closes the connection after that; an
+idle keep-alive connection is not affected. `/ready` answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the
 catalog falls back to Postgres when the cache is down, and `503` with `"status":"not_ready"` and
 `"database":"down"` when Postgres is down. Meanwhile every database-backed route answers `503`
@@ -118,6 +125,9 @@ parse with (`apps/<api>/src/routes/operations`):
   its `.meta` or the app's version (`info.version` comes from its `package.json`), run `pnpm openapi:update` and commit the files; the operations test of each app
   fails while a committed file differs from the generated and served document.
 - `/health` and the docs routes themselves are the only routes left out of the document.
+- `408 Request Timeout` is not in the document either: Node sends it itself, before Fastify routes the request, with
+  no body (no problem+json `ProblemDetails`) and closes the connection, so no operation could describe it honestly
+  (see `HTTP_REQUEST_TIMEOUT_MS` above).
 - Tests keep the document honest: the coverage test fails for a route without an operation, and in
   every app test an OpenAPI guard checks each response (status, headers, media type, body, problem
   `code`) and, for a 2xx, the request against the document.
@@ -176,7 +186,8 @@ docker compose --profile apps stop                # graceful: worker gets 40 s, 
 
 The whole CI is one workflow, `.github/workflows/ci.yml` (push to `main`, every pull request), with read-only
 permissions and every action pinned to a commit SHA (`.github/dependabot.yml` proposes updates weekly). A newer
-push cancels a running pull request run; runs on `main` always finish.
+push cancels a running pull request run. A `main` run is never cancelled in progress, but GitHub drops a pending one
+when a newer push queues behind it, so every `main` run tests every app.
 
 ```
 .github/workflows/ci.yml     repo, service (<app>) per app, smoke
@@ -189,13 +200,15 @@ push cancels a running pull request run; runs on `main` always finish.
   `scripts/`; `tsc` and Vitest for `@orders/contracts` and `@orders/core`; the `migrate` image.
 - `service (<app>)`: one job per folder of `apps/` with a `package.json`, found at run time, so a new app gets its
   job without editing the workflow. `tsc` and Vitest for that app against `docker compose up postgres redis` (the
-  same services and ports as locally, with `packages/core/.env.example` as `.env`), then its image. Skipped when
-  the change does not affect the app.
+  same services and ports as locally, with `packages/core/.env.example` as `.env`), then its image. On a pull
+  request, skipped when the change does not affect the app; on a push to `main`, always run.
 - `smoke`: starts the whole compose stack with CI-only dummy secrets and checks `/ready` on both APIs, that
   `migrate` exited 0 and that the worker is running.
 
-Affected detection uses pnpm's dependency graph, not path lists. `.github/actions/affected` diffs against the pull
-request's base commit or the commit before the push (none: run). A shared file (listed only there: lockfile, root
+Affected detection runs only on pull requests and uses pnpm's dependency graph, not path lists. A push to `main`
+runs every app: diffing against the commit before the push would skip an app changed only in a dropped pending run.
+`.github/actions/affected` diffs against the pull request's base commit (`--no-renames`, so a renamed file lists its
+old path too; no base: run). A shared file (listed only there: lockfile, root
 manifests, toolchain, `docker/**`, `.github/actions/**`, `ci.yml`) runs every app. Otherwise an app runs when
 `pnpm --filter "...[<base>]" ls` lists it, so a core change runs all three and a worker change runs only the
 worker. Dependabot reads only the directories it is given, so a new shared action must be added to

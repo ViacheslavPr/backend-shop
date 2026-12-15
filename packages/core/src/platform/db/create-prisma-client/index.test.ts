@@ -1,5 +1,6 @@
+import { Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toDbErrorInfo } from '../../../testing/db/db-error/index.ts';
 import { POOL_SIZE } from '../../../testing/db/pool/index.ts';
 import { testDatabaseUrl, truncateAll } from '../../../testing/db/truncate/index.ts';
@@ -17,8 +18,11 @@ import {
 } from '../../../testing/timeouts/index.ts';
 import {
   DATABASE_CONNECT_TIMEOUT_MS,
+  DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+  DATABASE_KEEPALIVE_INITIAL_DELAY_MS,
   DATABASE_STATEMENT_TIMEOUT_MS,
   DATABASE_TRANSACTION_TIMEOUT_MS,
+  IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS,
   createPrismaClient,
 } from './index.ts';
 import { QUERY_CANCELED, isStatementTimeout } from '../db-unavailable/index.ts';
@@ -70,6 +74,7 @@ interface TransactionFailure {
 const clients: PrismaClient[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(clients.splice(0).map(async (client) => client.$disconnect()));
 });
 
@@ -324,6 +329,75 @@ describe('createPrismaClient statement timeout', () => {
 
     // Assert
     expect([Number(inside[0]?.setting), after]).toEqual([DATABASE_PING_TIMEOUT_MS, TEST_STATEMENT_TIMEOUT_MS]);
+  });
+});
+
+async function sessionIdleInTransactionTimeoutMs(prisma: PrismaClient): Promise<number> {
+  const rows = await prisma.$queryRaw<{ setting: string }[]>`
+    SELECT setting FROM pg_settings WHERE name = 'idle_in_transaction_session_timeout'`;
+  return Number(rows[0]?.setting);
+}
+
+describe('createPrismaClient idle-in-transaction timeout', () => {
+  it('stays past the transaction timeout, so it only ends a session whose transaction Prisma has already given up', () => {
+    // Assert
+    expect([DATABASE_TRANSACTION_TIMEOUT_MS, IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS, DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS]).toEqual([
+      5_000, 5_000, 10_000,
+    ]);
+    expect(DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS).toBeGreaterThan(DATABASE_TRANSACTION_TIMEOUT_MS);
+  });
+
+  it('opens every connection with DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS (10 s) unless told otherwise', async () => {
+    // Act
+    const setting = await sessionIdleInTransactionTimeoutMs(client());
+
+    // Assert
+    expect(setting).toBe(DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS);
+  });
+
+  it('follows a longer transactionTimeoutMs: the default stays IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS past it', async () => {
+    // Act
+    const setting = await sessionIdleInTransactionTimeoutMs(client({ transactionTimeoutMs: TEST_TX_TIMEOUT_MS }));
+
+    // Assert
+    expect(setting).toBe(TEST_TX_TIMEOUT_MS + IDLE_IN_TRANSACTION_PAST_TIMEOUT_MS);
+  });
+
+  it('opens every connection with the given idleInTransactionTimeoutMs', async () => {
+    // Arrange
+    const idleInTransactionTimeoutMs = DATABASE_TRANSACTION_TIMEOUT_MS + 1;
+
+    // Act
+    const setting = await sessionIdleInTransactionTimeoutMs(client({ idleInTransactionTimeoutMs }));
+
+    // Assert
+    expect(setting).toBe(idleInTransactionTimeoutMs);
+  });
+
+  it('refuses an idle-in-transaction timeout equal to the transaction timeout (the first invalid value)', () => {
+    // Act + Assert
+    expect(() => createPrismaClient(testDatabaseUrl, { idleInTransactionTimeoutMs: DATABASE_TRANSACTION_TIMEOUT_MS })).toThrow(
+      new Error(
+        `idleInTransactionTimeoutMs (${String(DATABASE_TRANSACTION_TIMEOUT_MS)}) must be above transactionTimeoutMs (${String(DATABASE_TRANSACTION_TIMEOUT_MS)})`,
+      ),
+    );
+  });
+});
+
+describe('createPrismaClient TCP keepalive', () => {
+  it('probes after DATABASE_KEEPALIVE_INITIAL_DELAY_MS (10 s) of silence, not after the OS default of about 2 h', () => {
+    expect(DATABASE_KEEPALIVE_INITIAL_DELAY_MS).toBe(10_000);
+  });
+
+  it('turns on TCP keepalive with DATABASE_KEEPALIVE_INITIAL_DELAY_MS on the socket of every connection it opens', async () => {
+    // Arrange: observe the socket call node-postgres makes; the call still goes through.
+    const setKeepAlive = vi.spyOn(Socket.prototype, 'setKeepAlive');
+
+    // Act
+    await client().$queryRaw`SELECT 1`;
+
+    // Assert
+    expect(setKeepAlive.mock.calls).toEqual([[true, DATABASE_KEEPALIVE_INITIAL_DELAY_MS]]);
   });
 });
 

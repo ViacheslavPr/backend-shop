@@ -1,4 +1,4 @@
-# Shared by every service CI: build one Docker image from the repository root, never pushed.
+# Used by ci.yml's repo and service jobs: build one Docker image from the repository root, never pushed.
 name: image
 description: Build a Docker image (no push) with the GitHub Actions layer cache; only main writes the cache.
 

@@ -6,6 +6,21 @@ import { healthRoutes } from '../health/index.ts';
 import { readinessRoutes } from '../readiness/index.ts';
 import type { HttpAppOptions } from '../../types.ts';
 
+/**
+ * How long a client may take to send a whole request (headers and body). Fastify 5 sets none (0) and so turns off
+ * Node's own 300 s default: a client that stalls mid-body would hold its connection forever. Node answers 408 and
+ * closes the connection. Above DATABASE_TRANSACTION_TIMEOUT_MS (and so the statement timeout) and
+ * HTTP_SHUTDOWN_TIMEOUT_MS; the relation is checked in tests/timeouts.test.ts, as importing the database constants here
+ * would load Prisma into @orders/core/http. It does not touch an idle keep-alive connection (keepAliveTimeout does).
+ */
+export const HTTP_REQUEST_TIMEOUT_MS = 30_000;
+
+/**
+ * How many times per request timeout Node checks for expired requests (connectionsCheckingInterval, 30 s by default),
+ * so a request is cut off at most a tenth of the timeout late, not up to 30 s late.
+ */
+export const REQUEST_TIMEOUT_CHECKS = 10;
+
 // Same message as Fastify's own completion log, so both kinds of request read alike.
 const REQUEST_COMPLETED_MESSAGE = 'request completed';
 const TEXT_PLAIN = 'text/plain';
@@ -29,15 +44,31 @@ function handleFrameworkError(error: unknown, request: FastifyRequest, reply: Fa
   handleError(error, request, reply);
 }
 
+/** The request timeout, refused unless a positive integer: 0 turns Node's timeout off, the rest is meaningless. */
+function requestTimeoutOf(options: HttpAppOptions): number {
+  const requestTimeoutMs = options.requestTimeoutMs ?? HTTP_REQUEST_TIMEOUT_MS;
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs <= 0) {
+    throw new Error(`requestTimeoutMs must be a positive integer, got ${String(requestTimeoutMs)}`);
+  }
+  return requestTimeoutMs;
+}
+
 /**
  * A JSON-only Fastify app with request ids, problem+json errors, GET /health (static liveness) and GET /ready
- * (the given dependency checks); services add their routes.
+ * (the given dependency checks); services add their routes. Throws on a
+ * `requestTimeoutMs` that is not a positive integer.
  */
 export function createHttpApp(options: HttpAppOptions): FastifyInstance {
+  const requestTimeoutMs = requestTimeoutOf(options);
+  const connectionsCheckingInterval = Math.max(1, Math.floor(requestTimeoutMs / REQUEST_TIMEOUT_CHECKS));
   const app = fastify({
     loggerInstance: options.logger,
     genReqId: resolveRequestId,
     frameworkErrors: handleFrameworkError,
+    requestTimeout: requestTimeoutMs,
+    // Also given to the constructor: on Node 26 the property Fastify sets after it is never checked (verified: the
+    // stalled-body test hangs with the property alone). Equal values, so Fastify's assignment changes nothing.
+    http: { requestTimeout: requestTimeoutMs, connectionsCheckingInterval },
   });
   // First of all, so it sees every route, the ones a caller adds directly on the root included.
   if (options.onRoute !== undefined) {

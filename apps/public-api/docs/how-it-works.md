@@ -119,7 +119,13 @@ answers 503 `SERVICE_UNAVAILABLE` with `Retry-After: 1` (see "The error handler"
 released between the two would let the statement through on an expired transaction, whose commit fails with P2028, a
 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
 (`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
-overrides it for its own transaction only. A connection to an unreachable host is released by the client's connect timeout
+overrides it for its own transaction only. Each connection also starts with `idle_in_transaction_session_timeout` =
+`DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` (10 s, 5 s past the client's transaction timeout): a session left idle
+inside a transaction the client gave up is terminated by PostgreSQL and its locks released. It cannot end a live
+transaction of the app, whose transactions all use the client's 5 s timeout; a per-call `$transaction` timeout longer
+than that would need a longer idle timeout too. TCP keepalive is on for every connection, with the first probe after 10 s of silence
+(`DATABASE_KEEPALIVE_INITIAL_DELAY_MS`, not the OS default of about 2 h), so a peer that vanished without closing is
+noticed within that delay plus the OS's probe interval and count. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
 such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
 connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
@@ -215,7 +221,9 @@ hidden cast); the WeakMap needs no named type, so `types.ts` is unchanged.
 Common errors: every endpoint with a body can also answer 400 `BAD_REQUEST` / 413 / 415, every
 endpoint with a path parameter 414 `URI_TOO_LONG` (a parameter over Fastify's default `maxParamLength`,
 answered before any hook), and every DB-backed endpoint 503 `SERVICE_UNAVAILABLE` (database unavailable) and 500 `INTERNAL`.
-The tables in section 4 do not repeat them.
+Any request whose headers and body do not arrive within `HTTP_REQUEST_TIMEOUT_MS` (30 s) gets `408 Request Timeout`
+from Node itself, before routing and hooks: no body (no problem+json, no `x-request-id`), and the connection is
+closed. The tables in section 4 do not repeat them.
 
 ### `authenticate` (`apps/public-api/src/auth/authenticate`)
 
@@ -343,9 +351,13 @@ content security policy that allows only same-origin scripts and connections, an
 
 | Field | Rule |
 |---|---|
-| `email` | trimmed, lower-cased, then must be a valid email |
+| `email` | trimmed, lower-cased, then must be a valid email of at most `MAX_EMAIL_LENGTH` (254, RFC 5321) characters |
 | `name` | trimmed, 1..`MAX_USER_NAME_LENGTH` (200) characters |
 | `password` | NFC-normalized, then 12..128 UTF-16 code units (an emoji counts 2), not trimmed; the NFC form is what gets hashed |
+
+On registration no field may hold a C0 control character (U+0000..U+001F), DEL (U+007F) or a lone surrogate (`plainText` in
+`packages/contracts/src/shared/text`). PostgreSQL `text` cannot store U+0000, so such a name used to reach the INSERT
+and answer 500; the length bound on `email` keeps its unique-index entry under PostgreSQL's btree row limit.
 
 **Flow**
 
@@ -373,7 +385,7 @@ content security policy that allows only same-origin scripts and connections, an
 | Status | `code` | When |
 |---|---|---|
 | 201 | - | user created, tokens issued |
-| 400 | `VALIDATION_FAILED` | bad email, name empty after trim or > 200, password < 12 or > 128 after NFC, missing field, no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
+| 400 | `VALIDATION_FAILED` | bad email or over 254, name empty after trim or > 200, password < 12 or > 128 after NFC, a control character or lone surrogate in any field, missing field, no body at all (an empty body with `application/json` is 400 `BAD_REQUEST`) |
 | 409 | `EMAIL_TAKEN` | email already registered (compared after lower-casing), including the loser of two concurrent registrations |
 | plus | - | the common errors of section 3 (400 `BAD_REQUEST`, 413, 415, 503 `SERVICE_UNAVAILABLE`, 500 `INTERNAL`) |
 
@@ -392,7 +404,9 @@ content security policy that allows only same-origin scripts and connections, an
 
 **Input** (`LoginRequest`): `email` (same normalization as register), `password` NFC-normalized,
 then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
-12-unit minimum applies to new passwords only.
+12-unit minimum applies to new passwords only. Login applies neither the 254-character email limit nor the
+plain-text rule of registration: the password is only verified and the email only looked up, never stored, and
+accounts registered before those rules (a tab or line feed in the password, a longer email) must still log in.
 
 **Flow**
 
@@ -403,7 +417,8 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
  verifyCredentials (core modules/auth/services/auth)
    | SELECT id, password_hash FROM users WHERE email = ?
    | argon2 verify against the stored hash, or against DUMMY_PASSWORD_HASH
-   |   when the email is unknown (same cost either way)
+   |   when the email is unknown (same cost either way); a stored hash argon2
+   |   cannot decode (legacy marker) is also followed by a DUMMY_PASSWORD_HASH verify
    | unknown email or wrong password -> InvalidCredentialsError -> 401
    v
  issueTokens (apps/public-api/src/auth/issue-tokens)
@@ -426,8 +441,8 @@ then 1..128 UTF-16 code units (an emoji counts 2), not trimmed. The
 **Writes:** one new `refresh_tokens` row (a new family). Every login starts its own family, so
 two devices have independent sessions.
 
-**Why:** the dummy hash makes a wrong email cost as much as a wrong password, so response time
-does not reveal which emails are registered.
+**Why:** the dummy hash makes a wrong email, and an account with an undecodable legacy hash, cost as much as a
+wrong password, so response time does not reveal which emails are registered or which accounts are legacy.
 
 ### 4.3 `POST /auth/refresh`
 
@@ -640,6 +655,8 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
    | |     SELECT id, price_minor FROM products WHERE id IN (...)                  |
    | |       any missing         -> UnknownProductsError(all missing) -> 422       |
    | |     INSERT orders + order_items (current prices) + history null->CREATED    |
+   | |       orders_user_id_fkey fails (user deleted since the check)              |
+   | |                           -> NotFoundError('user') -> route makes 401       |
    | |     re-read the order (items, total summed in SQL)                          |
    | |     INSERT outbox_events 'order.created' {orderId,userId,totalMinor,items}  |
    | +--------------------------------------------------------------- commit ------+
@@ -686,6 +703,9 @@ CHECK and `MAX_ORDER_QUANTITY` agree.
 - **Why a deleted user gets 401, not 404.** The token is valid, but its subject is gone. That is a
   credential problem, so the hook answers the same 401 as a bad token. The route still turns
   `NotFoundError('user')` from `createOrder` into that 401 for a user deleted after the hook ran.
+  The existence check is a plain read, so a user deleted after it is caught by the foreign-key check of the
+  orders INSERT: `createOrder` maps that violation (`orders_user_id_fkey` only; a product deleted meanwhile still
+  fails as before) to the same `NotFoundError('user')`.
   `users` rows with orders cannot be deleted (`orders.user_id` is `ON DELETE RESTRICT`), so this
   only happens for a user who had no orders.
 
@@ -942,7 +962,7 @@ Cross-cutting:
 | Concern | File |
 |---|---|
 | Bearer check | `apps/public-api/src/auth/authenticate` (tests next to it) |
-| `/orders*` guard (token, then user exists) | `apps/public-api/src/auth/require-user`, wired in `apps/public-api/src/app.ts`; tests in `routes/orders/tests/auth.test.ts`, `routes/orders/tests/unreachable-db.test.ts`, `routes/orders/tests/user-deleted-mid-request.test.ts` (user deleted after the hook, before the insert), `app.test.ts` (every `/orders*` route requires the token) |
+| `/orders*` guard (token, then user exists) | `apps/public-api/src/auth/require-user`, wired in `apps/public-api/src/app.ts`; tests in `routes/orders/tests/auth.test.ts`, `routes/orders/tests/unreachable-db.test.ts`, `routes/orders/tests/user-deleted-mid-request.test.ts` (user deleted after the hook, before the insert, and during the insert's foreign-key check), `app.test.ts` (every `/orders*` route requires the token) |
 | User id for the handler | `apps/public-api/src/auth/request-user` (`rememberUser`, `authenticatedUser`) |
 | User still exists | `packages/core/src/modules/auth/services/user-exists` (`userExists`) |
 | JWT sign / verify | `apps/public-api/src/auth/access-token` |

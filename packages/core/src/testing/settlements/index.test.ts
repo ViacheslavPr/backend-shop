@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fulfilled, rejectionReason, rejections, settlesWithin } from './index.ts';
+import { fulfilled, fulfilledValue, rejectionReason, rejections, settlesWithin } from './index.ts';
 import { TEST_POLL_MS } from '../timeouts/index.ts';
 
 // Pure helpers over settled contenders: no database, so each case states the full input and the full answer.
@@ -26,6 +26,22 @@ describe('rejectionReason', () => {
 
   it('fails on a missing result', () => {
     expect(() => rejectionReason(undefined)).toThrow(new Error('Expected a rejected contender, got nothing'));
+  });
+});
+
+describe('fulfilledValue', () => {
+  it('returns the value of a fulfilled result', () => {
+    expect(fulfilledValue({ status: 'fulfilled', value: 'won' })).toBe('won');
+  });
+
+  it('fails on a rejected result, naming its status', () => {
+    expect(() => fulfilledValue({ status: 'rejected', reason: REASON })).toThrow(
+      new Error('Expected a fulfilled contender, got rejected'),
+    );
+  });
+
+  it('fails on a missing result', () => {
+    expect(() => fulfilledValue(undefined)).toThrow(new Error('Expected a fulfilled contender, got nothing'));
   });
 });
 

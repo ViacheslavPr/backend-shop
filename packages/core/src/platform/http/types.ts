@@ -14,6 +14,8 @@ export interface HttpAppOptions {
   readonly readiness: ReadinessChecks;
   /** Called for every route the app registers, from the first one on (route-coverage tests). */
   readonly onRoute?: onRouteHookHandler;
+  /** How long a client may take to send a whole request; HTTP_REQUEST_TIMEOUT_MS by default (tests pass a small one). */
+  readonly requestTimeoutMs?: number;
 }
 
 export interface BaseConfig extends ProcessConfig {

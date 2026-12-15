@@ -1,9 +1,7 @@
-import { deferred, lockGateOf, lockWaitersBehind, testPrisma, waitForLockWaiters } from '@orders/core/testing';
+import { TEST_LOCK_HOLD_LIMIT_MS, deferred, lockGateOf, lockWaitersBehind, testPrisma, waitForLockWaiters } from '@orders/core/testing';
 import type { LockGate } from '@orders/core/testing';
 import type { Tx } from '@orders/core';
 import type { OutboxLock } from '../types.ts';
-
-const LOCK_HOLD_LIMIT_MS = 60_000;
 
 // ACCESS EXCLUSIVE blocks every query on the table. SHARE blocks writes (UPDATE, DELETE) but not SELECT ... FOR UPDATE,
 // so the claim still runs while a DELETE waits.
@@ -28,7 +26,7 @@ export async function holdOutboxLock(mode: keyof typeof LOCK_STATEMENTS = 'ACCES
       locked.resolve(await lockGateOf(tx));
       await released.promise;
     },
-    { timeout: LOCK_HOLD_LIMIT_MS },
+    { timeout: TEST_LOCK_HOLD_LIMIT_MS },
   );
   await Promise.race([locked.promise, transaction]);
   return {
