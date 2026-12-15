@@ -18,7 +18,8 @@ const testApp = buildTestApp({ now: () => currentNow });
 const { app, prisma, rawLines } = testApp;
 
 const ANNA_CREDENTIALS: RegisterRequest = { email: EMAIL, name: ANNA.name, password: TEST_PASSWORD };
-const EMAIL_DOMAIN = '@example.com';
+/** The domain part of EMAIL, `@` included: a padded local part in front of it is still a valid address. */
+const EMAIL_DOMAIN = EMAIL.slice(EMAIL.indexOf('@'));
 // U+0000 made PostgreSQL refuse the INSERT (SQLSTATE 22021, a 500); a lone surrogate is not well-formed UTF-16.
 const NUL = '\u0000';
 const LONE_SURROGATE = '\uD800';
