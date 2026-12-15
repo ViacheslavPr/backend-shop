@@ -339,7 +339,7 @@ describe('rotateRefreshToken', () => {
     expect(await tokenRows()).toEqual(before);
   });
 
-  it('honours expires_at as stored in the database (an earlier expiry set directly is enforced)', async () => {
+  it('honors expires_at as stored in the database (an earlier expiry set directly is enforced)', async () => {
     // Arrange: shorten the family in the DB; the rule is read from the row, not recomputed from created_at
     const userId = await insertUser(ANNA.email, ANNA.email);
     const { refreshToken } = await issueRefreshToken(deps, { userId, now: T0 });

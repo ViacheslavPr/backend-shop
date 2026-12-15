@@ -393,7 +393,7 @@ describe('POST /auth/register: user and refresh token are written together', () 
 const ACUTE_NFD = 'é';
 const ACUTE_NFC = 'é';
 
-describe('auth routes: password length is counted after NFC normalisation', () => {
+describe('auth routes: password length is counted after NFC normalization', () => {
   it.each([
     {
       registered: 'NFD (256 units)',

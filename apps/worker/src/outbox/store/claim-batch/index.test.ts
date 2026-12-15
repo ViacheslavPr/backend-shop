@@ -106,7 +106,7 @@ describe('claimBatch filters', () => {
     expect(rows).toEqual([row(ID_1, T1, 1, 4), row(ID_4, T3, 4, 0)]);
   });
 
-  it('honours the maxAttempts parameter (attempts 2 passes for 3, fails for 2)', async () => {
+  it('honors the maxAttempts parameter (attempts 2 passes for 3, fails for 2)', async () => {
     // Arrange
     await seed(ID_1, T1, 1, 2);
 

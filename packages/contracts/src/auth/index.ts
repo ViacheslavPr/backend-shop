@@ -15,10 +15,10 @@ export const PASSWORD_NORMAL_FORM = 'NFC';
 export const TOKEN_TYPE_BEARER = 'Bearer';
 
 const EMAIL_EXAMPLES = ['buyer@example.com'];
-const EMAIL_NORMALISATION = 'E-mail address; surrounding spaces are trimmed and letters lower-cased before use';
+const EMAIL_NORMALIZATION = 'E-mail address; surrounding spaces are trimmed and letters lower-cased before use';
 
 /**
- * An e-mail address as a login takes it: normalised, then a valid address. No length or plain-text rule: a login only
+ * An e-mail address as a login takes it: normalized, then a valid address. No length or plain-text rule: a login only
  * looks the address up, and accounts registered before NewEmail's rules must still match.
  */
 export const Email = z
@@ -26,7 +26,7 @@ export const Email = z
   .trim()
   .toLowerCase()
   .pipe(z.email())
-  .meta({ description: EMAIL_NORMALISATION, format: 'email', examples: EMAIL_EXAMPLES });
+  .meta({ description: EMAIL_NORMALIZATION, format: 'email', examples: EMAIL_EXAMPLES });
 export type Email = z.infer<typeof Email>;
 
 // The pipe keeps the bound out of the input JSON schema: the limit applies after trimming, so it is an x- field.
@@ -38,7 +38,7 @@ export const NewEmail = z
   .check(plainText)
   .pipe(z.email().max(MAX_EMAIL_LENGTH))
   .meta({
-    description: `${EMAIL_NORMALISATION}; at most ${String(MAX_EMAIL_LENGTH)} characters after trimming (x-maxLength); ${PLAIN_TEXT_RULE}.`,
+    description: `${EMAIL_NORMALIZATION}; at most ${String(MAX_EMAIL_LENGTH)} characters after trimming (x-maxLength); ${PLAIN_TEXT_RULE}.`,
     format: 'email',
     'x-maxLength': MAX_EMAIL_LENGTH,
     examples: EMAIL_EXAMPLES,
@@ -46,7 +46,7 @@ export const NewEmail = z
 export type NewEmail = z.infer<typeof NewEmail>;
 
 function passwordBounds(minLength: number): string {
-  return `${String(minLength)}-${String(MAX_PASSWORD_LENGTH)} UTF-16 code units (String.length), counted after NFC normalisation (x-minLength / x-maxLength)`;
+  return `${String(minLength)}-${String(MAX_PASSWORD_LENGTH)} UTF-16 code units (String.length), counted after NFC normalization (x-minLength / x-maxLength)`;
 }
 
 // The pipe keeps the bounds out of the input JSON schema: JSON Schema would count code points as sent, while the

@@ -27,7 +27,7 @@ export const DATABASE_TRANSACTION_TIMEOUT_MS = 5_000;
 /**
  * Server-side statement_timeout of every connection a client opens, unless `statementTimeoutMs` says otherwise.
  * PostgreSQL cancels a statement that runs (or waits for a lock) longer, SQLSTATE 57014, and the connection is free
- * again. Strictly below DATABASE_TRANSACTION_TIMEOUT_MS: a statement stuck inside a transaction is cancelled by the
+ * again. Strictly below DATABASE_TRANSACTION_TIMEOUT_MS: a statement stuck inside a transaction is canceled by the
  * server (a 503 worth retrying) before Prisma expires the transaction around it (a 500). Shorter than
  * HTTP_SHUTDOWN_TIMEOUT_MS, so a request in flight ends before a graceful stop is forced. A client with longer
  * transactions (the worker's batch) passes its own pair.

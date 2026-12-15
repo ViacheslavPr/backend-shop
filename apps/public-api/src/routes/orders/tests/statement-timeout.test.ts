@@ -77,9 +77,9 @@ afterAll(async () => {
   await testApp.close();
 });
 
-describe('POST /orders: a statement cancelled at statement_timeout', () => {
+describe('POST /orders: a statement canceled at statement_timeout', () => {
   // The lock is released only after the transaction timeout: at the production ratio the statement timeout has
-  // already cancelled the item's FK check (503); were the statement timeout the longer one, the check would get the
+  // already canceled the item's FK check (503); were the statement timeout the longer one, the check would get the
   // lock on an expired transaction and the request would end in a 500.
   it('answers 503 with Retry-After and writes nothing, logs dbFailure, and the same request then succeeds once the lock is gone', async () => {
     // Arrange: the order item's FK check (FOR KEY SHARE on the product) waits behind a FOR UPDATE held by another session.

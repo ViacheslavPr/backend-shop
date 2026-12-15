@@ -9,7 +9,7 @@ const ROUTE_NOT_FOUND: ProblemSpec = { status: NOT_FOUND, code: 'ROUTE_NOT_FOUND
 const UNHANDLED_ERROR_MESSAGE = 'Unhandled error';
 const BUILD_FAILURE_MESSAGE = 'Failed to build the problem response';
 /**
- * `dbFailure` of the error line of a statement cancelled at statement_timeout: a query that is always slow (or a lock
+ * `dbFailure` of the error line of a statement canceled at statement_timeout: a query that is always slow (or a lock
  * held too long) then shows up as its own kind of 503, not lost among unreachable-database ones.
  */
 export const DB_FAILURE_STATEMENT_TIMEOUT = 'statement_timeout';

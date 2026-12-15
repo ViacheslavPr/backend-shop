@@ -28,5 +28,5 @@ export interface CreatePrismaClientOptions {
   readonly slowQueries?: SlowOperationLogging;
 }
 
-/** A PrismaClientKnownRequestError recognised by its name and code, without loading the Prisma runtime. */
+/** A PrismaClientKnownRequestError recognized by its name and code, without loading the Prisma runtime. */
 export type PrismaKnownErrorLike = Error & { readonly code: string };

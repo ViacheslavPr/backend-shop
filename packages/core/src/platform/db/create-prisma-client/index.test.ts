@@ -421,7 +421,7 @@ describe('createPrismaClient transaction timeout', () => {
   const PRODUCT = { id: 1, name: 'Locked', priceMinor: 100 } as const;
 
   it('keeps the statement timeout strictly below the interactive-transaction timeout, in production and scaled down', () => {
-    // Assert: a statement cancelled by PostgreSQL ends as a 503 only if the transaction has not expired first.
+    // Assert: a statement canceled by PostgreSQL ends as a 503 only if the transaction has not expired first.
     expect([DATABASE_STATEMENT_TIMEOUT_MS, DATABASE_TRANSACTION_TIMEOUT_MS]).toEqual([4_000, 5_000]);
     expect(DATABASE_STATEMENT_TIMEOUT_MS).toBeLessThan(DATABASE_TRANSACTION_TIMEOUT_MS);
     expect(TEST_SCALED_STATEMENT_TIMEOUT_MS / TEST_SCALED_TRANSACTION_TIMEOUT_MS).toBe(
@@ -472,7 +472,7 @@ describe('createPrismaClient transaction timeout', () => {
 
   // Prisma 7.10 does not abort a query in flight when its transaction expires: the query runs on until PostgreSQL
   // ends it. So the ratio decides the outcome only for a lock released after the transaction expired: a statement
-  // timeout below the transaction timeout has cancelled the statement by then (57014, a 503); one above it lets the
+  // timeout below the transaction timeout has canceled the statement by then (57014, a 503); one above it lets the
   // statement get the lock on an expired transaction, whose commit fails with P2028 (a 500).
   it('at the production ratio scaled down, a lock held past the transaction timeout ends in a statement timeout, not an expired transaction', async () => {
     // Arrange

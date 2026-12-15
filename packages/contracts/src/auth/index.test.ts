@@ -261,7 +261,7 @@ describe('LoginRequest', () => {
 });
 
 /**
- * Password length is counted in UTF-16 code units AFTER NFC normalisation (fixes F6).
+ * Password length is counted in UTF-16 code units AFTER NFC normalization (fixes F6).
  * ACUTE_NFD is "é" decomposed (e + U+0301, 2 units) and composes to ACUTE_NFC (U+00E9, 1 unit).
  * QA is U+0958 (Devanagari qa), a composition exclusion: NFC turns its 1 unit into QA_NFC, 2 units (U+0915 U+093C).
  */
@@ -270,7 +270,7 @@ const ACUTE_NFC = 'é';
 const QA = 'क़';
 const QA_NFC = 'क़';
 
-describe('password Unicode normalisation (NFC before the length check)', () => {
+describe('password Unicode normalization (NFC before the length check)', () => {
   it('uses spellings whose raw and NFC lengths differ as the tests assume', () => {
     expect([ACUTE_NFD.length, ACUTE_NFD.normalize(PASSWORD_NORMAL_FORM)]).toEqual([2, ACUTE_NFC]);
     expect([QA.length, QA.normalize(PASSWORD_NORMAL_FORM)]).toEqual([1, QA_NFC]);
@@ -284,7 +284,7 @@ describe('password Unicode normalisation (NFC before the length check)', () => {
       ['128 in NFC, 256 as sent (128 decomposed é)', ACUTE_NFD.repeat(128), ACUTE_NFC.repeat(128)],
       ['12 in NFC, 6 as sent (NFC expands U+0958)', QA.repeat(6), QA_NFC.repeat(6)],
       ['128 in NFC, 127 as sent (NFC expands U+0958)', `${QA}${str(126)}`, `${QA_NFC}${str(126)}`],
-    ])('accepts a password %s and returns it NFC-normalised', (_case, password, expected) => {
+    ])('accepts a password %s and returns it NFC-normalized', (_case, password, expected) => {
       // Act
       const request = parseOk(RegisterRequest, { ...VALID_REGISTER, password });
 
@@ -318,7 +318,7 @@ describe('password Unicode normalisation (NFC before the length check)', () => {
       ['128 in NFC, 129 as sent (NFD)', `${str(127)}${ACUTE_NFD}`, `${str(127)}${ACUTE_NFC}`],
       ['128 in NFC, 256 as sent (128 decomposed é)', ACUTE_NFD.repeat(128), ACUTE_NFC.repeat(128)],
       ['128 in NFC, 127 as sent (NFC expands U+0958)', `${QA}${str(126)}`, `${QA_NFC}${str(126)}`],
-    ])('accepts a password %s and returns it NFC-normalised', (_case, password, expected) => {
+    ])('accepts a password %s and returns it NFC-normalized', (_case, password, expected) => {
       // Act
       const request = parseOk(LoginRequest, { ...VALID_LOGIN, password });
 

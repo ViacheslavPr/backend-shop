@@ -45,7 +45,7 @@ export interface ServiceProcessOptions {
 }
 
 /**
- * What a rejected Prisma operation reports, normalised for exact assertions.
+ * What a rejected Prisma operation reports, normalized for exact assertions.
  *
  * Prisma 7.10 with @prisma/adapter-pg puts the driver error into
  * `PrismaClientKnownRequestError.meta.driverAdapterError` (a DriverAdapterError whose `cause` holds

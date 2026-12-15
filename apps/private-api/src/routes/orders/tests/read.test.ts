@@ -98,7 +98,7 @@ describe('GET /orders?status=', () => {
     expect(result.nextCursor).toBeNull();
   });
 
-  it('serialises each item as the full OrderDto', async () => {
+  it('serializes each item as the full OrderDto', async () => {
     const id = await seedOrder(boris, 'SHIPPED', 1000, 1234);
     const row = await prisma.order.findUniqueOrThrow({ where: { id } });
 

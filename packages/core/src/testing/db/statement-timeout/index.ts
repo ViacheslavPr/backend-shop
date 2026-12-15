@@ -57,7 +57,7 @@ async function lockWaitPastTimeoutFailure(): Promise<CapturedFailure> {
 }
 
 /**
- * Real errors of statements PostgreSQL cancelled at statement_timeout: one that ran too long and one that waited too
+ * Real errors of statements PostgreSQL canceled at statement_timeout: one that ran too long and one that waited too
  * long for a lock. What an ordinary query meets when the database is overloaded or a row is held too long.
  */
 export async function captureStatementTimeoutFailures(): Promise<readonly CapturedFailure[]> {
@@ -81,7 +81,7 @@ async function sleepingBackend(): Promise<number> {
 }
 
 /**
- * A real statement another session cancelled with pg_cancel_backend: the same SQLSTATE 57014 as a statement timeout,
+ * A real statement another session canceled with pg_cancel_backend: the same SQLSTATE 57014 as a statement timeout,
  * but a deliberate cancel, not an overloaded database. The cancel comes within a few polls, long before the client's
  * default statement timeout could end the sleep.
  */
@@ -89,6 +89,6 @@ export async function captureUserCancelFailure(): Promise<CapturedFailure> {
   return withClient(testDatabaseUrl, async (prisma) => {
     const sleeping = rejectionOf(prisma.$executeRaw`SELECT pg_sleep(${SLEEP_SECONDS})`);
     await testPrisma.$queryRaw`SELECT pg_cancel_backend(${await sleepingBackend()}::int)`;
-    return { name: 'statement cancelled on a user request, raw query', error: await sleeping };
+    return { name: 'statement canceled on a user request, raw query', error: await sleeping };
   });
 }
