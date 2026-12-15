@@ -203,7 +203,7 @@ const CONCEPTS: readonly Concept[] = [
   { name: 'MAX_OUTBOX_RETENTION_DAYS', value: 365, path: WORKER_CONFIG },
   { name: 'RETRY_BASE_DELAY_SECONDS', value: 2, path: MARK_EVENT },
   { name: 'MAX_RETRY_DELAY_SECONDS', value: 600, path: MARK_EVENT },
-  { name: 'LOCK_HOLD_LIMIT_MS', value: 60_000, path: 'apps/worker/src/testing/outbox-lock/index.ts' },
+  { name: 'TEST_LOCK_HOLD_LIMIT_MS', value: 60_000, path: TIMEOUTS },
   { name: 'BASE_DEFAULT_PORT', value: 3_000, path: `${CORE}testing/env/parse-base/index.ts` },
   { name: 'DEFAULT_PORT', value: 3_000, path: 'apps/public-api/src/config/index.ts' },
   { name: 'DEFAULT_PORT', value: 3_001, path: 'apps/private-api/src/config/index.ts' },

@@ -98,8 +98,10 @@ key check) pings Postgres and Redis; concurrent probes share one check, and each
 Postgres one also server-side, as a `statement_timeout`). Every other query is bounded server-side too: connections
 start with `statement_timeout` 4 s in the APIs (transactions 5 s) and 25 s in the worker (batch transaction 30 s), always
 below the transaction timeout, and a statement canceled by it answers 503. A session left idle inside a transaction
-is ended by PostgreSQL 5 s past the transaction timeout (`idle_in_transaction_session_timeout`: 10 s in the APIs, 35 s in
-the worker), and every connection has TCP keepalive on. The HTTP server itself gives a client
+is ended by PostgreSQL 5 s past the client's transaction timeout (`idle_in_transaction_session_timeout`: 10 s in the
+APIs, 35 s in the worker). With the production clients no transaction outlives its timeout, so this only ends sessions
+the client gave up; a `$transaction(fn, { timeout })` longer than the client's would need a longer idle timeout too
+(the test client sets one for its lock gates). Every connection has TCP keepalive on. The HTTP server itself gives a client
 30 s (`HTTP_REQUEST_TIMEOUT_MS`) to send a whole request and answers `408` and closes the connection after that; an
 idle keep-alive connection is not affected. `/ready` answers `200` with
 `{"status":"ready","checks":{"database":"up","cache":"up"|"down"}}` while Postgres is up, since the

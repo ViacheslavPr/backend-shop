@@ -14,6 +14,19 @@ export const TEST_CLI_TIMEOUT_MS = 20_000;
 /** Lifetime of a test transaction that holds a gate: twice TEST_WAIT_MS, so the waiters' deadline always fires first. */
 export const TEST_TX_TIMEOUT_MS = 20_000;
 
+/**
+ * Lifetime of the longest test gate: the worker's outbox lock, held while a worker process is spawned and while its
+ * loop runs into the lock. Every other gate (TEST_TX_TIMEOUT_MS) is shorter.
+ */
+export const TEST_LOCK_HOLD_LIMIT_MS = 60_000;
+
+/**
+ * idle_in_transaction_session_timeout of testPrisma, which runs every gate: a gate idles inside its transaction while
+ * contenders start, so PostgreSQL must not end it before the longest hold does. TEST_WAIT_MS past it, so Prisma's own
+ * transaction timeout always ends an overlong gate first.
+ */
+export const TEST_IDLE_IN_TRANSACTION_TIMEOUT_MS = TEST_LOCK_HOLD_LIMIT_MS + TEST_WAIT_MS;
+
 /** Bound on an operation that must finish quickly (not blocked, or failing fast): it takes milliseconds when it does. */
 export const TEST_RACE_MS = 5_000;
 

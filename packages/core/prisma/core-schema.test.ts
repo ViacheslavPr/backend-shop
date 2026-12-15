@@ -993,6 +993,7 @@ describe('@orders/core/testing: package export (consumer seam)', () => {
         'STATEMENT_TIMEOUT_MESSAGE',
         'TEST_CLI_TIMEOUT_MS',
         'TEST_LOCK_HELD_PAST_TRANSACTION_MS',
+        'TEST_LOCK_HOLD_LIMIT_MS',
         'TEST_NOW',
         'TEST_POLL_MS',
         'TEST_PROCESS_WAIT_MS',

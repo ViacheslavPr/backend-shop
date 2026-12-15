@@ -64,6 +64,7 @@ export {
 export type { DatabaseAnswer, DatabaseRouteRequest, LogLine, RegisteredRoute, ServiceProcess } from './http/index.ts';
 export {
   TEST_CLI_TIMEOUT_MS,
+  TEST_LOCK_HOLD_LIMIT_MS,
   TEST_LOCK_HELD_PAST_TRANSACTION_MS,
   TEST_POLL_MS,
   TEST_PROCESS_WAIT_MS,

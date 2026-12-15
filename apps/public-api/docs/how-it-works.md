@@ -120,9 +120,10 @@ released between the two would let the statement through on an expired transacti
 500. Both are shorter than `HTTP_SHUTDOWN_TIMEOUT_MS` (10 s). The ratio is tested end to end at a scaled-down pair
 (`TEST_SCALED_STATEMENT_TIMEOUT_MS` 1 s, `TEST_SCALED_TRANSACTION_TIMEOUT_MS` 1.25 s, the lock held past both). The ping's `set_config` still
 overrides it for its own transaction only. Each connection also starts with `idle_in_transaction_session_timeout` =
-`DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` (10 s, 5 s past the transaction timeout, so it never ends a live
-transaction): a session left idle inside a transaction the client gave up is terminated by PostgreSQL and its locks
-released. TCP keepalive is on for every connection, so a peer that vanished without closing is noticed. A connection to an unreachable host is released by the client's connect timeout
+`DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` (10 s, 5 s past the client's transaction timeout): a session left idle
+inside a transaction the client gave up is terminated by PostgreSQL and its locks released. It cannot end a live
+transaction of the app, whose transactions all use the client's 5 s timeout; a per-call `$transaction` timeout longer
+than that would need a longer idle timeout too. TCP keepalive is on for every connection, so a peer that vanished without closing is noticed. A connection to an unreachable host is released by the client's connect timeout
 (`DATABASE_CONNECT_TIMEOUT_MS`, 3 s, `packages/core/src/platform/db/create-prisma-client`), so repeated probes against
 such a host never fill the pool. The same 3 s also bound the wait for a free pool slot: in production, when all 10
 connections are busy, a plain query fails after 3 s instead of queueing, and the API answers 503 `SERVICE_UNAVAILABLE`
