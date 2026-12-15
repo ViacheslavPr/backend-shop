@@ -65,7 +65,7 @@ key.
 
 `pnpm start` runs `node --env-file-if-exists=.env src/server.ts`; `pnpm dev` adds `--watch`. A
 local `.env` is loaded when present. `loadConfig` validates `process.env` with Zod
-(`baseEnvShape(3001)` from core plus two app variables):
+(`baseEnvShape(3001)` from core plus three app variables):
 
 | Variable | Rule | Default |
 |---|---|---|
@@ -76,6 +76,8 @@ local `.env` is loaded when present. `loadConfig` validates `process.env` with Z
 | `PRIVATE_API_KEY` | at least 32 characters, printable ASCII `!`..`~` only (no spaces) | required |
 | `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty = unset | `info` (set in the logger) |
 | `SHUTDOWN_TIMEOUT_MS` | digits only, 1 to 600000 | `10000` |
+| `TRUST_PROXY` | proxy addresses, CIDR networks or `loopback`/`linklocal`/`uniquelocal`, comma-separated | empty (none trusted) |
+| `RATE_LIMIT_MAX` | digits only, 1 to 1000000; requests per minute per client IP | `300` |
 
 **The API key.** Because every character must be in `\x21-\x7E`, one character is one byte, so
 "32 characters" really means 32 bytes, and padding with spaces cannot fake length. The error
@@ -191,7 +193,10 @@ completion exits (`createExitGuard`).
  route lookup ── no route for method+path ──► 404 ROUTE_NOT_FOUND    (no key needed)
    │ GET /health ─────────────────────────► 200 {status:"ok"}        (no key needed)
    │ GET /ready ──── DB + Redis pings ────► 200 ready | 503 not_ready (no key needed)
-   ▼ any business route
+   ▼ any business route, and GET /openapi.json (exempt from the limit)
+ onRequest: rate limit  count the client IP in Redis ──► over 300/min: 429 RATE_LIMITED + Retry-After
+                        (Redis down: served, one warning a minute)
+   ▼
  onRequest: requireApiKey  ── bad/missing ──► 401 UNAUTHORIZED + www-authenticate: ApiKey header="x-api-key"
    ▼
  body parsing   text/plain → 415 UNSUPPORTED_MEDIA_TYPE, broken JSON → 400 BAD_REQUEST,
@@ -734,6 +739,8 @@ Around the routes:
 
 What follows is decided behavior and its known limits:
 
+- **Rate limit before the key check.** A wrong key is counted, so key guessing is limited to `RATE_LIMIT_MAX` a minute
+  per IP; while Redis is down it fails open and nothing is counted (`seams/rate-limit/index.test.ts`).
 - **`Idempotency-Key` on `POST /products` is optional.** Kept optional for back-office compatibility: a client that
   does not send it can still create a duplicate when it retries after a 503 whose outcome is unknown (section 3).
 - **No `GET /products` here, by decision.** Catalog reads live in public-api; adding them here would be a feature.

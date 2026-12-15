@@ -50,6 +50,17 @@ names the variable but never echoes its value, and the process exits 1 before an
 | `PRIVATE_API_KEY` | yes | - | at least 32 characters, printable ASCII without space (`0x21`..`0x7E`); clients send it in `x-api-key` |
 | `LOG_LEVEL` | no | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`; empty means unset |
 | `SHUTDOWN_TIMEOUT_MS` | no | `10000` | digits only, 1..600000 |
+| `TRUST_PROXY` | no | empty | comma-separated proxy addresses, CIDR networks or `loopback`, `linklocal`, `uniquelocal`; empty trusts none (see Rate limits) |
+| `RATE_LIMIT_MAX` | no | `300` | digits only, 1..1000000; requests per minute per client IP |
+
+## Rate limits
+
+`RATE_LIMIT_MAX` (300) requests per minute per client IP, one bucket for every route, counted in Redis
+(`orders:rate-limit:global:<ip>`, fixed one-minute window) and shared by every replica. `GET /health`, `/ready` and
+`/openapi.json` are never limited. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`;
+over the limit the answer is `429 RATE_LIMITED` (problem+json) with `Retry-After`. The count runs before the key check,
+so guessing keys is limited too. `TRUST_PROXY` and the fail-open behaviour while Redis is down are as in public-api
+(see its README, Rate limits): with Redis down there is no limit on key guessing.
 
 ## Run locally
 

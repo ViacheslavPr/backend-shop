@@ -124,7 +124,7 @@ describe('privateApiDocument', () => {
   it('documents the keyed replay of createProduct: 200 with the product created first, 409 IDEMPOTENCY_CONFLICT', () => {
     const responses = document.paths['/products']?.post?.responses;
 
-    expect(Object.keys(responses ?? {}).toSorted()).toEqual(['200', '201', '400', '401', '409', '413', '415', '500', '503']);
+    expect(Object.keys(responses ?? {}).toSorted()).toEqual(['200', '201', '400', '401', '409', '413', '415', '429', '500', '503']);
     expect(responses?.[200]).toMatchObject({ content: { [JSON_CONTENT_TYPE]: { schema: { $ref: '#/components/schemas/ProductDto' } } } });
     expect(responses?.[409]).toMatchObject({
       content: {

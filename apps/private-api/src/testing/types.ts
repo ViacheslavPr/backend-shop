@@ -26,7 +26,7 @@ export interface PrivateApiTestApp {
   readonly close: () => Promise<void>;
 }
 
-export interface PrivateApiTestAppOverrides extends Partial<Pick<PrivateAppDeps, 'apiKey'>> {
+export interface PrivateApiTestAppOverrides extends Partial<Pick<PrivateAppDeps, 'apiKey' | 'rateLimit' | 'trustProxy'>> {
   // Defaults to the test Redis (DB 15); a closed port simulates an unavailable cache.
   readonly redisUrl?: string;
   // Defaults to the test database; a closed port simulates an unreachable Postgres.

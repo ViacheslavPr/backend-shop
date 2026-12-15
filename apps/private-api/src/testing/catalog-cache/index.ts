@@ -1,6 +1,7 @@
 import { CATALOG_GENERATION_KEY, cachedProduct, cachedProductList, productKey, productListKey } from '@orders/core';
 import type { PrismaClient, Product, RedisClient } from '@orders/core';
 import type { ProductDto } from '@orders/contracts';
+import { keysExceptRateLimits } from '@orders/core/testing';
 import { cacheDepsOf } from '../cache-deps/index.ts';
 import type { CachedCatalog } from '../types.ts';
 
@@ -32,9 +33,12 @@ export async function cacheTwoProducts(prisma: PrismaClient, redis: RedisClient)
   return { a, b, entries };
 }
 
-/** Every key in the Redis DB with its value: the whole state public-api reads from. */
+/**
+ * Every key in the Redis DB with its value: the whole state public-api reads from. The rate-limit counters are left
+ * out: they are not catalog state, and the request under test moves them.
+ */
 export async function redisState(redis: RedisClient): Promise<Record<string, string | null>> {
-  const keys = (await redis.keys('*')).sort();
+  const keys = (await keysExceptRateLimits(redis)).sort();
   const state: Record<string, string | null> = {};
   for (const key of keys) state[key] = await redis.get(key);
   return state;
