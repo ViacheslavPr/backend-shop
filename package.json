@@ -24,7 +24,7 @@
     "format:check": "oxfmt --check"
   },
   "devDependencies": {
-    "@swc/core": "1.16.30",
+    "@swc/core": "1.16.31",
     "@types/node": "catalog:",
     "dependency-cruiser": "18.9.1",
     "oxfmt": "0.82.0",
