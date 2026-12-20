@@ -31,7 +31,7 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "fastify": "catalog:",
-    "ioredis": "6.1.1",
+    "ioredis": "6.2.0",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "zod": "catalog:"
